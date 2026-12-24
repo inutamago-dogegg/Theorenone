@@ -564,3 +564,152 @@ function insertPanel(target, current, select) {
     holder.append(el);
   });
 }
+
+let stopPalette = () => {};
+function voicePalette(target, current, index) {
+  const box = $("palette"),
+    selected = $("soundChoice"),
+    search = $("soundSearch");
+  let library = getList("voiceLibrary"),
+    ticket = 0,
+    node;
+  const original = {
+    voice: target.voice,
+    vst: target.vst,
+    zones: target.zones,
+  };
+  const choices = () => [
+    ...voices.map((name, voice) => ({ name, voice })),
+    ...library,
+  ];
+  function refreshChoices() {
+    selected.replaceChildren();
+    choices().forEach(({ name, vst }, i) => {
+      const label = name + (vst ? " · " + vst.plugin : "");
+      if (label.toLowerCase().includes(search.value.toLowerCase()))
+        selected.add(new Option(label, i));
+    });
+  }
+  refreshChoices();
+  search.oninput = refreshChoices;
+  const pick = () => {
+    const item = choices()[selected.value];
+    if (!item) throw Error("音色を選択してください");
+    return item;
+  };
+  stopPalette = () => {
+    ticket++;
+    node?.stop();
+    node = null;
+  };
+  $("studio").addEventListener("close", stopPalette, { once: true });
+  function action(id, fn) {
+    click(id, async () => {
+      try {
+        current();
+        await fn();
+      } catch (e) {
+        notice(e.message);
+      }
+    });
+  }
+  action("enableChoice", () => {
+    const item = pick();
+    if (!item.vst) throw Error("VST3の登録音色を選択してください");
+    enableInstrument(item.vst);
+    notice(item.vst.plugin + " を有効化しました");
+  });
+  action("saveSound", () => {
+    const name = $("soundName").value.trim();
+    if (!name) throw Error("登録名を入力してください");
+    const copy = [...library, { name, ...original }];
+    if (saveList("voiceLibrary", copy)) {
+      library = copy;
+      search.value = "";
+      refreshChoices();
+      selected.value = choices().length - 1;
+      notice("音色を登録しました。素材と設定ファイルはこのPCを参照します");
+    }
+  });
+  action("deleteSound", () => {
+    pick();
+    const i = +selected.value - voices.length;
+    if (i < 0) throw Error("内蔵音色は削除できません");
+    const next = library.filter((_, j) => i !== j);
+    if (saveList("voiceLibrary", next)) {
+      library = next;
+      refreshChoices();
+    }
+  });
+  function apply(lines, item) {
+    if (!voices[item.voice]) throw Error("音色が見つかりません");
+    const rows = [
+      target.instrument,
+      target.vst?.row,
+      ...(target.zones ?? []).map((x) => x.row),
+      ...(target.regions ?? [])
+        .filter((x) => x.id === target.vst?.freeze)
+        .map((x) => x.row),
+    ];
+    for (const row of rows) if (row != null) patch(lines, row, "");
+    const body = [
+      'instrument "' + voices[item.voice] + '"',
+      ...(item.zones ?? []).map(zoneText),
+    ];
+    if (item.vst)
+      body.push(
+        "vst " +
+          encodeURIComponent(item.vst.plugin) +
+          " " +
+          item.vst.state +
+          " -",
+      );
+    if (body.some((line) => /[\r\n]/.test(line)))
+      throw Error("登録内容が不正です");
+    lines.splice(target.end, 0, ...body.map((line) => "  " + line));
+  }
+  action("chooseSound", () => {
+    const item = pick();
+    stopPalette();
+    if (edit((lines) => apply(lines, item))) soundPanel();
+  });
+  action("stopSound", stopPalette);
+  for (const id of ["soundOriginal", "soundCandidate"])
+    action(id, async () => {
+      stopPalette();
+      stop();
+      unlock();
+      const job = ticket,
+        lines = model.lines.slice();
+      if (id === "soundCandidate") apply(lines, pick());
+      const plan = parse(lines.join("\n")).plan;
+      const { start, stop: end } = p;
+      if (
+        !plan.notes.some(
+          (n) => n.track === index && n.start < end && n.start + n.len > start,
+        )
+      )
+        throw Error(
+          "選択区間に発音対象がありません。ミュートも確認してください",
+        );
+      const tm = timeline(plan),
+        to = Math.min(end, Math.ceil(tm.tick(tm.seconds(start) + 30)));
+      const wav = await request("audio/" + start + "/" + to, {
+        ...plan,
+        notes: plan.notes.filter((n) => n.track === index),
+        regions: plan.regions.filter(
+          (r) => r.track === index && r.id === plan.freezes[index],
+        ),
+        instruments: plan.instruments.map((v, i) => (i === index ? v : null)),
+        outputFx: {},
+      });
+      const audio = await ctx.decodeAudioData(wav);
+      if (ticket !== job || box !== $("palette")) return;
+      current();
+      node = ctx.createBufferSource();
+      node.buffer = audio;
+      node.connect(outputNode());
+      node.start();
+      notice((id === "soundCandidate" ? "候補" : "現在の音色") + "を試聴中");
+    });
+}
