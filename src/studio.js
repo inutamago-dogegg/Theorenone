@@ -29,7 +29,7 @@ async function plugin(data) {
   if (!res.ok) throw Error(await res.text());
   return res.json();
 }
-function wavBytes(frames) {
+function wavBytes(frames, rate = 44100) {
   let bytes = new ArrayBuffer(44 + frames * 4),
     v = new DataView(bytes);
   function text(i, s) {
@@ -41,8 +41,8 @@ function wavBytes(frames) {
   v.setUint32(16, 16, true);
   v.setUint16(20, 1, true);
   v.setUint16(22, 2, true);
-  v.setUint32(24, 44100, true);
-  v.setUint32(28, 176400, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 4, true);
   v.setUint16(32, 4, true);
   v.setUint16(34, 16, true);
   text(36, "data");
@@ -421,11 +421,12 @@ function renderPanel() {
   const song = model;
   let plan = model.plan,
     tm = timeline(plan);
-  let frame = (t) => Math.floor(tm.seconds(t) * 44100 + 1e-6);
+  let rate = 44100;
+  let frame = (t) => Math.floor(tm.seconds(t) * rate + 1e-6);
   panel(
     "区間・ステム書き出し",
     `
- <p>ステレオ 44.1 kHz / 16 bit　終端サンプルは含みません。</p>
+ <p>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit　終端サンプルは含みません。</p>
  <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップの区間</button>
  <p>開始 <input style="width:130px" type="number" id="fromFrame"> 終端 <input style="width:130px" type="number" id="toFrame"></p>
  <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
@@ -445,6 +446,17 @@ function renderPanel() {
   click("before", () => range(0, p.start));
   click("during", () => range(p.start, p.stop));
   range(p.start, p.stop);
+  $("exportRate").onchange = () => {
+    const next = +$("exportRate").value;
+    for (const id of ["fromFrame", "toFrame"]) {
+      const v = +$(id).value;
+      $(id).value =
+        v === frame(plan.end)
+          ? Math.floor(tm.seconds(plan.end) * next + 1e-6)
+          : Math.round((v * next) / rate);
+    }
+    rate = next;
+  };
   const choices = [
     ...model.arrangement.sections.map((s) => ({
       name: s.name,
@@ -465,7 +477,7 @@ function renderPanel() {
     download(
       JSON.stringify(
         {
-          sampleRate: 44100,
+          sampleRate: rate,
           bpm: plan.bpm,
           beat: "1/4",
           meter: plan.beats + "/" + plan.denominator,
@@ -521,6 +533,7 @@ function renderPanel() {
     }
   });
   const settings = () => ({
+    rate,
     format: $("format").value,
     dry: $("dry").checked,
     tail: $("tail").checked,
@@ -534,6 +547,8 @@ function renderPanel() {
     if (!localStorage.exportPreset) return notice("保存した設定がありません");
     const preset = JSON.parse(localStorage.exportPreset);
     $("format").value = preset.format;
+    $("exportRate").value = preset.rate ?? 44100;
+    $("exportRate").onchange();
     for (const k of ["dry", "tail", "batch"]) $(k).checked = !!preset[k];
   });
   click("stopOutput", () => {

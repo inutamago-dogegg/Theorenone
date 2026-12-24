@@ -10,10 +10,12 @@ function logStatus(message) {
 function diagnostics() {
   panel(
     "コンソール",
-    '<button id="reconnect">既定の音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><div id="routingIssues"></div><div id="logEntries"></div>',
+    '<p>再生レート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">既定の音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><div id="routingIssues"></div><div id="logEntries"></div>',
   );
   devicePanel();
+  $("playRate").value = localStorage.playRate || "48000";
   click("reconnect", async () => {
+    localStorage.playRate = $("playRate").value;
     const resume = playing,
       old = ctx;
     releaseKeys();
