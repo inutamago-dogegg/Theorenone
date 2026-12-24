@@ -136,6 +136,30 @@ function sequence(c, line, row, bar, check) {
     }
     line = explicit[2];
   }
+  const group =
+    /^(?:tuplet\((\d+):(\d+)\)|fit (\d+\/\d+))\s*\{([^{}]+)\}$/.exec(line);
+  if (group) {
+    const tmp = { ...c, notes: [], cursor: 0, measure: 0 };
+    sequence(tmp, group[4].trim(), row, bar, check);
+    const factor = group[3]
+      ? fraction(group[3]) / tmp.cursor
+      : +group[2] / +group[1];
+    check(
+      tmp.cursor > 0 &&
+        factor > 0 &&
+        Number.isFinite(factor) &&
+        tmp.cursor * factor <= 20000000,
+      "連符の比率を確認してください",
+    );
+    for (const n of tmp.notes) {
+      let start = Math.round(cursor + n.start * factor),
+        len = Math.round(cursor + (n.start + n.len) * factor) - start;
+      check(len > 0, "連符が細かすぎます");
+      c.notes.push({ ...n, start, len });
+    }
+    if (!explicit) c.cursor = cursor + tmp.cursor * factor;
+    return;
+  }
   let serial = 0;
   function add(token, at, duration) {
     let m =
@@ -178,6 +202,8 @@ function sequence(c, line, row, bar, check) {
       c.notes.push({
         row,
         key: row + "." + serial++,
+        spelling: m[1] + (m[2] ?? c.octave),
+        writtenPitch: pitch,
         pitch,
         start: Math.round(at),
         len,
@@ -313,8 +339,10 @@ function placement(p, sections, bar, check) {
     { trim: Math.min(span, available), stretch: available, loop: available }[
       p.fill
     ] ?? span;
+  if (p.scale != null) length = Math.round((length * p.scale) / 100);
+  check(length > 0 && p.start + length <= 20000000, "配置が長すぎます");
   p.stop = p.start + length;
-  p.factor = p.fill === "stretch" ? length / span : 1;
+  p.factor = p.fill === "stretch" || p.scale != null ? length / span : 1;
   if (p.fill === "loop")
     check(
       Math.ceil(length / span) * p.clip.notes.length <= 100000,
@@ -326,11 +354,22 @@ function* placedNotes(p, bar, check) {
   for (let n of p.clip.notes) check(n.start < span, "開始がクリップ外です");
   for (let at = p.start; at < p.stop; at += span) {
     for (let n of p.clip.notes) {
-      let start = at + Math.round(n.start * p.factor);
+      let local = p.reverse ? Math.max(0, span - n.start - n.len) : n.start;
+      if (p.quantize)
+        local = Math.min(span - 1, Math.round(local / p.quantize) * p.quantize);
+      let start = at + Math.round(local * p.factor);
       if (start >= p.stop) continue;
-      let end = at + Math.round((n.start + n.len) * p.factor);
+      let end = at + Math.round((local + n.len) * p.factor);
       if (p.fill === "trim" || p.fill === "loop") end = Math.min(end, p.stop);
-      yield { ...n, start, len: Math.max(1, end - start) };
+      const pitch =
+        (p.invert == null ? n.pitch : 2 * p.invert - n.pitch) +
+        (p.transpose ?? 0);
+      check(pitch >= 0 && pitch <= 127, "配置の変換で音域を超えました");
+      let vel = Math.max(
+        1,
+        Math.min(127, Math.round((n.vel * (p.velocity ?? 100)) / 100)),
+      );
+      yield { ...n, start, pitch, vel, len: Math.max(1, end - start) };
     }
     if (p.fill !== "loop") break;
   }

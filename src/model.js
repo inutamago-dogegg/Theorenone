@@ -196,16 +196,14 @@ function parse(source) {
           !t.clips.some((x) => x.name === m[1]),
           "クリップ名が重複しています",
         );
-        const notes = functions
-          .expand(m[2])
-          .map((pitch, i) => ({
-            pitch,
-            len: 480,
-            start: 0,
-            vel: 96,
-            row,
-            key: row + "." + i,
-          }));
+        const notes = functions.expand(m[2]).map((pitch, i) => ({
+          pitch,
+          len: 480,
+          start: 0,
+          vel: 96,
+          row,
+          key: row + "." + i,
+        }));
         t.clips.push({
           row,
           end: row,
@@ -228,9 +226,28 @@ function parse(source) {
           beat: 3840 / denominator,
         };
         t.clips.push(c);
-      } else if ((m = /^at bar (\d+) use (\S+)$/.exec(line)))
-        t.places.push({ bar: num(m[1], 1, 10000), name: m[2], row });
-      else if (
+      } else if ((m = /^(?:at )?bar (\d+) use (\S+)(.*)$/.exec(line))) {
+        let place = { bar: num(m[1], 1, 10000), name: m[2], row };
+        for (let token of m[3].trim().split(/\s+/).filter(Boolean)) {
+          const pair =
+            /^(transpose|velocity|scale|quantize|invert|reverse)=(-?\d+)$/.exec(
+              token,
+            );
+          check(pair, "配置の設定を確認してください　" + token);
+          const [, k, v] = pair;
+          check(!Object.hasOwn(place, k), "配置の設定が重複しています");
+          const range = {
+            transpose: [-127, 127],
+            velocity: [1, 400],
+            scale: [1, 800],
+            quantize: [0, 3840],
+            invert: [0, 127],
+            reverse: [0, 1],
+          }[k];
+          place[k] = num(v, ...range);
+        }
+        t.places.push(place);
+      } else if (
         (m =
           /^at (\w+)(?: ([+-]) (\d+\/\d+))? use (\S+)(?: fill=(loop|stretch|trim|none))?$/.exec(
             line,
@@ -545,7 +562,7 @@ function noteText(n) {
     "at " +
     n.start +
     "/3840 " +
-    label(n.pitch) +
+    (n.spelling && n.pitch === n.writtenPitch ? n.spelling : label(n.pitch)) +
     ":" +
     n.len +
     "/3840(vel=" +

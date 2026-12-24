@@ -1060,3 +1060,55 @@ function regionTools(div, r, current) {
       soundPanel();
   });
 }
+
+const placeDefaults = {
+  transpose: 0,
+  scale: 100,
+  velocity: 100,
+  quantize: 0,
+  invert: null,
+  reverse: 0,
+};
+function placeText(place, bar) {
+  const fields = ["at bar", bar, "use", place.name];
+  for (const [k, v] of Object.entries(placeDefaults)) {
+    if (place[k] != null && place[k] !== v) fields.push(k + "=" + place[k]);
+  }
+  return fields.join(" ");
+}
+function transformPanel() {
+  const base = p;
+  panel(
+    "配置の変換",
+    "<p>この配置の演奏に反映します。共有元の音符は保持します。</p><div id='transforms'></div><button id='commitTransform'>反映</button><button id='clearTransform'>元に戻す</button>",
+  );
+  const fields = {};
+  for (const [key, name] of Object.entries({
+    transpose: "移調（半音）",
+    scale: "長さ %",
+    velocity: "強さ %",
+    quantize: "時刻の丸め幅 tick（0 で解除）",
+    invert: "反転の中心 MIDI（空欄で解除）",
+    reverse: "逆順（1 で有効）",
+  })) {
+    const row = document.createElement("p"),
+      field = document.createElement("input");
+    field.type = "number";
+    field.id = "place_" + key;
+    field.value = base[key] ?? placeDefaults[key] ?? "";
+    fields[key] = field;
+    row.append(name, field);
+    $("transforms").append(row);
+  }
+  function apply(reset) {
+    if (p !== base) return notice("配置を選び直してください");
+    let next = { name: p.name };
+    if (!reset)
+      for (let [k, input] of Object.entries(fields)) {
+        if (input.value !== "") next[k] = Number(input.value);
+      }
+    if (replace(p.row, placeText(next, p.bar))) $("studio").close();
+  }
+  click("commitTransform", () => apply(false));
+  click("clearTransform", () => apply(true));
+}
