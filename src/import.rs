@@ -25,6 +25,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
     let mut tempos = BTreeMap::new();
     let mut beats = None;
+    let mut meters = BTreeMap::new();
     let mut tracks = vec![];
     let mut channels = vec![];
     let mut end = 0;
@@ -52,13 +53,14 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
                     tempos.insert(tick, us.as_int());
                 }
                 Kind::Meta(Meta::TimeSignature(n, d, _, _)) => {
-                    if !(1..=4).contains(&d)
-                        || !(1..=12).contains(&n)
-                        || beats.unwrap_or((4, 2)) != (n, d) && (tick > 0 || beats.is_some())
-                    {
+                    if !(1..=4).contains(&d) || !(1..=12).contains(&n) {
                         return Err("拍子変更または非対応の拍子です".into());
                     }
-                    beats = Some((n, d))
+                    if tick == 0 {
+                        beats = Some((n, d))
+                    } else {
+                        meters.insert(tick, (n, 1u8 << d));
+                    }
                 }
                 Kind::Midi { channel, message } => {
                     let ch = channel.as_int();
@@ -101,10 +103,14 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
         return Err("音符が見つかりません".into());
     }
     let (beats, power) = beats.unwrap_or((4, 2));
+    let meters: Vec<_> = meters
+        .into_iter()
+        .map(|(tick, (n, d))| (tick, n, d))
+        .collect();
     let bpm = (60000000.0 / (*tempos.get(&0).unwrap_or(&500000) as f64)).round() as u32;
     let tempos: Vec<_> = tempos
         .into_iter()
         .map(|(tick, us)| serde_json::json!({"tick":tick,"us":us}))
         .collect();
-    Ok(serde_json::to_vec(&serde_json::json!({"tracks":tracks,"original":URL_SAFE.encode(bytes),"channels":channels,"bpm":bpm,"beats":beats,"denominator":1u32<<power,"tempos":tempos,"end":end})).unwrap())
+    Ok(serde_json::to_vec(&serde_json::json!({"meters":meters,"tracks":tracks,"original":URL_SAFE.encode(bytes),"channels":channels,"bpm":bpm,"beats":beats,"denominator":1u32<<power,"tempos":tempos,"end":end})).unwrap())
 }

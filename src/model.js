@@ -17,6 +17,7 @@ function parse(source) {
     beats,
     denominator = 4,
     tempos = [],
+    meters = [],
     original = "",
     key = "C",
     keyRow = null,
@@ -375,6 +376,13 @@ function parse(source) {
     } else if (a[0] === "tempo" && a.length === 2) {
       check(!bpm);
       bpm = num(a[1], 30, 300);
+    } else if ((m = /^meter_at (\d+) (\d+)\/(2|4|8|16)$/.exec(line))) {
+      let tick = num(m[1], 1, 20000000);
+      check(
+        !meters.length || tick > meters.at(-1)[0],
+        "拍子変更を時刻順に指定してください",
+      );
+      meters.push([tick, num(m[2], 1, 12), Number(m[3])]);
     } else if ((m = /^tempo_at (\d+) (\d+)$/.exec(line))) {
       let tick = num(m[1], 0, 20000000);
       check(
@@ -553,6 +561,7 @@ function parse(source) {
       beats,
       denominator,
       tempos,
+      meters,
       regions,
       notes,
       end,

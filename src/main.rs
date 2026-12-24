@@ -35,6 +35,8 @@ fn four() -> u8 {
 #[derive(Deserialize)]
 struct Plan {
     #[serde(default)]
+    meters: Vec<(u32, u8, u8)>,
+    #[serde(default)]
     original: String,
     #[serde(default)]
     midi_channels: Vec<u8>,
@@ -58,6 +60,11 @@ impl Plan {
         (30..=300).contains(&self.bpm)
             && (1..=12).contains(&self.beats)
             && matches!(self.denominator, 2 | 4 | 8 | 16)
+            && self.meters.len() <= 10000
+            && self.meters.iter().all(|(t, n, d)| {
+                *t > 0 && *t <= 20000000 && (1..=12).contains(n) && matches!(d, 2 | 4 | 8 | 16)
+            })
+            && self.meters.windows(2).all(|p| p[0].0 < p[1].0)
             && self.tempos.len() <= 10000
             && self
                 .tempos
@@ -115,6 +122,12 @@ impl Plan {
                 8,
             )),
         )];
+        for &(at, n, d) in &self.meters {
+            conductor.push((
+                at,
+                Kind::Meta(Meta::TimeSignature(n, d.ilog2() as u8, 24, 8)),
+            ));
+        }
         if self.tempos.first().is_none_or(|t| t.tick != 0) {
             conductor.push((0, Kind::Meta(Meta::Tempo((60000000 / self.bpm).into()))))
         }
@@ -193,6 +206,42 @@ impl Plan {
         }
         let mut out = vec![];
         smf.write_std(&mut out).unwrap();
+        Ok(out)
+    }
+    fn single_track(&self) -> Result<Vec<u8>, String> {
+        let bytes = self.midi()?;
+        let input = Smf::parse(&bytes).map_err(|e| e.to_string())?;
+        let mut events = vec![];
+        let mut end = 0;
+        for part in input.tracks {
+            let mut t = 0;
+            for event in part {
+                t += event.delta.as_int();
+                end = end.max(t);
+                if !matches!(event.kind, Kind::Meta(Meta::EndOfTrack)) {
+                    events.push((t, event.kind))
+                }
+            }
+        }
+        events.push((end, Kind::Meta(Meta::EndOfTrack)));
+        events.sort_by_key(|e| e.0);
+        let mut output = Smf::new(midly::Header::new(
+            midly::Format::SingleTrack,
+            input.header.timing,
+        ));
+        let mut previous = 0;
+        output.tracks.push(
+            events
+                .into_iter()
+                .map(|(t, kind)| {
+                    let delta = (t - previous).into();
+                    previous = t;
+                    TrackEvent { delta, kind }
+                })
+                .collect(),
+        );
+        let mut out = vec![];
+        output.write_std(&mut out).map_err(|e| e.to_string())?;
         Ok(out)
     }
     fn wav(&self, from: u32, to: u32) -> Result<Vec<u8>, String> {
@@ -339,6 +388,7 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     }
     match path {
         "/midi" => p.midi(),
+        "/midi0" => p.single_track(),
         "/wav" => p.wav(0, p.end),
         _ => {
             let mut parts = path.split('/');
