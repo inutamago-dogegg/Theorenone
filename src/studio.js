@@ -1104,6 +1104,7 @@ function placeText(place, bar) {
   for (const [k, v] of Object.entries(placeDefaults)) {
     if (place[k] != null && place[k] !== v) fields.push(k + "=" + place[k]);
   }
+  for (let change of place.overrides ?? []) fields.push("override=" + change);
   return fields.join(" ");
 }
 function transformPanel() {
@@ -1132,7 +1133,7 @@ function transformPanel() {
   }
   function apply(reset) {
     if (p !== base) return notice("配置を選び直してください");
-    let next = { name: p.name };
+    let next = { name: p.name, overrides: p.overrides };
     if (!reset)
       for (let [k, input] of Object.entries(fields)) {
         if (input.value !== "") next[k] = Number(input.value);

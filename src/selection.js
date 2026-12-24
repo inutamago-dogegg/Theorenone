@@ -31,6 +31,7 @@ function batchNotes(items, transform) {
     )
   )
     return msg("選択範囲がクリップまたは音域を超えます");
+  if (onlyHere || p.overrides) return writeOverrides(items, next);
   const indices = c.notes
     .map((n, i) => (changed.has(n) ? i : -1))
     .filter((i) => i >= 0);
@@ -75,6 +76,7 @@ function pasteNotes(notes, at) {
   const end = Math.max(...copies.map((n) => n.start + n.len));
   if (at < 0 || end > model.bar * 1024)
     return msg("貼り付け位置を確認してください");
+  if (onlyHere || p.overrides) return writeOverrides([], null, copies);
   const bars = Math.max(c.bars, Math.ceil(end / model.bar));
   const index = c.notes.length;
   if (

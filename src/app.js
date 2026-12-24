@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id),
   click = (id, fn) => ($(id).onclick = fn);
 const msg = logStatus;
+let onlyHere = false;
 let src = restoreScore(),
   model = parse(src),
   ti = 0,
@@ -156,6 +157,7 @@ function setSong(text, name) {
   stop();
   token = null;
   enabledStates.clear();
+  onlyHere = false;
   safeMode = "normal";
   editScope = null;
   lastAutomatic = null;
@@ -507,6 +509,7 @@ function mix(t, values) {
 }
 function select(i, j) {
   noteGroup.clear();
+  onlyHere = false;
   ti = i;
   pi = j;
   selected = -1;
@@ -525,7 +528,8 @@ function draw(selectionOnly = false) {
   tr = tracks[ti];
   pi = clamp(pi, 0, tr.places.length - 1);
   p = tr.places[pi];
-  c = p.clip;
+  if (p.section) onlyHere = false;
+  c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
   $("tempo").value = plan.bpm;
   $("meter").value = plan.beats;
   $("den").value = plan.denominator;
@@ -551,7 +555,7 @@ function draw(selectionOnly = false) {
   ])
     $(id).disabled = showA;
   $("unlink").disabled =
-    showA || tr.places.filter((x) => x.clip === c).length < 2;
+    showA || tr.places.filter((x) => x.name === c.name).length < 2;
   $("remove").disabled = showA || tr.places.length === 1;
   $("part").textContent = c.name + ($("unlink").disabled ? "" : " • 共有");
   $("count").textContent =
@@ -771,8 +775,41 @@ function inspect() {
   }
   $("transform").disabled = !!p.section;
   click("transform", transformPanel);
-  const uses = tr.places.filter((q) => q.clip === c).length;
-  if (uses > 1) $("inspect").prepend("共有中　" + uses + " 配置に反映");
+  const uses = tr.places.filter((q) => q.name === c.name).length;
+  if ((uses > 1 || p.overrides) && !p.section) {
+    let local = document.createElement("button");
+    local.id = "onlyHere";
+    local.textContent = p.overrides
+      ? "個別変更を解除"
+      : onlyHere
+        ? "この配置だけ編集中"
+        : "共有中　" + uses + " 配置に反映";
+    local.title = "クリックでこの配置だけを編集。個別変更後のクリックで解除";
+    local.onclick = () => {
+      if (p.overrides) {
+        onlyHere = false;
+        replace(p.row, placeText({ ...p, overrides: [] }, p.bar));
+      } else {
+        onlyHere = !onlyHere;
+        selected = -1;
+        noteGroup.clear();
+        draw();
+      }
+    };
+    $("inspect").prepend(local);
+    if (p.overrides) {
+      const promote = document.createElement("button");
+      promote.textContent = "共有元へ反映";
+      promote.onclick = () => {
+        onlyHere = false;
+        edit((lines) => {
+          patch(lines, p.row, placeText({ ...p, overrides: [] }, p.bar));
+          lines.splice(c.row, c.end - c.row + 1, ...isolatedText(c, c.name));
+        });
+      };
+      local.after(promote);
+    }
+  }
   click("sound", soundPanel);
   click("harmony", harmonyPanel);
   click("fx", fxPanel);
@@ -850,7 +887,14 @@ for (let id of ["add", "copy", "link"])
   });
 click("unlink", () => {
   selected = -1;
-  edit((lines) => fork(lines, p, unique()));
+  onlyHere = false;
+  if (p.overrides) {
+    const name = unique();
+    edit((lines) => {
+      patch(lines, p.row, placeText({ ...p, name, overrides: [] }, p.bar));
+      lines.splice(p.row, 0, ...isolatedText(c, name));
+    });
+  } else edit((lines) => fork(lines, p, unique()));
 });
 click("remove", () => edit((l) => l.splice(p.row, 1)));
 
@@ -1029,6 +1073,10 @@ function piano(ruler) {
     if (!el) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
       let n = { start: Math.floor(x / unit / s) * s, pitch, len: s, vel: 96 };
+      if (onlyHere || p.overrides) {
+        if (writeOverrides([], null, [n])) preview(pitch);
+        return;
+      }
       selected = c.end;
       if (
         edit((l) => {
