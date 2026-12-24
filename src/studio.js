@@ -74,8 +74,9 @@ function soundPanel() {
   panel(
     "音源・素材　/　" + tr.name,
     `
+ <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
  <h3>VST3 楽器</h3><select id="plugins"></select> <button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="unfreeze">内蔵音源に戻す</button>
- <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p id="vstStatus"></p><small>レンダー中は保存した音声を再生します。音符やテンポの変更後は再レンダーしてください。</small>
+ <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><small>レンダー中は保存した音声を再生します。音符やテンポの変更後は再レンダーしてください。</small>
  <hr><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）</p>
  <div id="regions"></div>`,
@@ -103,7 +104,105 @@ function soundPanel() {
     edit(detach);
     soundPanel();
   });
+  let fontId;
+  const presetSelect = $("program");
+  const oldFont = target.vst?.plugin.match(/^sf2:(\d+):(\d+)$/);
+  if (oldFont) {
+    fontId = target.vst.state;
+    presetSelect.add(new Option(oldFont[0], oldFont.slice(1).join(":")));
+  }
+  $("fontFile").onchange = async (e) => {
+    try {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 350000000)
+        throw Error("350 MB 以下のSF2を選択してください");
+      notice("SoundFont 読込中…");
+      let r = await fetch("/sf2", { method: "POST", body: file });
+      if (!r.ok) throw Error(await r.text());
+      let { id, presets } = await r.json();
+      fontId = id;
+      presetSelect.replaceChildren();
+      for (let item of presets)
+        presetSelect.add(new Option(item.name, item.bank + ":" + item.program));
+      notice(presets.length + " 音色");
+    } catch (e) {
+      notice(e.message);
+    }
+  };
+  click("renderSF", async () => {
+    try {
+      current();
+      if (!fontId || !presetSelect.value)
+        throw Error("SoundFont とプリセットを選択してください");
+      let [bank, program] = presetSelect.value.split(":").map(Number),
+        tm = timeline(model.plan);
+      let notes = model.plan.notes
+        .filter((n) => n.track === index)
+        .map((n) => [
+          tm.seconds(n.start),
+          tm.seconds(n.start + n.len),
+          n.pitch,
+          n.vel,
+        ]);
+      if (!notes.length) throw Error("音符とミュート・ソロを確認してください");
+      let duration = notes.reduce((d, n) => Math.max(d, n[1]), 0) + 1;
+      let { id } = JSON.parse(
+        new TextDecoder().decode(
+          await request("sf2", { id: fontId, bank, program, notes, duration }),
+        ),
+      );
+      current();
+      edit((l) => {
+        detach(l);
+        l.splice(
+          target.end,
+          0,
+          "  vst sf2:" + bank + ":" + program + " " + fontId + " " + id,
+          "  region " + id + " 0 0 " + Math.round(duration * 44100),
+        );
+      });
+      soundPanel();
+    } catch (e) {
+      notice(e.message);
+    }
+  });
   let select = $("plugins");
+  let available = (tr.regions ?? []).filter((r) => r.id !== tr.vst?.freeze);
+  for (let r of available)
+    $("fxSource").add(new Option(r.id.slice(0, 8), r.id));
+  $("fxRegion").disabled = !available.length;
+  click("fxRegion", async () => {
+    try {
+      current();
+      let r = available[$("fxSource").selectedIndex];
+      let name = select.value;
+      if (!r || !name) throw Error("処理対象とエフェクトを選択してください");
+      notice("プラグイン画面を閉じると元素材を残して処理します");
+      let response = await plugin({
+        action: "effect",
+        plugin: name,
+        source: r.id,
+      });
+      current();
+      edit((lines) => {
+        patch(lines, r.row, regionText({ ...r, id: response.id }));
+        lines.splice(
+          r.row + 1,
+          0,
+          "  // VST3 " +
+            encodeURIComponent(name) +
+            " state=" +
+            response.id +
+            " source=" +
+            r.id,
+        );
+      });
+      soundPanel();
+    } catch (e) {
+      notice(e.message);
+    }
+  });
   plugin({ action: "list" })
     .then(({ result }) => {
       for (let name of result)
