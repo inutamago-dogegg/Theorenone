@@ -15,6 +15,23 @@ const run=async data=>{
  if(!res.ok)throw Error(await res.text())
  return res.json()
 }
+const limits=await p.evaluate(()=>{
+ const score=blank.replace("bars 4","bars 4\n    at 0/3840 C4:480/3840(vel=90)")
+ const project=parse(score)
+ const row=project.tracks[0].clips[0].notes[0].row+1
+ const test=(scope,text,base=project)=>{
+  try{enforceScope(base,parse(text),{track:"Track_01",...scope});return true}catch(e){return false}
+ }
+ const change=score.replace("vel=90","vel=80"), clip="part1"
+ const repeated=score.replace("at bar 1 use part1","at bar 1 use part1\n  at bar 5 use part1")
+ return [
+ test({field:"gain"},score.replace("mix 80","mix 55")),
+ test({field:"pan"},score.replace("mix 80","mix 55")),
+ test({clip,rows:[row]},change),test({clip,rows:[row+1]},change),
+ test({clip,range:[0,480]},change),test({clip,range:[0,470]},change),
+ test({clip,range:[0,480]},repeated.replace("vel=90","vel=80"),parse(repeated))]
+})
+assert.deepEqual(limits,[true,false,true,false,true,false,false])
 let {revision:base}=await run({method:'inspect'})
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path")
 const input=path.join(os.tmpdir(),require("node:crypto").randomUUID()+".theo")

@@ -277,7 +277,48 @@ function enforceScope(before, after, scope = editScope) {
       : track;
     if (!target) throw Error("許可された編集対象を維持してください");
     const lines = m.lines.slice();
-    lines.splice(target.row, target.end - target.row + 1);
+    if (scope.field) {
+      if (track.mix == null) throw Error("mix 行が必要です");
+      const parts = [track.gain, track.pan, track.mute, track.solo];
+      parts[scope.field === "gain" ? 0 : 1] = 0;
+      patch(lines, track.mix, "mix " + parts.join(" "));
+    } else if (scope.rows || scope.range) {
+      if (!scope.clip || target.generated)
+        throw Error("独立した音符行が必要です");
+      const byRow = new Map();
+      for (const n of target.notes) {
+        if (!byRow.has(n.row)) byRow.set(n.row, []);
+        byRow.get(n.row).push(n);
+      }
+      const emitted = new Map();
+      for (const n of m.plan.notes) {
+        if (n.track !== m.tracks.indexOf(track)) continue;
+        if (!emitted.has(n.row)) emitted.set(n.row, []);
+        emitted.get(n.row).push(n);
+      }
+      for (const [row, ns] of byRow) {
+        if (
+          ns.length !== 1 ||
+          !/^\s*at \d+\/\d+ [A-G][#b]?-?\d+:\d+\/\d+\(vel=\d+\)\s*(?:\/\/.*)?$/.test(
+            lines[row],
+          )
+        )
+          continue;
+        if (scope.rows && !scope.rows.includes(row + 1)) continue;
+        if (scope.range) {
+          const hits = emitted.get(row);
+          if (
+            !hits?.length ||
+            hits.some(
+              (n) =>
+                n.start < scope.range[0] || n.start + n.len > scope.range[1],
+            )
+          )
+            continue;
+        }
+        patch(lines, row, "<note>");
+      }
+    } else lines.splice(target.row, target.end - target.row + 1);
     // A solo or a sidechain change can alter another track even when its source is unchanged.
     const related = m.tracks.filter(
       (t) => t !== track && t.route?.source === track.name,
@@ -298,10 +339,25 @@ function scopePanel() {
   select.add(new Option("編集範囲　曲全体", "all"));
   select.add(new Option("トラック　" + tr.name, "track"));
   select.add(new Option("共有クリップ　" + c.name, "clip"));
+  select.add(new Option("音量のみ", "gain"));
+  select.add(new Option("定位のみ", "pan"));
+  const picked = selectedNotes();
+  if (picked.length && !p.overrides && !c.generated)
+    select.add(new Option("選択音符の独立行のみ", "rows"));
+  if (!p.overrides && !c.generated) {
+    select.add(new Option("現在の配置区間内の音符行", "range"));
+    for (const [i, s] of model.arrangement.sections.entries())
+      select.add(new Option("区間 " + s.name + " 内の音符行", "section" + i));
+  }
   if (editScope)
     select.add(
       new Option(
-        "固定中　" + editScope.track + " " + (editScope.clip ?? ""),
+        "固定中　" +
+          editScope.track +
+          " " +
+          (editScope.clip ?? "") +
+          " " +
+          (editScope.label ?? ""),
         "fixed",
         true,
         true,
@@ -314,6 +370,18 @@ function scopePanel() {
       select.value === "all"
         ? null
         : { track: tr.name, clip: select.value === "clip" ? c.name : null };
+    const kind = select.value;
+    if (kind === "gain" || kind === "pan") editScope.field = kind;
+    if (kind === "rows" || kind === "range" || kind.startsWith("section")) {
+      editScope.clip = c.name;
+      if (kind === "rows") editScope.rows = picked.map((n) => n.row + 1);
+      else {
+        const section = model.arrangement.sections[+kind.slice(7)];
+        editScope.range =
+          kind === "range" ? [p.start, p.stop] : [section.begin, section.stop];
+      }
+    }
+    if (editScope) editScope.label = select.selectedOptions[0].textContent;
     revision = crypto.randomUUID();
     controlPanel();
   };
