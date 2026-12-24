@@ -105,6 +105,10 @@ function mixView() {
       '"><output>' +
       t.pan +
       "</output></p>";
+    strip.querySelector("b").textContent = t.meta?.display_name || t.name;
+    strip.querySelector("b").title = [t.name, t.meta?.role, t.meta?.memo]
+      .filter(Boolean)
+      .join("\n");
     strip.querySelector("p").textContent =
       t.vst?.plugin ?? (t.zones ? "Sampler" : voices[t.voice]);
     strip.querySelectorAll("input").forEach((slider, k) => {

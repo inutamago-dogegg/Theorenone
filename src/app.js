@@ -21,7 +21,7 @@ let past = [],
   tick = 0,
   loop = false;
 const colors = ["#ce3219", "#154dc7", "#a41c77", "#00754e"];
-const color = (i) => colors[i % colors.length],
+const color = (i) => model.tracks[i]?.meta?.color || colors[i % colors.length],
   step = () => 3840 / Number($("snap").value.slice(2));
 const clamp = (v, l, h) => Math.max(l, Math.min(h, v));
 $("title").value = localStorage.title || "Untitled";
@@ -717,6 +717,13 @@ function draw(selectionOnly = false) {
     arr.querySelectorAll(".lane").forEach((el, i) => {
       let t = tracks[i],
         row = el.firstChild;
+      if (t.meta) {
+        const title = row.querySelector("b");
+        title.textContent = t.meta.display_name || t.name;
+        title.title = [t.name, t.meta.role, t.meta.memo]
+          .filter(Boolean)
+          .join("\n");
+      }
       row.onclick = (e) => {
         if (e.target.tagName !== "BUTTON") select(i, 0);
       };
@@ -802,7 +809,7 @@ function inspect() {
     '"><select id="voice" title="内蔵合成音源">' +
     voices.map((v) => "<option>" + v + "</option>").join("") +
     "</select></div>" +
-    '<button id="fx">FX</button><button id="harmony">和声</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
+    '<button id="metaEdit">曲中の役割・色</button><button id="fx">FX</button><button id="harmony">和声</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
     ["gain", "pan"]
       .map(
         (k, i) =>
@@ -893,6 +900,7 @@ function inspect() {
       local.after(promote);
     }
   }
+  click("metaEdit", metaPanel);
   click("sound", soundPanel);
   click("harmony", harmonyPanel);
   click("fx", fxPanel);

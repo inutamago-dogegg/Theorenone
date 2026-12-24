@@ -64,6 +64,33 @@ function parse(source) {
     let raw = lines[row],
       i = 0,
       str = "";
+    if (!block && t && !c && /^\s*\/\/ @track-meta /.test(raw)) {
+      check(t.metaRow == null, "メタデータの重複です");
+      let meta;
+      try {
+        meta = JSON.parse(raw.trim().slice(15));
+      } catch {
+        check(false, "トラック情報を確認してください");
+      }
+      check(
+        meta &&
+          typeof meta === "object" &&
+          !Array.isArray(meta) &&
+          Object.entries(meta).every(
+            ([key, v]) =>
+              ["display_name", "color", "role", "memo"].includes(key) &&
+              typeof v === "string" &&
+              v.length <= 4096,
+          ),
+      );
+      check(
+        !meta.color || /^#[0-9a-f]{6}$/i.test(meta.color),
+        "色を確認してください",
+      );
+      t.meta = meta;
+      t.metaRow = row;
+      continue;
+    }
     while (i < raw.length) {
       if (block) {
         let j = raw.indexOf("*/", i);
