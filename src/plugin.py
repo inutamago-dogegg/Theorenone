@@ -112,10 +112,17 @@ def execute():
     settings = {
         "name": plugin.name,
         "version": plugin.version,
+        "manufacturer": plugin.manufacturer_name,
         "instrument": plugin.is_instrument,
         "latency": plugin.reported_latency_samples,
         "parameters": len(plugin.parameters),
     }
+    try:
+        header = plugin.preset_data[:40]
+        if header.startswith(b"VST3") and re.fullmatch(b"[0-9A-Fa-f]{32}",header[8:]):
+            settings["classId"] = header[8:].decode("ascii").upper()
+    except (RuntimeError, ValueError, NotImplementedError):
+        pass
     if params["action"]=="version":
         return settings
     old = params.get("state", "")
@@ -125,6 +132,10 @@ def execute():
         previous = json.loads((root / (old + ".json")).read_text(encoding="utf8"))
         if previous["name"] != plugin.name:
             raise ValueError("Plugin mismatch")
+        if previous.get("classId") and previous["classId"] != settings.get("classId"):
+            raise ValueError("VST3 class ID mismatch")
+        if not previous.get("classId") and previous.get("manufacturer") and previous["manufacturer"] != settings["manufacturer"]:
+            raise ValueError("VST3 manufacturer mismatch")
         plugin.raw_state = (root / (old + ".state")).read_bytes()
     if params["action"] == "buses" or (params["action"] == "insert" and ("input" in params or "output" in params)):
         return run_buses(plugin, settings)

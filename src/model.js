@@ -137,7 +137,63 @@ function parse(source) {
   ];
   const articulationMaps = new Map(),
     dynamics = {};
-  let writingMap;
+  let writingMap, definition;
+  const pluginDefs = new Map(),
+    soundDefs = new Map();
+  function readDefinition(line) {
+    const head = /^(plugin|instrument) ([\wぁ-龥ー-]+) \{$/.exec(line);
+    if (!definition) {
+      if (!head) return false;
+      definition = { kind: head[1], name: head[2], row, defaults: [] };
+      return true;
+    }
+    const d = definition;
+    if (d.inParameters) {
+      if (line === "}") d.inParameters = false;
+      else {
+        const point = /^(\S+) (\d+(?:\.\d+)?)$/.exec(line);
+        check(
+          point &&
+            Number(point[2]) <= 1 &&
+            !d.defaults.some((x) => x.param === point[1]),
+          "公開パラメータは0〜1で一度だけ指定してください",
+        );
+        d.defaults.push({
+          param: point[1],
+          value: Number(point[2]),
+          tick: 0,
+          row,
+        });
+      }
+    } else if (line === "}") {
+      const table = d.kind === "plugin" ? pluginDefs : soundDefs;
+      check(!table.has(d.name), "音源定義名が重複しています");
+      check(
+        d.kind === "plugin" ? d.format && d.file : d.pluginRef && d.state,
+        "音源定義に必要な項目がありません",
+      );
+      table.set(d.name, d);
+      definition = null;
+    } else if (d.kind === "plugin") {
+      if (line === "format vst3" && !d.format) d.format = "vst3";
+      else {
+        const file = /^name "([^"\\/:]+)"$/.exec(line);
+        check(file && !d.file, "VST3の製品名を指定してください");
+        d.file = file[1] + (/\.vst3$/i.test(file[1]) ? "" : ".vst3");
+      }
+    } else {
+      const ref = /^plugin (\S+)$/.exec(line),
+        state = /^state "([0-9a-f]{32})"$/.exec(line);
+      if (ref && !d.pluginRef) d.pluginRef = ref[1];
+      else if (state && !d.state) {
+        d.state = state[1];
+        d.stateRow = row;
+      } else if (line === "parameters {") d.inParameters = true;
+      else
+        check(false, "音色にはplugin、stateの素材ID、parametersを指定できます");
+    }
+    return true;
+  }
   function readControl(line) {
     if (!modulation) {
       const start = /^(macro|modulator) (\w+) \{$/.exec(line);
@@ -273,6 +329,7 @@ function parse(source) {
     )
       continue;
     if (!c && !pattern && !inArrangement && !group && !holdBlock) {
+      if (!t && !writingMap && readDefinition(line)) continue;
       if (writingMap) {
         if (line === "}") writingMap = null;
         else {
@@ -823,6 +880,14 @@ function parse(source) {
           tick: num(a[3], 0, 20000000),
           value: num(a[4], 0, 10000) / 10000,
         });
+      } else if (
+        a[0] === "instrument" &&
+        a.length === 2 &&
+        !a[1].startsWith('"')
+      ) {
+        check(!t.voiceRef && !t.vst, "音色指定が重複しています");
+        t.voiceRef = a[1];
+        t.voiceRow = row;
       } else if (a[0] === "vst" && a.length === 4) {
         check(!t.vst && /^[a-f0-9]{32}$/.test(a[2]));
         t.vst = {
@@ -926,7 +991,8 @@ function parse(source) {
     } else check(false);
   }
   check(
-    !writingMap &&
+    !definition &&
+      !writingMap &&
       !modulation &&
       functions.done() &&
       !pattern &&
@@ -948,7 +1014,29 @@ function parse(source) {
     end = 0,
     solo = tracks.some((x) => x.solo),
     total = 0;
+  for (const d of soundDefs.values()) {
+    const plugin = pluginDefs.get(d.pluginRef);
+    check(plugin, "未定義のプラグイン " + d.pluginRef, d.row);
+    d.plugin = plugin.file;
+    for (const control of d.defaults) control.id = d.plugin;
+  }
   for (const owner of tracks) {
+    if (owner.voiceRef) {
+      const spec = soundDefs.get(owner.voiceRef);
+      check(
+        spec && !owner.vst,
+        "音色定義を確認してください " + owner.voiceRef,
+        owner.voiceRow,
+      );
+      owner.vst = {
+        plugin: spec.plugin,
+        state: spec.state,
+        stateRow: spec.stateRow,
+        row: owner.voiceRow,
+        freeze: "-",
+        defaults: spec.defaults,
+      };
+    }
     const used = new Set([owner.ports?.output ?? 0]);
     const sources = new Set();
     for (const route of [...(owner.receives ?? []), ...(owner.returns ?? [])]) {
@@ -1241,6 +1329,8 @@ function parse(source) {
   check(end <= 20000000);
   return {
     articulationMaps,
+    soundDefs,
+    pluginDefs,
     tracks,
     tuning,
     tuningRow,
@@ -1274,7 +1364,9 @@ function parse(source) {
               mainGain: t.mute || (solo && !t.solo) ? 0 : t.gain / 100,
               mainPan: t.pan / 100,
               channel: t.midiChannel ?? 0,
-              parameters: t.parameters,
+              parameters: t.vst.defaults
+                ? [...t.vst.defaults, ...(t.parameters ?? [])]
+                : t.parameters,
             }
           : null,
       ),

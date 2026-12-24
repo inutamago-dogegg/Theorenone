@@ -26,9 +26,17 @@ fn state_header(data: &[u8]) -> Result<Vec<u8>, String> {
     let meta: Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
     let name = meta["name"].as_str().ok_or("VST3 name")?;
     let version = meta["version"].as_str().unwrap_or_default();
-    Ok(json!({"name":name,"version":version})
-        .to_string()
-        .into_bytes())
+    let mut header = json!({"name":name,"version":version});
+    if let Some(id) = meta["classId"].as_str() {
+        if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err("VST3 class ID".into());
+        }
+        header["classId"] = json!(id.to_ascii_uppercase());
+    }
+    if let Some(maker) = meta["manufacturer"].as_str() {
+        header["manufacturer"] = json!(maker);
+    }
+    Ok(header.to_string().into_bytes())
 }
 pub fn export_state(id: &str) -> Result<Vec<u8>, String> {
     if id.len() != 32 || !id.bytes().all(|v| v.is_ascii_hexdigit()) {
@@ -99,15 +107,15 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         } else {
             dir.join(format!("{id}.state")).is_file() && dir.join(format!("{id}.json")).is_file()
         };
-        let version = if bank {
+        let meta = if bank {
             None
         } else {
             fs::read(dir.join(format!("{id}.json")))
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-                .and_then(|v| v["version"].as_str().map(String::from))
-        };
-        return Ok(json!({"result":{"exists":exists,"version":version}})
+        }
+        .unwrap_or(Value::Null);
+        return Ok(json!({"result":{"exists":exists,"version":meta["version"],"classId":meta["classId"],"manufacturer":meta["manufacturer"]}})
             .to_string()
             .into_bytes());
     }
