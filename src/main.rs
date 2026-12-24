@@ -245,6 +245,9 @@ impl Plan {
         Ok(out)
     }
     fn wav(&self, from: u32, to: u32) -> Result<Vec<u8>, String> {
+        self.render_pcm(from, to, false)
+    }
+    fn render_pcm(&self, from: u32, to: u32, measure: bool) -> Result<Vec<u8>, String> {
         const RATE: u32 = 44100;
         let mut points = vec![(0, 0u64, 60000000 / self.bpm)];
         for t in &self.tempos {
@@ -272,6 +275,13 @@ impl Plan {
         )
         .unwrap();
         let mut mixer = mixer::Mixer::new(&self.channels, sample);
+        let mut levels = vec![];
+        if measure {
+            if b - a > 44100 * 5 {
+                return Err("metered range too long".into());
+            }
+            mixer.measure_from = Some(a);
+        }
         let pre = if self.channels.is_empty() {
             a
         } else {
@@ -353,11 +363,21 @@ impl Plan {
             if stop <= a {
                 continue;
             }
+            if measure {
+                levels.push((base.saturating_sub(a), std::mem::take(&mut mixer.peaks)));
+            }
             for &v in buf[a.saturating_sub(base)..stop - base].iter().flatten() {
                 writer.write_sample((v.tanh() * 32767.) as i16).unwrap()
             }
         }
         writer.finalize().unwrap();
+        if measure {
+            let json = serde_json::to_vec(&levels).map_err(|e| e.to_string())?;
+            let mut packet = (json.len() as u32).to_le_bytes().to_vec();
+            packet.extend_from_slice(&json);
+            packet.extend_from_slice(out.get_ref());
+            return Ok(packet);
+        }
         Ok(out.into_inner())
     }
 }
@@ -396,7 +416,13 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
                 return Err("unknown route".into());
             }
             let mut tick = || parts.next().and_then(|s| s.parse().ok()).ok_or("tick");
-            p.wav(tick()?, tick()?)
+            let from = tick()?;
+            let to = tick()?;
+            if parts.next() == Some("levels") {
+                p.render_pcm(from, to, true)
+            } else {
+                p.wav(from, to)
+            }
         }
     }
 }

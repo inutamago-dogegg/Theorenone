@@ -11,7 +11,7 @@ try {
     $cases = @("model","editor","control","routing","regions","functions","recovery","commands","devices","exchange","preferences","overrides","rates","review","selection","time","approval","perf")
     if ($Plugins) { $cases += "studio" }
     if ($Fixtures) {
-        $cases += @("fixtures","musicxml","production")
+        $cases += @("fixtures","meters","musicxml","production")
         if ($Plugins) { $cases += "instruments" }
     }
     foreach ($case in $cases) {

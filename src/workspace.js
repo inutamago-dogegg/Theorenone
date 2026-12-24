@@ -88,7 +88,7 @@ function mixView() {
     strip.innerHTML =
       "<b>" +
       t.name +
-      '</b><p></p><small>VOLUME</small><p><input aria-label="音量" type="range" min="0" max="150" value="' +
+      '</b><p></p><div class="stripMeters"><meter aria-label="左ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter><meter aria-label="右ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter></div><small>VOLUME</small><p><input aria-label="音量" type="range" min="0" max="150" value="' +
       t.gain +
       '"><output>' +
       t.gain +
@@ -114,7 +114,7 @@ function mixView() {
           draw();
           fxPanel();
         },
-        !!t.fx,
+        !!(t.fx || t.tone),
       ],
       [
         "音源",
@@ -249,4 +249,28 @@ function initWorkspace() {
   window.addEventListener("unhandledrejection", (e) =>
     msg(e.reason?.message ?? String(e.reason)),
   );
+}
+
+function drawStripPeaks() {
+  if ($("workspace").value !== "Mix") return;
+  const now = ctx?.currentTime ?? 0;
+  const node = nodes.find(
+    (n) =>
+      n.meterData &&
+      n.meterData.when <= now &&
+      now < n.meterData.when + n.buffer.duration,
+  );
+  const frame = node ? (now - node.meterData.when) * 44100 : 0;
+  const values = new Map(
+    node?.meterData.peaks.findLast(([at]) => at <= frame)?.[1] ?? [],
+  );
+  document.querySelectorAll("#rack .stripMeters").forEach((pair, i) => {
+    const v = values.get(i) ?? [0, 0];
+    for (let k = 0; k < 2; k++) {
+      const meter = pair.children[k],
+        db = 20 * Math.log10(Math.max(0.001, v[k]));
+      meter.value = db;
+      meter.title = db.toFixed(1) + " dBFS";
+    }
+  });
 }
