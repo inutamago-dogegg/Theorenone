@@ -320,6 +320,8 @@ async function openProjectFile(f) {
       "tempo " + data.bpm,
       "meter " + data.beats + "/" + data.denominator,
       "midi_original " + data.original,
+      "midi_controls",
+      ...data.controls.map(midiEventText),
       ...data.meters.map(([t, n, d]) => "meter_at " + t + " " + n + "/" + d),
       ...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
     ];
@@ -460,6 +462,10 @@ function unlock() {
 const clickNodes = new Set();
 let clickBuffer,
   metronome = localStorage.getItem("metronome") === "on";
+
+function midiEventText([time, ch, kind, param, value]) {
+  return ["midi_event", time, ch + 1, kind, param, value].join(" ");
+}
 function displayClick() {
   $("metronome").classList.toggle("on", metronome);
   $("metronome").setAttribute("aria-pressed", String(metronome));

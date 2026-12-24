@@ -193,7 +193,40 @@ async function prepareInstruments(plan) {
   preOutputMeters.set(input, metered);
   return input;
 }
+
+function pedalPlayback(plan) {
+  if (!plan.controls?.length || plan.pedalApplied) return plan;
+  const channels = Array.from({ length: 16 }, () => []);
+  for (const [tick, ch, kind, cc, value] of plan.controls)
+    if (!kind && (cc === 64 || cc === 121))
+      channels[ch].push([tick, cc === 64 && value >= 64]);
+  for (const events of channels) {
+    events.sort((a, b) => a[0] - b[0]);
+    let release = plan.end;
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (!events[i][1]) release = events[i][0];
+      events[i].push(release);
+    }
+  }
+  return {
+    ...plan,
+    pedalApplied: true,
+    notes: plan.notes.map((n) => {
+      const events = channels[plan.midi_channels?.[n.track] ?? n.track % 16];
+      let lo = 0,
+        hi = events.length;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (events[m][0] <= n.start + n.len) lo = m + 1;
+        else hi = m;
+      }
+      const hold = events[lo - 1];
+      return hold?.[1] ? { ...n, len: Math.max(n.len, hold[2] - n.start) } : n;
+    }),
+  };
+}
 async function renderVoices(plan) {
+  plan = pedalPlayback(plan);
   if (!plan.instruments?.some(Boolean)) return plan;
   let next = {
     ...plan,

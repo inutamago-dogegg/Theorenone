@@ -1,3 +1,4 @@
+mod performance;
 mod soundfont;
 use base64::{Engine, engine::general_purpose::URL_SAFE};
 mod control;
@@ -34,6 +35,7 @@ struct Tempo {
 fn four() -> u8 {
     4
 }
+type ControlEvent = (u32, u8, u8, u8, u16);
 #[derive(Deserialize)]
 struct Plan {
     #[serde(default)]
@@ -42,6 +44,8 @@ struct Plan {
     original: String,
     #[serde(default)]
     midi_channels: Vec<u8>,
+    #[serde(default)]
+    controls: Option<Vec<ControlEvent>>,
     #[serde(default)]
     zones: Vec<sampler::Zone>,
     #[serde(default)]
@@ -67,6 +71,16 @@ impl Plan {
                 *t > 0 && *t <= 20000000 && (1..=12).contains(n) && matches!(d, 2 | 4 | 8 | 16)
             })
             && self.meters.windows(2).all(|p| p[0].0 < p[1].0)
+            && self.controls.as_ref().is_none_or(|events| {
+                events.len() <= 100000
+                    && events.iter().all(|&(tick, ch, kind, param, value)| {
+                        tick <= 20000000
+                            && ch < 16
+                            && kind <= 4
+                            && param <= 127
+                            && value <= if kind == 1 { 16383 } else { 127 }
+                    })
+            })
             && self.tempos.len() <= 10000
             && self
                 .tempos
@@ -162,12 +176,42 @@ impl Plan {
                             message: Msg::NoteOn { .. } | Msg::NoteOff { .. },
                             ..
                         } => {}
+                        Kind::Midi { .. } if self.controls.is_some() => {}
                         Kind::Midi { channel, .. } => {
                             controllers[channel.as_int() as usize].push((tick, e.kind))
                         }
                         _ => conductor.push((tick, e.kind)),
                     }
                 }
+            }
+        }
+
+        if let Some(events) = &self.controls {
+            for &(tick, ch, kind, param, value) in events {
+                let v = (value as u8).into();
+                let message = match kind {
+                    0 => Msg::Controller {
+                        controller: param.into(),
+                        value: v,
+                    },
+                    1 => Msg::PitchBend {
+                        bend: midly::PitchBend(value.into()),
+                    },
+                    2 => Msg::Aftertouch {
+                        key: param.into(),
+                        vel: v,
+                    },
+                    3 => Msg::ChannelAftertouch { vel: v },
+                    4 => Msg::ProgramChange { program: v },
+                    _ => return Err("制御種別が不正です".into()),
+                };
+                controllers[ch as usize].push((
+                    tick,
+                    Kind::Midi {
+                        channel: ch.into(),
+                        message,
+                    },
+                ));
             }
         }
         smf.tracks.push(track(self.end, conductor));
@@ -309,6 +353,7 @@ impl Plan {
             .iter()
             .map(|r| media::Stream::open(r, sample(r.start), pre))
             .collect::<Result<Vec<_>, _>>()?;
+        let controls = performance::channels(self, sample);
         let mut active = vec![];
         let mut bank = sampler::Bank::load(&self.zones)?;
         let mut sorted = self.notes.iter().collect::<Vec<_>>();
@@ -360,21 +405,36 @@ impl Plan {
             for &(start, end, w, n, ref voice) in &active {
                 let bus = mixer.channel(n.track);
                 let gain = n.gain * n.vel as f32 / 127. * 0.21;
-                let l = gain * (1. - n.pan).sqrt();
-                let r = gain * (1. + n.pan).sqrt();
+
+                let cc = &controls[self
+                    .midi_channels
+                    .get(n.track as usize)
+                    .copied()
+                    .unwrap_or(n.track % 16) as usize
+                    % 16];
+                let origin = cc[cc.partition_point(|x| x.at <= start) - 1].position(start);
+                let mut index = cc.partition_point(|x| x.at <= base.max(start)) - 1;
                 let range = base.max(start)..stop.min(end);
                 work += range.len();
                 if work > 500_000_000 {
                     return Err("音数が多すぎます。トラックを分けてください".into());
                 }
                 for i in range {
+                    while index + 1 < cc.len() && cc[index + 1].at <= i {
+                        index += 1
+                    }
+                    let state = cc[index];
+                    let pan = (n.pan + state.pan).clamp(-1., 1.);
+                    let l = gain * state.gain * (1. - pan).sqrt();
+                    let r = gain * state.gain * (1. + pan).sqrt();
+                    let position = state.position(i) - origin;
                     if let Some(voice) = voice {
-                        let pair = voice.sample(i - start, end - 1 - i);
+                        let pair = voice.sample(i - start, end - 1 - i, position);
                         bus[i - base][0] += l * pair[0] * 4.;
                         bus[i - base][1] += r * pair[1] * 4.;
                         continue;
                     }
-                    let x = (i - start) as f64 * w;
+                    let x = position * w;
                     let t = (i - start) as f32 / RATE as f32;
                     let wave = match n.voice {
                         1 => x.sin() as f32,
@@ -382,7 +442,16 @@ impl Plan {
                             ((x.sin() + 0.32 * (3. * x).sin() + 0.16 * (5. * x).sin()) as f32)
                                 * (t * 6.).min(1.)
                         }
-                        4..=12 => synth::sample(n.voice, n.pitch, i - start, w),
+                        4..=12 => synth::sample(
+                            n.voice,
+                            n.pitch,
+                            i - start,
+                            if i == start || cc.len() == 1 {
+                                w
+                            } else {
+                                x / (i - start) as f64
+                            },
+                        ),
                         3 => (x.sin() + 0.5 * (2. * x).sin()) as f32,
                         _ => {
                             (x.sin() as f32 + 0.38 * (2. * x).sin() as f32 * (-4. * t).exp())
