@@ -23,10 +23,24 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
     changes = 0,
     maxBlock = 0;
   let envelope = new Float32Array(700);
+  // Complementary one-pole filters. Relative energies are descriptive features.
+  const bass = 1 - Math.exp((-2 * Math.PI * 250) / 44100),
+    treble = 1 - Math.exp((-2 * Math.PI * 4000) / 44100);
+  const lo = [0, 0],
+    hi = [0, 0],
+    bands = [0, 0, 0];
   for (let i = 0; i < left.length; i++) {
     let l = left[i],
       r = right[i],
       sum = (l + r) * 0.5;
+    for (let c = 0; c < 2; c++) {
+      const v = c ? r : l;
+      lo[c] += bass * (v - lo[c]);
+      hi[c] += treble * (v - hi[c]);
+      bands[0] += lo[c] ** 2;
+      bands[1] += (hi[c] - lo[c]) ** 2;
+      bands[2] += (v - hi[c]) ** 2;
+    }
     mid += sum * sum;
     side += (l - r) ** 2 * 0.25;
     peak = Math.max(peak, Math.abs(l), Math.abs(r));
@@ -125,7 +139,13 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
       }
     }
   }
+  const power = bands.reduce((a, b) => a + b, 0);
+  const profile =
+    power > 1e-10
+      ? [...bands.map((x) => x / power), Math.sqrt(side / (mid + side))]
+      : null;
   self.postMessage({
+    profile,
     meter,
     downbeat,
     meterScore,

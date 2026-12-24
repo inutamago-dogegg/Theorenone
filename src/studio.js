@@ -154,6 +154,14 @@ function soundPanel() {
   panel(
     "音源・素材　/　" + tr.name,
     `
+ <details id="soundIndex"><summary>ライブラリ横断検索・素材の解析</summary>
+ <label>フォルダー追加 <input id="indexFiles" type="file" webkitdirectory multiple></label>
+ <p>音声の先頭15秒を解析。次回起動時はフォルダーを再指定してください。測定値とタグをこの端末に残します。</p>
+ <button id="indexAnalyze">解析を再開</button><button id="indexStop">解析・試聴停止</button><button id="indexClear">追加した索引とタグを解除</button><output id="indexReport"></output>
+ <p>比較 <select id="indexReference"><option value="">全件表示</option></select> <small>低・中・高域と広がりの差が小さい順</small></p><p>検索 <input id="indexSearch" placeholder="音色・ファイル名・タグ・BPM"></p>
+ <select size="5" id="indexMatches" style="width:100%"></select><p id="indexInfo"></p>
+ <input id="indexTags" maxlength="240" placeholder="タグ・評価"><button id="indexSave">タグ保存</button>
+ <button id="indexListen">素材試聴</button><button id="indexUse">選択</button><button id="chainRemove">チェーン登録解除</button></details>
  <details id="voicePalette"><summary>音色の登録とフレーズ比較</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><p>選択した配置を最大30秒試聴。内蔵音色、サンプラーの割当、VST3の設定を記録します。音声ファイル、フリーズ結果、曲のオートメーションは含みません。外部音源は使用前に有効化してください。</p></details>
  <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
  <p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><p>チャンネル単位で編集します。同じチャンネルを使う全トラックに反映されます。</p>
@@ -165,7 +173,7 @@ function soundPanel() {
 <button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
 <h3>VST3 楽器</h3><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> <small>ソースの articulation_map を使用します。フリーズ中は再レンダーが必要です。</small></p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small></details><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
  <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div><small>フリーズ中は保存音声が固定されます。解除すると編集後の最初の再生時に音声を再計算します。</small>
- <hr><h3>挿入 FX</h3><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">この列を有効化</button><div id="insertList"></div><small>トラック挿入 → ミキサー → バス挿入 → マスターの順で処理します。試奏は挿入 FX を通りません。</small><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
+ <hr><h3>挿入 FX</h3><p><input id="chainName" maxlength="80" placeholder="チェーン名"><button id="saveChain">挿入列をライブラリに登録</button></p><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">この列を有効化</button><div id="insertList"></div><small>トラック挿入 → ミキサー → バス挿入 → マスターの順で処理します。試奏は挿入 FX を通りません。</small><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
  <div id="regions"></div>`,
   );
@@ -357,6 +365,7 @@ function soundPanel() {
   let select = $("plugins");
   instrumentPanel(target, current, select);
   voicePalette(target, current, index);
+  soundIndex(current, select);
   const choices = [null],
     art = $("artChoice");
   art.add(new Option("指定なし", "0"));
@@ -437,6 +446,7 @@ function soundPanel() {
             name === target.vst?.plugin,
           ),
         );
+      select.dispatchEvent(new Event("indexReady"));
       const reset = select.parentNode?.querySelector("#retryPlugin");
       if (!reset) return;
       select.onchange = () => (reset.hidden = !blocked.includes(select.value));

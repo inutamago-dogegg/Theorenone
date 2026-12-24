@@ -617,6 +617,41 @@ function insertPanel(target, current, select) {
         ? [v.io.source, v.io.tap, v.io.level, v.io.input, v.io.output]
         : []),
     ].join(" ");
+  $("saveChain").disabled = !rows.length;
+  $("saveChain").onclick = () => {
+    try {
+      current();
+      const name = $("chainName").value.trim();
+      if (!name) throw Error("チェーン名を入力してください");
+      const entries = getList("insertChains");
+      if (entries.some((c) => c.name === name))
+        throw Error("別のチェーン名を指定してください");
+      const effects = rows.map(({ row, ...v }) => v);
+      if (saveList("insertChains", [{ name, effects }, ...entries])) {
+        $("indexSearch").value = name;
+        $("soundIndex").open = true;
+        $("indexSearch").dispatchEvent(new Event("input"));
+      }
+    } catch (e) {
+      notice(e.message);
+    }
+  };
+  $("soundIndex").addEventListener("applyChain", ({ detail }) => {
+    current();
+    if (detail.effects.length + rows.length > 16)
+      return notice("挿入できるのは16段までです");
+    if (
+      edit((lines) =>
+        lines.splice(
+          prefix ? lines.length : target.end,
+          0,
+          ...detail.effects.map((v) => "  " + line(v)),
+        ),
+      )
+    )
+      soundPanel();
+    else notice($("status").textContent);
+  });
   async function configure(v) {
     try {
       current();
@@ -1014,4 +1049,332 @@ function voicePalette(target, current, index) {
       node.start();
       notice((id === "soundCandidate" ? "候補" : "現在の音色") + "を試聴中");
     });
+}
+
+// Store only measurements and labels. Files stay in the chosen folders.
+const indexedSounds = new Map();
+function soundIndex(current, plugins) {
+  const box = $("soundIndex"),
+    menu = $("indexMatches"),
+    search = $("indexSearch"),
+    report = $("indexReport");
+  let task,
+    visible = [],
+    preview,
+    db;
+  const compare = $("indexReference"),
+    references = getList("references").filter((r) => r.profile?.length === 4);
+  references.forEach((r, i) =>
+    compare.add(
+      new Option(
+        r.name + " " + (r.a / 44100).toFixed(2) + "秒 " + r.impression,
+        i,
+      ),
+    ),
+  );
+  compare.onchange = refresh;
+  function store() {
+    return (db ??= new Promise((resolve, reject) => {
+      const req = indexedDB.open("theorenone-sound-index", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("analysis");
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => resolve(req.result);
+    }));
+  }
+  async function record(key, value) {
+    const table = (await store())
+      .transaction("analysis", value === undefined ? "readonly" : "readwrite")
+      .objectStore("analysis");
+    return new Promise((resolve, reject) => {
+      const req =
+        value === undefined
+          ? table.get(key)
+          : value === null
+            ? table.delete(key)
+            : table.put(value, key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  const audio = /\.(wav|mp3|m4a|flac|ogg|opus|aac)$/i;
+  function show() {
+    const item = visible[menu.selectedIndex];
+    $("chainRemove").disabled = !item?.chain;
+    $("indexTags").value = item?.tags ?? "";
+    $("indexTags").disabled = $("indexSave").disabled = !item?.file;
+    $("indexListen").disabled = !audio.test(item?.path);
+    $("indexUse").disabled = !item;
+    $("indexUse").textContent = item?.chain
+      ? "挿入先の末尾に追加"
+      : item?.project
+        ? "プロジェクトを開く"
+        : audio.test(item?.path)
+          ? "現在位置に配置"
+          : "音源欄で選択";
+    $("indexInfo").textContent = item
+      ? [item.path, item.summary ?? "解析値なし", item.tags]
+          .filter(Boolean)
+          .join(" ／ ")
+      : "";
+  }
+  function refresh() {
+    if (!box.isConnected || box !== $("soundIndex")) return;
+    const terms = search.value.normalize("NFKC").toLowerCase().split(/\s+/);
+    const previous = visible[menu.selectedIndex]?.path;
+    visible = [];
+    menu.replaceChildren();
+    function add(item) {
+      const data = [item.path, item.tags, item.summary]
+        .join(" ")
+        .normalize("NFKC")
+        .toLowerCase();
+      if (terms.every((t) => data.includes(t))) {
+        menu.add(
+          new Option(item.path, visible.length, false, item.path === previous),
+        );
+        visible.push(item);
+      }
+    }
+    [...voices.map((name) => ({ name })), ...getList("voiceLibrary")].forEach(
+      ({ name, vst }, voice) =>
+        add({
+          voice,
+          path: "音色 / " + name + (vst ? " / " + vst.plugin : ""),
+        }),
+    );
+    for (const chain of getList("insertChains"))
+      add({
+        chain,
+        path: "FX / " + chain.name,
+        summary: chain.effects
+          .map((v) => v.plugin + (v.bypass ? " (無効)" : ""))
+          .join(" → "),
+      });
+    for (const option of plugins.options)
+      if (option.value)
+        add({ plugin: option.value, path: "VST3 / " + option.text });
+    if (compare.value === "") {
+      for (const item of indexedSounds.values()) add(item);
+    } else {
+      visible = [];
+      menu.replaceChildren();
+      const ref = references[+compare.value].profile;
+      const matches = [];
+      for (const item of indexedSounds.values()) {
+        if (!item.profile) continue;
+        const diff = item.profile.map((x, i) => x - ref[i]);
+        const label = diff
+          .map(
+            (d, i) =>
+              ["低域", "中域", "高域", "広がり"][i] +
+              (d > 0 ? "+" : "") +
+              Math.round(100 * d) +
+              "pt",
+          )
+          .join(" ");
+        matches.push({
+          ...item,
+          original: item,
+          summary: item.summary + " ／ 参考との差 " + label,
+          distance: Math.hypot(...diff),
+        });
+      }
+      matches.sort((a, b) => a.distance - b.distance).forEach(add);
+    }
+    if (menu.options.length && menu.selectedIndex < 0) menu.selectedIndex = 0;
+    show();
+  }
+  function stop() {
+    task?.abort();
+    task = null;
+    preview?.stop();
+    preview = null;
+  }
+  $("studio").addEventListener("close", stop, { once: true });
+  box.ontoggle = () => {
+    if (box.open) refresh();
+    else stop();
+  };
+  search.oninput = refresh;
+  menu.onchange = show;
+  $("indexStop").onclick = () => {
+    stop();
+    report.textContent = "停止しました";
+  };
+  function handle(id, fn) {
+    $(id).onclick = async () => {
+      try {
+        current();
+        await fn(visible[menu.selectedIndex]);
+      } catch (e) {
+        report.textContent = e.message;
+      }
+    };
+  }
+  $("indexFiles").onchange = (event) => {
+    stop();
+    for (const file of event.target.files) {
+      const path = file.webkitRelativePath || file.name;
+      const project = /\.(theo|theopack|midi?|musicxml|dawproject)$/i.test(
+        path,
+      );
+      if (!project && !audio.test(path) && !/\.(vstpreset|sf2)$/i.test(path))
+        continue;
+      const key = JSON.stringify([
+        "flux/2",
+        path,
+        file.size,
+        file.lastModified,
+      ]);
+      indexedSounds.set(path, { file, path, key, project });
+    }
+    event.target.value = "";
+    refresh();
+    $("indexAnalyze").click();
+  };
+  async function decode(file) {
+    if (file.size > 128 * 1024 * 1024) throw Error("解析サイズ上限超過");
+    return new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+      await file.arrayBuffer(),
+    );
+  }
+  handle("indexAnalyze", async () => {
+    stop();
+    const active = (task = new AbortController());
+    let done = 0,
+      hit = 0,
+      failed = 0;
+    for (const item of indexedSounds.values()) {
+      if (task !== active || !box.isConnected) return;
+      try {
+        const cached = await record(item.key);
+        if (cached) Object.assign(item, cached);
+        if (cached?.summary) hit++;
+        else if (audio.test(item.path)) {
+          if (playing) {
+            report.textContent =
+              "再生中は解析を休止します。停止後に再開してください";
+            return;
+          }
+          const buf = await decode(item.file);
+          if (task !== active || !box.isConnected) return;
+          const a = await analyzeClip(
+            buf,
+            0,
+            Math.min(buf.length, 44100 * 15),
+            active.signal,
+            null,
+            "energy",
+          );
+          if (task !== active) return;
+          item.profile = a.profile;
+          const top = Math.max(...a.envelope),
+            onset = a.envelope.findIndex((x) => x >= top * 0.1),
+            crest = a.envelope.indexOf(top);
+          const scale = (Math.min(15, buf.duration) * 1000) / a.envelope.length;
+          const decay = a.envelope.findIndex(
+            (x, i) => i > crest && x < top * 0.1,
+          );
+          item.summary = [
+            buf.duration.toFixed(2) + "秒",
+            top
+              ? "開始からピーク " + Math.round((crest - onset) * scale) + "ms"
+              : "無音",
+            decay > 0
+              ? "ピーク後−20dB " + Math.round((decay - crest) * scale) + "ms"
+              : "減衰不明",
+            a.root && a.confidence > 0.25 ? "推定 " + a.root : "音高不明",
+            a.bpm ? "推定 " + a.bpm + " BPM" : "拍不明",
+            "RMS " + (20 * Math.log10(a.rms + 1e-9)).toFixed(1) + " dBFS",
+            "広がり " + Math.round(a.width * 100) + "%",
+          ].join(" · ");
+          await record(item.key, {
+            summary: item.summary,
+            tags: item.tags,
+            profile: item.profile,
+          });
+        }
+      } catch (e) {
+        if (task !== active) return;
+        item.summary = e.message;
+        failed++;
+      }
+      if (task !== active) return;
+      report.textContent =
+        ++done +
+        " / " +
+        indexedSounds.size +
+        " 件　キャッシュ " +
+        hit +
+        " 件　解析失敗 " +
+        failed +
+        " 件";
+      if (done % 20 === 0) refresh();
+    }
+    refresh();
+  });
+  handle("indexSave", async (item) => {
+    item = item.original ?? item;
+    item.tags = $("indexTags").value;
+    const old = await record(item.key);
+    await record(item.key, { ...old, tags: item.tags });
+    refresh();
+  });
+  handle("indexClear", async () => {
+    stop();
+    for (const item of indexedSounds.values()) await record(item.key, null);
+    indexedSounds.clear();
+    refresh();
+    report.textContent = "選択したフォルダーの索引を解除しました";
+  });
+  handle("indexListen", async (item) => {
+    stop();
+    const active = (task = new AbortController());
+    const buf = await decode(item.file);
+    if (task !== active || !box.isConnected) return;
+    unlock();
+    await ctx.resume();
+    if (task !== active) return;
+    preview = ctx.createBufferSource();
+    preview.buffer = buf;
+    preview.connect(ctx.destination);
+    preview.start(0, 0, Math.min(15, buf.duration));
+  });
+  handle("chainRemove", (item) => {
+    if (
+      saveList(
+        "insertChains",
+        getList("insertChains").filter((c) => c.name !== item.chain.name),
+      )
+    )
+      refresh();
+  });
+  handle("indexUse", async (item) => {
+    stop();
+    if (item.chain) {
+      box.dispatchEvent(new CustomEvent("applyChain", { detail: item.chain }));
+    } else if (item.voice != null) {
+      $("soundSearch").value = "";
+      $("soundSearch").dispatchEvent(new Event("input"));
+      $("soundChoice").value = item.voice;
+      $("voicePalette").open = true;
+    } else if (item.plugin) {
+      plugins.value = item.plugin;
+      plugins.dispatchEvent(new Event("change"));
+    } else if (item.project) {
+      $("studio").close();
+      await openProjectFile(item.file);
+    } else if (audio.test(item.path)) {
+      await insertAudioFiles([item.file]);
+      soundPanel();
+    } else {
+      const input = $(/\.sf2$/i.test(item.path) ? "fontFile" : "preset"),
+        dt = new DataTransfer();
+      dt.items.add(item.file);
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change"));
+    }
+  });
+  plugins.addEventListener("indexReady", refresh);
+  refresh();
 }
