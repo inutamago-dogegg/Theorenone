@@ -411,6 +411,8 @@ function renderPanel() {
 <label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
   );
   model.tracks.forEach((t, i) => $("stem").add(new Option(t.name, i)));
+  for (let id of new Set(model.tracks.map((t) => t.route?.bus).filter(Boolean)))
+    $("stem").add(new Option("バス " + id, -2 - id));
   let range = (a, b) => {
     $("fromFrame").value = frame(a);
     $("toFrame").value = frame(b);
@@ -493,11 +495,39 @@ function renderPanel() {
       let id = +$("stem").value;
       for (let i of id === -2 ? model.tracks.map((_, i) => i) : [id]) {
         notice("書き出し中…");
-        let pick = (n) => i === -1 || n.track === i;
+        let pick = (n) =>
+          i === -1 ||
+          n.track === i ||
+          (i < -2 && model.tracks[n.track].route?.bus === -2 - i);
+        // Keep external sidechain keys audible to detectors only.
+        const keys = new Set(
+          plan.channels
+            .filter(pick)
+            .map((c) => c.sidechain)
+            .filter((x) => x != null),
+        );
+        const needed = (n) => pick(n) || keys.has(n.track);
+        let channels = plan.channels.slice();
+        for (let track of keys)
+          if (!pick({ track })) {
+            channels = channels.filter((c) => c.track !== track);
+            channels.push({
+              track,
+              lowpass: 22000,
+              drive: 0,
+              send: 0,
+              delay: 0,
+              mono: false,
+              invert: false,
+              bus_gain: 0,
+              automation: [],
+            });
+          }
         let wav = await request("wav", {
           ...plan,
-          notes: plan.notes.filter(pick),
-          regions: plan.regions.filter(pick),
+          channels,
+          notes: plan.notes.filter(needed),
+          regions: plan.regions.filter(needed),
         });
         let cut = wavBytes(b - a);
         new Uint8Array(cut, 44).set(
@@ -515,7 +545,11 @@ function renderPanel() {
         download(
           cut,
           "-" +
-            (i === -1 ? "mix" : model.tracks[i].name) +
+            (i === -1
+              ? "mix"
+              : i < -2
+                ? "bus" + (-2 - i)
+                : model.tracks[i].name) +
             "-" +
             a +
             "-" +
@@ -626,7 +660,13 @@ function fxPanel() {
     "ミキサー　/　" + tr.name,
     `
  <p>トラック → フィルター → ドライブ → 共通の残響・ディレイ → マスター</p>
- <div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
+ <fieldset><legend>出力経路</legend>
+<select id="busOut"><option value="0">マスター直結</option></select>
+音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
+<p>サイドチェイン <select id="sideKey"><option value="-">なし</option></select>
+減衰 % <input id="duckDepth" type="number" min="0" max="100"></p>
+<p id="routeInfo"></p><button id="routeApply">経路を反映</button></fieldset>
+<div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
  <p><button id="applyFx" class="hot">設定を反映</button> <button id="removeFx">FX を解除</button></p>
  <hr><h3>音量オートメーション</h3>
  <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> tick　
@@ -634,6 +674,55 @@ function fxPanel() {
  <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option></select>
  <button id="point">追加・更新</button></p><div id="autoList"></div>`,
   );
+  for (let i = 1; i <= 32; i++) $("busOut").add(new Option("バス " + i, i));
+  model.tracks.forEach((t) => {
+    if (t !== tr) $("sideKey").add(new Option(t.name, t.name));
+  });
+  $("sideKey").value = tr.route?.source ?? "-";
+  $("duckDepth").value = tr.route?.depth ?? 50;
+  $("busOut").value = tr.route?.bus ?? 0;
+  function routeInfo() {
+    let id = +$("busOut").value,
+      b = model.buses.get(id);
+    $("busGain").disabled = $("busMute").disabled = !id;
+    $("busGain").value = b?.gain ?? 100;
+    $("busMute").checked = !!b?.mute;
+    let inputs = model.tracks
+      .filter((t) => (t.route?.bus ?? 0) === id)
+      .map((t) => t.name);
+    $("routeInfo").textContent =
+      (inputs.join(" + ") || "未接続") +
+      " → " +
+      (id ? "バス " + id + " → " : "") +
+      "マスター" +
+      (b?.mute || b?.gain === 0 ? "　バスが無音です" : "");
+  }
+  $("busOut").onchange = routeInfo;
+  routeInfo();
+  click("routeApply", () => {
+    let id = +$("busOut").value,
+      b = model.buses.get(id);
+    let value = ["route", id, $("sideKey").value, $("duckDepth").value].join(
+      " ",
+    );
+    if (
+      edit((lines) => {
+        if (id) {
+          let text = [
+            "bus",
+            id,
+            $("busGain").value,
+            +$("busMute").checked,
+          ].join(" ");
+          if (b) patch(lines, b.row, text);
+          else lines.push(text);
+        }
+        if (tr.route) patch(lines, tr.route.row, value);
+        else lines.splice(tr.end, 0, "  " + value);
+      })
+    )
+      fxPanel();
+  });
   for (let [k, label] of Object.entries({
     lowpass: "ローパス Hz",
     drive: "ドライブ",

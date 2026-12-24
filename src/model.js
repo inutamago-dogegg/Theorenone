@@ -9,6 +9,7 @@ const voices = ["Keys", "Sine", "Pad", "Bass"];
 function parse(source) {
   let lines = source.split("\n"),
     tracks = [],
+    buses = new Map(),
     t,
     c,
     bpm,
@@ -239,6 +240,14 @@ function parse(source) {
         (t.zones ??= []).push(z);
       } else if (a[0] === "midi_channel" && a.length === 2) {
         t.midiChannel = num(a[1], 1, 16) - 1;
+      } else if (a[0] === "route" && a.length === 4) {
+        check(!t.route);
+        t.route = {
+          row,
+          bus: num(a[1], 0, 32),
+          source: a[2],
+          depth: num(a[3], 0, 100),
+        };
       } else if (a[0] === "fx" && a.length === 7) {
         check(!t.fx);
         t.fx = {
@@ -304,6 +313,10 @@ function parse(source) {
       denominator = Number(m[2]);
       check(!beats);
       beats = num(m[1], 1, 12);
+    } else if ((m = /^bus (\d+) (\d+) ([01])$/.exec(line))) {
+      let id = num(m[1], 1, 32);
+      check(!buses.has(id), "バス番号が重複しています");
+      buses.set(id, { row, gain: num(m[2], 0, 200), mute: m[3] === "1" });
     } else if ((m = /^track ([\wぁ-龥ー-]+) \{$/.exec(line))) {
       check(!tracks.some((x) => x.name === m[1]), "トラック名が重複しています");
       t = { name: m[1], row, clips: [], places: [] };
@@ -332,6 +345,18 @@ function parse(source) {
   end = arrangement.bars * bar;
   for (let g of progressions) g.events = progression(g.text, key, "close", bar);
   tracks.forEach((tr, track) => {
+    if (tr.route) {
+      let r = tr.route;
+      if (r.source !== "-") {
+        r.sidechain = tracks.findIndex((x) => x.name === r.source);
+        check(
+          r.sidechain >= 0 && r.sidechain !== track,
+          "サイドチェイン元を確認してください　" + tr.name,
+        );
+      }
+      let bus = buses.get(r.bus);
+      r.bus_gain = bus?.mute ? 0 : (bus?.gain ?? 100) / 100;
+    }
     let pattern = patterns.find((x) => x.name === tr.apply);
     if (tr.apply) check(pattern, "パターンが見つかりません");
     let emit = (n) => {
@@ -415,6 +440,7 @@ function parse(source) {
     keyRow,
     progressions,
     patterns,
+    buses,
     arrangement,
     lines,
     bar,
@@ -425,7 +451,7 @@ function parse(source) {
         (t.zones ?? []).map((z) => ({ ...z, track })),
       ),
       channels: tracks.flatMap((t, track) =>
-        t.fx || t.automation
+        t.fx || t.automation || t.route
           ? [
               {
                 track,
@@ -436,6 +462,7 @@ function parse(source) {
                 mono: false,
                 invert: false,
                 ...t.fx,
+                ...t.route,
                 automation: t.automation ?? [],
               },
             ]
