@@ -16,7 +16,19 @@ struct Note {
     pan: f32,
 }
 #[derive(Deserialize)]
+struct Tempo {
+    tick: u32,
+    us: u32,
+}
+fn four() -> u8 {
+    4
+}
+#[derive(Deserialize)]
 struct Plan {
+    #[serde(default = "four")]
+    denominator: u8,
+    #[serde(default)]
+    tempos: Vec<Tempo>,
     bpm: u32,
     beats: u8,
     end: u32,
@@ -26,6 +38,13 @@ impl Plan {
     fn valid(&self) -> bool {
         (30..=300).contains(&self.bpm)
             && (1..=12).contains(&self.beats)
+            && matches!(self.denominator, 2 | 4 | 8 | 16)
+            && self.tempos.len() <= 10000
+            && self
+                .tempos
+                .iter()
+                .all(|t| t.tick <= 20_000_000 && (200000..=2000000).contains(&t.us))
+            && self.tempos.windows(2).all(|t| t[0].tick < t[1].tick)
             && self.end <= 20_000_000
             && self.notes.len() <= 100000
             && self.notes.iter().all(|n| {
@@ -56,10 +75,22 @@ impl Plan {
                 })
                 .collect()
         };
-        smf.tracks.push(track(vec![
-            (0, Kind::Meta(Meta::Tempo((60000000 / self.bpm).into()))),
-            (0, Kind::Meta(Meta::TimeSignature(self.beats, 2, 24, 8))),
-        ]));
+        let mut conductor = vec![(
+            0,
+            Kind::Meta(Meta::TimeSignature(
+                self.beats,
+                self.denominator.ilog2() as u8,
+                24,
+                8,
+            )),
+        )];
+        if self.tempos.first().is_none_or(|t| t.tick != 0) {
+            conductor.push((0, Kind::Meta(Meta::Tempo((60000000 / self.bpm).into()))))
+        }
+        for t in self.tempos.iter().filter(|t| t.tick <= self.end) {
+            conductor.push((t.tick, Kind::Meta(Meta::Tempo(t.us.into()))))
+        }
+        smf.tracks.push(track(conductor));
         for id in 0..=self.notes.iter().map(|n| n.track).max().unwrap_or(0) {
             let mut events = vec![];
             for n in self.notes.iter().filter(|n| n.track == id) {
@@ -92,7 +123,15 @@ impl Plan {
     }
     fn wav(&self, from: u32, to: u32) -> Result<Vec<u8>, String> {
         const RATE: u32 = 44100;
-        let sample = |t: u32| (t as u64 * 60 * RATE as u64 / (self.bpm as u64 * 960)) as usize;
+        let mut points = vec![(0, 0u64, 60000000 / self.bpm)];
+        for t in &self.tempos {
+            let &(at, time, us) = points.last().unwrap();
+            points.push((t.tick, time + (t.tick - at) as u64 * us as u64, t.us));
+        }
+        let sample = |t: u32| {
+            let (at, time, us) = points[points.partition_point(|v| v.0 <= t) - 1];
+            (((time as u128 + (t - at) as u128 * us as u128) * RATE as u128) / 960000000) as usize
+        };
         let a = sample(from);
         let b = sample(to);
         if b <= a || b - a > RATE as usize * 900 {

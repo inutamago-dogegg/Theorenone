@@ -2,6 +2,8 @@ use super::*;
 fn fixture() -> Plan {
     Plan {
         bpm: 120,
+        denominator: 4,
+        tempos: vec![],
         beats: 4,
         end: 3840,
         notes: vec![Note {
@@ -47,4 +49,20 @@ fn reject_invalid_inputs() {
     p.bpm = 0;
     assert!(!p.valid());
     assert!(api("/wav", b"{}").is_err());
+}
+
+#[test]
+fn meter_and_tempo_changes() {
+    let mut p = fixture();
+    p.beats = 6;
+    p.denominator = 8;
+    p.tempos = vec![Tempo {
+        tick: 960,
+        us: 1000000,
+    }];
+    let data = import::read(&p.midi()).unwrap();
+    let read: serde_json::Value = serde_json::from_slice(&data).unwrap();
+    assert_eq!(read["denominator"], 8);
+    assert_eq!(read["tempos"][1]["us"], 1000000);
+    assert_eq!(p.wav(0, 1920).unwrap().len(), 44 + 66150 * 4);
 }

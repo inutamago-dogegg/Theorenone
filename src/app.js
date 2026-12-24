@@ -137,13 +137,17 @@ $("file").onchange = async (e) => {
     });
     if (!res.ok) throw Error(await res.text());
     const data = await res.json();
-    let lines = ["tempo " + data.bpm, "meter " + data.beats + "/4"];
+    let lines = [
+      "tempo " + data.bpm,
+      "meter " + data.beats + "/" + data.denominator,
+      ...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
+    ];
     data.tracks.forEach((notes, i) => {
       const end = notes.reduce(
         (t, n) => Math.max(t, n.start + n.len),
         data.end,
       );
-      let bars = Math.ceil(end / (960 * data.beats));
+      let bars = Math.ceil(end / ((3840 / data.denominator) * data.beats));
       let part = trackText("MIDI_" + (i + 1)).replace(
         "bars 4",
         "bars " +
@@ -157,7 +161,7 @@ $("file").onchange = async (e) => {
     parse(next);
     setSong(next, name);
     msg(
-      "MIDI 読込　音符・強さ・固定テンポ・拍子を反映。音色・CC・ペダルは対象外です",
+      "MIDI 読込　音符・強さ・テンポ変化・拍子を反映。音色・CC・ペダルは対象外です",
     );
   } catch (err) {
     msg(err.message);
@@ -265,7 +269,7 @@ async function start() {
     hi = loop ? p.stop : plan.end;
   if (tick < lo || tick >= hi) tick = lo;
   origin = Math.floor(tick);
-  speed = plan.bpm * 16;
+  speed = timeline(plan);
   anchor = null;
   let cursor = origin,
     when;
@@ -275,7 +279,7 @@ async function start() {
         await new Promise((r) => setTimeout(r, 60));
         continue;
       }
-      let to = Math.min(hi, cursor + Math.round(speed * 2));
+      let to = Math.min(hi, Math.round(speed.tick(speed.seconds(cursor) + 2)));
       let buffer = await ctx.decodeAudioData(
         await request("audio/" + cursor + "/" + to, {
           ...plan,
@@ -347,10 +351,13 @@ click("loop", () => {
 });
 function clock() {
   if (playing && anchor != null) {
-    tick = origin + Math.max(0, ctx.currentTime - anchor) * speed;
-    if (loop && tick >= p.stop)
-      tick = p.start + ((tick - p.start) % (p.stop - p.start));
-    else if (tick >= model.plan.end) {
+    let time = speed.seconds(origin) + Math.max(0, ctx.currentTime - anchor);
+    if (loop && time >= speed.seconds(p.stop)) {
+      let start = speed.seconds(p.start);
+      time = start + ((time - start) % (speed.seconds(p.stop) - start));
+    }
+    tick = speed.tick(time);
+    if (!loop && tick >= model.plan.end) {
       stop();
       tick = 0;
     }
@@ -372,9 +379,9 @@ function clock() {
   $("pos").textContent =
     pad(tick / model.bar + 1, 3) +
     "." +
-    pad((tick % model.bar) / 960 + 1, 2) +
+    pad((tick % model.bar) / (3840 / model.plan.denominator) + 1, 2) +
     "." +
-    pad(tick % 960, 3);
+    pad(tick % (3840 / model.plan.denominator), 3);
   $("songHead").style.left = 275 + (tick / model.bar) * 90 + "px";
   $("partHead").style.left = 54 + ((tick - p.start) / 960) * zoom + "px";
   $("partHead").hidden = tick < p.start || tick >= p.stop;
@@ -402,6 +409,8 @@ function draw() {
   c = p.clip;
   $("tempo").value = plan.bpm;
   $("meter").value = plan.beats;
+  $("den").value = plan.denominator;
+  $("tempoMap").textContent = "テンポ変化 " + plan.tempos.length;
   $("undo").disabled = !past.length || showA;
   $("redo").disabled = !future.length || showA;
   for (let id of ["a", "b", "accept", "cancel"])
@@ -410,7 +419,16 @@ function draw() {
     $(id).disabled = original !== null;
   $("a").classList.toggle("on", showA);
   $("b").classList.toggle("on", original !== null && !showA);
-  for (let id of ["add", "copy", "link", "code", "tempo", "meter"])
+  for (let id of [
+    "add",
+    "copy",
+    "link",
+    "code",
+    "tempo",
+    "meter",
+    "den",
+    "tempoMap",
+  ])
     $(id).disabled = showA;
   $("unlink").disabled =
     showA || tr.places.filter((x) => x.clip === c).length < 2;
@@ -505,7 +523,8 @@ function draw() {
       Math.round(
         ((e.clientX - arr.getBoundingClientRect().left - 275) / 90) *
           plan.beats,
-      ) * 960,
+      ) *
+        (3840 / plan.denominator),
     );
   inspect();
   piano(ruler);
@@ -601,12 +620,69 @@ click("unlink", () => {
   edit((lines) => fork(lines, p, unique()));
 });
 click("remove", () => edit((l) => l.splice(p.row, 1)));
-for (let id of ["tempo", "meter"])
-  $(id).onchange = (e) =>
-    replace(
-      model.lines.findIndex((l) => l.trim().startsWith(id + " ")),
-      id + " " + e.target.value + (id === "meter" ? "/4" : ""),
+
+$("meter").onchange = $("den").onchange = () =>
+  replace(
+    model.lines.findIndex((l) => l.trim().startsWith("meter ")),
+    "meter " + $("meter").value + "/" + $("den").value,
+  );
+$("tempo").onchange = () =>
+  edit((lines) => {
+    patch(
+      lines,
+      model.lines.findIndex((l) => l.trim().startsWith("tempo ")),
+      "tempo " + $("tempo").value,
     );
+    if (model.plan.tempos[0]?.tick === 0)
+      patch(lines, model.plan.tempos[0].row, "");
+  });
+function showPoints() {
+  $("points").replaceChildren();
+  for (let t of model.plan.tempos) {
+    let btn = document.createElement("button");
+    btn.textContent =
+      (1 + t.tick / model.bar).toFixed(2) +
+      " 小節　" +
+      (60000000 / t.us).toFixed(2) +
+      " BPM　×";
+    btn.onclick = () => {
+      replace(t.row, "");
+      showPoints();
+    };
+    $("points").append(btn);
+  }
+}
+click("tempoMap", () => {
+  $("atBar").value = 1 + Math.floor(tick / model.bar);
+  $("newBpm").value = model.plan.bpm;
+  showPoints();
+  $("map").showModal();
+});
+click("setTempo", () => {
+  let at = (Number($("atBar").value) - 1) * model.bar,
+    bpm = Number($("newBpm").value);
+  if (!Number.isInteger(at) || at < 0 || bpm < 30 || bpm > 300) return;
+  let point = model.plan.tempos.find((t) => t.tick >= at);
+  let text = "tempo_at " + at + " " + Math.round(60000000 / bpm);
+  edit((lines) => {
+    if (at === 0)
+      patch(
+        lines,
+        lines.findIndex((l) => l.trim().startsWith("tempo ")),
+        "tempo " + Math.round(bpm),
+      );
+    if (point?.tick === at) patch(lines, point.row, text);
+    else
+      lines.splice(
+        point?.row ??
+          (model.plan.tempos.at(-1)?.row + 1 || model.tracks[0].row),
+        0,
+        text,
+      );
+  });
+  showPoints();
+});
+
 click("minus", () => {
   zoom = Math.max(12, zoom * 0.75);
   draw();
@@ -723,7 +799,10 @@ function piano(ruler) {
   };
 }
 document.onkeydown = (e) => {
-  if ($("editor").open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))
+  if (
+    document.querySelector("dialog[open]") ||
+    /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
+  )
     return;
   let id =
     e.code === "Space"

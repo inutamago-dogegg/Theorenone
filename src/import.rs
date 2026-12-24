@@ -22,7 +22,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if resolution == 0 {
         return Err("PPQ が不正です".into());
     }
-    let mut bpm = None;
+    let mut tempos = BTreeMap::new();
     let mut beats = None;
     let mut tracks = vec![];
     let mut end = 0;
@@ -44,22 +44,19 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
                     if us.as_int() == 0 {
                         return Err("テンポが不正です".into());
                     }
-                    let value = (60_000_000.0 / us.as_int() as f64).round() as u32;
-                    if !(30..=300).contains(&value)
-                        || bpm.unwrap_or(120) != value && (tick > 0 || bpm.is_some())
-                    {
-                        return Err("単一テンポ 30〜300 BPM のみ読み込めます".into());
+                    if !(200000..=2000000).contains(&us.as_int()) {
+                        return Err("30〜300 BPM の範囲外です".into());
                     }
-                    bpm = Some(value)
+                    tempos.insert(tick, us.as_int());
                 }
                 Kind::Meta(Meta::TimeSignature(n, d, _, _)) => {
-                    if d != 2
+                    if !(1..=4).contains(&d)
                         || !(1..=12).contains(&n)
-                        || beats.unwrap_or(4) != n && (tick > 0 || beats.is_some())
+                        || beats.unwrap_or((4, 2)) != (n, d) && (tick > 0 || beats.is_some())
                     {
-                        return Err("固定拍子 1/4〜12/4 のみ読み込めます".into());
+                        return Err("拍子変更または非対応の拍子です".into());
                     }
-                    beats = Some(n)
+                    beats = Some((n, d))
                 }
                 Kind::Midi { channel, message } => {
                     let ch = channel.as_int();
@@ -100,5 +97,11 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if tracks.is_empty() {
         return Err("音符が見つかりません".into());
     }
-    Ok(serde_json::to_vec(&serde_json::json!({"tracks":tracks,"bpm":bpm.unwrap_or(120),"beats":beats.unwrap_or(4),"end":end})).unwrap())
+    let (beats, power) = beats.unwrap_or((4, 2));
+    let bpm = (60000000.0 / (*tempos.get(&0).unwrap_or(&500000) as f64)).round() as u32;
+    let tempos: Vec<_> = tempos
+        .into_iter()
+        .map(|(tick, us)| serde_json::json!({"tick":tick,"us":us}))
+        .collect();
+    Ok(serde_json::to_vec(&serde_json::json!({"tracks":tracks,"bpm":bpm,"beats":beats,"denominator":1u32<<power,"tempos":tempos,"end":end})).unwrap())
 }

@@ -15,10 +15,9 @@
       min-width: 980px;
       display: grid;
       height: 100vh;
-      grid-template-rows: 48px 60px minmax(160px, 28vh) 45px minmax(
-          180px,
-          1fr
-        ) 30px;
+      grid-template-rows:
+        48px 60px minmax(160px, 28vh) 45px minmax(180px, 1fr)
+        30px;
     }
     header,
     nav,
@@ -383,7 +382,13 @@
       type="number"
       min="1"
       max="12"
-    />/ 4
+    />/
+    <select id="den">
+      <option>2</option>
+      <option>4</option>
+      <option>8</option>
+      <option>16</option></select
+    ><button id="tempoMap">テンポ変化</button>
     <div class="spacer"></div>
     <button id="compare">比較を開始</button><button id="a">A</button
     ><button id="b">B</button><button id="accept">採用</button
@@ -416,6 +421,19 @@
     <div class="spacer"></div>
     <span id="count"></span>
   </footer>
+  <dialog id="map">
+    <h3>テンポ変化　・　四分音符基準</h3>
+    <div id="points"></div>
+    <p>
+      小節 <input id="atBar" type="number" min="1" /> BPM
+      <input type="number" id="newBpm" min="30" max="300" /><button
+        id="setTempo"
+      >
+        追加・変更
+      </button>
+      <button onclick="this.closest('dialog').close()">閉じる</button>
+    </p>
+  </dialog>
   <dialog id="editor">
     <h3>楽曲ソース</h3>
     <textarea spellcheck="false" id="source"></textarea>
