@@ -1,0 +1,61 @@
+const { chromium } = require("playwright"),
+  assert = require("node:assert/strict"),
+  fs = require("node:fs");
+(async () => {
+  const b = await chromium.launch({
+    channel: "msedge",
+    args: ["--mute-audio"],
+  });
+  try {
+    const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+    p.setDefaultTimeout(12000);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto("http://127.0.0.1:17846");
+    assert(
+      await p.evaluate(
+        () => $("inspect").scrollWidth === $("inspect").clientWidth,
+      ),
+    );
+    for (const [key, v] of [
+      ["gain", "94"],
+      ["pan", "-21"],
+    ]) {
+      await p.fill("#" + key + "Value", v);
+      await p.press("#" + key + "Value", "Enter");
+      assert.equal(await p.inputValue("#" + key), v);
+      await p.press("#" + key, "ArrowRight");
+      assert.equal(await p.inputValue("#" + key + "Value"), String(+v + 1));
+    }
+    await p.click("#newtrack");
+    await p.click("#copy");
+    await p.click("[data-view=All]");
+    const tiles = p.locator(".boardGrid>details");
+    assert.equal(await tiles.count(), 13);
+    for (const tile of await tiles.all()) {
+      await tile.locator(".zoomTile").click();
+      assert(await tile.locator(".tileBody").isVisible());
+      await tile.locator(".zoomTile").click();
+    }
+    await p.click("#chooseSample");
+    assert(await p.locator("#refFile").isVisible());
+    await p.click("[data-view=Arrange]");
+    for (const id of ["save", "midi", "wav"]) {
+      const [download] = await Promise.all([
+        p.waitForEvent("download"),
+        p.click("#" + id),
+      ]);
+      const data = fs.readFileSync(await download.path());
+      if (id === "save") assert(data.toString().includes("mix 95 -20"));
+      else
+        assert.equal(
+          data.toString("ascii", 0, 4),
+          id === "midi" ? "MThd" : "RIFF",
+        );
+    }
+    assert.deepEqual(errors, []);
+    console.log("inspector, 13 panels and file exports OK");
+  } finally {
+    await b.close();
+  }
+})();

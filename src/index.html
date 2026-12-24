@@ -1070,6 +1070,263 @@
     #studio .dockHandle button.dockPosition {
       min-width: 32px;
     }
+    :root body button {
+      border-radius: 4px;
+      font-weight: 500;
+      transition:
+        background-color 0.1s,
+        border-color 0.1s;
+    }
+    :root body button:hover:not(:disabled) {
+      text-decoration: none;
+      filter: none;
+      background-color: color-mix(in srgb, var(--accent) 10%, var(--raised));
+      border-color: var(--accent);
+      color: var(--ink);
+    }
+    :root body button:is(.hot, .on):hover:not(:disabled) {
+      background: var(--accent);
+      color: var(--on);
+    }
+    :root body button:disabled {
+      cursor: default;
+    }
+    :root body input[type="range"] {
+      height: 26px;
+      appearance: none;
+      border: none;
+      box-shadow: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      cursor: pointer;
+      vertical-align: middle;
+      min-width: 0;
+      --fill: 0%;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(
+        to right,
+        var(--accent) var(--fill),
+        var(--edge) var(--fill)
+      );
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none;
+      margin-top: -5px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--panel);
+      box-shadow: 0 0 0 1px var(--accent);
+    }
+    input[type="range"]:active::-webkit-slider-thumb {
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+    #inspect {
+      padding: 0;
+      box-shadow: none;
+      border-right: 1px solid var(--edge);
+      font-size: 12px;
+      scrollbar-width: thin;
+    }
+    .inspectBlock {
+      padding: 10px 13px;
+      display: grid;
+      gap: 7px;
+      border-bottom: 1px solid var(--edge);
+    }
+    .inspectHead,
+    .trackFooter {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 650;
+    }
+    .inspectHead button,
+    .trackFooter button:last-child {
+      margin-left: auto;
+    }
+    #inspect :is(.inspectHead, .trackFooter) button {
+      background: transparent;
+      border-color: transparent;
+      color: var(--muted);
+      padding: 3px 5px;
+    }
+    #inspect :is(.inspectHead, .trackFooter) button:hover {
+      color: var(--accent);
+      background: var(--surface);
+    }
+    #inspect :is(#del, #deleteTrack):enabled:hover {
+      color: var(--alert);
+    }
+    .trackFields,
+    .clipFields,
+    .noteFields,
+    .trackActions,
+    .fader {
+      display: grid;
+      gap: 7px;
+      align-items: center;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .noteFields,
+    .trackActions {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #inspect :is(input, select) {
+      width: 100%;
+      min-width: 0;
+      font-weight: 500;
+    }
+    #inspect :is(input:not([type="range"]), select) {
+      padding: 5px 6px;
+      border-radius: 3px;
+    }
+    #inspect input[type="number"] {
+      text-align: right;
+    }
+    #inspect .trackActions button {
+      padding: 6px 0;
+      white-space: nowrap;
+    }
+    #inspect label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    #inspect label input {
+      margin-top: 4px;
+      color: var(--ink);
+    }
+    .fader {
+      grid-template-columns: 32px 1fr 53px;
+      gap: 11px;
+    }
+    .noteEditor {
+      border-left: 3px solid var(--accent);
+      padding-left: 10px;
+    }
+    .noteEditor strong {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--accent);
+    }
+    #clipName {
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: var(--muted);
+    }
+    #clipLinks:empty {
+      display: none;
+    }
+    #studio :is(.tileBody, details, div) {
+      overflow-wrap: anywhere;
+    }
+    #studio :is(input, select, button) {
+      margin-block: 2px;
+    }
+    #studio p {
+      line-height: 1.65;
+      margin: 9px 0;
+    }
+    #studio :is(h3, h4) {
+      margin: 16px 0 7px;
+      font-size: 14px;
+    }
+    #studio :is(input[type="number"], output) {
+      font-variant-numeric: tabular-nums;
+    }
+    #studio #knobs p {
+      display: grid;
+      align-items: center;
+      grid-template-columns: 90px minmax(55px, 1fr) 48px;
+      gap: 8px;
+    }
+    #knobs input[type="range"] {
+      width: 100%;
+    }
+    #knobs output {
+      text-align: right;
+    }
+    #studio .tileBody {
+      font-size: 13px;
+    }
+    #studio button {
+      padding: 5px 8px;
+    }
+    #studio .tileBody > h3:first-child {
+      margin-top: 0;
+    }
+    #studio hr {
+      border: 0;
+      border-top: 1px solid var(--edge);
+      margin: 14px 0;
+    }
+    .sectionLinks {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    #studio .sectionLinks button {
+      background: transparent;
+      color: var(--accent);
+      border: 0;
+      border-bottom: 1px solid var(--edge);
+      border-radius: 0;
+    }
+    :root body button:hover:not(:disabled):focus-visible,
+    :root body nav button:hover:not(:disabled) {
+      text-decoration: underline;
+    }
+    .chordFields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 12px;
+      margin-bottom: 8px;
+    }
+    .chordFields label {
+      display: grid;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .chordFields :is(select, input) {
+      width: 100%;
+      min-width: 0;
+    }
+    #stepRows button:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+    }
+    #stepRows button:nth-child(4n + 6) {
+      margin-left: 6px;
+    }
+    #studio #stepRows button[data-step] {
+      padding: 4px;
+      border-color: transparent;
+      font-weight: bold;
+      background: var(--surface);
+    }
+    #studio #stepRows button[data-step="x"] {
+      background: color-mix(in srgb, var(--accent) 36%, var(--panel));
+    }
+    #studio #stepRows button[data-step="X"] {
+      background: var(--accent);
+      color: var(--on);
+    }
+    #studio #stepRows button[data-step="o"] {
+      border-color: var(--accent);
+    }
+    #studio #stepRows button[data-step]:hover {
+      border-color: var(--ink);
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>

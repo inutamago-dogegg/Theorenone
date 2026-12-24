@@ -255,14 +255,14 @@ async function recoveryPanel() {
   panel(
     "プロジェクト・復旧",
     `
- <p><button id="pack" class="hot">音声素材をまとめて保存</button> <button id="checkFiles">依存素材を確認</button></p>
- <label>不足素材をフォルダから照合 <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
+ <p><button id="pack" class="hot">素材を含めて保存</button> <button id="checkFiles">不足素材を確認</button></p>
+ <label>フォルダーから探す <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
  <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
- <details><summary>この曲で未使用の素材と定義</summary><p>取り込み記録がある音声と未配置のクリップ、未参照の音色定義を表示します。素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
+ <details><summary>この曲で未使用の素材と定義</summary><p>素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
  <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
  <button id="rescue" hidden>破損した自動保存のソースを取り出す</button>
- <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">名前を付けて保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div>`,
+ <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div>`,
   );
   let song = model;
   if (packageAudio) {
@@ -794,7 +794,7 @@ function metaPanel() {
   const target = tr;
   panel(
     "トラック情報　／　" + target.name,
-    '<p>表示名 <input id="metaName" maxlength="80"> 色 <input type="color" id="metaColor"></p><p>役割 <input id="metaRole" maxlength="160"></p><label>制作メモ<textarea id="metaMemo" maxlength="4096" style="height:130px"></textarea></label><p><button id="saveMeta">適用</button> <button id="clearMeta">初期状態に戻す</button></p>',
+    '<p>表示名 <input id="metaName" maxlength="80"> 色 <input type="color" id="metaColor"></p><p>役割 <input id="metaRole" maxlength="160"></p><label>制作メモ<textarea id="metaMemo" maxlength="4096" style="height:130px"></textarea></label><p><button id="saveMeta" class="hot">保存</button> <button id="clearMeta">初期化</button></p>',
   );
   $("metaName").value = target.meta?.display_name ?? "";
   $("metaRole").value = target.meta?.role ?? "";

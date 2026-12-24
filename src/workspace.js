@@ -98,7 +98,7 @@ function renderLog() {
 function diagnostics() {
   panel(
     "コンソール",
-    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">機器を選択</button></p><p>再生レート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
+    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>試奏のみ・録音なし</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
   );
   devicePanel();
   hardwarePanel();
@@ -260,11 +260,11 @@ function mixView() {
     strip.innerHTML =
       "<b>" +
       t.name +
-      '</b><p></p><div class="stripMeters"><meter aria-label="左ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter><meter aria-label="右ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter></div><small>VOLUME</small><p><input aria-label="音量" type="range" min="0" max="150" value="' +
+      '</b><p></p><div class="stripMeters"><meter aria-label="左ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter><meter aria-label="右ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter></div><small>音量</small><p><input aria-label="音量" type="range" min="0" max="150" value="' +
       t.gain +
       '"><output>' +
       t.gain +
-      '</output></p><small>PAN</small><p><input aria-label="定位" type="range" min="-100" max="100" value="' +
+      '</output></p><small>定位</small><p><input aria-label="定位" type="range" min="-100" max="100" value="' +
       t.pan +
       '"><output>' +
       t.pan +
@@ -276,6 +276,7 @@ function mixView() {
     strip.querySelector("p").textContent =
       t.vst?.plugin ?? (t.zones ? "Sampler" : voices[t.voice]);
     strip.querySelectorAll("input").forEach((slider, k) => {
+      paintFader(slider);
       slider.oninput = () => (slider.nextSibling.value = slider.value);
       slider.onchange = () => mix(t, { [k ? "pan" : "gain"]: +slider.value });
     });
@@ -567,7 +568,11 @@ function revealTile(name) {
   if (!tile) return;
   const content = $("tile-" + name);
   if (content) collectPanel(content);
-  d.querySelector(".maxTile")?.classList.remove("maxTile");
+  const expanded = d.querySelector(".maxTile");
+  if (expanded) {
+    expanded.classList.remove("maxTile");
+    expanded.querySelector(".zoomTile").textContent = "拡大";
+  }
   tile.open = true;
   tile.firstElementChild.focus();
   tile.scrollIntoView({ block: "nearest" });

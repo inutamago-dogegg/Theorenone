@@ -918,55 +918,40 @@ function draw(selectionOnly = false) {
 }
 function inspect() {
   let n = c.notes.find((x) => (x.key ?? x.row) === selected);
-  $("inspect").innerHTML =
-    "<small>TRACK　/　" +
-    (ti + 1) +
-    '</small><div class="panel"><input size="12" id="rename" value="' +
-    tr.name +
-    '"><select id="voice" title="内蔵合成音源">' +
-    voices.map((v) => "<option>" + v + "</option>").join("") +
-    "</select></div>" +
-    '<button id="metaEdit">役割・色</button><button id="fx">FX</button><button id="harmony">コード進行</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
-    ["gain", "pan"]
-      .map(
-        (k, i) =>
-          '<div class="panel">' +
-          (i ? "定位" : "音量") +
-          '<input type="range" min="' +
-          (i ? -100 : 0) +
-          '" max="' +
-          (i ? 100 : 150) +
-          '" id="' +
-          k +
-          '" value="' +
-          tr[k] +
-          '"><output>' +
-          tr[k] +
-          "</output></div>",
-      )
-      .join("") +
-    '<hr><small>CLIP</small><div class="panel">開始<input type="number" id="bar" value="' +
-    Math.floor(p.bar) +
-    '">長さ<input type="number" id="bars" value="' +
-    c.bars +
-    '">小節</div>' +
-    (c.generated
-      ? "<small>関数と同期中</small>"
-      : c.origin
-        ? '<small>同期解除</small> <button id="resync">再同期を比較</button> <button id="independent">由来を外す</button>'
-        : "") +
-    '<button id="transform">配置の変換</button><button id="deleteTrack">トラック削除</button><hr><small>NOTE</small><div class="panel">' +
-    (n
-      ? label(n.pitch) +
-        '　強さ<input type="number" id="vel" value="' +
-        n.vel +
-        '"> ずれ ms<input id="noteOffset" type="number" min="-2000" max="2000" value="' +
-        (n.offsetMs ?? 0) +
-        '"> セント<input id="noteCents" type="number" min="-1200" max="1200" step="any" value="' +
-        (n.cents ?? 0) +
-        '"><button id="del">削除</button>'
-      : "ノートを選択して強さを調整") +
-    "</div>";
+  const inspector = $("inspect");
+  const previous = inspector.dataset.target;
+  inspector.dataset.target = JSON.stringify([ti, pi, !!n]);
+  inspector.innerHTML = `
+${
+  n
+    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">ノート <strong>${label(n.pitch)}</strong><button id="del">削除</button></div>
+<div class="noteFields"><label>強さ<input type="number" id="vel" value="${n.vel}"></label>
+<label>ずれ (ms)<input id="noteOffset" type="number" min="-2000" max="2000" value="${n.offsetMs ?? 0}"></label>
+<label>音程 (cent)<input id="noteCents" type="number" min="-1200" max="1200" step="any" value="${n.cents ?? 0}"></label></div></div>`
+    : ""
+}
+<div class="inspectBlock">
+<div class="inspectHead">トラック ${String(ti + 1).padStart(2, "0")}<button id="metaEdit">表示名・色</button></div>
+<div class="trackFields"><input id="rename" aria-label="トラック名"><select id="voice" aria-label="内蔵音色">${voices.map((v) => "<option>" + v + "</option>").join("")}</select></div>
+${["gain", "pan"]
+  .map(
+    (
+      key,
+      i,
+    ) => `<div class="fader"><label for="${key}">${i ? "定位" : "音量"}</label>
+<input type="range" id="${key}" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}">
+<input type="number" id="${key}Value" aria-label="${i ? "定位" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
+  )
+  .join("")}
+<div class="trackActions"><button id="sound">音源</button><button id="fx">エフェクト</button><button id="harmony">コード進行</button></div></div>
+<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
+<div class="clipFields"><label>開始小節<input type="number" id="bar" value="${Math.floor(p.bar)}"></label><label>長さ (小節)<input type="number" id="bars" value="${c.bars}"></label></div>
+<div id="clipLinks"></div>
+${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
+<div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラック削除</button></div>`;
+  $("rename").value = tr.name;
+  $("clipName").textContent = c.name;
+  if (previous !== inspector.dataset.target) inspector.scrollTop = 0;
   if (c.origin) {
     $("resync").disabled = original !== null;
     click("independent", () => replace(c.originRow, ""));
@@ -1007,7 +992,7 @@ function inspect() {
         draw();
       }
     };
-    $("inspect").prepend(local);
+    $("clipLinks").append(local);
     if (p.overrides) {
       const promote = document.createElement("button");
       promote.textContent = "共有元へ反映";
@@ -1078,7 +1063,25 @@ function inspect() {
       }
     });
   for (let k of ["gain", "pan"]) {
-    $(k).oninput = (e) => (e.target.nextSibling.value = e.target.value);
+    const field = $(k + "Value"),
+      slider = $(k);
+    paintFader(slider);
+    slider.oninput = () => (field.value = slider.value);
+    field.onchange = () => {
+      if (!field.value || !field.checkValidity()) {
+        field.value = slider.value;
+        return;
+      }
+      slider.value = field.value;
+      mix(tr, { [k]: +field.value });
+    };
+    field.onkeydown = (e) => {
+      if (e.key === "Enter") field.blur();
+      if (e.key === "Escape") {
+        field.value = slider.value;
+        field.blur();
+      }
+    };
     $(k).onchange = (e) => mix(tr, { [k]: Number(e.target.value) });
   }
   $("bar").onchange = (e) => replace(p.row, placeText(p, e.target.value));
@@ -1514,3 +1517,14 @@ if (localStorage.pendingComparison) {
     msg("比較案の復旧に失敗しました。確定版を開きました");
   }
 }
+
+function paintFader(el) {
+  if (!el.matches?.('input[type="range"]')) return;
+  const min = Number(el.min || 0),
+    max = Number(el.max || 100);
+  el.style.setProperty(
+    "--fill",
+    ((el.valueAsNumber - min) / (max - min || 1)) * 100 + "%",
+  );
+}
+document.addEventListener("input", (e) => paintFader(e.target), true);
