@@ -91,7 +91,9 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         }
         reason
     };
-    let editor = args["action"] == "editor" || args["action"] == "effect";
+    let editor = args["action"] == "insert_editor"
+        || args["action"] == "editor"
+        || args["action"] == "effect";
     let python = worker_python()?;
     let mut child = Command::new(python)
         .args(["-I", "-X", "utf8", "-c", include_str!("plugin.py")])

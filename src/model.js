@@ -548,6 +548,20 @@ function parse(source) {
           stretch: num(a[9] ?? 100, 25, 400),
           shift: num(a[10] ?? 0, -24, 24),
         });
+      } else if (a[0] === "insert" && a.length === 4) {
+        const plugin = decodeURIComponent(a[1]);
+        check(
+          plugin.toLowerCase().endsWith(".vst3") &&
+            plugin.length <= 256 &&
+            /^[a-f0-9]{32}$/.test(a[2]) &&
+            (t.inserts?.length ?? 0) < 16,
+        );
+        (t.inserts ??= []).push({
+          plugin,
+          state: a[2],
+          bypass: !!num(a[3], 0, 1),
+          row,
+        });
       } else if (a[0] === "vst_point" && a.length === 5) {
         const id = decodeURIComponent(a[1]),
           param = decodeURIComponent(a[2]);
@@ -774,6 +788,7 @@ function parse(source) {
           ? { ...t.vst, channel: t.midiChannel ?? 0, parameters: t.parameters }
           : null,
       ),
+      inserts: tracks.map((t) => t.inserts ?? []),
       freezes: tracks.map((t) => t.vst?.freeze ?? null),
       midi_channels: tracks.map((t, i) => t.midiChannel ?? i % 16),
       zones: tracks.flatMap((t, track) =>

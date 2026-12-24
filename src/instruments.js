@@ -9,6 +9,11 @@ function enableInstrument(v) {
   enabledStates.add(stateKey(v));
 }
 async function prepareInstruments(plan) {
+  const prepared = await renderVoices(plan);
+  if (!prepared.inserts?.some((chain) => chain.length)) return prepared;
+  return processInserts(prepared);
+}
+async function renderVoices(plan) {
   if (!plan.instruments?.some(Boolean)) return plan;
   let next = {
     ...plan,
@@ -238,5 +243,180 @@ function instrumentPanel(target, current, select) {
     } catch (e) {
       notice(e.message);
     }
+  });
+}
+
+const insertCache = new Map(),
+  insertLatencies = new Map();
+async function processInserts(plan) {
+  const next = {
+    ...plan,
+    notes: plan.notes.slice(),
+    regions: plan.regions.slice(),
+    inserts: [],
+  };
+  for (const [track, rows] of plan.inserts.entries()) {
+    const chain = rows.filter((e) => !e.bypass);
+    if (!chain.length || ["all", "source", String(track)].includes(safeMode))
+      continue;
+    const onTrack = (n) => n.track === track;
+    const notes = plan.notes.filter((n) => onTrack(n) && !n.frozen),
+      regions = plan.regions.filter(onTrack);
+    if (!notes.length && !regions.length) continue;
+    if (chain.some((v) => !enabledStates.has(stateKey(v))))
+      throw Error(
+        "音源・素材からトラック " +
+          (track + 1) +
+          " の挿入 FX を有効化してください",
+      );
+    const input = {
+      ...plan,
+      original: "",
+      notes,
+      regions,
+      zones: plan.zones.filter(onTrack),
+      channels: [],
+      inserts: [],
+      instruments: [],
+    };
+    const cacheKey = JSON.stringify([input, chain.map(stateKey)]);
+    let task = insertCache.get(cacheKey);
+    if (!task) {
+      task = (async () => {
+        const pcm = await request("strip", input);
+        const frames = (pcm.byteLength - 44) / 4;
+        const res = await fetch("/asset", { method: "POST", body: pcm });
+        if (!res.ok) throw Error(await res.text());
+        let id = await res.text();
+        for (const v of chain) {
+          const step = await plugin({
+            action: "insert",
+            plugin: v.plugin,
+            state: v.state,
+            source: id,
+          });
+          if (step.result.frames !== frames)
+            throw Error("FX 処理前後の長さが異なります");
+          insertLatencies.set(v.state, step.result.latency);
+          id = step.id;
+        }
+        return {
+          id,
+          length: frames,
+          offset: 0,
+          start: 0,
+          track,
+          gain: 1,
+          pan: 0,
+        };
+      })();
+      insertCache.set(cacheKey, task);
+      if (insertCache.size > 16)
+        insertCache.delete(insertCache.keys().next().value);
+    }
+    try {
+      const rendered = await task;
+      next.notes = next.notes.filter((n) => !onTrack(n));
+      next.regions = next.regions.filter((n) => !onTrack(n));
+      next.regions.push(rendered);
+    } catch (e) {
+      insertCache.delete(cacheKey);
+      throw e;
+    }
+  }
+  return next;
+}
+function insertPanel(target, current, select) {
+  const rows = target.inserts ?? [],
+    holder = $("insertList");
+  const line = (v) =>
+    ["insert", encodeURIComponent(v.plugin), v.state, +v.bypass].join(" ");
+  async function configure(v) {
+    try {
+      current();
+      const name = v?.plugin ?? select.value;
+      if (!name) throw Error("VST3 を選択してください");
+      notice("エフェクトの設定後にプラグイン画面を閉じてください");
+      const step = await plugin({
+        action: "insert_editor",
+        plugin: name,
+        state: v?.state ?? "",
+      });
+      current();
+      const entry = {
+        plugin: name,
+        state: step.id,
+        bypass: v?.bypass ?? false,
+      };
+      enableInstrument(entry);
+      insertLatencies.set(entry.state, step.result.latency);
+      if (v) replace(v.row, line(entry));
+      else edit((l) => l.splice(target.end, 0, "  " + line(entry)));
+      soundPanel();
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  click("addInsert", () => configure(null));
+  $("enableInserts").disabled = !rows.length;
+  click("enableInserts", () => {
+    try {
+      current();
+      rows.forEach(enableInstrument);
+      refresh();
+      soundPanel();
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  rows.forEach((v, i) => {
+    const el = document.createElement("p");
+    const delay = insertLatencies.get(v.state);
+    el.textContent =
+      i +
+      1 +
+      "　" +
+      v.plugin +
+      "　" +
+      (enabledStates.has(stateKey(v)) ? "" : "未有効　") +
+      (delay == null ? "" : "報告値 " + delay + " samples　");
+    function btn(text, fn, disabled = false) {
+      const b = document.createElement("button");
+      b.textContent = text;
+      b.disabled = disabled;
+      b.onclick = () => {
+        try {
+          current();
+          fn();
+        } catch (e) {
+          notice(e.message);
+        }
+      };
+      el.append(b);
+    }
+    btn("設定", () => configure(v));
+    btn(v.bypass ? "復帰" : "バイパス", () => {
+      replace(v.row, line({ ...v, bypass: !v.bypass }));
+      soundPanel();
+    });
+    for (const dir of [-1, 1]) {
+      const other = rows[i + dir];
+      btn(
+        dir < 0 ? "↑" : "↓",
+        () => {
+          edit((l) => {
+            patch(l, v.row, line(other));
+            patch(l, other.row, line(v));
+          });
+          soundPanel();
+        },
+        !other,
+      );
+    }
+    btn("削除", () => {
+      replace(v.row, "");
+      soundPanel();
+    });
+    holder.append(el);
   });
 }

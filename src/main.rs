@@ -250,6 +250,15 @@ impl Plan {
         self.render_pcm(from, to, false)
     }
     fn render_pcm(&self, from: u32, to: u32, measure: bool) -> Result<Vec<u8>, String> {
+        self.render_output(from, to, measure, false)
+    }
+    fn render_output(
+        &self,
+        from: u32,
+        to: u32,
+        measure: bool,
+        strip: bool,
+    ) -> Result<Vec<u8>, String> {
         const RATE: u32 = 44100;
         let mut points = vec![(0, 0u64, 60000000 / self.bpm)];
         for t in &self.tempos {
@@ -370,7 +379,8 @@ impl Plan {
                 levels.push((base.saturating_sub(a), std::mem::take(&mut mixer.peaks)));
             }
             for &v in buf[a.saturating_sub(base)..stop - base].iter().flatten() {
-                writer.write_sample((v.tanh() * 32767.) as i16).unwrap()
+                let signal = if strip { v.clamp(-1., 1.) } else { v.tanh() };
+                writer.write_sample((signal * 32767.) as i16).unwrap()
             }
         }
         writer.finalize().unwrap();
@@ -416,6 +426,7 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         "/midi" => p.midi(),
         "/midi0" => p.single_track(),
         "/wav" => p.wav(0, p.end),
+        "/strip" => p.render_output(0, p.end, false, true),
         _ => {
             let mut parts = path.split('/');
             if parts.nth(1) != Some("audio") {

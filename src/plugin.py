@@ -43,13 +43,15 @@ def execute():
     if params["action"] == "save_preset":
         settings["preset"] = base64.b64encode(plugin.preset_data).decode("ascii")
         return settings
-    if params["action"] in ("editor", "effect"):
+    if params["action"] in ("insert","insert_editor") and plugin.is_instrument:
+        raise ValueError("Select an effect plug-in")
+    if params["action"] in ("editor", "effect","insert_editor"):
         if params["action"] == "effect" and plugin.is_instrument:
             raise ValueError("Select an effect plug-in")
 
         plugin.show_editor()
     (root / (key + ".state")).write_bytes(plugin.raw_state)
-    if params["action"] == "effect":
+    if params["action"] in ("effect","insert"):
         source = params["source"]
         if not re.fullmatch("[a-f0-9]{32}", source):
             raise ValueError("Invalid asset ID")
@@ -57,7 +59,18 @@ def execute():
             if audio.getnchannels() != 2 or audio.getsampwidth() != 2 or audio.getframerate() != 44100:
                 raise ValueError("Expected stereo 16-bit 44.1 kHz PCM")
             samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2").reshape(-1,2).T.astype("float32") / 32768
-        data = plugin.process(samples, 44100, buffer_size=512)
+        # Pedalboard removes the reported latency when processing a complete buffer.
+        # Flush the delay line with silence, then trim once to the project clock.
+        frames = samples.shape[1]
+        latency = max(0, int(plugin.reported_latency_samples))
+        if latency > 441000:
+            raise ValueError("Plugin latency exceeds 10 seconds")
+        data = plugin.process(np.pad(samples, ((0, 0), (0, latency + 512))), 44100, buffer_size=512)
+        if data.shape[1] < frames:
+            raise ValueError("Effect did not return enough samples")
+        data = data[:, :frames]
+        settings["latency"] = int(plugin.reported_latency_samples)
+        settings["frames"] = frames
         with wave.open(str(root / (key + ".wav")), "wb") as out:
             out.setparams((2, 2, 44100, 0, "NONE", ""))
             out.writeframes((np.clip(data.T, -1, 1) * 32767).astype("<i2").tobytes())

@@ -120,7 +120,7 @@ function soundPanel() {
  <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
  <h3>VST3 楽器</h3><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
  <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div><small>フリーズ中は保存音声が固定されます。解除すると編集後の最初の再生時に音声を再計算します。</small>
- <hr><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
+ <hr><h3>トラック挿入 FX</h3><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">この列を有効化</button><div id="insertList"></div><small>上から順に処理して内蔵ミキサーへ送ります。試奏は挿入 FX を通りません。</small><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
  <div id="regions"></div>`,
   );
@@ -240,6 +240,7 @@ function soundPanel() {
   });
   let select = $("plugins");
   instrumentPanel(target, current, select);
+  insertPanel(target, current, select);
   let available = (tr.regions ?? []).filter((r) => r.id !== tr.vst?.freeze);
   for (let r of available)
     $("fxSource").add(new Option(r.id.slice(0, 8), r.id));
