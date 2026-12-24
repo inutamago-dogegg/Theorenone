@@ -1,0 +1,24 @@
+const {chromium}=require('playwright'),path=require('node:path'),fs=require("node:fs"),assert=require('node:assert/strict')
+;(async()=>{
+ const b=await chromium.launch({channel:'msedge',args:['--mute-audio']})
+ try{
+ const p=await b.newPage()
+ p.setDefaultTimeout(240000)
+ const dir=process.argv[2]
+ await p.goto("http://127.0.0.1:17846")
+ await p.setInputFiles("#file",path.join(process.env.LOCALAPPDATA,"Theorenone","validation","layers.theo"))
+ await p.waitForFunction(()=>model.tracks.length===16)
+ await p.click('#render')
+ await p.selectOption('#exportRate','48000')
+ await p.fill('#fromFrame','96000')
+ await p.fill('#toFrame','576000')
+ await p.check('#gameIntro')
+ const [d]=await Promise.all([p.waitForEvent('download'),p.click('#gameZip')])
+ await d.saveAs(path.join(dir,"game.zip"))
+ await p.fill('#fromFrame','0')
+ const [full]=await Promise.all([p.waitForEvent("download"),p.click("#bounce")])
+ await full.saveAs(path.join(dir,"reference.wav"))
+ assert.equal(fs.statSync(path.join(dir,'reference.wav')).size,44+576000*4)
+ console.log('game export OK')
+ }finally{await b.close()}
+})()
