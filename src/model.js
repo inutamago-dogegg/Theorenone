@@ -375,6 +375,17 @@ function parse(source) {
           source: a[2],
           depth: num(a[3], 0, 100),
         };
+      } else if (a[0] === "tone" && a.length === 9) {
+        check(!t.tone);
+        t.tone = {
+          row,
+          eq: a.slice(1, 4).map((v) => num(v, -18, 18)),
+          threshold: num(a[4], -60, 0),
+          ratio: num(a[5], 1, 20),
+          attack: num(a[6], 1, 200),
+          release: num(a[7], 5, 2000),
+          makeup: num(a[8], -12, 24),
+        };
       } else if (a[0] === "fx" && a.length === 7) {
         check(!t.fx);
         t.fx = {
@@ -630,7 +641,7 @@ function parse(source) {
         (t.zones ?? []).map((z) => ({ ...z, track })),
       ),
       channels: tracks.flatMap((t, track) =>
-        t.fx || t.automation || t.route
+        t.fx || t.tone || t.automation || t.route
           ? [
               {
                 track,
@@ -640,6 +651,7 @@ function parse(source) {
                 delay: 0,
                 mono: false,
                 invert: false,
+                tone: t.tone,
                 ...t.fx,
                 ...t.route,
                 automation: t.automation ?? [],

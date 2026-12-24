@@ -20,6 +20,7 @@ pub struct Channel {
     depth: u8,
     #[serde(default)]
     sidechain: Option<u8>,
+    tone: Option<Tone>,
     lowpass: u16,
     drive: u8,
     send: u8,
@@ -31,6 +32,7 @@ pub struct Channel {
 impl Channel {
     pub fn valid(&self) -> bool {
         (0.0..=2.0).contains(&self.bus_gain)
+            && self.tone.as_ref().is_none_or(Tone::valid)
             && self.depth <= 100
             && self.sidechain != Some(self.track)
             && self.lowpass >= 20
@@ -60,6 +62,7 @@ impl Channel {
 }
 struct Strip<'a> {
     config: &'a Channel,
+    shaping: Shaping,
     filter: Frame,
     envelope: f32,
     duck: Vec<f32>,
@@ -95,6 +98,7 @@ impl<'a> Mixer<'a> {
                 .iter()
                 .map(|config| Strip {
                     config,
+                    shaping: Shaping::default(),
                     filter: [0.; 2],
                     envelope: 0.,
                     duck: if config.sidechain.is_some() {
@@ -154,6 +158,7 @@ impl<'a> Mixer<'a> {
                 .find(|s| s.config.track as usize == i)
             {
                 let c = strip.config;
+                let gains = c.tone.as_ref().map(Tone::gains);
                 let alpha = if c.lowpass == 22000 {
                     1.
                 } else {
@@ -184,6 +189,11 @@ impl<'a> Mixer<'a> {
                         if drive != 0. {
                             *x = (*x * (1. + drive * 5.)).tanh()
                         }
+                    }
+                    if let Some(g) = gains {
+                        strip.shaping.apply(frame, g);
+                    }
+                    for (k, x) in frame.iter_mut().enumerate() {
                         *x *= c.bus_gain * strip.duck.get(j).copied().unwrap_or(1.);
                         wet[j][k] += *x * send;
                         echo[j][k] += *x * delay;
@@ -240,4 +250,105 @@ fn muted_key_controls_bus_independently_of_strip_order() {
         assert!(out[0][0] > 0.23 && out[0][0] < 0.25);
         assert_eq!(out[1023], [0.0625; 2]);
     }
+}
+
+#[derive(Deserialize)]
+struct Tone {
+    eq: [i8; 3],
+    threshold: i8,
+    ratio: u8,
+    attack: u16,
+    release: u16,
+    makeup: i8,
+}
+impl Tone {
+    fn valid(&self) -> bool {
+        self.eq.iter().all(|v| (-18..=18).contains(v))
+            && (-60..=0).contains(&self.threshold)
+            && (1..=20).contains(&self.ratio)
+            && (1..=200).contains(&self.attack)
+            && (5..=2000).contains(&self.release)
+            && (-12..=24).contains(&self.makeup)
+    }
+    fn gains(&self) -> Gains {
+        let amp = |db: i8| 10f32.powf(db as f32 / 20.);
+        let slew = |ms: u16| 1. - (-1. / (44.1 * ms as f32)).exp();
+        Gains {
+            eq: self.eq.map(amp),
+            threshold: amp(self.threshold),
+            slope: 1. / self.ratio as f32 - 1.,
+            attack: slew(self.attack),
+            release: slew(self.release),
+            makeup: amp(self.makeup),
+        }
+    }
+}
+#[derive(Clone, Copy)]
+struct Gains {
+    eq: [f32; 3],
+    threshold: f32,
+    slope: f32,
+    attack: f32,
+    release: f32,
+    makeup: f32,
+}
+#[derive(Default)]
+struct Shaping {
+    low: Frame,
+    mid: Frame,
+    reduction: f32,
+}
+impl Shaping {
+    fn apply(&mut self, frame: &mut Frame, g: Gains) {
+        // Complementary first-order bands split at 200 Hz and 4 kHz.
+        for (i, x) in frame.iter_mut().enumerate() {
+            self.low[i] += 0.028093 * (*x - self.low[i]);
+            self.mid[i] += 0.43442 * (*x - self.mid[i]);
+            *x = *x * g.eq[2]
+                + self.mid[i] * (g.eq[1] - g.eq[2])
+                + self.low[i] * (g.eq[0] - g.eq[1]);
+        }
+        let peak = frame[0].abs().max(frame[1].abs());
+        let target = if peak > g.threshold {
+            1. - (peak / g.threshold).powf(g.slope)
+        } else {
+            0.
+        };
+        self.reduction += (target - self.reduction)
+            * if target > self.reduction {
+                g.attack
+            } else {
+                g.release
+            };
+        for x in frame {
+            *x *= (1. - self.reduction) * g.makeup;
+        }
+    }
+}
+#[test]
+fn stereo_compression_and_eq() {
+    let mut s = Shaping::default();
+    let mut t = Tone {
+        eq: [0; 3],
+        threshold: -20,
+        ratio: 2,
+        attack: 1,
+        release: 50,
+        makeup: 0,
+    };
+    let mut out = [0.; 2];
+    for _ in 0..2048 {
+        out = [1., 0.25];
+        s.apply(&mut out, t.gains());
+    }
+    assert!((out[0] - 0.31623).abs() < 0.001);
+    assert_eq!(out[0], 4. * out[1]);
+    t.eq = [-6, 0, 0];
+    t.ratio = 1;
+    let mut s = Shaping::default();
+    for _ in 0..2048 {
+        out = [1., 0.];
+        s.apply(&mut out, t.gains());
+    }
+    assert!((out[0] - 0.50119).abs() < 0.001);
 }
