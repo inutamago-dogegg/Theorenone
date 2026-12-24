@@ -8,10 +8,17 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
   await p.goto('http://127.0.0.1:17846')
   await p.setInputFiles('#file',path.join(process.env.LOCALAPPDATA,'Theorenone','validation','roundtrip.theo'))
   await p.waitForFunction(()=>model.plan.notes.length===2076)
+  await p.evaluate(()=>update(src+'\n'+trackText('Test2')+'\n'+trackText('Test3')))
   await p.selectOption('#workspace','Mix')
   await p.evaluate(()=>seek(Math.min(...model.plan.notes.map(n=>n.start))))
-  await p.click('#play')
-  await p.waitForFunction(()=>Array.from(document.querySelectorAll('.stripMeters meter')).some(x=>x.value>-50))
+  await p.evaluate(()=>{
+ model.plan.end=model.plan.notes[0].start+7680;model.plan.notes=model.plan.notes.filter(n=>n.start<model.plan.end);
+ model.plan.notes=model.plan.notes.map(n=>({...n,track:2}))
+ model.plan.outputFx={0:[{native:true,plugin:"gain",state:-3,bypass:false}]}
+ plugin=async data=>({id:data.source,result:{frames:((await request("asset/"+data.source,{})).byteLength-44)/4}})
+ })
+ await p.click('#play')
+  await p.waitForFunction(()=>Array.from(document.querySelectorAll('.stripMeters')[2].children).some(x=>x.value>-50))
   await p.evaluate(()=>stop())
   await p.waitForFunction(()=>Array.from(document.querySelectorAll('.stripMeters meter')).every(x=>x.value===-60))
   assert.deepEqual(errors,[])

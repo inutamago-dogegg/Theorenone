@@ -111,7 +111,7 @@ node tests/exchange.cjs
 
 ### 挿入 FX と生成クリップ
 
-音源・素材の挿入先でトラック、Bus 1〜32、Master を選びます。各列は最大16段です。トラック内には `processor gain -3 0`、トップレベルには `output_fx 0 processor limiter -1 0` の形で記録します。出力先 0 は Master、最後の 1 はバイパスです。処理には Python の Pedalboard が必要です。各段の受け渡しは 44.1 kHz、ステレオ、16 bit PCM です。入力が飽和しないように前段を調整してください。バスやマスターに挿入すると事前に合成するため、再生時の個別メーターは合成後の代表トラックに集約されます。
+音源・素材の挿入先でトラック、Bus 1〜32、Master を選びます。各列は最大16段です。トラック内には `processor gain -3 0`、トップレベルには `output_fx 0 processor limiter -1 0` の形で記録します。出力先 0 は Master、最後の 1 はバイパスです。処理には Python の Pedalboard が必要です。各段の受け渡しは 44.1 kHz、ステレオ、16 bit PCM です。入力が飽和しないように前段を調整してください。個別メーターはバス・マスター挿入前の各トラックを表示します。
 
 生成関数では `event(pitch, ticks, velocity)`、`rest(ticks)`、`sequence(list)`、`parallel(list)` で長さと重なりを制御します。四分音符は960 tickです。構造体と列挙型は `struct Item { label: String, value: Pitch }`、`enum Mode { Fixed, Free }` のように一行で宣言します。リストには `map(items, |x| x.value)` のように一引数のラムダ式を渡せます。
 
