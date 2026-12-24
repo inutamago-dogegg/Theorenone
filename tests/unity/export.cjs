@@ -19,9 +19,9 @@ for(let i=0;i<2;i++){
 await save('markers','loop.json')
 await p.keyboard.press('Escape')
 for(let name of ['Compose','Reference','Sound','Mix','Code','AI','Arrange']){
- await p.selectOption('#workspace',name)
+ await p.click('[data-view="'+name+'"]')
  await p.waitForTimeout(150)
- require('node:assert/strict').equal(await p.inputValue('#workspace'),name);console.log(name,await p.evaluate(()=>[$('workspace').value,document.querySelector('dialog[open]')?.id,$('roll').clientWidth,document.body.scrollWidth]))
+ require('node:assert/strict').equal(await p.getAttribute("#workspace","data-active"),name);console.log(name,await p.evaluate(()=>[$('workspace').value,document.querySelector('dialog[open]')?.id,$('roll').clientWidth,document.body.scrollWidth]))
 }
 }finally{await browser.close()}
 })()

@@ -12,7 +12,7 @@ const { chromium } = require("playwright"),
     p.on("pageerror", (e) => errors.push(e.message + " " + e.stack));
 
     await p.goto("http://127.0.0.1:17846");
-    await p.selectOption("#workspace", "All");
+    await p.click('[data-view="All"]');
     await p.waitForTimeout(400);
     assert.deepEqual(errors, []);
     assert.equal(await p.locator(".boardGrid>details[open]").count(), 13);
@@ -47,8 +47,8 @@ const { chromium } = require("playwright"),
     );
     await p.click("#dualCode");
     assert(await p.isVisible("#editor"));
-    await p.selectOption("#workspace", "Arrange");
-    await p.selectOption("#workspace", "All");
+    await p.click('[data-view="Arrange"]');
+    await p.click('[data-view="All"]');
     await p.reload();
     await p.waitForSelector(".boardGrid");
     assert.equal(await p.locator(".boardGrid>details[open]").count(), 12);

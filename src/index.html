@@ -16,7 +16,7 @@
       display: grid;
       height: 100vh;
       grid-template-rows:
-        48px 60px minmax(160px, 28vh) 45px minmax(180px, 1fr)
+        40px 36px 50px minmax(135px, 25vh) 40px minmax(180px, 1fr)
         30px;
     }
     header,
@@ -417,7 +417,7 @@
     }
     dialog.docked {
       position: fixed;
-      inset: 108px 0 30px auto;
+      inset: 126px 0 30px auto;
       width: min(var(--dockWidth), 45vw);
       height: auto;
       max-height: none;
@@ -479,7 +479,7 @@
       margin-inline: 0;
     }
     .splitDock:has(.floating) dialog.docked:not(.floating) {
-      top: 108px !important;
+      top: 126px !important;
       bottom: 30px !important;
     }
     dialog.docked .panel {
@@ -661,7 +661,7 @@
       outline: 2px dashed currentColor;
       outline-offset: 2px;
     }
-    [data-theme]
+    :root
       :is(
         header,
         footer,
@@ -675,7 +675,7 @@
       background: var(--panel);
       color: var(--ink);
     }
-    [data-theme]
+    :root
       :is(
         button,
         select,
@@ -690,38 +690,38 @@
       border-color: var(--edge);
       accent-color: var(--accent);
     }
-    [data-theme] :is(button.on, .hot, .row button.on, .row.active) {
+    :root :is(button.on, .hot, .row button.on, .row.active) {
       background: var(--accent);
       color: var(--on);
     }
-    [data-theme] .row.active small {
+    :root .row.active small {
       color: inherit;
     }
-    [data-theme] .clip {
+    :root .clip {
       background: color-mix(in srgb, var(--color) 20%, var(--panel));
       color: var(--ink);
     }
-    [data-theme] .clip.active {
+    :root .clip.active {
       outline-color: var(--ink);
     }
-    [data-theme] .roleColor .note:not(.sel) {
+    :root .roleColor .note:not(.sel) {
       color: var(--on);
     }
-    [data-theme] .note.sel {
+    :root .note.sel {
       background: var(--ink);
       color: var(--surface);
       outline: 2px solid var(--accent);
     }
-    [data-theme] .head {
+    :root .head {
       background: var(--ink);
     }
-    [data-theme] .head:before {
+    :root .head:before {
       border-top-color: var(--ink);
     }
-    [data-theme] #status[data-level="Warning"] {
+    :root #status[data-level="Warning"] {
       color: var(--warning);
     }
-    [data-theme] #status[data-level="Error"] {
+    :root #status[data-level="Error"] {
       color: var(--alert);
     }
     #themeSettings {
@@ -737,7 +737,7 @@
     }
     .splitDock:not(:has(#editor[open])) #studio.docked,
     .splitDock:not(:has(#studio[open])) #editor.docked {
-      top: 108px;
+      top: 126px;
       bottom: 30px;
     }
 
@@ -764,7 +764,7 @@
         [data-dock-mode="columns"]
       ):has(#studio[open]):has(#editor[open]):not(:has(.floating))
       dialog.docked:not(.wide) {
-      top: 108px !important;
+      top: 126px !important;
       bottom: 30px !important;
     }
     .splitDock[data-dock-mode="panel"]:has(#studio[open]):not(:has(.floating))
@@ -802,7 +802,7 @@
 
     #studio.board[open]:not(.floating):not(.detached) {
       position: fixed;
-      inset: 100px 8px 8px;
+      inset: 126px 0 30px;
       width: auto;
       height: auto;
       max-width: none;
@@ -878,35 +878,192 @@
       font-weight: bold;
       text-decoration: underline;
     }
+
+    :root:not([data-theme]) {
+      --surface: #dce1e6;
+      --panel: #f5f7fa;
+      --raised: #fff;
+      --ink: #172635;
+      --edge: #b8c3ce;
+      --accent: #096764;
+      --on: white;
+      --muted: #485967;
+      --lead: #1465a0;
+      --backing: #226d65;
+      --alert: #af2838;
+      --warning: #865800;
+    }
+    body :is(button, select, input, dialog, .clip, .row, .note, textarea) {
+      border-radius: 2px;
+      box-shadow: none;
+    }
+    body :is(nav, .tools, .dockHandle) {
+      background: var(--surface);
+      border-bottom: 1px solid var(--edge);
+    }
+    body strong i {
+      background: var(--accent);
+    }
+    #workspace {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      margin: 0 1px;
+      padding: 0 12px;
+      background: var(--panel);
+      color: var(--ink);
+      border-block: 1px solid var(--edge);
+    }
+    #workspace button {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: inherit;
+      padding: 0 14px;
+      height: auto;
+      font-size: 13px;
+    }
+    #workspace button:hover {
+      background: var(--surface);
+      text-decoration: none;
+    }
+    #workspace button[aria-pressed="true"] {
+      box-shadow: inset 0 -3px var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    #workspace span {
+      margin: auto 4px auto 14px;
+      border-left: 1px solid var(--edge);
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    #workspace button:last-child {
+      margin-left: auto;
+    }
+    dialog.docked .dockHandle {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      position: sticky;
+      top: -15px;
+      z-index: 5;
+    }
+    .dockHandle button {
+      padding: 3px 7px;
+      font-size: 12px;
+    }
+    #studio.docked > button[style*="float"] {
+      display: none;
+    }
+    #studio h2 {
+      font-size: 17px;
+      margin: 8px 0 14px;
+    }
+    #studio.board .boardGrid {
+      gap: 1px;
+      background: var(--edge);
+      align-items: stretch;
+      margin-top: 10px;
+    }
+    #studio.board .boardGrid > details {
+      background: var(--panel);
+      border: none;
+      border-radius: 0;
+      padding: 0;
+    }
+    .boardGrid > details > summary {
+      background: var(--surface);
+      overflow-wrap: anywhere;
+      min-height: 38px;
+    }
+    .boardGrid > details > .tileBody {
+      padding: 10px;
+    }
+    #studio.board .dockHandle > :is(.dockPosition, .expandDock) {
+      display: none;
+    }
+    body:has(#studio.board[open]:not(.floating)),
+    body.bottomDock:not(.splitDock):has(dialog.docked[open]:not(.floating)) {
+      & > section,
+      & > .tools {
+        margin-inline: 0;
+      }
+    }
+    body.bottomDock:not(.splitDock)
+      dialog.docked:not(.wide, .floating, .board, .detached) {
+      inset: calc(126px + max(135px, 25vh)) 0 30px;
+      width: auto;
+      border-left: 0;
+      border-top: 1px solid var(--edge);
+    }
+    #studio:has(#prompt):not(.board)
+      > :is(h2, div:not(.dockHandle), details, p) {
+      max-width: 780px;
+      margin-inline: auto;
+    }
+    #prompt {
+      width: 100%;
+      height: 38px;
+      font-size: 15px;
+    }
+    .requestLine {
+      display: flex;
+      gap: 6px;
+      align-items: stretch;
+      margin: 10px 0;
+    }
+    .requestLine button {
+      white-space: nowrap;
+      height: auto;
+    }
+    #studio .examples button {
+      background: transparent;
+      border: 0;
+      color: var(--accent);
+      padding: 4px;
+    }
+    #answer:empty,
+    #notice:empty,
+    #changes:empty {
+      display: none;
+    }
+    #studio details:not([data-name]) {
+      border-top: 1px solid var(--edge);
+      padding-block: 9px;
+      margin-top: 10px;
+    }
+    summary {
+      cursor: pointer;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>
-    <select id="workspace" aria-label="ワークスペース">
-      <option>Arrange</option>
-      <option>Compose</option>
-      <option>Reference</option>
-      <option>Sound</option>
-      <option>Mix</option>
-      <option>Code</option>
-      <option>AI</option>
-      <option value="All">全パネル</option>
-    </select>
     <div class="spacer"></div>
     <button id="appearance">設定</button
-    ><button id="recovery">復旧・梱包</button
-    ><button id="library">ライブラリ</button
+    ><button id="recovery">プロジェクト</button
     ><input id="title" value="Untitled" aria-label="曲名" /><button id="fresh">
       新規</button
-    ><button id="open">開く / MIDI</button
+    ><button id="open">開く</button
     ><input
       hidden
       id="file"
       type="file"
       accept=".musicxml,.xml,.theo,.theopack,.dawproject,.txt,.mid,.midi"
-    /><button id="save">保存</button><button id="code">〈〉 ソース</button
-    ><button id="midi">MIDI ↓</button
+    /><button id="save">保存</button><button id="midi">MIDI ↓</button
     ><button id="wav" class="hot">WAV 書き出し</button>
   </header>
+  <div id="workspace" role="group" aria-label="作業画面">
+    <button data-view="Arrange">ピアノロール</button
+    ><button data-view="Mix">ミキサー</button><span>ツール</span
+    ><button data-view="Compose">コード進行</button
+    ><button data-view="Sound">音源</button
+    ><button id="library" data-view="Reference">参考曲</button
+    ><button id="code" data-view="Code">ソース</button
+    ><button id="control" data-view="AI">AI編集</button
+    ><button data-view="All">全パネル</button>
+  </div>
   <nav>
     <button id="undo">↶</button><button id="redo">↷</button
     ><button id="home">|◀</button><button id="play">▶</button
@@ -932,20 +1089,19 @@
       <option>16</option></select
     ><button id="tempoMap">テンポ変化</button>
     <div class="spacer"></div>
-    <button id="control">AI 承認あり</button
-    ><button id="compare">比較を開始</button><button id="a">A</button
-    ><button id="b">B</button><button id="accept">採用</button
+    <button id="compare">A/B 比較</button><button id="a">A 原案</button
+    ><button id="b">B 変更後</button><button id="accept">採用</button
     ><button id="cancel">破棄</button>
   </nav>
   <section>
     <div id="timeline"><div id="arr"></div></div>
   </section>
   <div class="tools">
-    <small>PIANO ROLL</small><b id="part"></b
-    ><button id="locate">再生位置へ</button><button id="steps">ステップ</button
-    ><button id="structure">構成</button><button id="add">＋ 空白</button
-    ><button id="link">共有配置</button><button id="copy">複製配置</button
-    ><button id="unlink">独立化</button><button id="remove">配置削除</button>
+    <b id="part"></b><button id="locate">再生位置へ</button
+    ><button id="steps">ステップ</button><button id="structure">構成</button
+    ><button id="add">＋ クリップ</button><button id="link">共有配置</button
+    ><button id="copy">複製配置</button><button id="unlink">独立化</button
+    ><button id="remove">配置削除</button>
     <div class="spacer"></div>
     グリッド<select id="snap">
       <option>1/4</option>
@@ -961,9 +1117,7 @@
     <div id="roll"><div id="grid"></div></div>
   </section>
   <footer>
-    <span id="status"
-      >空白をクリックで入力　・　ドラッグで移動、右端で長さ変更　・　右クリックで削除</span
-    >
+    <span id="status"></span>
     <div class="spacer"></div>
     <div style="display: grid">
       <meter
@@ -1031,7 +1185,7 @@
         <option value="moon">月白</option>
       </select></label
     >
-    <p>選択すると画面全体でプレビューします。</p>
+
     <button id="applyTheme" class="hot">適用</button
     ><button id="cancelTheme">キャンセル</button
     ><button id="recoverPanels">別窓を回収</button

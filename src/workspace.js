@@ -27,9 +27,7 @@ function separatePanel(d, button) {
   }
   const child = window.open("", "_blank", "popup,width=620,height=720");
   if (!child)
-    return msg(
-      "別ウィンドウを開けません。パネルを閉じて開き直してください",
-    );
+    return msg("別ウィンドウを開けません。パネルを閉じて開き直してください");
   const doc = child.document;
   doc.title =
     "Theorenone · " + (d.id === "editor" ? "Code" : $("workspace").value);
@@ -344,13 +342,13 @@ function showPanel(d) {
   let bar = document.createElement("div");
   bar.className = "dockHandle";
   bar.innerHTML =
-    "<button>⇄ 左右</button> <button>拡大</button> <button>収納</button>";
+    "<button class=dockPosition>左</button><button class=dockPosition>右</button><button class=dockPosition>下</button><button class=expandDock>拡大</button><button>閉じる</button>";
   d.prepend(bar);
-  let [side, max, hide] = bar.children;
+  let [left, right, bottom, max, hide] = bar.children;
   if (d.id === "studio") {
     let btn = document.createElement("button");
     btn.id = "dualCode";
-    btn.textContent = "＋ Code";
+    btn.textContent = "＋ ソース";
     btn.onclick = () => {
       if ($("editor").open) $("editor").close();
       else openSplit();
@@ -388,7 +386,7 @@ function showPanel(d) {
     ["stack", "上下"],
     ["columns", "左右分割"],
     ["panel", "タブ · 操作"],
-    ["source", "タブ · Code"],
+    ["source", "タブ · ソース"],
   ])
     arrangement.add(new Option(text, id));
   arrangement.value = document.body.dataset.dockMode || "stack";
@@ -415,11 +413,15 @@ function showPanel(d) {
   d.onpointerup = () => {
     if (d.classList.contains("floating")) saveLayout();
   };
-  side.onclick = () => {
-    floatPanel(d, null);
-    document.body.classList.toggle("leftDock");
-    saveLayout();
-  };
+  for (const button of [left, right, bottom])
+    button.onclick = () => {
+      floatPanel(d, null);
+      d.classList.remove("wide");
+      document.body.classList.toggle("leftDock", button === left);
+      document.body.classList.toggle("bottomDock", button === bottom);
+      localStorage.dockPosition = button.textContent;
+      saveLayout();
+    };
   max.onclick = () => {
     floatPanel(d, null);
     d.classList.toggle("wide");
@@ -494,8 +496,8 @@ function showPanel(d) {
     collectPanel(d);
     if (document.body.classList.contains("splitDock")) {
       document.body.classList.remove("splitDock");
-      if (d.id === "studio" && $("editor").open) $("workspace").value = "Code";
-      if ($("dualCode")) $("dualCode").textContent = "＋ Code";
+      if (d.id === "studio" && $("editor").open) markView("Code");
+      if ($("dualCode")) $("dualCode").textContent = "＋ ソース";
       saveLayout();
     }
     floatPanel(d, null);
@@ -505,8 +507,7 @@ function showPanel(d) {
     d.classList.remove("wide", "docked");
     if (!document.querySelector("dialog.docked[open]")) {
       document.body.classList.remove("withDock");
-      if (!document.body.classList.contains("mixView"))
-        $("workspace").value = "Arrange";
+      markView(baseView());
       saveLayout();
     }
   };
@@ -523,8 +524,10 @@ function saveLayout() {
       ]),
     ),
     name: $("workspace").value,
+    mix: baseView() === "Mix",
     split: document.body.classList.contains("splitDock"),
     at: document.body.style.getPropertyValue("--splitAt"),
+    bottom: document.body.classList.contains("bottomDock"),
     left: document.body.classList.contains("leftDock"),
     width: document.body.style.getPropertyValue("--dockWidth"),
   });
@@ -605,7 +608,7 @@ function boardTools(grid, tile, label, contents) {
   const pop = document.createElement("button"),
     max = document.createElement("button");
   pop.textContent = "別窓";
-  max.textContent = "拡大";
+  max.textContent = tile.classList.contains("maxTile") ? "戻す" : "拡大";
   pop.className = "popTile";
   max.className = "zoomTile";
   pop.onclick = (e) => {
@@ -666,16 +669,29 @@ function syncBoard() {
 function allPanels() {
   const d = $("studio");
   d.replaceChildren();
+  d.classList.remove("reviewWide");
   d.classList.add("board");
   const grid = document.createElement("div");
   grid.className = "boardGrid";
   const selector = document.createElement("select");
   selector.id = "boardTrack";
   selector.setAttribute("aria-label", "編集するトラックと配置");
-  d.append(selector, grid);
+  const reset = document.createElement("button");
+  reset.textContent = "すべて開く";
+  reset.onclick = () => {
+    for (const t of grid.children) {
+      t.open = true;
+      t.classList.remove("maxTile");
+      t.querySelector(".zoomTile").textContent = "拡大";
+    }
+    d.scrollTop = 0;
+  };
+  d.append(selector, reset, grid);
   d.addEventListener(
     "close",
     () => {
+      if (!grid.isConnected) return;
+      reset.remove();
       if (!d.open) d.classList.remove("board");
       for (const { d: part } of [...panelWindows.values()])
         if (part.classList.contains("tileBody")) collectPanel(part);
@@ -685,6 +701,7 @@ function allPanels() {
     { once: true },
   );
   showPanel(d);
+  d.scrollTop = 0;
   for (const open of [
     harmonyPanel,
     structurePanel,
@@ -708,6 +725,20 @@ function allPanels() {
     if (tile) grid.append(tile);
   }
 }
+function markView(name) {
+  const group = $("workspace");
+  group.value = group.dataset.active = name;
+  for (const button of group.querySelectorAll("[data-view]"))
+    button.setAttribute(
+      "aria-pressed",
+      String(
+        button.dataset.view === name || button.dataset.view === baseView(),
+      ),
+    );
+}
+function baseView() {
+  return document.body.classList.contains("mixView") ? "Mix" : "Arrange";
+}
 function workspace(name) {
   collectPanels();
   if ($("studio").classList.contains("board")) {
@@ -719,15 +750,21 @@ function workspace(name) {
     d.close();
     d.onclose?.();
   }
-  document.body.classList.toggle("mixView", name === "Mix");
-  $("workspace").value = name;
-  if (name === "Mix") mixView();
+  if (["Mix", "Arrange"].includes(name))
+    document.body.classList.toggle("mixView", name === "Mix");
+  document.body.classList.toggle(
+    "bottomDock",
+    localStorage.dockPosition === "下" ||
+      (!localStorage.dockPosition && name === "AI"),
+  );
+  markView(name);
+  if (baseView() === "Mix") mixView();
   let open = {
     All: allPanels,
     Compose: harmonyPanel,
     Reference: referencePanel,
     Sound: soundPanel,
-    Code: () => $("code").click(),
+    Code: openSource,
     AI: controlPanel,
   }[name];
   if (open) {
@@ -788,14 +825,22 @@ function initWorkspace() {
   click("resetLayout", () => {
     collectPanels();
     document.body.dataset.dockMode = "stack";
-    document.body.classList.remove("leftDock");
+    document.body.classList.remove("leftDock", "bottomDock");
+    delete localStorage.dockPosition;
     for (const name of ["--dockWidth", "--splitAt"])
       document.body.style.removeProperty(name);
     workspace("Arrange");
   });
   click("console", diagnostics);
   navigator.mediaDevices?.addEventListener("devicechange", checkSpeakers);
-  $("workspace").onchange = (e) => workspace(e.target.value);
+  markView(baseView());
+  for (const button of $("workspace").querySelectorAll("[data-view]"))
+    button.onclick = () =>
+      workspace(
+        button.dataset.view === $("workspace").value
+          ? baseView()
+          : button.dataset.view,
+      );
   restoreLayout(JSON.parse(localStorage.layout || "{}"));
 
   window.addEventListener("keydown", (e) => {
@@ -811,10 +856,15 @@ function initWorkspace() {
       return;
     }
     if (e.key === "Escape" && document.querySelector("dialog.docked[open]"))
-      workspace("Arrange");
+      workspace(baseView());
     if (e.key === "F6") {
       e.preventDefault();
-      let group = [$("workspace"), $("play"), $("add"), $("console")];
+      let group = [
+        $("workspace").querySelector("[aria-pressed=true]"),
+        $("play"),
+        $("add"),
+        $("console"),
+      ];
       group[
         (group.indexOf(document.activeElement) + (e.shiftKey ? 3 : 1)) % 4
       ].focus();
@@ -827,7 +877,7 @@ function initWorkspace() {
 }
 
 function drawStripPeaks() {
-  if ($("workspace").value !== "Mix") return;
+  if (baseView() !== "Mix") return;
   const now = ctx?.currentTime ?? 0;
   const node = nodes.find(
     (n) =>
@@ -859,13 +909,13 @@ function openSplit() {
     return;
   docking = true;
   try {
-    $("code").click();
+    openSource();
   } finally {
     docking = false;
   }
   $("studio").classList.remove("wide");
   document.body.classList.add("splitDock");
-  $("dualCode").textContent = "− Code";
+  $("dualCode").textContent = "− ソース";
   saveLayout();
 }
 function restoreLayout(layout) {
@@ -877,7 +927,10 @@ function restoreLayout(layout) {
   document.body.classList.toggle("leftDock", !!layout.left);
   document.body.style.setProperty("--dockWidth", layout.width || "360px");
   document.body.style.setProperty("--splitAt", layout.at || "55vh");
+  document.body.classList.toggle("mixView", !!layout.mix);
   if (layout.name) workspace(layout.name);
+  if (layout.bottom !== undefined)
+    document.body.classList.toggle("bottomDock", !!layout.bottom);
   if (layout.split) openSplit();
   for (const d of document.querySelectorAll("dialog.docked[open]"))
     if (layout.floating?.[d.id]) floatPanel(d, layout.floating[d.id]);

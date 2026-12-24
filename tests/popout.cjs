@@ -7,7 +7,7 @@ p.setDefaultTimeout(12000)
 const errors=[]
 p.on("pageerror",e=>errors.push(e.message))
 await p.goto("http://127.0.0.1:17846")
-await p.selectOption("#workspace","Sound")
+await p.click('[data-view="Sound"]')
 await p.click("#dualCode")
 const [popup]=await Promise.all([p.waitForEvent("popup"),p.click("#editor .windowButton")])
 popup.setDefaultTimeout(10000)

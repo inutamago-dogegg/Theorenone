@@ -75,11 +75,11 @@ function commandPalette() {
       title: "パネル " + name,
       run: () => revealTile(name),
     });
-  for (const option of $("workspace").options)
+  for (const option of $("workspace").querySelectorAll("[data-view]"))
     actions.push({
       title: "画面 " + option.textContent,
-      id: "workspace." + option.value,
-      run: () => workspace(option.value),
+      id: "workspace." + option.dataset.view,
+      run: () => workspace(option.dataset.view),
     });
   function drawList() {
     list.replaceChildren();

@@ -9,7 +9,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  for(const [width,height] of [[1440,900],[1280,720]]){
   await p.setViewportSize({width,height})
   for(const name of ["Compose","Reference","Sound","Mix","AI","Code","Arrange"]){
-   await p.selectOption("#workspace",name)
+   await p.click('[data-view="'+name+'"]')
    if(["Compose","Reference","Sound","AI"].includes(name))await p.click("#dualCode")
    const view=await p.evaluate(()=>{
     const dialogs=[...document.querySelectorAll('dialog.docked[open]')].map(el=>el.getBoundingClientRect())
@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
    assert.deepEqual(view,[width,width,true,true,name,2])
   }
  }
- await p.selectOption("#workspace","Sound")
+ await p.click('[data-view="Sound"]')
  await p.click("#dualCode")
  await p.click("#studio .floatToggle")
  await p.waitForSelector("#studio.floating")

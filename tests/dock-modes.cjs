@@ -5,7 +5,7 @@ try{
 const p=await browser.newPage()
 p.setDefaultTimeout(10000)
 await p.goto("http://127.0.0.1:17846")
-await p.selectOption("#workspace","Compose")
+await p.click('[data-view="Compose"]')
 await p.click("#dualCode")
 const text=await p.inputValue("#source")
 await p.selectOption("#studio .dockMode","source")
