@@ -75,7 +75,7 @@ function soundPanel() {
     "音源・素材　/　" + tr.name,
     `
  <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
- <h3>VST3 楽器</h3><select id="plugins"></select> <button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="unfreeze">内蔵音源に戻す</button>
+ <h3>VST3 楽器</h3><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="unfreeze">内蔵音源に戻す</button>
  <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><small>レンダー中は保存した音声を再生します。音符やテンポの変更後は再レンダーしてください。</small>
  <hr><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）</p>
@@ -204,9 +204,35 @@ function soundPanel() {
     }
   });
   plugin({ action: "list" })
-    .then(({ result }) => {
+    .then(({ result, blocked = [] }) => {
       for (let name of result)
-        select.add(new Option(name, name, false, name === target.vst?.plugin));
+        select.add(
+          new Option(
+            (blocked.includes(name) ? "隔離中　" : "") + name,
+            name,
+            false,
+            name === target.vst?.plugin,
+          ),
+        );
+      const reset = select.parentNode?.querySelector("#retryPlugin");
+      if (!reset) return;
+      select.onchange = () => (reset.hidden = !blocked.includes(select.value));
+      select.onchange();
+      reset.onclick = async () => {
+        try {
+          current();
+          await plugin({ action: "unblock", plugin: select.value });
+          current();
+          soundPanel();
+        } catch (e) {
+          notice(e.message);
+        }
+      };
+      if (target.vst && !oldFont && !result.includes(target.vst.plugin)) {
+        select.selectedIndex = -1;
+        $("vstStatus").textContent +=
+          "　音源が見つかりません。代替音源を選択できます";
+      }
     })
     .catch((e) => notice(e.message));
   for (let [id, action] of Object.entries({
