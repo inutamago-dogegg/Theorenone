@@ -11,6 +11,7 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
         "mp3" => "libmp3lame",
         "ogg" => "libvorbis",
         "aiff" => "pcm_s16be",
+        "aac" | "m4a" => "aac",
         _ => return Err("未対応の形式です".into()),
     };
     let mut child = Command::new("ffmpeg.exe")
@@ -30,10 +31,13 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
             "-1",
             "-c:a",
             codec,
-            "-f",
-            format,
-            "pipe:1",
         ])
+        .args(if format == "m4a" {
+            vec!["-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]
+        } else {
+            vec!["-f", if format == "aac" { "adts" } else { format }]
+        })
+        .arg("pipe:1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

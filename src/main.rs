@@ -372,6 +372,7 @@ fn html() -> &'static [u8] {
         embed!("assistant", "assistant.js");
         embed!("control", "control.js");
         embed!("workspace", "workspace.js");
+        embed!("musicxml", "musicxml.js");
         embed!("exchange", "exchange.js");
         embed!("pattern", "pattern.js");
         embed!("commands", "commands.js");
