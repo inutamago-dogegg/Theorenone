@@ -11,6 +11,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
    preview=async()=>{}
  })
  await p.click('#console')
+ assert.match(await p.textContent("#bufferTime"),/5\.33 ms/)
+ await p.evaluate(()=>logStatus("mock error","Error"))
+ await p.selectOption('#logLevel','Error')
+ assert.match(await p.textContent('#logEntries'),/mock error/)
+ await p.selectOption('#logLevel','Info')
+ assert.doesNotMatch(await p.textContent('#logEntries'),/mock error/)
  await p.click('#scanKeyboard')
  await p.selectOption('#keyboardInput','fake')
  assert.deepEqual(await p.evaluate(()=>{

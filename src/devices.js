@@ -227,20 +227,31 @@ async function pulseHardware(h) {
 function hardwarePanel() {
   const holder = $("nativeOut");
   holder.innerHTML =
-    '<summary>Windows 直接出力・VST3 試奏</summary><p>Setup-VST.ps1 で追加します。直接再生は現在位置から曲末までの固定版です。編集内容は再開時に反映されます。排他モードは他アプリの音声を止める場合があります。</p><button id="scanOutputs">機器を検索</button><select id="nativeDevice"></select> <label><input id="exclusive" type="checkbox">WASAPI 排他</label><p>Hz <select id="nativeRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> バッファ <select id="nativeBlock"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></p><button id="nativePlay">直接再生</button> <button id="nativeKeys">選択トラックの VST3 を鍵盤で試奏</button> <button id="nativeStop">直接出力を停止</button><p id="nativeStatus"></p>';
+    '<summary>Windows 直接出力・VST3 試奏</summary><p>Setup-VST.ps1 で追加します。直接再生は現在位置から曲末までの固定版です。編集内容は再開時に反映されます。排他モードは他アプリの音声を止める場合があります。</p><button id="scanOutputs">機器を検索</button><select id="nativeDevice"></select> <label><input id="exclusive" type="checkbox">WASAPI 排他</label><p>Hz <select id="nativeRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> バッファ <select id="nativeBlock"><option value="64">64 演奏優先</option><option value="128">128 作曲優先</option><option selected value="256">256 標準</option><option value="512">512 安定性優先</option><option value="1024">1024 高負荷ミックス</option><option>2048</option></select> <output id="bufferTime"></output></p><button id="nativePlay">直接再生</button> <button id="nativeKeys">選択トラックの VST3 を鍵盤で試奏</button> <button id="nativeStop">直接出力を停止</button><p id="nativeStatus"></p>';
   let list = [];
   const device = $("nativeDevice"),
     exclusive = $("exclusive"),
     rate = $("nativeRate"),
     block = $("nativeBlock");
   const key = (d) => "hardware:" + JSON.stringify([d.api, d.name, d.index]);
+  const estimate = () => {
+    const ms = (1000 * Number(block.value)) / Number(rate.value);
+    $("bufferTime").textContent =
+      "1バッファ " +
+      ms.toFixed(2) +
+      " ms（入力から出音までの総遅延は機器等にも依存）";
+  };
+  rate.onchange = block.onchange = estimate;
+  rate.value = "48000";
+  estimate();
   device.onchange = () => {
     const d = list[device.selectedIndex];
     if (!d) return;
     const saved = JSON.parse(localStorage.getItem(key(d)) || "{}");
     rate.value = String(saved.rate || d.rate);
     if (!rate.value) rate.value = "48000";
-    block.value = String(saved.block || 512);
+    block.value = String(saved.block || 256);
+    estimate();
     exclusive.disabled = d.api === "ASIO";
     exclusive.checked = !exclusive.disabled && !!saved.exclusive;
   };

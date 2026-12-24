@@ -27,7 +27,23 @@ async function plugin(data) {
     body: JSON.stringify(data),
   });
   if (!res.ok) throw Error(await res.text());
-  return res.json();
+  const payload = await res.json();
+  const latency = payload.result?.latency;
+  if (Number.isFinite(latency)) {
+    logStatus(
+      data.plugin +
+        "　音源報告遅延 " +
+        latency +
+        " サンプル（44.1 kHz 換算 " +
+        (latency / 44.1).toFixed(2) +
+        " ms）" +
+        (latency > 441
+          ? "。鍵盤試奏に遅れを感じる場合は内蔵音源で確認できます"
+          : ""),
+      latency > 441 ? "Warning" : "Info",
+    );
+  }
+  return payload;
 }
 function wavBytes(frames, rate = 44100) {
   let bytes = new ArrayBuffer(44 + frames * 4),
