@@ -380,6 +380,8 @@ function parse(source) {
         check(z.high >= z.low && z.max >= z.min);
         (t.zones ??= []).push(z);
       } else if (a[0] === "midi_channel" && a.length === 2) {
+        check(t.channelRow == null);
+        t.channelRow = row;
         t.midiChannel = num(a[1], 1, 16) - 1;
       } else if (a[0] === "route" && a.length === 4) {
         check(!t.route);
@@ -647,7 +649,9 @@ function parse(source) {
     plan: {
       original,
       instruments: tracks.map((t) =>
-        t.vst ? { ...t.vst, parameters: t.parameters } : null,
+        t.vst
+          ? { ...t.vst, channel: t.midiChannel ?? 0, parameters: t.parameters }
+          : null,
       ),
       freezes: tracks.map((t) => t.vst?.freeze ?? null),
       midi_channels: tracks.map((t, i) => t.midiChannel ?? i % 16),

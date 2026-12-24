@@ -65,11 +65,15 @@ def execute():
         duration = float(params["duration"])
         if not 0 < duration <= 900 or len(params["notes"]) > 100000:
             raise ValueError("Invalid duration or note count")
+        channel = params.get("channel", 0)
+        if type(channel) is not int or not 0 <= channel <= 15:
+            raise ValueError("Invalid MIDI channel")
+        settings["channel"] = channel
         events = []
         for start, end, pitch, vel in params["notes"]:
             if not (0 <= start < end <= duration and 0 <= pitch <= 127 and 1 <= vel <= 127):
                 raise ValueError("Invalid note")
-            events.extend([(bytes([144, pitch, vel]), start), (bytes([128, pitch, 0]), end)])
+            events.extend([(bytes([144 | channel, pitch, vel]), start), (bytes([128 | channel, pitch, 0]), end)])
         events.sort(key=lambda pair: (pair[1], pair[0][0]))
         changes = params.get("automation", [])
         if len(changes) > 4096:

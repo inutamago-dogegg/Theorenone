@@ -102,7 +102,7 @@ function soundPanel() {
     "音源・素材　/　" + tr.name,
     `
  <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
- <h3>VST3 楽器</h3><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
+ <h3>VST3 楽器</h3><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
  <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div><small>フリーズ中は保存音声が固定されます。解除すると編集後の最初の再生時に音声を再計算します。</small>
  <hr><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
@@ -123,6 +123,29 @@ function soundPanel() {
           : "　有効化待ち"
         : "　保存音声を使用中")
     : "内蔵音源";
+  const ch = $("sendChannel");
+  ch.add(new Option("自動（VST3は1）", ""));
+  for (let i = 1; i <= 16; i++) ch.add(new Option(i, i));
+  ch.value = target.midiChannel == null ? "" : String(target.midiChannel + 1);
+  ch.onchange = () => {
+    try {
+      current();
+      const text = ch.value ? "midi_channel " + ch.value : "";
+      if (target.channelRow != null) replace(target.channelRow, text);
+      else if (text) edit((lines) => lines.splice(target.end, 0, "  " + text));
+      soundPanel();
+    } catch (e) {
+      notice(e.message);
+    }
+  };
+  $("findPlugin").oninput = (e) => {
+    const search = e.target.value.trim().toLowerCase();
+    const opts = Array.from($("plugins").options);
+    for (const o of opts) o.hidden = !o.value.toLowerCase().includes(search);
+    const match = opts.find((o) => !o.hidden);
+    $("plugins").selectedIndex = match?.index ?? -1;
+    $("plugins").onchange?.();
+  };
   $("unfreeze").disabled = !tr.vst;
   function detach(lines) {
     if (target.vst) {
@@ -251,6 +274,8 @@ function soundPanel() {
       if (!reset) return;
       select.onchange = () => (reset.hidden = !blocked.includes(select.value));
       select.onchange();
+      if (select === $("plugins") && $("findPlugin").value)
+        $("findPlugin").dispatchEvent(new Event("input"));
       reset.onclick = async () => {
         try {
           current();
@@ -312,6 +337,7 @@ function soundPanel() {
         }
         let { id: key, result } = await plugin({
           preset,
+          channel: target.midiChannel ?? 0,
           automation: pluginPoints(target.parameters, name, tm),
           plugin: name,
           action,

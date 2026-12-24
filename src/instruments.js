@@ -43,7 +43,13 @@ async function prepareInstruments(plan) {
       notes.reduce((d, n) => Math.max(d, n[1]), 0) + 1,
     );
     const automation = pluginPoints(v.parameters, v.plugin, tm);
-    const key = JSON.stringify([v.plugin, v.state, notes, automation]);
+    const key = JSON.stringify([
+      v.plugin,
+      v.state,
+      v.channel ?? 0,
+      notes,
+      automation,
+    ]);
     let task = instrumentCache.get(key);
     if (!task) {
       task = (async () => {
@@ -62,6 +68,7 @@ async function prepareInstruments(plan) {
         } else {
           const data = await plugin({
             action: "render",
+            channel: v.channel ?? 0,
             automation,
             plugin: v.plugin,
             state: v.state,
