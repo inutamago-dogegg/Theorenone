@@ -7,6 +7,7 @@ mod library;
 mod media;
 mod mixer;
 mod sampler;
+mod warp;
 use midly::{MetaMessage as Meta, MidiMessage as Msg, Smf, TrackEvent, TrackEventKind as Kind};
 use serde::Deserialize;
 use std::io::{Cursor, Read};
