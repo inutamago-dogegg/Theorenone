@@ -523,6 +523,16 @@ function isolatedText(clip, name) {
     "  clip " + name + " {",
     "    bars " + clip.bars,
     ...(clip.span ? ["    span " + clip.span] : []),
+    ...(clip.automation ?? []).map(
+      (x) =>
+        "    " +
+        [
+          lanes[x.lane],
+          x.tick,
+          Math.round(x.value * (x.lane === 4 ? 1 : 100)),
+          x.curve,
+        ].join(" "),
+    ),
     ...clip.notes.map((n) => "    " + noteText(n)),
     "  }",
   ];

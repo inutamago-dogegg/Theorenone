@@ -59,6 +59,24 @@ function parse(source) {
     );
     return n;
   }
+  function addPoint(t, a) {
+    let tick = num(a[1], 0, 20000000);
+    check(
+      (t.lastPoint?.[a[0]] ?? -1) < tick,
+      "制御点は時刻順に指定してください",
+    );
+    (t.lastPoint ??= {})[a[0]] = tick;
+    (t.automation ??= []).push({
+      row,
+      tick,
+      lane: lanes.indexOf(a[0]),
+      value:
+        a[0] === "cutoff"
+          ? num(a[2], 20, 22000)
+          : num(a[2], 0, a[0] === "level" ? 200 : 100) / 100,
+      curve: num(a[3], 0, 2),
+    });
+  }
   function addFx(t, a) {
     if (a[0] === "processor" && a.length === 4) {
       check(
@@ -317,7 +335,10 @@ function parse(source) {
         t = null;
       }
     } else if (c) {
-      if ((m = /^voice (\w+) \{$/.exec(line))) {
+      if (lanes.includes(a[0]) && a.length === 4) {
+        check(!c.voiceState);
+        addPoint(c, a);
+      } else if ((m = /^voice (\w+) \{$/.exec(line))) {
         check(!c.voiceState, "声部を入れ子にできません");
         c.voiceState = {
           name: m[1],
@@ -548,22 +569,7 @@ function parse(source) {
           invert: !!num(a[6], 0, 1),
         };
       } else if (lanes.includes(a[0]) && a.length === 4) {
-        let tick = num(a[1], 0, 20000000);
-        check(
-          (t.lastPoint?.[a[0]] ?? -1) < tick,
-          "制御点は時刻順に指定してください",
-        );
-        (t.lastPoint ??= {})[a[0]] = tick;
-        (t.automation ??= []).push({
-          row,
-          tick,
-          lane: lanes.indexOf(a[0]),
-          value:
-            a[0] === "cutoff"
-              ? num(a[2], 20, 22000)
-              : num(a[2], 0, a[0] === "level" ? 200 : 100) / 100,
-          curve: num(a[3], 0, 2),
-        });
+        addPoint(t, a);
       } else if (a[0] === "region" && [5, 8, 11].includes(a.length)) {
         check(/^[a-f0-9]{32}$/.test(a[1]));
         (t.regions ??= []).push({
@@ -771,6 +777,23 @@ function parse(source) {
       if (p.overrides) p.clip = localNotes(p, check);
       placement(p, arrangement.sections, bar, check, grid);
       end = Math.max(end, p.stop);
+      if (p.clip.automation) {
+        const span = p.clip.span ?? p.clip.bars * bar;
+        for (const point of p.clip.automation) {
+          row = point.row;
+          check(point.tick < span, "制御点がクリップ外です");
+          const local = p.reverse ? span - 1 - point.tick : point.tick;
+          const at = Math.round(local * p.factor);
+          for (let time = p.start + at; time < p.stop; time += span) {
+            (tr.clipPoints ??= []).push({ ...point, tick: time });
+            check(
+              tr.clipPoints.length <= 10000,
+              "制御点の数を確認してください",
+            );
+            if (p.fill !== "loop") break;
+          }
+        }
+      }
       for (let n of placedNotes(p, bar, check)) {
         row = n.row;
         let start = n.start;
@@ -789,6 +812,22 @@ function parse(source) {
       }
     }
   });
+  for (const track of tracks)
+    if (track.clipPoints) {
+      const combined = [...(track.automation ?? []), ...track.clipPoints].sort(
+        (a, b) => a.lane - b.lane || a.tick - b.tick,
+      );
+      check(combined.length <= 10000, "制御点の数を確認してください");
+      for (let i = 1; i < combined.length; i++) {
+        row = combined[i].row;
+        check(
+          combined[i].lane !== combined[i - 1].lane ||
+            combined[i].tick !== combined[i - 1].tick,
+          "同じ時刻に制御点が重なります",
+        );
+      }
+      track.combined = combined;
+    }
   check(end <= 20000000);
   return {
     tracks,
@@ -820,7 +859,7 @@ function parse(source) {
         (t.zones ?? []).map((z) => ({ ...z, track })),
       ),
       channels: tracks.flatMap((t, track) =>
-        t.fx || t.tone || t.automation || t.route
+        t.fx || t.tone || t.automation || t.clipPoints || t.route
           ? [
               {
                 track,
@@ -833,7 +872,7 @@ function parse(source) {
                 tone: t.tone,
                 ...t.fx,
                 ...t.route,
-                automation: t.automation ?? [],
+                automation: t.combined ?? t.automation ?? [],
               },
             ]
           : [],
