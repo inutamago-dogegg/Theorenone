@@ -258,7 +258,7 @@ async function recoveryPanel() {
  <p><button id="pack" class="hot">音声素材をまとめて保存</button> <button id="checkFiles">依存素材を確認</button></p>
  <label>不足素材をフォルダから照合 <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
  <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
- <details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
+ <details><summary>この曲で未使用の素材と定義</summary><p>取り込み記録がある音声と未配置のクリップ、未参照の音色定義を表示します。素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
  <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
  <button id="rescue" hidden>破損した自動保存のソースを取り出す</button>
@@ -448,6 +448,47 @@ function mergeMusic(files, entry = "project.music") {
     }
     return parts.join("/");
   }
+  function expandFiles(path, parents) {
+    if (parents.length >= 32 || parents.includes(path))
+      throw Error("include の循環または深すぎる参照 " + path);
+    if (!files.has(path)) throw Error("参照先がありません " + path);
+    const text = files
+      .get(path)
+      .replace(/^\uFEFF/, "")
+      .replaceAll("\r\n", "\n");
+    budget -= text.length + 1;
+    if (budget < 0) throw Error("展開後のファイルが大きすぎます");
+    const result = [];
+    let comment = false;
+    for (const raw of text.split("\n")) {
+      const link = !comment && /^\s*include "([^"]+)"\s*$/.exec(raw);
+      if (link) {
+        for (const child of expandFiles(pathFrom(path, link[1]), [
+          ...parents,
+          path,
+        ]))
+          result.push(child);
+        continue;
+      }
+      let quoted = false;
+      for (let i = 0; i < raw.length; i++) {
+        if (comment) {
+          if (raw.startsWith("*/", i)) {
+            comment = false;
+            i++;
+          }
+        } else if (quoted && raw[i] === "\\") i++;
+        else if (raw[i] === '"') quoted = !quoted;
+        else if (!quoted && raw.startsWith("//", i)) break;
+        else if (!quoted && raw.startsWith("/*", i)) {
+          comment = true;
+          i++;
+        }
+      }
+      result.push(raw);
+    }
+    return result;
+  }
   function resolve(path) {
     if (stack.includes(path))
       throw Error("循環 import　" + [...stack, path].join(" → "));
@@ -455,11 +496,7 @@ function mergeMusic(files, entry = "project.music") {
     if (!files.has(path)) throw Error("参照先がありません　" + path);
     if (stack.length >= 32) throw Error("import が深すぎます");
     stack.push(path);
-    const lines = files
-      .get(path)
-      .replace(/^\uFEFF/, "")
-      .replaceAll("\r\n", "\n")
-      .split("\n");
+    const lines = expandFiles(path, []);
     const aliases = new Map(),
       defs = new Map(),
       body = [];
@@ -588,11 +625,125 @@ function splitMusic(song) {
     throw Error("再統合時に差分が生じるため分割を中止しました");
   return files;
 }
+function splitSelected(song, chosen) {
+  const files = new Map(),
+    paths = new Set(["project.music"]),
+    nodes = [];
+  for (const { item, path } of chosen) {
+    const parts = path.split("/");
+    if (
+      !/\.music$/.test(path) ||
+      paths.has(path.toLowerCase()) ||
+      parts.some(
+        (x) =>
+          !x ||
+          /[. ]$/.test(x) ||
+          /[\\:*?"<>|\x00-\x1f]/.test(x) ||
+          /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(x),
+      )
+    )
+      throw Error("分割先が重複または無効です " + path);
+    paths.add(path.toLowerCase());
+    nodes.push({
+      start: item.row,
+      end: item.end ?? item.row,
+      path,
+      children: [],
+    });
+  }
+  const root = {
+      start: 0,
+      end: song.lines.length - 1,
+      path: "project.music",
+      children: [],
+    },
+    stack = [root];
+  for (const node of nodes.sort((a, b) => a.start - b.start || b.end - a.end)) {
+    while (stack.length > 1 && node.start > stack.at(-1).end) stack.pop();
+    const parent = stack.at(-1);
+    if (node.end > parent.end || node.start > node.end)
+      throw Error("分割範囲を確認してください");
+    parent.children.push(node);
+    stack.push(node);
+  }
+  function write(node) {
+    const lines = song.lines.slice(node.start, node.end + 1);
+    for (const child of node.children.reverse()) {
+      write(child);
+      const src = node.path.split("/").slice(0, -1),
+        dest = child.path.split("/");
+      while (src.length && src[0] === dest[0]) {
+        src.shift();
+        dest.shift();
+      }
+      lines.splice(
+        child.start - node.start,
+        child.end - child.start + 1,
+        'include "' + "../".repeat(src.length) + dest.join("/") + '"',
+      );
+    }
+    files.set(node.path, lines.join("\n"));
+  }
+  write(root);
+  if (mergeMusic(files) !== song.lines.join("\n"))
+    throw Error("再統合後のソースが一致しません");
+  return files;
+}
 function modulePanel() {
+  const parsed = model,
+    unused = $("unusedInSong");
+  const used = new Set(dependencies(parsed));
+  const listUnused = (text) => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    unused.append(li);
+  };
+  for (const [id, hint] of mediaHints(parsed.lines))
+    if (!used.has(id)) listUnused("音声 " + hint.name + " · " + id);
+  const referenced = new Set(
+    parsed.tracks.flatMap((t) => t.places.map((p) => p.clip?.row)),
+  );
+  for (const t of parsed.tracks)
+    for (const clip of t.clips)
+      if (!referenced.has(clip.row)) listUnused(t.name + " / " + clip.name);
+  for (const name of parsed.soundDefs.keys())
+    if (!parsed.tracks.some((t) => t.voiceRef === name))
+      listUnused("音色 " + name);
+  if (!unused.children.length) listUnused("該当なし");
+  const options = [];
+  const seen = new Set();
+  function addFile(item, path) {
+    if (seen.has(item.row) || item.row == null || item.end == null) return;
+    seen.add(item.row);
+    const label = document.createElement("label"),
+      enabled = document.createElement("input"),
+      field = document.createElement("input");
+    enabled.type = "checkbox";
+    field.value = path + ".music";
+    field.style.width = "50%";
+    label.append(enabled, item.name + " → ", field);
+    label.style.display = "block";
+    $("fileChoices").append(label);
+    options.push({ item, field, enabled });
+  }
+  for (const t of model.tracks) {
+    addFile(t, "tracks/" + t.name);
+    for (const clip of t.clips)
+      addFile(clip, "clips/" + (clip.shared ? "" : t.name + "/") + clip.name);
+  }
+  for (const d of [...model.progressions, ...model.patterns])
+    addFile(d, "library/" + d.name);
   click("splitFiles", () => {
     try {
       const zip = {};
-      for (const [path, body] of splitMusic(model))
+      if (model !== parsed)
+        throw Error("曲が変更されました。分割範囲を選び直してください");
+      const chosen = options
+        .filter((x) => x.enabled.checked)
+        .map((x) => ({ item: x.item, path: x.field.value.trim() }));
+      for (const [path, body] of chosen.length
+        ? splitSelected(model, chosen)
+        : splitMusic(model))
         zip[path] = fflate.strToU8(body);
       zip["project.meta.toml"] = fflate.strToU8(
         projectMetadata(model, $("title").value),
