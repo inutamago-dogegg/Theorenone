@@ -373,6 +373,7 @@ fn html() -> &'static [u8] {
         embed!("workspace", "workspace.js");
         embed!("exchange", "exchange.js");
         embed!("pattern", "pattern.js");
+        embed!("commands", "commands.js");
         embed!("app", "app.js");
         text
     });

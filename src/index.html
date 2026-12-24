@@ -592,7 +592,8 @@
         value="-60"
       ></meter>
     </div>
-    <button id="console">ログ 0</button><span id="count"></span>
+    <button id="commands">検索 Ctrl K</button
+    ><button id="console">ログ 0</button><span id="count"></span>
   </footer>
   <dialog id="map">
     <h3>テンポ変化　・　四分音符基準</h3>
@@ -628,5 +629,15 @@
   <script src="/workspace.js"></script>
   <script src="/fflate.js"></script>
   <script src="/exchange.js"></script>
+  <dialog id="palette">
+    <h3>コマンド検索</h3>
+    <input id="commandSearch" placeholder="操作名・画面名" /><button
+      id="defaultKeys"
+    >
+      標準キーに戻す</button
+    ><button onclick="this.closest('dialog').close()">閉じる</button>
+    <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
+  </dialog>
+  <script src="/commands.js"></script>
   <script src="/app.js"></script>
 </html>

@@ -8,7 +8,50 @@ function logStatus(message) {
   $("console").textContent = "ログ " + logs.length;
 }
 function diagnostics() {
-  panel("コンソール", '<div id="logEntries"></div>');
+  panel(
+    "コンソール",
+    '<button id="reconnect">既定の音声出力に再接続</button><div id="routingIssues"></div><div id="logEntries"></div>',
+  );
+  click("reconnect", async () => {
+    const resume = playing,
+      old = ctx;
+    stop();
+    meters = [];
+    ctx = null;
+    try {
+      unlock();
+      await ctx.resume();
+      if (resume) start();
+      notice("音声出力を再接続しました");
+    } catch (e) {
+      notice(e.message);
+    }
+    if (old && old.state !== "closed") await old.close();
+  });
+  for (const [index, t] of model.tracks.entries()) {
+    let reason = t.mute
+      ? "ミュート中"
+      : t.gain === 0
+        ? "音量が 0"
+        : t.route?.bus_gain === 0
+          ? "バス " + t.route.bus + " が無音"
+          : !t.solo && model.tracks.some((x) => x.solo)
+            ? "他のトラックがソロ"
+            : "";
+    if (!reason) continue;
+    let link = document.createElement("button");
+    link.textContent = t.name + "　" + reason + "　設定へ";
+    link.onclick = () => {
+      ti = index;
+      pi = 0;
+      selected = -1;
+      draw();
+      $("studio").close();
+      if (t.route?.bus_gain === 0) fxPanel();
+      else workspace("Mix");
+    };
+    $("routingIssues").append(link);
+  }
   for (let { at, message } of logs) {
     let p = document.createElement("p");
     p.textContent = at + "　" + message;
@@ -158,6 +201,9 @@ function workspace(name) {
 }
 function initWorkspace() {
   click("console", diagnostics);
+  navigator.mediaDevices?.addEventListener("devicechange", () =>
+    msg("接続機器が変わりました。無音の場合はログから音声出力に再接続できます"),
+  );
   $("workspace").onchange = (e) => workspace(e.target.value);
   let layout = JSON.parse(localStorage.layout || "{}");
   document.body.classList.toggle("leftDock", !!layout.left);
@@ -165,6 +211,12 @@ function initWorkspace() {
     document.body.style.setProperty("--dockWidth", layout.width);
   if (layout.name && layout.name !== "Arrange") workspace(layout.name);
   window.addEventListener("keydown", (e) => {
+    if (
+      e.isComposing ||
+      e.defaultPrevented ||
+      document.querySelector("dialog[open]:not(.docked)")
+    )
+      return;
     if (e.key === "Escape" && document.querySelector("dialog.docked[open]"))
       workspace("Arrange");
     if (e.key === "F6") {

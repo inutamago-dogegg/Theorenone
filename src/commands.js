@@ -1,0 +1,129 @@
+const defaultBindings = {
+  play: "Space",
+  undo: "Ctrl+KeyZ",
+  redo: "Ctrl+KeyY",
+  save: "Ctrl+KeyS",
+  del: "Delete",
+  commands: "Ctrl+KeyK",
+};
+const actionNames = {
+  play: "再生・一時停止",
+  undo: "取り消し",
+  redo: "やり直し",
+  save: "曲を保存",
+  del: "音符を削除",
+  commands: "コマンド検索",
+  console: "ログ・音声機器の復旧",
+  fx: "エフェクトとバス",
+};
+function shortcuts() {
+  try {
+    return {
+      ...defaultBindings,
+      ...JSON.parse(localStorage.shortcuts || "{}"),
+    };
+  } catch {
+    return { ...defaultBindings };
+  }
+}
+function chordName(e) {
+  return (
+    (e.ctrlKey ? "Ctrl+" : "") +
+    (e.altKey ? "Alt+" : "") +
+    (e.shiftKey ? "Shift+" : "") +
+    e.code
+  );
+}
+function shortcutTarget(e) {
+  const chord = chordName(e);
+  return (
+    Object.keys(shortcuts()).find((id) => shortcuts()[id] === chord) ??
+    (chord === "Ctrl+Shift+KeyZ" ? "redo" : null)
+  );
+}
+function commandPalette() {
+  const d = $("palette"),
+    q = $("commandSearch"),
+    list = $("commandList");
+  const actions = [...document.querySelectorAll("button[id]")]
+    .filter((b) => !b.closest("dialog") && b.onclick)
+    .map((b) => ({
+      id: b.id,
+      title: actionNames[b.id] || b.title || b.textContent,
+      run: () => b.click(),
+      disabled: b.disabled,
+    }));
+  for (const option of $("workspace").options)
+    actions.push({
+      title: "画面 " + option.value,
+      id: "workspace." + option.value,
+      run: () => workspace(option.value),
+    });
+  function drawList() {
+    list.replaceChildren();
+    const bindings = shortcuts();
+    for (const { title, id, run, disabled } of actions) {
+      if (!(title + " " + id).toLowerCase().includes(q.value.toLowerCase()))
+        continue;
+      const row = document.createElement("p"),
+        go = document.createElement("button"),
+        bind = document.createElement("button");
+      go.disabled = disabled;
+      go.textContent = title;
+      go.onclick = () => {
+        d.close();
+        run();
+      };
+      bind.textContent = bindings[id] || "割当";
+      bind.onclick = () => {
+        bind.textContent = "キーを入力　Esc で取消";
+        bind.onkeydown = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === "Escape") {
+            drawList();
+            return;
+          }
+          if (
+            !/^(Key[A-Z]|Digit[0-9]|Space|Delete|F[1-9]|F1[0-2])$/.test(
+              e.code,
+            ) ||
+            e.code === "F6" ||
+            e.metaKey
+          )
+            return;
+          const combo = chordName(e);
+          if (
+            Object.entries(bindings).some(
+              ([key, v]) => v === combo && key !== id,
+            )
+          ) {
+            bind.textContent = "割当済み　別のキーを入力";
+            return;
+          }
+          bindings[id] = combo;
+          localStorage.shortcuts = JSON.stringify(bindings);
+          drawList();
+        };
+      };
+      row.append(go, bind);
+      list.append(row);
+    }
+  }
+  q.value = "";
+  q.oninput = drawList;
+  q.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      list.querySelector("p button:first-child:not(:disabled)")?.click();
+    }
+  };
+  $("defaultKeys").onclick = () => {
+    localStorage.removeItem("shortcuts");
+    drawList();
+  };
+  drawList();
+  d.showModal();
+  q.focus();
+}
