@@ -364,6 +364,7 @@ fn html() -> &'static [u8] {
         embed!("fflate", "vendor/fflate.js");
         embed!("language", "language.js");
         embed!("model", "model.js");
+        embed!("bounce", "bounce.js");
         embed!("studio", "studio.js");
         embed!("reference", "reference.js");
         embed!("project", "project.js");
