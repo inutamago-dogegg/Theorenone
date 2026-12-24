@@ -124,6 +124,107 @@ function recoveryTools(song) {
   };
   list().catch((e) => notice(e.message));
 }
+
+async function mediaHint(id, buffer, name) {
+  const sha = await contentId(encode(buffer));
+  return (
+    "  // @media " +
+    id +
+    " " +
+    sha +
+    " " +
+    encodeURIComponent(name.split(/[\\/]/).pop() || "audio.wav")
+  );
+}
+function mediaHints(lines) {
+  const hints = new Map();
+  lines.forEach((text, row) => {
+    const m = /^\s*\/\/ @media ([a-f0-9]{32}) ([a-f0-9]{64}) (\S+)\s*$/.exec(
+      text,
+    );
+    if (m)
+      try {
+        hints.set(m[1], { sha: m[2], name: decodeURIComponent(m[3]), row });
+      } catch {
+        /* Ignore malformed optional metadata */
+      }
+  });
+  return hints;
+}
+function remapHints(lines, map) {
+  for (const [row, line] of lines.entries())
+    lines[row] = line.replace(
+      /^(\s*\/\/ @media )([a-f0-9]{32}) /,
+      (_, prefix, id) => prefix + (map.get(id) ?? id) + " ",
+    );
+}
+async function resolveMedia(song, files) {
+  const lines = song.lines.slice(),
+    hints = mediaHints(lines),
+    map = new Map(),
+    pending = new Map(),
+    conflicts = new Set();
+  for (const id of dependencies(song)) {
+    try {
+      await request("asset/" + id, {});
+    } catch {
+      pending.set(id, hints.get(id));
+    }
+  }
+  const wanted = new Set([...pending.values()].map((x) => x?.name));
+  const candidates = files.filter(
+    (f) =>
+      f.size <= 160000000 &&
+      /\.(wav|mp3|flac|ogg|aac|m4a|opus|webm)$/i.test(f.name),
+  );
+  function rank(f) {
+    const path =
+      (f.webkitRelativePath || f.name).split("/").slice(1).join("/") || f.name;
+    return wanted.has(path) ? 0 : wanted.has(f.name) ? 1 : 2;
+  }
+  for (const f of candidates.sort((a, b) => rank(a) - rank(b))) {
+    if (![...pending.values()].some(Boolean)) break;
+    let pcm;
+    try {
+      pcm = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+        await f.arrayBuffer(),
+      );
+    } catch {
+      continue;
+    }
+    if (pcm.duration > 900) continue;
+    const sha = await contentId(encode(pcm));
+    let next;
+    for (const [id, hint] of pending) {
+      if (!hint) continue;
+      if (hint.sha !== sha) {
+        if (hint.name === f.name) conflicts.add(f.name);
+        continue;
+      }
+      next ??= await storeAudio(pcm);
+      map.set(id, next);
+      pending.delete(id);
+    }
+  }
+  for (const t of song.tracks) {
+    for (const r of [...(t.zones ?? []), ...(t.regions ?? [])])
+      if (map.has(r.id))
+        lines[r.row] = lines[r.row].replace(r.id, map.get(r.id));
+  }
+  remapHints(lines, map);
+  return {
+    text: lines.join("\n"),
+    report:
+      "再接続 " +
+      map.size +
+      " 件、未解決 " +
+      pending.size +
+      " 件。" +
+      (conflicts.size
+        ? "同名で内容が異なるため除外　" + [...conflicts].join("、")
+        : ""),
+  };
+}
 function relinkButton(song, id) {
   let row = document.createElement("p"),
     input = document.createElement("input");
@@ -143,11 +244,15 @@ function relinkButton(song, id) {
         .filter((x) => x.id === id);
       if (uses.some((x) => x.offset + x.length > pcm.length))
         throw Error("代替音声が使用区間より短いため変更しませんでした");
+      const hint = await mediaHint(id, pcm, f.name);
       let key = await storeAudio(pcm);
       if (song !== model)
         throw Error("曲が変更されています。診断をやり直してください");
       if (
         edit((lines) => {
+          for (const [i, line] of lines.entries())
+            if (line.trimStart().startsWith("// @media " + id + " "))
+              lines[i] = hint.replace(id, key);
           for (const x of uses) lines[x.row] = lines[x.row].replace(id, key);
           for (const t of song.tracks)
             if (t.vst?.freeze === id)

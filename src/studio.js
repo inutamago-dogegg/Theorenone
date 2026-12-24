@@ -138,7 +138,10 @@ async function insertAudioFiles(files) {
     );
     if (buf.duration > 900) throw Error("素材は15分以内にしてください");
     const key = await storeAudio(buf);
-    rows.push("  region " + key + " " + at + " 0 " + buf.length);
+    rows.push(
+      await mediaHint(key, buf, f.name),
+      "  region " + key + " " + at + " 0 " + buf.length,
+    );
   }
   if (tr !== target)
     throw Error("変換中にトラックが変わりました。もう一度配置してください");
