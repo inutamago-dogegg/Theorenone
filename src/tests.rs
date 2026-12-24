@@ -285,3 +285,32 @@ fn pressure_vibrato_and_bend_range_seek() {
     assert!(changed.ends_with(&p.wav(620, 960).unwrap()[44..]));
     assert!(p.wav(801, 960).unwrap()[44..].iter().all(|x| *x == 0));
 }
+
+#[test]
+fn note_off_strength_follows_only_the_same_event() {
+    let mut plan = fixture();
+    let base = plan.midi().unwrap();
+    let mut file = Smf::parse(&base).unwrap();
+    for e in &mut file.tracks[1] {
+        if let Kind::Midi {
+            message: Msg::NoteOff { vel, .. },
+            ..
+        } = &mut e.kind
+        {
+            *vel = 75.into();
+        }
+    }
+    let mut bytes = vec![];
+    file.write_std(&mut bytes).unwrap();
+    plan.original = URL_SAFE.encode(bytes);
+    for expected in [75, 0] {
+        let out = plan.midi().unwrap();
+        let parsed = Smf::parse(&out).unwrap();
+        assert!(
+            parsed.tracks[1].iter().any(
+                |e| matches!(e.kind,Kind::Midi{message:Msg::NoteOff{vel,..},..}if vel==expected)
+            )
+        );
+        plan.notes[0].start += 1;
+    }
+}
