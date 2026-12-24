@@ -166,6 +166,17 @@ function referencePanel() {
  <div class="panel">BPM <input id="refTempo" type="number"> 基準 MIDI <input type="number" id="refRoot"> <input id="impression" size="32" placeholder="感じたこと（任意）">
  <button id="saveRef">区間登録</button></div>
  <div class="panel"><button id="refGuess">コード推定</button><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div><p id="guessInfo"></p><input id="refHarmony" style="width:70%" placeholder="小節ごとに | で区切る"><button id="bringHarmony">進行だけを追加</button>
+ <details id="partTools"><summary>成分分離・単音採譜・区間の変化</summary>
+<p>選択区間の先頭から最大60秒を端末で解析します。周波数・左右差・立ち上がりによる推定で、楽器や声が混ざることがあります。採譜は最も強い音の候補です。</p>
+<button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
+<div id="partResults" hidden>
+<select id="partChoice"><option>低域・ベース候補</option><option>打音候補</option><option>中央・声の候補</option><option>その他</option></select>
+<button id="soloPart">単独試聴</button><button id="silencePart">停止</button><button id="savePart">選択成分 WAV</button>
+<canvas id="partWave" width="600" height="80" style="width:100%"></canvas><div id="partSections"></div>
+<p>推定音を選択し、秒数・MIDI音高・強さを修正できます。推定値は別に保持します。</p>
+<select id="partNote"></select><div id="partEdit"></div>
+<button id="fixPart">修正</button><button id="restorePart">推定値に戻す</button><button id="partMidi">採譜 MIDI</button><p>選択中の音符に先頭から順に反映 <label><input id="reusePitch" type="checkbox">音高</label><label><input id="reuseTiming" type="checkbox">発音位置</label><label><input id="reuseHold" type="checkbox">音長</label><label><input id="reuseVelocity" type="checkbox">強さ</label><button id="reusePart">選択項目だけ反映</button></p>
+</div></details>
  <hr><h3>制作メモと好み</h3>
  <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
  <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
@@ -650,6 +661,19 @@ function referencePanel() {
     $("impression").value = ref?.impression ?? "";
     await analyze(ref);
   }
+
+  setupParts(() => buffer, range, run, stopSample);
+  $("refFile").openAudio = async (f, action) => {
+    await load(await f.arrayBuffer(), f.name);
+    if (canvas !== $("waveform")) return;
+    if (action === "chords") $("refGuess").click();
+    if (action === "library") $("saveRef").click();
+    if (["parts", "pitch", "detail"].includes(action)) {
+      $("partTools").open = true;
+      $("partTools").scrollIntoView();
+      $("extractParts").click();
+    }
+  };
   $("refFile").onchange = async (e) => {
     try {
       let f = e.target.files[0];
@@ -924,4 +948,272 @@ function referencePanel() {
         else dialog.close();
       } else notice($("status").textContent);
     });
+}
+
+function setupParts(getAudio, range, run, stopSample) {
+  let controller,
+    cache,
+    pcm,
+    job = 0;
+  const box = $("partResults"),
+    status = $("partStatus"),
+    choice = $("partChoice"),
+    note = $("partNote");
+  const edits = new WeakMap();
+  const fields = ["start", "end", "pitch", "vel"].map((key, i) => {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.step = i < 2 ? "0.001" : "1";
+    input.style.width = "85px";
+    $("partEdit").append(["開始秒", "終了秒", "音高", "強さ"][i], input);
+    return input;
+  });
+  function reset() {
+    controller?.abort();
+    job++;
+    box.hidden = true;
+    status.textContent = "";
+    pcm = null;
+  }
+  for (const id of ["refStart", "refEnd", "refFile", "refList"])
+    $(id).addEventListener("change", reset);
+  $("studio").addEventListener("close", reset, { once: true });
+  run("cancelParts", reset);
+  run("silencePart", stopSample);
+  function active() {
+    const [a, b] = range();
+    if (
+      !cache ||
+      !pcm ||
+      cache.buffer !== getAudio() ||
+      cache.a !== a ||
+      cache.b !== b
+    )
+      throw Error("区間を再解析してください");
+  }
+  function selectNote() {
+    const item = cache.corrected[note.selectedIndex];
+    if (!item) return;
+    fields.forEach(
+      (field, i) =>
+        (field.value =
+          i < 2
+            ? ((i ? item.end : item.start) / 44100).toFixed(5)
+            : i === 2
+              ? item.pitch
+              : item.vel),
+    );
+  }
+  note.onchange = selectNote;
+  function showNote(i) {
+    const item = cache.corrected[i];
+    note.options[i].text =
+      (item === cache.notes[i] ? "" : "修正済 ") +
+      (item.start / 44100).toFixed(2) +
+      "s · " +
+      label(item.pitch) +
+      " · 強さ " +
+      item.vel +
+      " · 推定時のピーク比 " +
+      Math.round(100 * item.confidence) +
+      "%";
+  }
+  choice.onchange = () => {
+    const [l, r] = cache.parts[choice.selectedIndex];
+    pcm = new AudioBuffer({
+      length: l.length,
+      numberOfChannels: 2,
+      sampleRate: 44100,
+    });
+    pcm.copyToChannel(l, 0);
+    pcm.copyToChannel(r, 1);
+    const canvas = $("partWave"),
+      g = canvas.getContext("2d");
+    g.clearRect(0, 0, 600, 80);
+    g.fillStyle = getComputedStyle(choice).color;
+    for (let x = 0; x < 600; x++) {
+      let peak = 0;
+      for (
+        let i = Math.floor((x * l.length) / 600);
+        i < ((x + 1) * l.length) / 600;
+        i++
+      )
+        peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i]));
+      g.fillRect(x, 40 - peak * 40, 1, Math.max(1, peak * 80));
+    }
+  };
+  run("extractParts", async () => {
+    const [a, b] = range(),
+      buffer = getAudio(),
+      end = Math.min(b, a + 60 * 44100);
+    reset();
+    const ticket = job;
+    status.textContent = "周波数と発音位置を解析中…";
+    controller = new AbortController();
+    if (!cache || cache.buffer !== buffer || cache.a !== a || cache.b !== b) {
+      const result = await analyzeClip(
+        buffer,
+        a,
+        end,
+        controller.signal,
+        null,
+        "parts",
+      );
+      if (ticket !== job || !box.isConnected || buffer !== getAudio()) return;
+      const changes = edits.get(buffer) ?? new Map();
+      edits.set(buffer, changes);
+      cache = {
+        ...result,
+        a,
+        b,
+        buffer,
+        changes,
+        corrected: result.notes.map(
+          (n) => changes.get(a + ":" + end + ":" + n.start) ?? n,
+        ),
+      };
+    }
+    box.hidden = false;
+    status.textContent =
+      "ローカル周波数分離 v1 · " +
+      ((end - a) / 44100).toFixed(2) +
+      "秒 · " +
+      cache.notes.length +
+      " 音候補";
+    $("partSections").textContent =
+      "調の候補 " +
+      cache.keys
+        .map((k) => Math.round(k.time / 44100) + "s " + k.key)
+        .join(" ／ ") +
+      "　変化点候補 " +
+      cache.sections
+        .filter((s) => s.change)
+        .map(
+          (s) =>
+            (s.time / 44100).toFixed(1) +
+            "s (" +
+            Math.round(s.db) +
+            " dB、重心 " +
+            Math.round(s.hz) +
+            " Hz)",
+        )
+        .join("、");
+    note.replaceChildren();
+    cache.notes.forEach((_, i) => {
+      note.add(new Option("", i));
+      showNote(i);
+    });
+    for (const id of ["fixPart", "restorePart", "partMidi"])
+      $(id).disabled = !cache.notes.length;
+    selectNote();
+    choice.onchange();
+  });
+  run("soloPart", () => {
+    active();
+    stopSample();
+    stop();
+    unlock();
+    audition = ctx.createBufferSource();
+    audition.buffer = pcm;
+    audition.connect(outputNode());
+    audition.start();
+  });
+  run("savePart", () => {
+    active();
+    download(encode(pcm), "-part-" + (choice.selectedIndex + 1) + ".wav");
+  });
+  for (const id of ["fixPart", "restorePart"])
+    run(id, () => {
+      active();
+      const i = note.selectedIndex,
+        original = cache.notes[i];
+      let next = original;
+      if (id === "fixPart") {
+        const [a, b, pitch, vel] = fields.map((f) => f.valueAsNumber);
+        const start = Math.round(a * 44100),
+          end = Math.round(b * 44100);
+        if (!(
+          start >= 0 &&
+          start < end &&
+          end <= pcm.length &&
+          Number.isInteger(pitch) &&
+          pitch >= 0 &&
+          pitch < 128 &&
+          Number.isInteger(vel) &&
+          vel > 0 &&
+          vel <= 127
+        ))
+          throw Error("音の開始・終了、音高、強さを確認してください");
+        next = { ...original, start, end, pitch, vel };
+        cache.changes.set(
+          cache.a + ":" + (cache.a + pcm.length) + ":" + original.start,
+          next,
+        );
+      } else
+        cache.changes.delete(
+          cache.a + ":" + (cache.a + pcm.length) + ":" + original.start,
+        );
+      cache.corrected[i] = next;
+      showNote(i);
+      selectNote();
+    });
+
+  run("reusePart", () => {
+    active();
+    const items = selectedNotes().sort(
+      (a, b) => a.start - b.start || a.pitch - b.pitch,
+    );
+    const changes = cache.corrected.slice().sort((a, b) => a.start - b.start);
+    if (!items.length || changes.length < items.length)
+      throw Error("推定音数以内でピアノロールの音符を選択してください");
+    const keys = ["Pitch", "Timing", "Hold", "Velocity"].map(
+      (k) => $("reuse" + k).checked,
+    );
+    if (!keys.some(Boolean)) throw Error("反映する項目を選択してください");
+    const [pitch, timing, hold, velocity] = keys;
+    const tm = timeline(model.plan),
+      start = p.start + items[0].start,
+      sec = tm.seconds(start);
+    const convert = (at) =>
+      Math.round(tm.tick(sec + (at - changes[0].start) / 44100)) - p.start;
+    const mapped = new Map(
+      items.map((item, i) => {
+        const n = changes[i];
+        const next = { ...item };
+        if (pitch) next.pitch = n.pitch;
+        if (timing) next.start = convert(n.start);
+        if (hold) next.len = Math.max(1, convert(n.end) - convert(n.start));
+        if (velocity) next.vel = n.vel;
+        return [item, next];
+      }),
+    );
+    const before = src;
+    batchNotes(items, (n) => mapped.get(n));
+    if (before !== src) {
+      stopSample();
+      finishPanelEdit();
+      msg(items.length + " 音の選択項目を反映しました");
+    }
+  });
+  run("partMidi", async () => {
+    active();
+    const plan = parse(blank).plan;
+    const bpm = Math.round(Number($("refTempo").value));
+    if (bpm >= 30 && bpm <= 300) plan.bpm = bpm;
+    const tick = (s) => Math.round((s * plan.bpm * 960) / (44100 * 60));
+    plan.end = tick(pcm.length);
+    plan.notes = cache.corrected
+      .map((n) => ({
+        track: 0,
+        voice: 0,
+        gain: 1,
+        pan: 0,
+        pitch: n.pitch,
+        vel: n.vel,
+        start: tick(n.start),
+        len: Math.max(1, tick(n.end) - tick(n.start)),
+      }))
+      .sort((a, b) => a.start - b.start);
+    download(await request("midi", plan), "-transcription.mid");
+  });
 }

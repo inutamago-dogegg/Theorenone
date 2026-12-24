@@ -1,5 +1,13 @@
 // Background feature extraction. Input PCM remains on this machine.
 self.onmessage = ({ data: { left, right, harmony, method } }) => {
+  if (method === "parts") {
+    const data = inspectParts(left, right);
+    self.postMessage(
+      data,
+      data.parts.flat().map((x) => x.buffer),
+    );
+    return;
+  }
   if (harmony) {
     self.postMessage(estimateHarmony(left, right, harmony));
     return;
@@ -154,4 +162,173 @@ function estimateHarmony(left, right, { bar, offset }) {
     });
   }
   return groups;
+}
+
+// Hann-windowed overlap-add. Each bin is partitioned into complementary masks.
+function inspectParts(left, right) {
+  const N = 2048,
+    H = 512;
+  const win = Float64Array.from(
+    { length: N },
+    (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N),
+  );
+  const cos = Float64Array.from(win, (_, i) => Math.cos((2 * Math.PI * i) / N));
+  const sin = Float64Array.from(win, (_, i) => Math.sin((2 * Math.PI * i) / N));
+  function fft(re, im, inverse) {
+    for (let i = 1, j = 0; i < N; i++) {
+      let bit = N >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        [re[i], re[j]] = [re[j], re[i]];
+        [im[i], im[j]] = [im[j], im[i]];
+      }
+    }
+    for (let len = 2; len <= N; len *= 2) {
+      const half = len / 2,
+        stride = N / len;
+      for (let start = 0; start < N; start += len)
+        for (let k = 0; k < half; k++) {
+          const i = start + k,
+            j = i + half,
+            c = cos[k * stride],
+            s = sin[k * stride] * (inverse ? 1 : -1);
+          const x = c * re[j] - s * im[j],
+            y = s * re[j] + c * im[j];
+          re[j] = re[i] - x;
+          im[j] = im[i] - y;
+          re[i] += x;
+          im[i] += y;
+        }
+    }
+  }
+  const parts = Array.from({ length: 4 }, () => [
+    new Float32Array(left.length),
+    new Float32Array(left.length),
+  ]);
+  const spectra = Array.from({ length: 4 }, () => new Float64Array(N));
+  const prev = new Float64Array(N),
+    frame = new Float64Array(N),
+    x = new Float64Array(N),
+    y = new Float64Array(N);
+  const events = [],
+    sections = [];
+  let last,
+    previous = 0;
+  for (let at = H - N; at < left.length; at += H) {
+    for (let ch = 0; ch < 2; ch++) {
+      const input = ch ? right : left,
+        re = spectra[ch * 2],
+        im = spectra[ch * 2 + 1];
+      for (let i = 0; i < N; i++) re[i] = (input[at + i] ?? 0) * win[i];
+      im.fill(0);
+      fft(re, im, false);
+    }
+    const [lr, li, rr, ri] = spectra;
+    let best = 0,
+      power = 0,
+      centroid = 0;
+    for (let k = 0; k <= N / 2; k++) {
+      const mag = lr[k] ** 2 + li[k] ** 2 + rr[k] ** 2 + ri[k] ** 2;
+      frame[k] = mag;
+      power += mag;
+      centroid += k * mag;
+      if (k >= 3 && k <= 80 && (!best || mag > frame[best])) best = k;
+    }
+    const time = at + N / 2;
+    if (time >= 0 && time < left.length) {
+      const confidence = frame[best] / (power + 1e-12);
+      const off =
+        (0.5 * (frame[best - 1] - frame[best + 1])) /
+        (frame[best - 1] - 2 * frame[best] + frame[best + 1] || 1);
+      const pitch = Math.round(
+        69 + 12 * Math.log2(((best + off) * 44100) / N / 440),
+      );
+      if (power > 0.1 && confidence > 0.08 && pitch >= 0 && pitch <= 127) {
+        if (last && last.pitch === pitch && time - last.end <= H)
+          last.end = Math.min(time + H, left.length);
+        else {
+          last = {
+            start: time,
+            end: Math.min(time + H, left.length),
+            pitch,
+            confidence,
+            vel: Math.min(
+              127,
+              Math.max(1, Math.round(127 * Math.pow(power / N / N, 0.2))),
+            ),
+          };
+          events.push(last);
+        }
+      }
+      if (time % (H * 86) === 0) {
+        const db = 10 * Math.log10(power / N / N + 1e-12);
+        sections.push({
+          time,
+          db,
+          hz: (centroid * 44100) / N / (power + 1e-12),
+          change: !!time && Math.abs(db - previous) > 8,
+        });
+        previous = db;
+      }
+    }
+    for (let part = 0; part < 3; part++)
+      for (let ch = 0; ch < 2; ch++) {
+        const re = spectra[2 * ch],
+          im = spectra[2 * ch + 1];
+        for (let i = 0; i < N; i++) {
+          const k = Math.min(i, N - i),
+            energy = frame[k] + 1e-12;
+          const low = Math.max(0, Math.min(1, (250 - (k * 44100) / N) / 110));
+          const hit = (1 - low) * Math.max(0, 1 - prev[k] / Math.sqrt(energy));
+          const center = Math.min(
+            1,
+            ((lr[k] + rr[k]) ** 2 + (li[k] + ri[k]) ** 2) / (2 * energy),
+          );
+          const weight =
+            part === 0 ? low : part === 1 ? hit : (1 - low - hit) * center ** 3;
+          x[i] = re[i] * weight;
+          y[i] = im[i] * weight;
+        }
+        fft(x, y, true);
+        const output = parts[part][ch];
+        for (let i = Math.max(0, -at); i < Math.min(N, left.length - at); i++)
+          output[i + at] += (x[i] * win[i]) / (1.5 * N);
+      }
+    for (let k = 0; k <= N / 2; k++)
+      prev[k] = 0.7 * prev[k] + 0.3 * Math.sqrt(frame[k]);
+  }
+  for (let ch = 0; ch < 2; ch++)
+    for (let i = 0; i < left.length; i++)
+      parts[3][ch][i] =
+        (ch ? right : left)[i] -
+        parts[0][ch][i] -
+        parts[1][ch][i] -
+        parts[2][ch][i];
+  const notes = events.filter((n) => n.end - n.start >= 2048);
+  const keys = [];
+  for (let t = 0; t < left.length; t += 44100 * 8) {
+    const histogram = Array(12).fill(0);
+    for (const n of notes)
+      if (n.start >= t && n.start < t + 44100 * 8)
+        histogram[n.pitch % 12] += n.end - n.start;
+    let best = 0,
+      key = "-";
+    for (let tonic = 0; tonic < 12; tonic++)
+      for (const minor of [false, true]) {
+        const degrees = minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+        const score = degrees.reduce(
+          (v, k) => v + histogram[(tonic + k) % 12],
+          histogram[tonic] * 0.25,
+        );
+        if (score > best) {
+          key =
+            "C C# D D# E F F# G G# A A# B".split(" ")[tonic] +
+            (minor ? "m" : "");
+          best = score;
+        }
+      }
+    keys.push({ time: t, key });
+  }
+  return { parts, notes, sections, keys };
 }

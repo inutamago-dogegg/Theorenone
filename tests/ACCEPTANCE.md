@@ -7,7 +7,7 @@
 |R01 手入力|app.js、selection.js、model.js|editor、selection で空の曲、独立した配置、複数音の編集、Undo。生成結果は編集時に元定義と分離する|
 |R02 共通の曲データ|language.js、functions.js、pattern.js、model.js、control.js|model、functions、overrides、control。記述言語は実装済み構文に限定。L01〜16 の全構文の網羅保証なし|
 |R03 和声|language.js、pattern.js、studio.js|model で度数・進行・ボイシング。和音記号、度数、実音の表示を切り替える。共有配置からの差分は overrides で確認|
-|R04 素材|reference.js、analysis.js、import.rs、studio.js|fixtures、comparison、regions、time。原音の選択範囲と手修正を保持。基準音、拍と小節ごとの長短三和音の候補を推定し、複数楽器を分離する機能は含まない|
+|R04 素材|reference.js、analysis.js、import.rs、studio.js|fixtures、comparison、regions、time。原音の選択範囲と手修正を保持。基準音、拍と小節ごとの長短三和音の候補を推定し、parts で低域・打音・中央成分・残差への分離、単音推定、修正、MIDI 書き出しを確認。成分は楽器ごとに完全に分離されない|
 |R05 好みの検証|reference.js、assistant.js|preferences、approval。本人が記録した理由と比較用の条件を使う。自動で因果を特定するものではない|
 |R06 音源|library.rs、plugin.py、soundfont.rs、instruments.js、synth.rs|palette、studio、instruments、Rust の音色試験。内蔵13種、サンプラー、VST3のレンダーと再利用。soundfont で既存演奏から作った単一サンプルのSF2を読み込みレンダー。市販バンク・Musio多出力・実際のMIDI鍵盤の遅延は実機確認外。Vital連続処理はメモリー出力で検証|
 |R07 個人データ|reference.js|preferences。ローカルに残したミックス値の検索・比較・削除。別端末への自動同期なし|
