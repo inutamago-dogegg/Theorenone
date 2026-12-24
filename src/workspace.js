@@ -513,6 +513,7 @@ function showPanel(d) {
 }
 function saveLayout() {
   localStorage.layout = JSON.stringify({
+    boardHidden: JSON.parse(localStorage.boardHidden || "[]"),
     dockMode: document.body.dataset.dockMode || "stack",
     floating: Object.fromEntries(
       Array.from(document.querySelectorAll("dialog.floating[open]"), (d) => [
@@ -527,8 +528,46 @@ function saveLayout() {
     width: document.body.style.getPropertyValue("--dockWidth"),
   });
 }
+
+function allPanels() {
+  const d = $("studio");
+  d.replaceChildren();
+  d.classList.add("board");
+  const grid = document.createElement("div");
+  grid.className = "boardGrid";
+  d.append(grid);
+  d.addEventListener(
+    "close",
+    () => {
+      if (!d.open) d.classList.remove("board");
+      grid.remove();
+    },
+    { once: true },
+  );
+  showPanel(d);
+  for (const open of [
+    harmonyPanel,
+    structurePanel,
+    fxPanel,
+    soundPanel,
+    samplerPanel,
+    referencePanel,
+    stepPanel,
+    transformPanel,
+    metaPanel,
+    renderPanel,
+    controlPanel,
+    diagnostics,
+    recoveryPanel,
+  ])
+    open();
+}
 function workspace(name) {
   collectPanels();
+  if ($("studio").classList.contains("board")) {
+    $("studio").classList.remove("board");
+    $("studio").querySelector(".boardGrid")?.remove();
+  }
   for (let d of document.querySelectorAll("dialog[open]")) {
     d.close();
     d.onclose?.();
@@ -537,6 +576,7 @@ function workspace(name) {
   $("workspace").value = name;
   if (name === "Mix") mixView();
   let open = {
+    All: allPanels,
     Compose: harmonyPanel,
     Reference: referencePanel,
     Sound: soundPanel,
@@ -682,6 +722,8 @@ function openSplit() {
   saveLayout();
 }
 function restoreLayout(layout) {
+  if (Array.isArray(layout.boardHidden))
+    localStorage.boardHidden = JSON.stringify(layout.boardHidden);
   document.body.dataset.dockMode = layout.dockMode || "stack";
   document.body.classList.toggle("leftDock", !!layout.left);
   document.body.style.setProperty("--dockWidth", layout.width || "360px");
