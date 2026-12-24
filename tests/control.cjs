@@ -35,6 +35,27 @@ assert.deepEqual(limits,[true,false,true,false,true,false,false])
 let {revision:base}=await run({method:'inspect'})
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path")
 const input=path.join(os.tmpdir(),require("node:crypto").randomUUID()+".theo")
+if(process.env.THEORENONE_TEST_PYTHON){
+ const cmd=require("node:util").promisify(require("node:child_process").execFile)
+ const execute=file=>cmd(process.env.THEORENONE_TEST_PYTHON,['tools/theorenone.py',...(file?[file]:[])],{env:{...process.env,THEORENONE_SESSION:token}})
+ try{
+  assert.equal(JSON.parse((await execute()).stdout).revision,base)
+  fs.writeFileSync(input,JSON.stringify({method:'validate',base,changes:[{line:1,before:['tempo 120'],after:['tempo 110'],purpose:'検証'}]}))
+  assert.equal(JSON.parse((await execute(input)).stdout).valid,true)
+ }finally{if(fs.existsSync(input))fs.unlinkSync(input)}
+}
+const {Client}=await import("@modelcontextprotocol/sdk/client/index.js")
+const {StdioClientTransport}=await import("@modelcontextprotocol/sdk/client/stdio.js")
+const client=new Client({name:"Theorenone-tests",version:"1"})
+try{
+ await client.connect(new StdioClientTransport({command:process.execPath,args:["tools/control.mjs","--mcp"],env:{THEORENONE_SESSION:token}}))
+ const tools=(await client.listTools()).tools.map(t=>t.name)
+ assert(!tools.includes('theorenone_approve'))
+ const inspect=await client.callTool({name:"theorenone_inspect",arguments:{}})
+ assert.equal(JSON.parse(inspect.content[0].text).revision,base)
+ const invalid=await client.callTool({name:"theorenone_validate",arguments:{base:"stale",changes:[]}})
+ assert.equal(invalid.isError,true)
+}finally{await client.close()}
 const cli=(flag,version)=>require("node:util").promisify(require("node:child_process").execFile)(process.execPath,["tools/control.mjs",flag,input,version],{env:{...process.env,THEORENONE_SESSION:token}})
 try {
  fs.writeFileSync(input,(await run({method:'inspect'})).source.replace('tempo 120','tempo 117').replaceAll('\n','\r\n'))
