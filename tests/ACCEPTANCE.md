@@ -12,8 +12,8 @@
 |R06 音源|library.rs、plugin.py、soundfont.rs、instruments.js、synth.rs|studio、instruments、Rust の音色試験。内蔵13種、サンプラー、VST3のレンダーと再利用。SF2実バンク・Musio多出力・実際のMIDI鍵盤の遅延は実機確認外。Vital連続処理はメモリー出力で検証|
 |R07 個人データ|reference.js|preferences。ローカルに残したミックス値の検索・比較・削除。別端末への自動同期なし|
 |R08 提案|control.js、review.js|review、control。グループの採否、区間移動、比較、再検査。意味上の依存はグループ指定とパースによる検証に依存|
-|R09 編集経路|control.rs、control.js、assistant.js、tools/control.mjs|control、approval。外部ファイルは1件の差分。外部セッションに自己承認機能なし。ローカルモデル接続はミックス値のみ|
-|R10 音響|main.rs、mixer.rs、media.rs、sampler.rs、warp.rs|routing、regions、meters、Rust。トラックのピークは処理後・残響戻り前、マスターはブラウザーの実出力経路で測定。任意の外部FXチェーンの遅延補正、ASIOとWASAPI排他の実機での音切れは未検証。直接出力は native.rs、native.py、devices.js|
+|R09 編集経路|control.rs、control.js、assistant.js、tools/control.mjs|control、approval。外部ファイルは1件の差分。外部セッションに自己承認機能なし。ローカルモデル接続ではミックス、配置、既存の伴奏パターンと進行、内蔵音色を候補にする|
+|R10 音響|main.rs、mixer.rs、media.rs、sampler.rs、warp.rs|routing、regions、meters、Rust。トラックのピークは処理後・残響戻り前、マスターはブラウザーの実出力経路で測定。トラック挿入FXの順序・バイパス・再利用を模擬試験。任意のバスやセンドに外部FXを直列接続する経路、ASIOとWASAPI排他の実機での音切れは未検証。直接出力は native.rs、native.py、devices.js|
 |R11 交換・復旧|bounce.js、exchange.js、musicxml.js、recovery.js、devices.js|rates、exchange、musicxml、recovery、devices。出力レートと内部レンダーのレートを区別する。機器切断試験は模擬機器を使用|
 |R12 画面|workspace.js、commands.js、review.js|commands、layout、perf、unity/export。7ワークスペース、左右ドック、Codeとの上下分割、配置保存、ログ検索。任意の全パネルの同時表示は未対応|
 
