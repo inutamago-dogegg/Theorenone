@@ -229,7 +229,21 @@ let protection = null;
 function directArrangement(track, place, prompt) {
   const changes = [];
   function line(row, text, purpose) {
-    const before = [model.lines[row]],
+    if (row == null) {
+      changes.push({
+        line: track.end + 1,
+        before: [],
+        after: ["  " + text],
+        purpose,
+      });
+      return;
+    }
+    const before = model.lines.slice(
+        row,
+        row === place.row && place.blockEnd != null
+          ? place.blockEnd + 1
+          : row + 1,
+      ),
       after = before.slice();
     patch(after, 0, text);
     if (before[0] !== after[0])

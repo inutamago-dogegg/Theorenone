@@ -31,6 +31,15 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict")
  assert.deepEqual(await p.evaluate(()=>[model.plan.notes[22].len,model.plan.notes[46].len,model.plan.notes[47].start]),[480,480,22560])
  await p.click("#undo")
  assert.equal(await p.evaluate(()=>model.plan.notes[46].len),960)
+ const checked=await p.evaluate(()=>{
+   const lines=directArrangement(tr,p,"移調 1")
+   const change=compileChanges(src,lines)
+   const duplicate=src+"\ntrack other {\n  bar 1 use picking\n}"
+   let blocked=false
+   try{enforceScope(parse(duplicate),parse(duplicate.replace("unit 1/8","unit 1/8\n    velocity 65")),{track:"piano",clip:"picking"})}catch(e){blocked=e.message.includes("許可範囲外")}
+   return [parse(change.result).plan.notes[46].len,blocked]
+ })
+ assert.deepEqual(checked,[960,true])
  console.log("overrides OK")
  }finally{await b.close()}
 })()
