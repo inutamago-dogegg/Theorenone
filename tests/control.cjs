@@ -30,6 +30,7 @@ try {
  base=(await run({method:'inspect'})).revision
 } finally {fs.unlinkSync(input)}
 assert((await run({method:"export",base,formats:["bad"]})).error)
+assert((await run({method:'export',base,game:true,dry:true})).error)
 const [zip,job]=await Promise.all([p.waitForEvent("download"),run({method:"export",base,formats:["wav","flac"],to:4410})])
 assert.equal(job.total,2)
 assert.match(zip.suggestedFilename(),/zip$/)
