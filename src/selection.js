@@ -152,7 +152,7 @@ function editKey(e) {
           name +
           (localCopy.generated ? " = " + localCopy.generated : " {"),
       );
-      const at = Math.floor(tick / model.bar) + 1;
+      const at = Math.floor(model.grid.number(tick));
       if (
         edit((l) =>
           l.splice(tr.end, 0, ...clone, "  at bar " + at + " use " + name),

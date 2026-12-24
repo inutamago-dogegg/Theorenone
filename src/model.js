@@ -18,6 +18,7 @@ function parse(source) {
     denominator = 4,
     tempos = [],
     meters = [],
+    meterRows = [],
     original = "",
     key = "C",
     keyRow = null,
@@ -382,14 +383,15 @@ function parse(source) {
         !meters.length || tick > meters.at(-1)[0],
         "拍子変更を時刻順に指定してください",
       );
+      meterRows.push(row);
       meters.push([tick, num(m[2], 1, 12), Number(m[3])]);
-    } else if ((m = /^tempo_at (\d+) (\d+)$/.exec(line))) {
+    } else if ((m = /^tempo_at (\d+) (\d+)(?: (linear|curve))?$/.exec(line))) {
       let tick = num(m[1], 0, 20000000);
       check(
         !tempos.length || tick > tempos.at(-1).tick,
         "テンポを時刻順に並べてください",
       );
-      tempos.push({ tick, us: num(m[2], 200000, 2000000), row });
+      tempos.push({ tick, us: num(m[2], 200000, 2000000), row, shape: m[3] });
     } else if ((m = /^meter (\d+)\/(2|4|8|16)$/.exec(line))) {
       denominator = Number(m[2]);
       check(!beats);
@@ -423,8 +425,11 @@ function parse(source) {
     end = 0,
     solo = tracks.some((x) => x.solo),
     total = 0;
-  arrange(arrangement, bar, check);
-  end = arrangement.bars * bar;
+  const tempoPoints = tempos,
+    grid = meterGrid(beats, denominator, meters);
+  tempos = renderTempoPoints(bpm, tempoPoints, check);
+  arrange(arrangement, bar, check, grid);
+  end = grid.at(1 + arrangement.bars);
   for (let g of progressions) g.events = progression(g.text, key, "close", bar);
   tracks.forEach((tr, track) => {
     if (tr.route) {
@@ -460,7 +465,7 @@ function parse(source) {
         let clip = tr.clips.find((c) => c.name === place.name);
         check(clip);
         let local = { ...place, clip };
-        placement(local, arrangement.sections, bar, check);
+        placement(local, arrangement.sections, bar, check, grid);
         for (let at = local.start; at < local.stop; at += bar)
           for (let hit of hits) emit({ ...hit, start: at + hit.start });
       }
@@ -500,7 +505,7 @@ function parse(source) {
       row = p.row;
       p.clip = tr.clips.find((x) => x.name === p.name);
       check(p.clip, "参照先がありません");
-      placement(p, arrangement.sections, bar, check);
+      placement(p, arrangement.sections, bar, check, grid);
       end = Math.max(end, p.stop);
       for (let n of placedNotes(p, bar, check)) {
         row = n.row;
@@ -523,6 +528,9 @@ function parse(source) {
   check(end <= 20000000);
   return {
     tracks,
+    tempoPoints,
+    grid,
+    meterRows,
     key,
     keyRow,
     progressions,

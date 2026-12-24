@@ -305,13 +305,17 @@ function arrangementLine(song, text, row, check) {
     song.current[m[1]] = m[2];
   else check(false, "構成の記法を確認してください");
 }
-function arrange(song, bar, check) {
+function arrange(song, bar, check, grid) {
+  for (let s of song.sections) {
+    s.begin = grid.at(s.at + 1);
+    s.stop = grid.at(s.at + s.bars + 1);
+  }
   for (let marker of song.markers) {
     let s = song.sections.find((s) => s.name === marker.target);
     check(s, "マーカーの参照先が見つかりません");
-    marker.tick = (s.at + (marker.end ? s.bars : 0) + marker.offset) * bar;
+    marker.tick = grid.at(1 + s.at + (marker.end ? s.bars : 0) + marker.offset);
     check(
-      marker.tick >= 0 && marker.tick <= song.bars * bar,
+      marker.tick >= 0 && marker.tick <= grid.at(song.bars + 1),
       "マーカーの位置が構成範囲外です",
     );
   }
@@ -321,20 +325,17 @@ function arrange(song, bar, check) {
     check(r.start < r.stop, "区間の始点と終点を確認してください");
   }
 }
-function placement(p, sections, bar, check) {
+function placement(p, sections, bar, check, grid) {
   let span = p.clip.span ?? p.clip.bars * bar;
   check(span <= p.clip.bars * bar, "span がクリップの長さを超えています");
   let s = p.section && sections.find((s) => s.name === p.section);
   if (p.section) {
     check(s, "セクションが見つかりません　" + p.section);
-    p.start = s.at * bar + (p.offset ?? 0);
-    check(
-      p.start >= 0 && p.start < (s.at + s.bars) * bar,
-      "配置位置が範囲外です",
-    );
-    p.bar = 1 + p.start / bar;
-  } else p.start = (p.bar - 1) * bar;
-  let available = s ? (s.at + s.bars) * bar - p.start : span;
+    p.start = s.begin + (p.offset ?? 0);
+    check(p.start >= 0 && p.start < s.stop, "配置位置が範囲外です");
+    p.bar = grid.number(p.start);
+  } else p.start = grid.at(p.bar);
+  let available = s ? s.stop - p.start : span;
   let length =
     { trim: Math.min(span, available), stretch: available, loop: available }[
       p.fill
@@ -373,4 +374,80 @@ function* placedNotes(p, bar, check) {
     }
     if (p.fill !== "loop") break;
   }
+}
+
+function meterGrid(beats, den, changes) {
+  const points = [{ tick: 0, bar: 1, width: (beats * 3840) / den, beats, den }];
+  for (const [tick, n, d] of changes) {
+    const p = points.at(-1);
+    points.push({
+      tick,
+      bar: p.bar + Math.ceil((tick - p.tick) / p.width),
+      width: (n * 3840) / d,
+      beats: n,
+      den: d,
+    });
+  }
+  function find(k, v) {
+    let lo = 0,
+      hi = points.length;
+    while (lo + 1 < hi) {
+      let mid = (lo + hi) >> 1;
+      if (points[mid][k] <= v) lo = mid;
+      else hi = mid;
+    }
+    return points[lo];
+  }
+  function at(bar) {
+    const p = find("bar", bar);
+    return p.tick + (bar - p.bar) * p.width;
+  }
+  function number(tick) {
+    let p = find("tick", tick);
+    return p.bar + (tick - p.tick) / p.width;
+  }
+  function ruler(max, scale) {
+    let labels = [];
+    for (let bar = 1; at(bar) < max && bar <= 100000; bar++) {
+      const x = at(bar),
+        p = find("tick", x);
+      const important = p.tick === x;
+      if (!important && bar % Math.max(1, Math.ceil(38 / (scale * p.width))))
+        continue;
+      labels.push(
+        '<span style="left:' +
+          (275 + x * scale) +
+          'px">' +
+          bar +
+          (important ? "　" + p.beats + "/" + p.den : "") +
+          "</span>",
+      );
+    }
+    return '<div class="ruler">' + labels.join("") + "</div>";
+  }
+  return { at, number, ruler };
+}
+function renderTempoPoints(bpm, points, check) {
+  const out = [];
+  let previous = { tick: 0, us: Math.floor(60000000 / bpm) };
+  for (const point of points) {
+    if (point.shape && point.tick > previous.tick) {
+      const span = point.tick - previous.tick;
+      const steps = Math.min(1024, Math.ceil(span / 30));
+      check(out.length + steps <= 10000, "テンポ変化が多すぎます");
+      for (let i = 1; i < steps; i++) {
+        const ratio = i / steps;
+        const f =
+          point.shape === "curve" ? ratio * ratio * (3 - 2 * ratio) : ratio;
+        out.push({
+          tick: previous.tick + Math.round(span * ratio),
+          us: Math.round(1 / ((1 - f) / previous.us + f / point.us)),
+        });
+      }
+    }
+    out.push(point);
+    previous = point;
+  }
+  check(out.length <= 10000, "テンポ変化が多すぎます");
+  return out;
 }

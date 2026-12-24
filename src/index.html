@@ -597,9 +597,24 @@
   </footer>
   <dialog id="map">
     <h3>テンポ変化　・　四分音符基準</h3>
+    <p>
+      指定小節の拍子
+      <input type="number" id="meterN" min="1" max="12" value="4" /> /
+      <select id="meterD">
+        <option>2</option>
+        <option selected>4</option>
+        <option>8</option>
+        <option>16</option></select
+      ><button id="setMeter">拍子を設定</button>
+    </p>
     <div id="points"></div>
     <p>
       小節 <input id="atBar" type="number" min="1" /> BPM
+      <select id="tempoShape">
+        <option value="">瞬間</option>
+        <option value="linear">直線</option>
+        <option value="curve">曲線</option>
+      </select>
       <input type="number" id="newBpm" min="30" max="300" /><button
         id="setTempo"
       >
