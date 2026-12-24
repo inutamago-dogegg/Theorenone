@@ -70,3 +70,57 @@
 - L16 は model で実行されない分岐の単位エラーと行番号、再帰の中断を検査。
 - U09 は contrast で4テーマのカラー・グレースケール画像を取得し、ミュートの下線、再生アイコン、ホバー、警告の文字を検査。グレースケール画像は画素も検査。視認性の主観評価は含まない。
 - D08 は midi-reference でテンポマップ付きMIDIを範囲試聴・取り込み・取り消し。parts は採譜の強さだけを対象ノートに適用し、取り消しで元のソースと一致することを検査。reference-formats は WAV・MP3 の拍数、強拍、オフセットの補正を再解析後にも確認。
+
+## 詳細仕様からの逆引き
+
+[製品仕様](../Theorenone-Implementation-Kit/MyDAW-Spec.md)・[言語仕様](../Theorenone-Implementation-Kit/Language-Spec.md)・[UI仕様](../Theorenone-Implementation-Kit/UI-Spec.md) の各行は実装の入口と再現試験。番号だけで節全体を合格扱いしない。D16の実曲条件と測定は [検証記録](VALIDATION.md) を参照。試験は tests 下の同名の cjs、実装は src 下のファイル。
+
+|節|実装と確認範囲|試験|
+|---|---|---|
+|D01|model.js の拍子・テンポ地図、studio.js の基準音価変更。演奏時は四分音符960 tickに変換|time、performance|
+|D02|language.js の省略記法、model.js の明示位置と演奏計画|model、source-tools|
+|D03|model.js の行置換と selection.js の選択範囲。コメントと個別差分|source-tools、selection、overrides|
+|D04|language.js、pattern.js の進行・追従・伴奏|chord-edit、model|
+|D05|model.js の共有定義、複製と配置限定の上書き|overrides、selection|
+|D06|project.js、library.rs の素材とプロジェクト、参照切れからの復旧|bundle-state、media-recovery、integrity、definitions|
+|D07|app.js、recovery.js、control.js の下書き、差分、承認と復帰|recovery、approval、review|
+|D08|analysis.js、reference.js の拍・調・コード、低域、打音、中央成分、残差。先頭から最大60秒ずつの区間解析。重音の採譜は単音候補に限定|fixtures、parts、comparison|
+|D09|commands.js、workspace.js の操作検索と案内|commands、discovery|
+|D10|reference.js、instruments.js の範囲試聴と選択転用|preview、parts、midi-reference、palette|
+|D11|control.rs、control.js、review.js の操作APIと採否|control、approval、review|
+|D12|import.rs、performance.rs、studio.js の独立シーケンス選択、制御値編集と再出力。圧力とモジュレーションに応答。プログラム変更の追従は内蔵音色群への近似を明示選択|midi-controls、fixtures、Rust単体|
+|D13|plugin.py、vst_bus.rs の音源、エフェクト、複数端子、状態復元。実機依存条件はR06参照。複数出力の同時取得は試験プラグイン、複数入力CH割当は模擬ホストで確認|instruments、ports、vst-bus.ps1、freeze、sound-index|
+|D14|native.py、mixer.rs、devices.js の出力、メーター、遅延、フリーズ。機器で選べる出力レートと内部素材の44.1kHzを区別|devices、rates、latency、meters|
+|D15|warp.rs、sampler.rs、mixer.rs の伸縮・サンプラー・ミックス|regions、sampler-play、routing|
+|D16|productionで16トラックを再読込。実際の聴取判断は別途必要|production、fixtures、unity|
+|D17|exchange.js、encode.rs、musicxml.js の形式変換。別製品のプラグイン互換性は機種・版に依存|exchange、reference-formats、musicxml、soundfont|
+|D18|recovery.js、project.js、tools/package.ps1 の復旧、素材と配布物|integrity、media-recovery、bundle-state|
+|D19|control.rs の外部操作、functions.js の生成結果、analysis.js の2方式の打音分離。ONNXは44.1kHzのステレオ波形モデルを別プロセスで実行。学習済みの重みは配布しない|functions、control、parts、separation|
+|L01|model.js の language 1.0、ブロック構文と診断|model、source-tools|
+|L02|language.js の異名同音、重変化記号、セント、基準周波数。内蔵音源、サンプラー、SoundFont、VST3にセント差を渡す。MPE出力は単一ゾーン15音まで。VST3での発音は受信側依存|model、sampler-play|
+|L03|language.js の分数音価・連符。保存時は記法を保持し発音時にtickへ丸める|model、time|
+|L04|language.js の同時発音と声部別位置|model|
+|L05|language.js のコード表記とボイシング|chord-edit、model|
+|L06|language.js の強弱、配置ごとのスウィング・揺れ・グルーヴ、instruments.js の奏法切替|performance|
+|L07|model.js の共有・差分とクリップの独立編集|overrides|
+|L08|pattern.js の伴奏と打音|model、chord-edit|
+|L09|language.js の区間とタイムライン展開|model、time|
+|L10|instruments.js の音源選択と sampler.rs の発音|instruments、sampler-play、definitions|
+|L11|warp.rs の伸縮と reference.js の区間指定|regions、reference-formats|
+|L12|mixer.rs と instruments.js のバス、センド、挿入順。標準処理と外部音源の処理経路を区別|routing、inserts、latency|
+|L13|model.js と mixer.rs の補間と周期変調|automation、modulation|
+|L14|project.js の素材・パッケージと参照の復旧|bundle-state、media-recovery|
+|L15|source-tools.js、control.js の編集適用とレビュー|approval、source-tools、review|
+|L16|functions.js の型検査・展開・独立編集|functions|
+|U01|workspace.js の作業領域と配置|layout、board|
+|U02|index.html、app.js の初期画面と空の曲|editor、discovery|
+|U03|workspace.js のドック、全パネル、別窓、復帰|dock-modes、board、popout|
+|U04|index.html の配色。採用値はU12と併せて確認|contrast、themes|
+|U05|文字密度とウィンドウ幅変更|layout、board|
+|U06|app.js、selection.js の選択、移動、取消|editor、selection|
+|U07|commands.js の操作候補と案内|discovery、commands|
+|U08|commands.js のキー割当と入力欄の扱い|commands|
+|U09|ウィンドウ、表示、復元の受け入れ操作|layout、board、recovery|
+|U10|テーマ設定の切替と保存|themes、contrast|
+|U11|reference.js の比較と好みの記録。作曲支援の有用性は利用者判断|preferences、comparison|
+|U12|index.html の操作部と review.js のグループ比較・部分採用|themes、review、approval|

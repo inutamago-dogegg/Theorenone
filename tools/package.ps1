@@ -14,7 +14,7 @@ try {
     foreach ($item in 'target/release/theorenone.exe','README.md','requirements.txt','tools/Install.ps1','tools/Setup-VST.ps1') {
         Copy-Item -LiteralPath $item -Destination $folder -Force
     }
-    foreach ($file in 'tools/control.mjs','tools/theorenone.py','API.md','package.json','package-lock.json','tests/VALIDATION.md','tests/ACCEPTANCE.md','Theorenone-Implementation-Kit/README.md') {
+    foreach ($file in 'tools/control.mjs','tools/theorenone.py','API.md','package.json','package-lock.json','tests/VALIDATION.md','tests/ACCEPTANCE.md','Theorenone-Implementation-Kit/README.md','Theorenone-Implementation-Kit/MyDAW-Spec.md','Theorenone-Implementation-Kit/Language-Spec.md','Theorenone-Implementation-Kit/UI-Spec.md') {
         $target = Join-Path $folder $file
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
         Copy-Item -LiteralPath $file -Destination $target -Force
