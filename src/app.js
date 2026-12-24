@@ -150,6 +150,7 @@ function setSong(text, name) {
   }
   stop();
   token = null;
+  enabledStates.clear();
   safeMode = "normal";
   protection = null;
   lastExplanation = "";
@@ -277,7 +278,8 @@ click("apply", () => {
   }
 });
 async function request(path, plan) {
-  if (path === "wav" || path.startsWith("audio/")) plan = safeAudioPlan(plan);
+  if (path === "wav" || path.startsWith("audio/"))
+    plan = await prepareInstruments(safeAudioPlan(plan));
   if (path === "wav" || path.startsWith("audio/"))
     plan = {
       ...plan,
@@ -344,6 +346,7 @@ async function start() {
   let cursor = origin,
     when;
   try {
+    const prepared = await prepareInstruments(plan);
     while (playing && ticket === generation) {
       if (when > ctx.currentTime + 1) {
         await new Promise((r) => setTimeout(r, 60));
@@ -352,8 +355,8 @@ async function start() {
       let to = Math.min(hi, Math.round(speed.tick(speed.seconds(cursor) + 2)));
       let buffer = await ctx.decodeAudioData(
         await request("audio/" + cursor + "/" + to, {
-          ...plan,
-          notes: plan.notes.filter(
+          ...prepared,
+          notes: prepared.notes.filter(
             (n) =>
               n.start < to &&
               (plan.zones.length > 0 ||
