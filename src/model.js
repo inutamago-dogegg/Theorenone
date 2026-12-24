@@ -119,6 +119,23 @@ function parse(source) {
       keyRow = row;
       continue;
     }
+    if (t?.overrideBar) {
+      if (line === "}") {
+        check(t.manual.has(t.overrideBar), "手動ボイシングを指定してください");
+        delete t.overrideBar;
+      } else {
+        const match = /^voicing \[([^\]]+)\]$/.exec(line);
+        check(
+          match && !t.manual.has(t.overrideBar),
+          "手動ボイシングを確認してください",
+        );
+        t.manual.set(
+          t.overrideBar,
+          match[1].trim().split(/\s+/).map(absolutePitch),
+        );
+      }
+      continue;
+    }
     if (line === "}") {
       if (c) {
         if (c.voiceState) {
@@ -193,6 +210,7 @@ function parse(source) {
           const part = c.voiceState ?? c;
           let start = part.cursor ?? 0,
             measure = part.measure ?? 0;
+          part.key = key;
           sequence(part, line, row, (beats * 3840) / denominator, check);
           c.sequences[row] = {
             start,
@@ -299,6 +317,14 @@ function parse(source) {
           fill: m[5] ?? "none",
           row,
         });
+      } else if ((m = /^range (\S+)\.\.(\S+)$/.exec(line))) {
+        t.range = [absolutePitch(m[1]), absolutePitch(m[2])];
+        t.rangeRow = row;
+        check(t.range[0] <= t.range[1], "上下の音域を確認してください");
+      } else if ((m = /^override bar (\d+) \{$/.exec(line))) {
+        t.manual ??= new Map();
+        t.overrideBar = num(m[1], 1, 10000);
+        check(!t.manual.has(t.overrideBar));
       } else if ((m = /^apply (\w+)$/.exec(line))) {
         check(!t.apply);
         t.apply = m[1];
@@ -512,6 +538,7 @@ function parse(source) {
       let g = progressions.find((g) => g.name === tr.follow);
       check(g, "コード進行が見つかりません");
       tr.harmony = progression(g.text, key, tr.voicing ?? "close", bar);
+      voiceEvents(tr, bar, check);
       for (let event of tr.harmony)
         end = Math.max(end, event.start + event.len);
       for (let n of accompaniment(

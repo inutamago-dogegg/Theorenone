@@ -74,3 +74,12 @@ const higher=['fn positive(v: Int) -> Bool {',' return v > 0','}','fn helper(v: 
 assert.doesNotThrow(()=>parse(higher+'\\n'+shorthand))
 assert.throws(()=>parse('let nope = random()\\n'+shorthand))
 `,context)
+vm.runInContext(`
+const event=progression("i","C","close",3840)[0]
+assert.equal(chordDisplay(event,"C","number"),"1m")
+assert.equal(chordDisplay(event,"C","roman"),"i")
+assert.equal(chordDisplay(event,"C","symbol"),"Cm")
+assert.equal(parse(blank.replace("bars 4","bars 4\\n    chord(C7)")).plan.notes.length,4)
+const ranged=parse(test.replace("follow test","follow test\\n  range C3..C6\\n  override bar 1 {\\n    voicing [Ab2 Eb3 C4]\\n  }").replace("range C3","range C2"))
+assert.deepEqual(ranged.tracks[0].harmony[0].pitches,[44,51,60])
+`,context)
