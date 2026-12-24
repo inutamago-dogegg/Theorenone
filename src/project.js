@@ -53,7 +53,13 @@ function stateRefs(song, includeStates = true, includeBanks = false) {
       (v.plugin.startsWith("sf2:") ? includeBanks : includeStates),
   );
 }
-async function pack(song, includeStates = false, includeBanks = false) {
+let packageAudio = null;
+async function pack(
+  song,
+  includeStates = false,
+  includeBanks = false,
+  includeMix = false,
+) {
   const files = dependencies(song),
     parts = [],
     manifest = { format: 1, source: song.lines.join("\n"), audio: [] };
@@ -89,6 +95,11 @@ async function pack(song, includeStates = false, includeBanks = false) {
       parts.push(data);
     }
   }
+  if (includeMix) {
+    const wav = await request("wav", song.plan);
+    manifest.mix = { length: wav.byteLength, sha256: await contentId(wav) };
+    parts.push(wav);
+  }
   manifest.sourceHash = await contentId(
     new TextEncoder().encode(manifest.source),
   );
@@ -98,7 +109,7 @@ async function pack(song, includeStates = false, includeBanks = false) {
   new DataView(prefix.buffer).setUint32(4, body.length, true);
   return new Blob([prefix, body, ...parts]);
 }
-async function unpack(file) {
+async function unpack(file, result = {}) {
   let prefix = new DataView(await file.slice(0, 8).arrayBuffer());
   if (prefix.getUint32(0) !== 0x5448454f)
     throw Error("パッケージを認識できません");
@@ -152,9 +163,23 @@ async function unpack(file) {
       size += item.length;
     }
   }
+  if (meta.mix) {
+    if (
+      !Number.isInteger(meta.mix.length) ||
+      meta.mix.length < 44 ||
+      meta.mix.length > 160000000 ||
+      !meta.mix.sha256
+    )
+      throw Error("試聴用音声の情報が不正です");
+    size += meta.mix.length;
+  }
   if (size !== file.size) throw Error("素材の長さが一致しません");
   let cursor = offset;
-  for (const item of [...meta.audio, ...states]) {
+  for (const item of [
+    ...meta.audio,
+    ...states,
+    ...(meta.mix ? [meta.mix] : []),
+  ]) {
     if (
       item.sha256 != null &&
       item.sha256 !==
@@ -199,6 +224,13 @@ async function unpack(file) {
         (_, prefix) => prefix + remap.get(v.state),
       );
     }
+  if (meta.mix) {
+    const header = await file.slice(offset, offset + 12).arrayBuffer();
+    const view = new DataView(header);
+    if (view.getUint32(0) !== 0x52494646 || view.getUint32(8) !== 0x57415645)
+      throw Error("試聴用WAVを認識できません");
+    result.audio = file.slice(offset, offset + meta.mix.length, "audio/wav");
+  }
   return song.lines.join("\n");
 }
 async function recoveryPanel() {
@@ -208,19 +240,40 @@ async function recoveryPanel() {
  <p><button id="pack" class="hot">音声素材をまとめて保存</button> <button id="checkFiles">依存素材を確認</button></p>
  <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
  <details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
- <p id="fileReport"></p>
+ <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
  <button id="rescue" hidden>破損した自動保存のソースを取り出す</button>
  <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">名前を付けて保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div>`,
   );
   let song = model;
+  if (packageAudio) {
+    const url = URL.createObjectURL(packageAudio),
+      audio = document.createElement("audio");
+    audio.controls = true;
+    audio.src = url;
+    audio.onplay = () => stop();
+    $("includedMix").append("同梱ミックス（保存時点）", audio);
+    $("studio").addEventListener(
+      "close",
+      () => {
+        audio.pause();
+        URL.revokeObjectURL(url);
+      },
+      { once: true },
+    );
+  }
   recoveryTools(song);
   modulePanel();
   click("pack", async () => {
     try {
       notice("パッケージを作成中…");
       download(
-        await pack(song, $("packStates").checked, $("packBanks").checked),
+        await pack(
+          song,
+          $("packStates").checked,
+          $("packBanks").checked,
+          $("packMix").checked,
+        ),
         ".theopack",
       );
       notice("保存しました");
