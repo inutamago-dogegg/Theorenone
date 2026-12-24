@@ -364,7 +364,7 @@ function parse(source) {
         c.size = row;
       } else {
         m =
-          /^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)\))?$/.exec(
+          /^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)(?:,offset=([+-]?\d+)ms)?\))?$/.exec(
             line,
           );
         if (!m) {
@@ -396,6 +396,7 @@ function parse(source) {
           len,
           start: num(m[1], 0, 20000000),
           vel: num(m[6] ?? 96, 1, 127),
+          offsetMs: num(m[7] ?? 0, -2000, 2000),
         });
       }
     } else if (t) {
@@ -445,7 +446,7 @@ function parse(source) {
         }
         for (let token of m[3].trim().split(/\s+/).filter(Boolean)) {
           if (
-            /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+)$/.test(
+            /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+(?::-?\d+)?)$/.test(
               token,
             )
           ) {
@@ -838,6 +839,24 @@ function parse(source) {
       }
       track.combined = combined;
     }
+  if (notes.some((n) => n.offsetMs)) {
+    const tm = timeline({ bpm, tempos });
+    for (const note of notes) {
+      if (!note.offsetMs) continue;
+      row = note.row;
+      check(Math.abs(note.offsetMs) <= 2000, "発音ずれは±2000ms以内です");
+      note.scoreStart = note.start;
+      note.scoreLen = note.len;
+      const adjusted = (t) =>
+        Math.round(tm.tick(Math.max(0, tm.seconds(t) + note.offsetMs / 1000)));
+      note.start = adjusted(note.scoreStart);
+      note.len = Math.max(
+        1,
+        adjusted(note.scoreStart + note.scoreLen) - note.start,
+      );
+      end = Math.max(end, note.start + note.len);
+    }
+  }
   check(end <= 20000000);
   return {
     tracks,
@@ -909,6 +928,7 @@ function noteText(n) {
     n.len +
     "/3840(vel=" +
     n.vel +
+    (n.offsetMs ? ",offset=" + n.offsetMs + "ms" : "") +
     ")"
   );
 }

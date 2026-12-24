@@ -21,7 +21,11 @@ function writeMusicXML(song) {
   if (count * tracks.length > 100000) throw Error("小節数が多すぎます");
   const events = tracks.map(() => new Map());
   let pieces = 0;
-  for (const n of plan.notes) {
+  for (const event of plan.notes) {
+    const n =
+      event.scoreStart == null
+        ? event
+        : { ...event, start: event.scoreStart, len: event.scoreLen };
     for (
       let j = grid.position(n.start).bar - 1;
       j < count && grid.at(j + 1) < n.start + n.len;

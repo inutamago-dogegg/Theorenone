@@ -11,7 +11,7 @@ try {
     $cases = @("model","editor","chord-edit","source-tools","control","routing","automation","inserts","palette","preview","regions","functions","recovery","commands","devices","exchange","preferences","overrides","rates","review","variants","selection","time","approval","layout","perf")
     if ($Plugins) { $cases += @("studio","integrity") }
     if ($Fixtures) {
-        $cases += @("fixtures","timbre","reference-formats","soundfont","comparison","meters","musicxml","production")
+        $cases += @("fixtures","sampler-play","timbre","reference-formats","soundfont","comparison","meters","musicxml","production")
         if ($Plugins) { $cases += @("instruments","latency") }
     }
     foreach ($case in $cases) {
