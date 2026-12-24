@@ -1,0 +1,28 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
+ try{
+ const p=await browser.newPage()
+ p.setDefaultTimeout(15000)
+ await p.goto("http://127.0.0.1:17846")
+ await p.evaluate(()=>{
+   const input={id:"fake",name:"Test",state:"connected",open:async()=>{},close:async()=>{}}
+   Object.defineProperty(navigator,"requestMIDIAccess",{value:async()=>({inputs:new Map([[input.id,input]])})})
+   preview=async()=>{}
+ })
+ await p.click('#console')
+ await p.click('#scanKeyboard')
+ await p.selectOption('#keyboardInput','fake')
+ assert.deepEqual(await p.evaluate(()=>{
+   const input=keyboardInput
+   const send=(...data)=>input.onmidimessage({data})
+   send(144,60,100)
+   let a=liveKeys.size
+   send(144,60,0)
+   let b=liveKeys.size
+   send(144,60,100);input.state="disconnected";keyboardAccess.onstatechange()
+   return [a,b,liveKeys.size,keyboardInput,model.plan.notes.length]
+ }),[1,0,0,null,0])
+ console.log('devices OK')
+ }finally{await browser.close()}
+})()
