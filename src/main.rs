@@ -1,3 +1,4 @@
+mod control;
 mod import;
 mod library;
 mod media;
@@ -221,6 +222,9 @@ impl Plan {
 }
 
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if path.starts_with("/control/") {
+        return control::handle(path, data);
+    }
     if let Some(id) = path.strip_prefix("/asset/") {
         return library::read(id);
     }
@@ -271,6 +275,16 @@ fn main() {
                         continue;
                     }
                     let path = req.url().to_owned();
+                    if path.starts_with("/control/")
+                        && (!req
+                            .headers()
+                            .iter()
+                            .any(|h| h.field.equiv("X-Theorenone") && h.value.as_str() == "1")
+                            || req.method() != &tiny_http::Method::Post)
+                    {
+                        let _ = req.respond(Response::empty(403));
+                        continue;
+                    }
                     let (mime, body) = match path.as_str() {
                         "/" => (
                             "text/html; charset=utf-8",
@@ -280,6 +294,7 @@ fn main() {
                             ("text/javascript", include_bytes!("language.js").to_vec())
                         }
                         "/studio.js" => ("text/javascript", include_bytes!("studio.js").to_vec()),
+                        "/control.js" => ("text/javascript", include_bytes!("control.js").to_vec()),
                         "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
                         "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
                         _ => {
