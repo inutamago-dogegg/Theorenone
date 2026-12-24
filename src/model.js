@@ -521,7 +521,7 @@ function parse(source) {
         c.size = row;
       } else {
         m =
-          /^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)(?:,offset=([+-]?\d+)ms)?\))?$/.exec(
+          /^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)(?:,([+-]\d+(?:\.\d+)?)c)?(?:,offset=([+-]?\d+)ms)?\))?$/.exec(
             line,
           );
         if (!m) {
@@ -548,13 +548,16 @@ function parse(source) {
           Number.isInteger(len) && len <= 20000000,
           "960 PPQで表現できない長さです",
         );
+        const cents = Number(m[7] ?? 0);
+        check(Math.abs(cents) <= 1200, "微調整は±1200セント以内です");
         c.notes.push({
           row,
+          ...(cents ? { cents } : {}),
           pitch,
           len,
           start: num(m[1], 0, 20000000),
           vel: num(m[6] ?? 96, 1, 127),
-          offsetMs: num(m[7] ?? 0, -2000, 2000),
+          offsetMs: num(m[8] ?? 0, -2000, 2000),
         });
       }
     } else if (t) {
@@ -1154,7 +1157,10 @@ function parse(source) {
     for (const note of notes) {
       if (!note.offsetMs) continue;
       row = note.row;
-      check(Math.abs(note.offsetMs) <= 2500, "発音ずれは±2000ms以内です");
+      check(
+        Math.abs(note.offsetMs) <= 2500,
+        "揺れを含む発音ずれは±2500ms以内です",
+      );
       note.scoreStart = note.start;
       note.scoreLen = note.len;
       const adjusted = (t) =>
