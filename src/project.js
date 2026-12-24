@@ -296,16 +296,34 @@ async function recoveryPanel() {
       ? "不足している音声　" + issues.join("、")
       : ids.length + " 件の音声を確認しました";
     for (let id of issues) relinkButton(song, id);
-    if (song.tracks.some((t) => t.vst)) {
+    const external = song.tracks
+      .filter((t) => t.vst)
+      .map((t) => ({ name: t.name, vst: t.vst }));
+    const addInserts = (label, chain) =>
+      chain?.forEach((vst, i) => {
+        if (!vst.native) external.push({ name: label + " FX " + (i + 1), vst });
+      });
+    song.tracks.forEach((t) => addInserts(t.name, t.inserts));
+    for (const [bus, chain] of Object.entries(song.plan.outputFx ?? {}))
+      addInserts(+bus ? "Bus " + bus : "Master", chain);
+    if (external.length) {
       let report = $("fileReport");
       const plugins = await plugin({ action: "list" }).catch(() => null);
-      for (let t of song.tracks.filter((t) => t.vst)) {
+      for (let t of external) {
         let name = t.vst.plugin;
         const info = await plugin({
           action: "diagnose",
           state: t.vst.state,
           bank: name.startsWith("sf2:"),
-        });
+        }).catch(() => null);
+        if (!info) {
+          report.append(
+            document.createTextNode(
+              t.name + " " + name + " 設定を確認できません",
+            ),
+          );
+          continue;
+        }
         let status = info.result.exists ? "状態あり" : "状態ファイルなし";
         if (!name.startsWith("sf2:"))
           status += !plugins
