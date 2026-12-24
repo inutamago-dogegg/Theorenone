@@ -430,7 +430,7 @@ function showPanel(d) {
   };
   hide.onclick = () => d.close();
   bar.onpointerdown = (e) => {
-    if (e.target !== bar) return;
+    if (e.target !== bar || !d.classList.contains("floating")) return;
     bar.setPointerCapture(e.pointerId);
     const rect = d.getBoundingClientRect();
     if (d.classList.contains("detached")) return;
@@ -463,26 +463,6 @@ function showPanel(d) {
         });
         return;
       }
-      if (
-        d.id === "editor" &&
-        document.body.classList.contains("splitDock") &&
-        (!document.body.dataset.dockMode ||
-          document.body.dataset.dockMode === "stack")
-      ) {
-        document.body.style.setProperty(
-          "--splitAt",
-          clamp((ev.clientY / innerHeight) * 100, 35, 70) + "vh",
-        );
-        saveLayout();
-        return;
-      }
-      let width = document.body.classList.contains("leftDock")
-        ? ev.clientX
-        : innerWidth - ev.clientX;
-      document.body.style.setProperty(
-        "--dockWidth",
-        clamp(width, 280, Math.max(280, innerWidth - 660)) + "px",
-      );
     };
     bar.onpointerup = () => {
       indicator.remove();
@@ -522,8 +502,154 @@ function showPanel(d) {
     }
   };
 }
+let dockSizes = {};
+function dockSize(name) {
+  const size = dockSizes[name] || {};
+  document.body.style.setProperty(
+    "--dockWidth",
+    size.width || { Reference: "580px", Sound: "510px" }[name] || "360px",
+  );
+  document.body.style.setProperty("--dockHeight", size.height || "32vh");
+}
+function setupDockEdges() {
+  const body = document.body;
+  for (const d of [$("studio"), $("editor")]) {
+    const edge = document.createElement("div");
+    edge.className = "dockEdge";
+    edge.tabIndex = 0;
+    edge.setAttribute("role", "separator");
+    body.append(edge);
+    let config;
+    function place() {
+      const r = d.getBoundingClientRect();
+      edge.hidden =
+        !d.open ||
+        !r.width ||
+        !r.height ||
+        d.matches(".floating,.wide,.board,.detached,.reviewWide");
+      if (edge.hidden) return;
+      const split = body.matches(".splitDock"),
+        mode = body.dataset.dockMode || "stack";
+      const bottom = !split && body.matches(".bottomDock");
+      const stack = split && mode === "stack" && d.id === "editor";
+      const horizontal = bottom || stack,
+        left = r.left < 2;
+      const columns = split && mode === "columns";
+      config = {
+        axis: horizontal ? "clientY" : "clientX",
+        prop: stack ? "--splitAt" : bottom ? "--dockHeight" : "--dockWidth",
+        size: stack ? r.top : bottom ? r.height : r.width,
+        sign: stack ? 1 : bottom ? -1 : left ? 1 : -1,
+        min: stack
+          ? $("studio").getBoundingClientRect().top + 90
+          : bottom
+            ? 130
+            : 280,
+        max: stack
+          ? innerHeight - 145
+          : bottom
+            ? innerHeight -
+              parseFloat(
+                getComputedStyle(body).getPropertyValue("--compareHeight") || 0,
+              ) -
+              436
+            : columns
+              ? innerWidth * 0.3
+              : innerWidth - 360,
+      };
+      edge.setAttribute(
+        "aria-orientation",
+        horizontal ? "horizontal" : "vertical",
+      );
+      edge.title =
+        (stack ? "上下の分割位置" : bottom ? "ドックの高さ" : "ドックの幅") +
+        " · ドラッグで調整、ダブルクリックで戻す";
+      edge.setAttribute("aria-label", edge.title);
+      edge.setAttribute("aria-valuenow", Math.round(config.size));
+      edge.setAttribute("aria-valuemin", Math.floor(config.min));
+      edge.setAttribute(
+        "aria-valuemax",
+        Math.ceil(Math.max(config.min, config.max)),
+      );
+      Object.assign(edge.style, {
+        left: (horizontal ? r.left : (left ? r.right : r.left) - 4) + "px",
+        top: (horizontal ? r.top - 4 : r.top) + "px",
+        width: (horizontal ? r.width : 8) + "px",
+        height: (horizontal ? 8 : r.height) + "px",
+      });
+    }
+    function adjust(c, delta) {
+      body.style.setProperty(
+        c.prop,
+        Math.round(
+          clamp(c.size + c.sign * delta, c.min, Math.max(c.min, c.max)),
+        ) + "px",
+      );
+    }
+    edge.onpointerdown = (e) => {
+      if (e.button !== 0 || cancelDockDrag) return;
+      const c = config,
+        before = body.style.getPropertyValue(c.prop);
+      edge.setPointerCapture(e.pointerId);
+      edge.onpointermove = (ev) => adjust(c, ev[c.axis] - e[c.axis]);
+      const finish = () => {
+        edge.onpointermove =
+          edge.onlostpointercapture =
+          edge.onpointercancel =
+            null;
+        cancelDockDrag = null;
+        saveLayout();
+      };
+      edge.onlostpointercapture = finish;
+      edge.onpointercancel = cancelDockDrag = () => {
+        body.style.setProperty(c.prop, before);
+        finish();
+      };
+    };
+    edge.onkeydown = (e) => {
+      const delta = (
+        config.axis === "clientX"
+          ? { ArrowLeft: -12, ArrowRight: 12 }
+          : { ArrowUp: -12, ArrowDown: 12 }
+      )[e.key];
+      if (delta) {
+        e.preventDefault();
+        adjust(config, delta);
+        saveLayout();
+      }
+    };
+    edge.ondblclick = () => {
+      const name = $("workspace").value;
+      if (config.prop === "--splitAt") body.style.removeProperty(config.prop);
+      else {
+        delete (dockSizes[name] || {})[
+          config.prop === "--dockHeight" ? "height" : "width"
+        ];
+        dockSize(name);
+      }
+      saveLayout();
+    };
+    const resize = new ResizeObserver(place),
+      changes = new MutationObserver(place);
+    for (const el of [body, d]) {
+      resize.observe(el);
+      changes.observe(el, {
+        attributes: true,
+        attributeFilter: ["class", "style", "open", "data-dock-mode"],
+      });
+    }
+    window.addEventListener("resize", place);
+    place();
+  }
+}
 function saveLayout() {
+  if (document.querySelector("dialog.docked[open]"))
+    dockSizes[$("workspace").value] = {
+      width: document.body.style.getPropertyValue("--dockWidth"),
+      height: document.body.style.getPropertyValue("--dockHeight"),
+    };
   localStorage.layout = JSON.stringify({
+    sizes: dockSizes,
     boardOrder: JSON.parse(localStorage.boardOrder || "[]"),
     boardHidden: JSON.parse(localStorage.boardHidden || "[]"),
     dockMode: document.body.dataset.dockMode || "stack",
@@ -754,6 +880,7 @@ function workspace(name) {
     localStorage.dockPosition === "下" ||
       (!localStorage.dockPosition && name === "AI"),
   );
+  dockSize(name);
   markView(name);
   if (baseView() === "Mix") mixView();
   let open = {
@@ -775,6 +902,14 @@ function workspace(name) {
   saveLayout();
 }
 function initWorkspace() {
+  setupDockEdges();
+  const padding = $("tabPadding");
+  padding.value = localStorage.tabPadding || 14;
+  padding.oninput = () => {
+    document.body.style.setProperty("--tabPadding", padding.value + "px");
+    localStorage.tabPadding = padding.value;
+  };
+  padding.oninput();
   const appearance = $("themeSettings"),
     theme = $("themeChoice");
   function displayTheme(value) {
@@ -824,7 +959,10 @@ function initWorkspace() {
     document.body.dataset.dockMode = "stack";
     document.body.classList.remove("leftDock", "bottomDock");
     delete localStorage.dockPosition;
-    for (const name of ["--dockWidth", "--splitAt"])
+    dockSizes = {};
+    padding.value = 14;
+    padding.oninput();
+    for (const name of ["--dockWidth", "--dockHeight", "--splitAt"])
       document.body.style.removeProperty(name);
     workspace("Arrange");
   });
@@ -922,7 +1060,7 @@ function restoreLayout(layout) {
     localStorage.boardHidden = JSON.stringify(layout.boardHidden);
   document.body.dataset.dockMode = layout.dockMode || "stack";
   document.body.classList.toggle("leftDock", !!layout.left);
-  document.body.style.setProperty("--dockWidth", layout.width || "360px");
+  dockSizes = layout.sizes || { [layout.name]: { width: layout.width } };
   document.body.style.setProperty("--splitAt", layout.at || "55vh");
   document.body.classList.toggle("mixView", !!layout.mix);
   if (layout.name) workspace(layout.name);

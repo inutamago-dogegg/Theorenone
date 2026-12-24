@@ -411,17 +411,17 @@
     }
     .withDock > section,
     .withDock .tools {
-      margin-right: min(var(--dockWidth), 45vw);
+      margin-right: clamp(280px, var(--dockWidth), calc(100vw - 360px));
     }
     .withDock.leftDock > section,
     .withDock.leftDock .tools {
       margin-right: 0;
-      margin-left: min(var(--dockWidth), 45vw);
+      margin-left: clamp(280px, var(--dockWidth), calc(100vw - 360px));
     }
     dialog.docked {
       position: fixed;
       inset: var(--dockTop) 0 30px auto;
-      width: min(var(--dockWidth), 45vw);
+      width: clamp(280px, var(--dockWidth), calc(100vw - 360px));
       height: auto;
       max-height: none;
       max-width: none;
@@ -455,7 +455,7 @@
       cursor: ns-resize;
     }
     .dockHandle {
-      cursor: ew-resize;
+      cursor: default;
       margin: -15px -15px 12px;
       padding: 8px;
       background: var(--raised, #aaa79e);
@@ -922,7 +922,7 @@
       border-radius: 0;
       background: transparent;
       color: inherit;
-      padding: 0 14px;
+      padding: 0 var(--tabPadding, 14px);
       height: auto;
       font-size: 13px;
     }
@@ -996,7 +996,8 @@
     }
     body.bottomDock:not(.splitDock)
       dialog.docked:not(.wide, .floating, .board, .detached) {
-      inset: calc(var(--dockTop) + max(135px, 25vh)) 0 30px;
+      inset: auto 0 30px;
+      height: var(--bottomSize);
       width: auto;
       border-left: 0;
       border-top: 1px solid var(--edge);
@@ -1414,32 +1415,6 @@
       }
     }
 
-    body.withDock:not(.splitDock, .bottomDock):has(
-        #studio.docked[open]:not(.board, .floating, .wide, .detached)
-          #referenceDesk
-      ) {
-      --refWidth: min(56vw, max(580px, var(--dockWidth)));
-    }
-    body:not(.splitDock, .bottomDock)
-      #studio.docked[open]:not(.board, .floating, .wide, .detached):has(
-        #referenceDesk
-      ) {
-      width: var(--refWidth);
-    }
-    body.withDock:not(.splitDock, .bottomDock, .leftDock):has(
-        #studio.docked[open]:not(.board, .floating, .wide, .detached)
-          #referenceDesk
-      )
-      > :is(section, .tools) {
-      margin-right: var(--refWidth);
-    }
-    body.withDock.leftDock:not(.splitDock, .bottomDock):has(
-        #studio.docked[open]:not(.board, .floating, .wide, .detached)
-          #referenceDesk
-      )
-      > :is(section, .tools) {
-      margin-left: var(--refWidth);
-    }
     #studio:has(#referenceDesk):not(.board) > h2 {
       display: none;
     }
@@ -1772,6 +1747,40 @@
     #refBandStatus {
       font-size: 12px;
     }
+
+    body.bottomDock:not(.splitDock):has(
+        dialog.docked[open]:not(.floating, .wide, .board, .detached)
+      ) {
+      --bottomSize: clamp(
+        130px,
+        var(--dockHeight, 32vh),
+        calc(100vh - var(--dockTop) - 310px)
+      );
+      grid-template-rows: 40px 36px 50px var(--compareHeight) minmax(
+          90px,
+          18vh
+        ) 40px minmax(80px, 1fr) var(--bottomSize) 30px;
+      & > footer {
+        grid-row: 9;
+      }
+    }
+    .dockEdge {
+      position: fixed;
+      z-index: 16;
+      cursor: ew-resize;
+      touch-action: none;
+      background: linear-gradient(currentColor, currentColor) center/3px 44px
+        no-repeat;
+      color: var(--edge);
+    }
+    .dockEdge[aria-orientation="horizontal"] {
+      cursor: ns-resize;
+      background-size: 44px 3px;
+    }
+    .dockEdge:is(:hover, :active, :focus-visible) {
+      background-color: #498fbb66;
+      color: #3ea9dc;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>
@@ -1915,6 +1924,9 @@
     </p>
   </dialog>
   <dialog id="themeSettings">
+    <label
+      >タブの余白<input id="tabPadding" type="range" min="4" max="32"
+    /></label>
     <h3>設定 ／ 外観</h3>
     <label
       >テーマ
