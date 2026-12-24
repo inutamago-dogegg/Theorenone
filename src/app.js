@@ -57,6 +57,8 @@ function update(next, record = true) {
     future = [];
   }
   if (original === null && src !== next) revision = crypto.randomUUID();
+  if (original === null && src !== next)
+    snapshot(src, $("title").value).catch((e) => msg(e.message));
   src = next;
   model = parsed;
   tick = Math.min(tick, model.plan.end);
@@ -111,6 +113,7 @@ function finish(adopt) {
 }
 click("accept", () => finish(true));
 click("cancel", () => finish(false));
+click("recovery", recoveryPanel);
 click("library", referencePanel);
 click("control", controlPanel);
 function setSong(text, name) {
@@ -138,6 +141,7 @@ $("file").onchange = async (e) => {
   if (!f) return;
   try {
     const name = f.name.replace(/\.[^.]+$/, "");
+    if (/\.theopack$/i.test(f.name)) return setSong(await unpack(f), name);
     if (!/\.midi?$/i.test(f.name)) return setSong(await f.text(), name);
     let res = await fetch("/import", {
       method: "POST",
