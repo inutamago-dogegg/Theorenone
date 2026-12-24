@@ -23,6 +23,20 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
    send(144,60,100);input.state="disconnected";keyboardAccess.onstatechange()
    return [a,b,liveKeys.size,keyboardInput,model.plan.notes.length]
  }),[1,0,0,null,0])
+ await p.evaluate(()=>{
+   navigator.mediaDevices.enumerateDevices=async()=>[{kind:"audiooutput",deviceId:"test",label:"Output"}]
+   AudioContext.prototype.setSinkId=async function(id){this.selectedOutput=id}
+   speakerPanel()
+ })
+ await p.selectOption('#speaker','test')
+ await p.selectOption('#playRate','44100')
+ await p.click('#reconnect')
+ await p.waitForFunction(()=>ctx?.selectedOutput==='test')
+ await p.selectOption('#speaker','')
+ await p.selectOption('#speaker','test')
+ assert.equal(await p.inputValue('#playRate'),'44100')
+ await p.evaluate(async()=>{navigator.mediaDevices.enumerateDevices=async()=>[];await checkSpeakers()})
+ assert.equal(await p.evaluate(()=>ctx.state),'suspended')
  console.log('devices OK')
  }finally{await browser.close()}
 })()

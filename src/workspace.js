@@ -10,21 +10,37 @@ function logStatus(message) {
 function diagnostics() {
   panel(
     "コンソール",
-    '<p>再生レート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">既定の音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><div id="routingIssues"></div><div id="logEntries"></div>',
+    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">機器を選択</button></p><p>再生レート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><div id="routingIssues"></div><div id="logEntries"></div>',
   );
   devicePanel();
   $("playRate").value = localStorage.playRate || "48000";
+  speakerPanel();
   click("reconnect", async () => {
-    localStorage.playRate = $("playRate").value;
+    const id = $("speaker").value,
+      rate = $("playRate").value;
+    let next;
+    try {
+      next = new AudioContext({
+        sampleRate: +rate,
+        latencyHint: "interactive",
+      });
+      if (id) await next.setSinkId(id);
+      await next.resume();
+      localStorage.setItem("outputRate:" + id, rate);
+      localStorage.playRate = rate;
+      localStorage.outputId = id;
+    } catch (e) {
+      if (next) await next.close();
+      notice("出力先を変更できません。" + e.message);
+      return;
+    }
     const resume = playing,
       old = ctx;
     releaseKeys();
     stop();
     meters = [];
-    ctx = null;
+    ctx = next;
     try {
-      unlock();
-      await ctx.resume();
       if (resume) start();
       notice("音声出力を再接続しました");
     } catch (e) {
@@ -205,9 +221,7 @@ function workspace(name) {
 }
 function initWorkspace() {
   click("console", diagnostics);
-  navigator.mediaDevices?.addEventListener("devicechange", () =>
-    msg("接続機器が変わりました。無音の場合はログから音声出力に再接続できます"),
-  );
+  navigator.mediaDevices?.addEventListener("devicechange", checkSpeakers);
   $("workspace").onchange = (e) => workspace(e.target.value);
   let layout = JSON.parse(localStorage.layout || "{}");
   document.body.classList.toggle("leftDock", !!layout.left);

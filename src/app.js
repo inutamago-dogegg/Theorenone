@@ -381,8 +381,11 @@ function unlock() {
       ctx = new AudioContext({
         sampleRate: Number(localStorage.playRate) || 48000,
         latencyHint: "interactive",
+        ...(localStorage.outputId ? { sinkId: localStorage.outputId } : {}),
       });
     } catch {
+      if (localStorage.outputId)
+        throw Error("ログから音声出力を再選択してください");
       ctx = new AudioContext();
     }
   }
