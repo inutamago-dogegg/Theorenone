@@ -9,6 +9,20 @@ const { chromium } = require("playwright"),
     const p = await b.newPage();
     p.setDefaultTimeout(15000);
     await p.goto("http://127.0.0.1:17846");
+    assert(
+      await p.evaluate(() => {
+        const song = parse(blank + "\n// preserved");
+        const files = splitSelected(song, [
+          { item: song.tracks[0], path: "tracks/demo.music" },
+          { item: song.tracks[0].clips[0], path: "lib/sub/phrase.music" },
+        ]);
+        return (
+          files.get("tracks/demo.music").includes("../lib/sub/phrase.music") &&
+          mergeMusic(files) === song.lines.join("\n")
+        );
+      }),
+    );
+
     assert.deepEqual(
       await p.evaluate(() => {
         const def =
