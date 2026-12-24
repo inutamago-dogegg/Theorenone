@@ -6,7 +6,21 @@ const trackText = (name) =>
   ' {\n  instrument "Keys"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}';
 const blank = "tempo 120\nmeter 4/4\n" + trackText("Track_01");
 const lanes = ["level", "room_send", "echo_send", "saturation", "cutoff"];
-const voices = ["Keys", "Sine", "Pad", "Bass"];
+const voices = [
+  "Keys",
+  "Sine",
+  "Pad",
+  "Bass",
+  "Strings",
+  "Brass",
+  "Flute",
+  "Guitar",
+  "Bell",
+  "Koto",
+  "Shakuhachi",
+  "Taiko",
+  "Drums",
+];
 function parse(source) {
   let lines = source.split("\n"),
     tracks = [],

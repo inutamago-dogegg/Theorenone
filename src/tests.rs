@@ -154,3 +154,18 @@ fn level_packet_preserves_pcm_and_pan() {
             .all(|f| f[1][0][1][1].as_f64().unwrap_or(0.) < 0.001)
     );
 }
+
+#[test]
+fn timbres_seek_without_phase_reset() {
+    let mut p = fixture();
+    let mut prev = vec![];
+    for voice in 4..=12 {
+        p.notes[0].voice = voice;
+        let whole = p.wav(0, 960).unwrap();
+        let cut = p.wav(480, 960).unwrap();
+        assert_eq!(&whole[44 + 11025 * 4..], &cut[44..]);
+        assert_ne!(prev, whole);
+        assert!(whole[44..].iter().any(|v| *v != 0));
+        prev = whole;
+    }
+}
