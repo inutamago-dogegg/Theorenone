@@ -383,11 +383,13 @@ function parse(source) {
           !t.clips.some((x) => x.name === m[1]),
           "クリップ名が重複しています",
         );
-        const notes = functions.expand(m[2]).map((pitch, i) => ({
-          pitch,
-          len: 480,
-          start: 0,
-          vel: 96,
+        const result = functions.expand(m[2]);
+        check(
+          beats && result.duration <= (1024 * beats * 3840) / denominator,
+          "拍子と生成クリップの長さを確認してください",
+        );
+        const notes = result.notes.map((event, i) => ({
+          ...event,
           row,
           key: row + "." + i,
         }));
@@ -395,7 +397,7 @@ function parse(source) {
           row,
           end: row,
           name: m[1],
-          bars: 1,
+          bars: Math.ceil(result.duration / ((beats * 3840) / denominator)),
           generated: m[2],
           notes,
           sequences: {},

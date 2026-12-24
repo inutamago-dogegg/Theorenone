@@ -181,6 +181,77 @@ function scoreFunctions(check) {
     return value;
   }
   function call(name, args, kw) {
+    if (["event", "rest", "sequence", "parallel"].includes(name)) {
+      const integer = (v, min, max) => {
+        check(
+          compatible(v, "Int") && v.n >= min && v.n <= max,
+          "長さ・強さの範囲を確認してください",
+        );
+        return v.n;
+      };
+      if (name === "rest") {
+        check(!kw.size && args.length === 1);
+        return {
+          type: "Clip",
+          duration: integer(args[0], 1, 47185920),
+          events: [],
+        };
+      }
+      if (name === "event") {
+        check(
+          args.length >= 1 &&
+            args.length <= 3 &&
+            [...kw.keys()].every((k) => k === "ticks" || k === "velocity"),
+        );
+        const duration = integer(
+            args[1] ?? kw.get("ticks") ?? scalar(480),
+            1,
+            47185920,
+          ),
+          vel = integer(args[2] ?? kw.get("velocity") ?? scalar(96), 1, 127);
+        const chord = [].concat(args[0]);
+        check(
+          chord.length > 0 &&
+            chord.length <= 1024 &&
+            compatible(chord, "Chord"),
+          "event は音高か和音を受け取ります",
+        );
+        fuel -= chord.length;
+        spend();
+        return {
+          type: "Clip",
+          duration,
+          events: chord.map((p) => ({
+            pitch: p.n,
+            len: duration,
+            start: 0,
+            vel,
+          })),
+        };
+      }
+      check(!kw.size);
+      const items =
+        args.length === 1 && Array.isArray(args[0]) ? args[0] : args;
+      let duration = 0;
+      const events = [];
+      for (const item of items) {
+        spend();
+        const part =
+          item.type === "Clip" ? item : call("event", [item], new Map());
+        const offset = name === "parallel" ? 0 : duration;
+        check(
+          events.length + part.events.length <= 1024,
+          "生成音は1024個までです",
+        );
+        for (const e of part.events) {
+          spend();
+          events.push({ ...e, start: e.start + offset });
+        }
+        duration = Math.max(duration, offset + part.duration);
+        check(duration <= 47185920);
+      }
+      return { type: "Clip", duration, events };
+    }
     if (name === "length") {
       check(Array.isArray(args[0]));
       return scalar(args[0].length);
@@ -324,7 +395,16 @@ function scoreFunctions(check) {
   function expand(code) {
     const result = evaluate(code);
     const notes = [];
+    let duration = 0;
     function visit(v) {
+      if (v.type === "Clip") {
+        duration = Math.max(duration, v.duration);
+        for (const e of v.events) {
+          spend();
+          notes.push(e);
+        }
+        return;
+      }
       spend();
       if (Array.isArray(v)) {
         for (let x of v) visit(x);
@@ -334,14 +414,21 @@ function scoreFunctions(check) {
         v.type === "Pitch" && Number.isInteger(v.n) && v.n >= 0 && v.n < 128,
         "クリップの戻り値は音高または音高リストにしてください",
       );
-      notes.push(v.n);
+      notes.push({ pitch: v.n, start: 0, len: 480, vel: 96 });
+      duration = Math.max(duration, 480);
     }
     visit(result);
     check(
       notes.length > 0 && notes.length <= 1024,
       "クリップの音数を確認してください",
     );
-    return notes;
+    check(
+      notes.every(
+        (e) => Number.isInteger(e.pitch) && e.pitch >= 0 && e.pitch < 128,
+      ),
+      "生成音が音域外です",
+    );
+    return { notes, duration };
   }
   return { consume, expand, done: () => !current };
 }

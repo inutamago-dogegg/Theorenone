@@ -98,3 +98,16 @@ vm.runInContext(`
  assert.equal(tm.seconds(notes[46].start+notes[46].len),12)
 }
 `,context)
+vm.runInContext(`
+{
+const make=expr=>parse(blank.replace(/clip part1 [^}]*}/,"clip part1 = "+expr)).tracks[0].clips[0]
+const clip=make("sequence(rest(3840), event(C4,ticks=100,velocity=55),rest(480))")
+assert.equal(clip.bars,2)
+assert.equal(clip.notes[0].start,3840)
+assert.equal(clip.notes[0].len,100)
+assert.equal(clip.notes[0].vel,55)
+assert.throws(()=>make("event(C4,10,128)"))
+assert.throws(()=>make("sequence(rest(47185920),C4)"))
+assert.equal(make("parallel(rest(960),C4)").notes[0].start,0)
+}
+`,context)
