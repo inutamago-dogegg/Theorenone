@@ -1,6 +1,7 @@
 use super::*;
 fn fixture() -> Plan {
     Plan {
+        channels: vec![],
         regions: vec![],
         bpm: 120,
         denominator: 4,
@@ -66,4 +67,14 @@ fn meter_and_tempo_changes() {
     assert_eq!(read["denominator"], 8);
     assert_eq!(read["tempos"][1]["us"], 1000000);
     assert_eq!(p.wav(0, 1920).unwrap().len(), 44 + 66150 * 4);
+}
+
+#[test]
+fn fx_seek_matches_full_render() {
+    let mut p = fixture();
+    p.channels=serde_json::from_str(r#"[{"track":0,"lowpass":800,"drive":20,"send":40,"delay":60,"mono":false,"invert":true,"automation":[{"tick":0,"value":0.5,"curve":2},{"tick":1920,"value":1.0,"curve":0}]}]"#).unwrap();
+    let all = p.wav(0, 3840).unwrap();
+    let sub = p.wav(960, 1920).unwrap();
+    assert_eq!(&all[44 + 22050 * 4..44 + 44100 * 4], &sub[44..]);
+    assert!(sub[44..].iter().any(|x| *x != 0));
 }

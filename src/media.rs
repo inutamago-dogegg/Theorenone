@@ -5,6 +5,12 @@ use std::{fs::File, io::BufReader};
 #[derive(Deserialize)]
 pub struct Region {
     pub id: String,
+    #[serde(default)]
+    fade_in: u32,
+    #[serde(default)]
+    fade_out: u32,
+    #[serde(default)]
+    reverse: bool,
     pub start: u32,
     pub offset: u32,
     pub length: u32,
@@ -27,7 +33,7 @@ pub struct Stream<'a> {
     file: hound::WavReader<BufReader<File>>,
     start: usize,
     end: usize,
-    region: &'a Region,
+    pub region: &'a Region,
 }
 impl<'a> Stream<'a> {
     pub fn open(region: &'a Region, start: usize, from: usize) -> Result<Self, String> {
@@ -63,8 +69,28 @@ impl<'a> Stream<'a> {
         if from >= to {
             return Ok(());
         }
+        if self.region.reverse {
+            self.file
+                .seek(self.region.offset + (self.end - to) as u32)
+                .map_err(|e| e.to_string())?
+        }
         let mut input = self.file.samples::<i16>();
-        for frame in &mut buf[from - base..to - base] {
+        for j in from..to {
+            let t = if self.region.reverse {
+                to - 1 - (j - from)
+            } else {
+                j
+            };
+            let frame = &mut buf[t - base];
+            let fade = if self.region.fade_in == 0 {
+                1.
+            } else {
+                ((t - self.start) as f32 / self.region.fade_in as f32).min(1.)
+            } * if self.region.fade_out == 0 {
+                1.
+            } else {
+                ((self.end - 1 - t) as f32 / self.region.fade_out as f32).min(1.)
+            };
             for (ch, value) in frame.iter_mut().enumerate() {
                 let pan = if ch == 0 {
                     -self.region.pan
@@ -75,7 +101,7 @@ impl<'a> Stream<'a> {
                     .next()
                     .ok_or("素材が途中で切れています")?
                     .map_err(|e| e.to_string())?;
-                *value += sample as f32 / 32768. * self.region.gain * (1. + pan).sqrt();
+                *value += sample as f32 / 32768. * fade * self.region.gain * (1. + pan).sqrt();
             }
         }
         Ok(())

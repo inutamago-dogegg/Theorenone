@@ -155,7 +155,30 @@ function parse(source) {
         t.pan = num(a[2], -100, 100);
         t.mute = num(a[3], 0, 1);
         t.solo = num(a[4], 0, 1);
-      } else if (a[0] === "region" && a.length === 5) {
+      } else if (a[0] === "fx" && a.length === 7) {
+        check(!t.fx);
+        t.fx = {
+          row,
+          lowpass: num(a[1], 20, 22000),
+          drive: num(a[2], 0, 100),
+          send: num(a[3], 0, 100),
+          delay: num(a[4], 0, 100),
+          mono: !!num(a[5], 0, 1),
+          invert: !!num(a[6], 0, 1),
+        };
+      } else if (a[0] === "level" && a.length === 4) {
+        let tick = num(a[1], 0, 20000000);
+        check(
+          !t.automation || t.automation.at(-1).tick < tick,
+          "制御点は時刻順に指定してください",
+        );
+        (t.automation ??= []).push({
+          row,
+          tick,
+          value: num(a[2], 0, 200) / 100,
+          curve: num(a[3], 0, 2),
+        });
+      } else if (a[0] === "region" && [5, 8].includes(a.length)) {
         check(/^[a-f0-9]{32}$/.test(a[1]));
         (t.regions ??= []).push({
           row,
@@ -163,6 +186,9 @@ function parse(source) {
           start: num(a[2], 0, 20000000),
           offset: num(a[3], 0, 39690000),
           length: num(a[4], 1, 39690000),
+          fade_in: num(a[5] ?? 0, 0, 39690000),
+          fade_out: num(a[6] ?? 0, 0, 39690000),
+          reverse: !!num(a[7] ?? 0, 0, 1),
         });
       } else if (a[0] === "vst" && a.length === 4) {
         check(!t.vst && /^[a-f0-9]{32}$/.test(a[2]));
@@ -282,7 +308,32 @@ function parse(source) {
     progressions,
     lines,
     bar,
-    plan: { bpm, beats, denominator, tempos, regions, notes, end },
+    plan: {
+      channels: tracks.flatMap((t, track) =>
+        t.fx || t.automation
+          ? [
+              {
+                track,
+                lowpass: 22000,
+                drive: 0,
+                send: 0,
+                delay: 0,
+                mono: false,
+                invert: false,
+                ...t.fx,
+                automation: t.automation ?? [],
+              },
+            ]
+          : [],
+      ),
+      bpm,
+      beats,
+      denominator,
+      tempos,
+      regions,
+      notes,
+      end,
+    },
   };
 }
 function noteText(n) {

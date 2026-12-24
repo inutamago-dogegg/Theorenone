@@ -57,7 +57,16 @@ async function storeAudio(buffer) {
   return res.text();
 }
 function regionText(r) {
-  return ["region", r.id, r.start, r.offset, r.length].join(" ");
+  return [
+    "region",
+    r.id,
+    r.start,
+    r.offset,
+    r.length,
+    r.fade_in,
+    r.fade_out,
+    +r.reverse,
+  ].join(" ");
 }
 function soundPanel() {
   panel(
@@ -66,7 +75,7 @@ function soundPanel() {
  <h3>VST3 楽器</h3><select id="plugins"></select> <button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="unfreeze">内蔵音源に戻す</button>
  <p id="vstStatus"></p><small>レンダー中は保存した音声を再生します。音符やテンポの変更後は再レンダーしてください。</small>
  <hr><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
- <p>開始位置は tick、素材内の開始と長さは 44.1 kHz のサンプル数です。</p>
+ <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）</p>
  <div id="regions"></div>`,
   );
   const target = tr,
@@ -192,12 +201,19 @@ function soundPanel() {
   for (let r of tr.regions ?? []) {
     let div = document.createElement("p");
     div.textContent = r.id.slice(0, 8) + "　";
-    let controls = ["start", "offset", "length"].map((k) => {
+    let controls = [
+      "start",
+      "offset",
+      "length",
+      "fade_in",
+      "fade_out",
+      "reverse",
+    ].map((k) => {
       let input = document.createElement("input");
       input.type = "number";
-      input.value = r[k];
+      input.value = +r[k];
       input.title = k;
-      input.style.width = "125px";
+      input.style.width = "100px";
       div.append(input);
       return input;
     });
@@ -214,6 +230,9 @@ function soundPanel() {
                 start: controls[0].value,
                 offset: controls[1].value,
                 length: controls[2].value,
+                fade_in: controls[3].value,
+                fade_out: controls[4].value,
+                reverse: controls[5].value,
               }),
         );
         soundPanel();
@@ -401,4 +420,131 @@ function harmonyPanel() {
     replace(tr.followRow, "");
     $("studio").close();
   });
+}
+function fxPanel() {
+  let fx = tr.fx ?? { lowpass: 22000, drive: 0, send: 0, delay: 0 };
+  panel(
+    "ミキサー　/　" + tr.name,
+    `
+ <p>トラック → フィルター → ドライブ → 共通の残響・ディレイ → マスター</p>
+ <div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
+ <p><button id="applyFx" class="hot">設定を反映</button> <button id="removeFx">FX を解除</button></p>
+ <hr><h3>音量オートメーション</h3>
+ <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> tick　
+ 音量 <input type="number" id="autoValue" min="0" max="200" value="100"> %　
+ <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option></select>
+ <button id="point">追加・更新</button></p><div id="autoList"></div>`,
+  );
+  for (let [k, label] of Object.entries({
+    lowpass: "ローパス Hz",
+    drive: "ドライブ",
+    send: "残響",
+    delay: "ディレイ",
+  })) {
+    let line = document.createElement("p");
+    line.innerHTML =
+      label +
+      ' <input type="range" id="' +
+      k +
+      '" min="' +
+      (k === "lowpass" ? 20 : 0) +
+      '" max="' +
+      (k === "lowpass" ? 22000 : 100) +
+      '" value="' +
+      fx[k] +
+      '"> <output>' +
+      fx[k] +
+      "</output>";
+    $("knobs").append(line);
+    $(k).oninput = (e) =>
+      (e.target.nextSibling.nextSibling.value = e.target.value);
+  }
+  for (let k of ["mono", "invert"]) $(k).checked = !!fx[k];
+  click("applyFx", () => {
+    let text = [
+      "fx",
+      ...["lowpass", "drive", "send", "delay"].map((id) => $(id).value),
+      +$("mono").checked,
+      +$("invert").checked,
+    ].join(" ");
+    if (tr.fx) replace(tr.fx.row, text);
+    else edit((l) => l.splice(tr.end, 0, "  " + text));
+    fxPanel();
+  });
+  $("removeFx").disabled = !tr.fx;
+  click("removeFx", () => {
+    replace(tr.fx.row, "");
+    fxPanel();
+  });
+  click("point", () => {
+    const at = +$("autoTime").value,
+      val = +$("autoValue").value;
+    if (
+      !Number.isInteger(at) ||
+      at < 0 ||
+      !Number.isInteger(val) ||
+      val < 0 ||
+      val > 200
+    )
+      return notice("制御点の範囲を確認してください");
+    const next = tr.automation?.find((x) => x.tick >= at);
+    const text = ["level", at, val, $("curve").selectedIndex].join(" ");
+    if (next?.tick === at) replace(next.row, text);
+    else
+      edit((l) =>
+        l.splice(
+          next?.row ?? (tr.automation?.at(-1)?.row + 1 || tr.end),
+          0,
+          "  " + text,
+        ),
+      );
+    fxPanel();
+  });
+  for (let point of tr.automation ?? []) {
+    let btn = document.createElement("button");
+    btn.textContent =
+      point.tick +
+      " tick　" +
+      Math.round(point.value * 100) +
+      "%　" +
+      $("curve").options[point.curve].text +
+      " ×";
+    btn.onclick = () => {
+      replace(point.row, "");
+      fxPanel();
+    };
+    $("autoList").append(btn);
+  }
+}
+let meters = [];
+function outputNode() {
+  if (!meters.length) {
+    let splitter = ctx.createChannelSplitter(2),
+      output = ctx.createGain();
+    output.connect(ctx.destination);
+    output.connect(splitter);
+    for (let k = 0; k < 2; k++) {
+      let analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      splitter.connect(analyser, k);
+      meters.push({
+        analyser,
+        buffer: new Float32Array(2048),
+        meter: $("peak" + k),
+      });
+    }
+    outputNode.bus = output;
+  }
+  return outputNode.bus;
+}
+function drawLevels() {
+  for (let { analyser, buffer, meter } of meters) {
+    analyser.getFloatTimeDomainData(buffer);
+    let peak = 0;
+    for (let i = 0; i < buffer.length; i++)
+      peak = Math.max(peak, Math.abs(buffer[i]));
+    let db = 20 * Math.log10(Math.max(0.001, peak));
+    meter.value = db;
+    meter.title = db.toFixed(1) + " dBFS";
+  }
 }
