@@ -16,6 +16,19 @@ const run=async data=>{
  return res.json()
 }
 let {revision:base}=await run({method:'inspect'})
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path")
+const input=path.join(os.tmpdir(),require("node:crypto").randomUUID()+".theo")
+const cli=(flag,version)=>require("node:util").promisify(require("node:child_process").execFile)(process.execPath,["tools/control.mjs",flag,input,version],{env:{...process.env,THEORENONE_SESSION:token}})
+try {
+ fs.writeFileSync(input,(await run({method:'inspect'})).source.replace('tempo 120','tempo 117').replaceAll('\n','\r\n'))
+ await assert.rejects(cli('--propose-file','old'))
+ await cli('--check-file',base)
+ assert.equal(await p.inputValue('#tempo'),'120')
+ assert(JSON.parse((await cli('--propose-file',base)).stdout).pending)
+ assert.equal(await p.inputValue('#tempo'),'117')
+ await click('cancel')
+ base=(await run({method:'inspect'})).revision
+} finally {fs.unlinkSync(input)}
 assert((await run({method:"export",base,formats:["bad"]})).error)
 const [zip,job]=await Promise.all([p.waitForEvent("download"),run({method:"export",base,formats:["wav","flac"],to:4410})])
 assert.equal(job.total,2)
