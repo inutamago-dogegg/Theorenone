@@ -232,7 +232,7 @@ $("file").onchange = async (e) => {
     parse(next);
     setSong(next, name);
     msg(
-      "MIDI 読込　音符・強さ・テンポ変化を反映。拍子変更とCC等は再出力用に保持します。グリッドは冒頭の拍子です",
+      "MIDI 読込　音符・強さ・テンポ変化を反映。拍子変更とCC等は再出力用に保持します。配置は拍子変更に追従します",
     );
   } catch (err) {
     msg(err.message);
@@ -525,7 +525,8 @@ function draw(selectionOnly = false) {
   $("tempo").value = plan.bpm;
   $("meter").value = plan.beats;
   $("den").value = plan.denominator;
-  $("tempoMap").textContent = "テンポ変化 " + plan.tempos.length;
+  $("tempoMap").textContent =
+    "テンポ・拍子 " + (model.tempoPoints.length + plan.meters.length);
   $("undo").disabled = !past.length || showA;
   $("redo").disabled = !future.length || showA;
   for (let id of ["a", "b", "accept", "cancel"])
@@ -572,7 +573,9 @@ function draw(selectionOnly = false) {
     rows[ti].querySelectorAll(".clip")[pi].classList.add("active");
   } else {
     arr.innerHTML =
-      ruler(bars, 275, barWidth, 1) +
+      (plan.meters.length
+        ? model.grid.ruler(bars * bar, barWidth / bar)
+        : ruler(bars, 275, barWidth, 1)) +
       arrangementLane(model) +
       tracks
         .map(
@@ -819,7 +822,9 @@ function unique() {
 for (let id of ["add", "copy", "link"])
   click(id, () => {
     let name = id === "link" ? c.name : unique(),
-      at = Math.max(...tr.places.map((q) => Math.ceil(q.stop / model.bar) + 1)),
+      at = Math.max(
+        ...tr.places.map((q) => Math.ceil(model.grid.number(q.stop))),
+      ),
       j = tr.places.length;
     if (
       edit((lines) => {
@@ -856,18 +861,29 @@ $("tempo").onchange = () =>
       model.lines.findIndex((l) => l.trim().startsWith("tempo ")),
       "tempo " + $("tempo").value,
     );
-    if (model.plan.tempos[0]?.tick === 0)
-      patch(lines, model.plan.tempos[0].row, "");
+    if (model.tempoPoints[0]?.tick === 0)
+      patch(lines, model.tempoPoints[0].row, "");
   });
 function showPoints() {
   $("points").replaceChildren();
-  for (let t of model.plan.tempos) {
+  model.plan.meters.forEach(([at, n, d], i) => {
+    const b = document.createElement("button");
+    b.textContent = model.grid.number(at) + " 小節　" + n + "/" + d + " ×";
+    b.onclick = () => {
+      replace(model.meterRows[i], "");
+      showPoints();
+    };
+    $("points").append(b);
+  });
+  for (let t of model.tempoPoints) {
     let btn = document.createElement("button");
     btn.textContent =
-      (1 + t.tick / model.bar).toFixed(2) +
+      model.grid.number(t.tick).toFixed(2) +
       " 小節　" +
       (60000000 / t.us).toFixed(2) +
-      " BPM　×";
+      " BPM　" +
+      (t.shape ?? "") +
+      " ×";
     btn.onclick = () => {
       replace(t.row, "");
       showPoints();
@@ -876,17 +892,38 @@ function showPoints() {
   }
 }
 click("tempoMap", () => {
-  $("atBar").value = 1 + Math.floor(tick / model.bar);
+  $("atBar").value = Math.floor(model.grid.number(tick));
   $("newBpm").value = model.plan.bpm;
   showPoints();
   $("map").showModal();
 });
+click("setMeter", () => {
+  let bar = +$("atBar").value;
+  if (!Number.isInteger(bar) || bar < 2)
+    return msg("冒頭の拍子は上部で指定してください");
+  let at = model.grid.at(bar);
+  let i = model.plan.meters.findIndex((m) => m[0] >= at);
+  let text =
+    "meter_at " + at + " " + $("meterN").value + "/" + $("meterD").value;
+  if (i >= 0 && model.plan.meters[i][0] === at)
+    replace(model.meterRows[i], text);
+  else
+    edit((lines) =>
+      lines.splice(i < 0 ? model.tracks[0].row : model.meterRows[i], 0, text),
+    );
+  showPoints();
+});
 click("setTempo", () => {
-  let at = (Number($("atBar").value) - 1) * model.bar,
+  let at = model.grid.at(Number($("atBar").value)),
     bpm = Number($("newBpm").value);
   if (!Number.isInteger(at) || at < 0 || bpm < 30 || bpm > 300) return;
-  let point = model.plan.tempos.find((t) => t.tick >= at);
-  let text = "tempo_at " + at + " " + Math.round(60000000 / bpm);
+  let point = model.tempoPoints.find((t) => t.tick >= at);
+  let text =
+    "tempo_at " +
+    at +
+    " " +
+    Math.round(60000000 / bpm) +
+    ($("tempoShape").value ? " " + $("tempoShape").value : "");
   edit((lines) => {
     if (at === 0)
       patch(
@@ -898,7 +935,7 @@ click("setTempo", () => {
     else
       lines.splice(
         point?.row ??
-          (model.plan.tempos.at(-1)?.row + 1 || model.tracks[0].row),
+          (model.tempoPoints.at(-1)?.row + 1 || model.tracks[0].row),
         0,
         text,
       );

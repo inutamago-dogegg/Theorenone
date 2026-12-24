@@ -447,8 +447,8 @@ function renderPanel() {
   const choices = [
     ...model.arrangement.sections.map((s) => ({
       name: s.name,
-      start: s.at * model.bar,
-      stop: (s.at + s.bars) * model.bar,
+      start: s.begin,
+      stop: s.stop,
     })),
     ...model.arrangement.regions,
   ];
@@ -477,6 +477,7 @@ function renderPanel() {
           start,
           end,
           tempos: plan.tempos,
+          meters: plan.meters,
           clips: model.tracks.flatMap((t) =>
             t.places.map((q) => ({
               track: t.name,
@@ -878,7 +879,7 @@ function arrangementLane(song) {
     'px;height:23px;border-left:2px solid #ad3a27">' +
     text +
     "</span>";
-  let sections = a.sections.map((s) => paint(s.name, s.at, s.bars)).join("");
+  let sections = a.sections.map((s) => paint(s.name,s.begin/bar,(s.stop-s.begin)/bar)).join("");
   let rows = song.progressions
     .map(
       (g) =>
@@ -985,7 +986,7 @@ function structurePanel() {
   });
   for (let m of a.markers) {
     let b = document.createElement("button");
-    b.textContent = m.name + "　" + (m.tick / model.bar + 1) + " 小節目";
+    b.textContent = m.name + "　" + model.grid.number(m.tick) + " 小節目";
     b.onclick = () => {
       seek(m.tick);
       $("studio").close();
