@@ -67,7 +67,17 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         } else {
             dir.join(format!("{id}.state")).is_file() && dir.join(format!("{id}.json")).is_file()
         };
-        return Ok(json!({"result":{"exists":exists}}).to_string().into_bytes());
+        let version = if bank {
+            None
+        } else {
+            fs::read(dir.join(format!("{id}.json")))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .and_then(|v| v["version"].as_str().map(String::from))
+        };
+        return Ok(json!({"result":{"exists":exists,"version":version}})
+            .to_string()
+            .into_bytes());
     }
     let marker = check_plugin(&dir, &args)?;
     if args["action"] == "unblock" {

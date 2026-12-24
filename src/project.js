@@ -36,15 +36,28 @@ function dependencies(song) {
   }
   return Array.from(files);
 }
+async function contentId(data) {
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest), (x) =>
+    x.toString(16).padStart(2, "0"),
+  ).join("");
+}
 async function pack(song) {
   const files = dependencies(song),
     parts = [],
     manifest = { format: 1, source: song.lines.join("\n"), audio: [] };
   for (let id of files) {
     let data = await request("asset/" + id, {});
-    manifest.audio.push({ id, length: data.byteLength });
+    manifest.audio.push({
+      id,
+      length: data.byteLength,
+      sha256: await contentId(data),
+    });
     parts.push(data);
   }
+  manifest.sourceHash = await contentId(
+    new TextEncoder().encode(manifest.source),
+  );
   let body = new TextEncoder().encode(JSON.stringify(manifest));
   let prefix = new Uint8Array(8);
   prefix.set([84, 72, 69, 79]);
@@ -60,6 +73,11 @@ async function unpack(file) {
     throw Error("ヘッダーが不正です");
   let meta = JSON.parse(await file.slice(8, offset).text());
   if (meta.format !== 1) throw Error("この版には対応していません");
+  if (
+    meta.sourceHash != null &&
+    meta.sourceHash !== (await contentId(new TextEncoder().encode(meta.source)))
+  )
+    throw Error("楽曲ソースが破損しています");
   let song = parse(meta.source),
     ids = new Set(dependencies(song));
   if (meta.audio.length !== ids.size) throw Error("素材数が一致しません");
@@ -75,6 +93,18 @@ async function unpack(file) {
     size += item.length;
   }
   if (size !== file.size) throw Error("素材の長さが一致しません");
+  let cursor = offset;
+  for (const item of meta.audio) {
+    if (
+      item.sha256 != null &&
+      item.sha256 !==
+        (await contentId(
+          await file.slice(cursor, cursor + item.length).arrayBuffer(),
+        ))
+    )
+      throw Error("音声素材の内容が一致しません　" + item.id);
+    cursor += item.length;
+  }
   let map = new Map();
   for (let { id, length } of meta.audio) {
     let data = file.slice(offset, offset + length);
@@ -154,6 +184,34 @@ async function recoveryPanel() {
                 : " ／ 音源なし";
         let line = document.createElement("p");
         line.textContent = t.name + "　" + name + "　" + status;
+        if (
+          info.result.version &&
+          plugins?.result.includes(name) &&
+          !plugins.blocked.includes(name)
+        ) {
+          const check = document.createElement("button");
+          check.textContent = "バージョンを照合（別プロセス）";
+          check.onclick = async () => {
+            check.disabled = true;
+            try {
+              const probe = await plugin({ action: "version", plugin: name });
+              line.append(
+                "　保存時 " +
+                  info.result.version +
+                  " ／ 現在 " +
+                  probe.result.version +
+                  (probe.result.version === info.result.version
+                    ? " 一致"
+                    : " バージョンが異なります。元の状態を保管して試聴してください"),
+              );
+              check.remove();
+            } catch (e) {
+              notice(e.message);
+              check.disabled = false;
+            }
+          };
+          line.append("　保存時 " + info.result.version + " ", check);
+        }
         report.append(line);
       }
     }
