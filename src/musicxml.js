@@ -1,6 +1,6 @@
 // Partwise interchange uses quarter-note divisions. A bar boundary splits sustained notes into tied segments.
 function writeMusicXML(song) {
-  const { plan, bar, tracks } = song;
+  const { plan, grid, tracks } = song;
   let xml =
     '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list>';
   tracks.forEach(
@@ -13,12 +13,20 @@ function writeMusicXML(song) {
         "</part-name></score-part>"),
   );
   xml += "</part-list>";
-  const count = Math.ceil(plan.end / bar);
+  const count = grid.position(plan.end - 1).bar;
+  const signatures = new Map([
+    [0, [plan.beats, plan.denominator]],
+    ...plan.meters.map(([at, n, d]) => [at, [n, d]]),
+  ]);
   if (count * tracks.length > 100000) throw Error("小節数が多すぎます");
   const events = tracks.map(() => new Map());
   let pieces = 0;
   for (const n of plan.notes) {
-    for (let j = Math.floor(n.start / bar); j * bar < n.start + n.len; j++) {
+    for (
+      let j = grid.position(n.start).bar - 1;
+      j < count && grid.at(j + 1) < n.start + n.len;
+      j++
+    ) {
       if (++pieces > 200000) throw Error("タイの分割数が多すぎます");
       let map = events[n.track];
       if (!map.has(j)) map.set(j, []);
@@ -27,27 +35,30 @@ function writeMusicXML(song) {
   }
   tracks.forEach((track, i) => {
     xml += '<part id="P' + (i + 1) + '">';
-    let tempoIndex = 0;
+    let tempoIndex = 0,
+      sig = signatures.get(0);
     const tempos =
       plan.tempos[0]?.tick === 0
         ? plan.tempos
         : [{ tick: 0, us: 60000000 / plan.bpm }, ...plan.tempos];
     for (let j = 0; j < count; j++) {
-      let begin = j * bar,
-        stop = Math.min(plan.end, begin + bar),
+      let begin = grid.at(j + 1),
+        stop = Math.min(plan.end, grid.at(j + 2)),
         cursor = begin;
+      if (signatures.has(begin)) sig = signatures.get(begin);
+      const bar = (sig[0] * 3840) / sig[1];
       xml +=
         '<measure number="' +
         (j + 1) +
         '"' +
         (stop - begin < bar ? ' implicit="yes"' : "") +
         ">";
-      if (!j)
+      if (signatures.has(begin))
         xml +=
           "<attributes><divisions>960</divisions><time><beats>" +
-          plan.beats +
+          sig[0] +
           "</beats><beat-type>" +
-          plan.denominator +
+          sig[1] +
           "</beat-type></time></attributes>";
       if (!i)
         while (tempoIndex < tempos.length && tempos[tempoIndex].tick < stop) {
@@ -118,13 +129,14 @@ async function readMusicXML(file) {
   if (root.localName !== "score-partwise")
     throw Error("パート別 MusicXML を指定してください");
   const get = (el, k) => el.querySelector(k)?.textContent?.trim();
-  let meter = null,
+  let meters = new Map(),
     tempo = new Map(),
     parts = [],
     end = 0,
     total = 0;
   for (const part of root.querySelectorAll(":scope > part")) {
-    let division = 1,
+    let meter = null,
+      division = 1,
       at = 0,
       tied = new Map(),
       notes = [];
@@ -135,6 +147,7 @@ async function readMusicXML(file) {
       "_",
     );
     for (const measure of part.querySelectorAll(":scope > measure")) {
+      meter = meters.get(at) ?? meter;
       let start = at,
         high = at,
         last = at;
@@ -149,8 +162,11 @@ async function readMusicXML(file) {
               Number(get(el, "beats")),
               Number(get(el, "beat-type")),
             ];
-            if (meter && meter.join("/") !== sig.join("/"))
-              throw Error("曲中の拍子変更には未対応です");
+            if (at !== start) throw Error("小節途中の拍子指定には未対応です");
+            if (meters.has(at) && meters.get(at).join("/") !== sig.join("/"))
+              throw Error("同時刻に異なる拍子があります");
+            if (!meter || meter.join("/") !== sig.join("/"))
+              meters.set(at, sig);
             meter = sig;
           }
           continue;
@@ -230,12 +246,14 @@ async function readMusicXML(file) {
     parts.push({ name, notes });
   }
   if (!end || !parts.length) throw Error("小節がありません");
-  const [beats, den] = meter ?? [4, 4],
+  const [beats, den] = meters.get(0) ?? [4, 4],
     bars = Math.ceil((end * den) / (beats * 3840));
   const lines = [
     "tempo " + Math.round(60000000 / (tempo.get(0) ?? 500000)),
     "meter " + beats + "/" + den,
   ];
+  for (const [at, sig] of [...meters].sort((a, b) => a[0] - b[0]))
+    if (at > 0) lines.push("meter_at " + at + " " + sig.join("/"));
   for (const [tick, us] of [...tempo].sort((a, b) => a[0] - b[0]))
     lines.push("tempo_at " + tick + " " + us);
   const used = new Set();
