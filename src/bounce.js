@@ -85,6 +85,7 @@ function exportAudio(song, options) {
           .map((c) => c.sidechain)
           .filter((x) => x != null),
       );
+      if (dry) keys.clear();
       const needed = (n) => pick(n) || keys.has(n.track);
       let channels = plan.channels.slice();
       for (let track of keys)
@@ -103,10 +104,16 @@ function exportAudio(song, options) {
           });
         }
       if (job.cancelled) return;
-      let wav = await request("wav", {
+      // Keep the project origin for phase alignment, and a guard interval for resampling.
+      const renderEnd = Math.min(
+        plan.end,
+        Math.ceil(tm.tick(stop / rate + 0.05)) + 1,
+      );
+      let wav = await request("audio/0/" + renderEnd, {
         ...plan,
         channels: dry ? [] : channels,
         notes: plan.notes.filter(needed),
+        zones: (plan.zones ?? []).filter(needed),
         regions: plan.regions.filter(needed),
       });
 

@@ -32,6 +32,21 @@ const assert=require('node:assert/strict')
  await p.selectOption('#stem','-5')
  const [download]=await Promise.all([p.waitForEvent('download'),p.click('#bounce')])
  assert.match(download.suggestedFilename(),/bus3/)
+ const tracks=await p.evaluate(async()=>{
+ const orig=request
+ let result
+ try{
+ request=async(path,plan)=>{
+ result=[path,plan.regions.map(r=>r.track),plan.channels.length];return wavBytes(44100)
+ }
+ const plan={...model.plan,regions:[{track:0},{track:1}]}
+ exportAudio({...model,plan},{dry:true,stem:1,to:200})
+ await new Promise(r=>setTimeout(r,50))
+ return result
+ }finally{request=orig}
+ })
+ assert.match(tracks[0],/^audio\/0\//)
+ assert.deepEqual(tracks.slice(1),[[1],0])
  console.log("routing OK")
  }finally{await browser.close()}
 })()
