@@ -32,7 +32,7 @@ function directMix(prompt) {
   }
   return values;
 }
-async function localMix(prompt, current, port, modelName) {
+async function localMix(prompt, current, port, modelName, choices) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || !modelName)
     throw Error("ポートとモデル名を指定してください");
   let r = await fetch("http://127.0.0.1:" + port + "/v1/chat/completions", {
@@ -48,10 +48,10 @@ async function localMix(prompt, current, port, modelName) {
         {
           role: "system",
           content:
-            "Suggest only changes requested for this one mixer channel. Reply in JSON with values (integer fields) and explanation in Japanese. No audio or note data is available. If unclear, use empty values. Allowed ranges: " +
+            "Suggest only requested changes on this track. In addition to mixer values, an optional arrangement object may select keys follow, apply, voicing, instrument exclusively from choices, and transpose (-127..127), velocity (1..400), bar (1..10000) for the current placement. Use only existing material. Reply in JSON with values (integer fields) and explanation in Japanese. No audio or note data is available. If unclear, use empty values. Allowed ranges: " +
             JSON.stringify(mixBounds),
         },
-        { role: "user", content: JSON.stringify({ current, prompt }) },
+        { role: "user", content: JSON.stringify({ current, prompt, choices }) },
       ],
     }),
   });
@@ -118,7 +118,7 @@ function assistantUI() {
   box.innerHTML =
     "<h3>編集の相談　/　" +
     tr.name +
-    '</h3><p>数値指定では選択した配置の移調、強さ、開始小節、内蔵音色とミックスを変更できます。ローカルモデルはミックスだけを提案します。</p><select id="engine"><option>数値指定（モデルなし）</option><option>ローカルモデル</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文と対象のミキサー数値だけをローカルの互換 API に送信します。</small></div><p><input id="prompt" style="width:65%" placeholder="音量を70、残響を20"></p><button id="explain">説明のみ</button> <button id="suggest">比較する</button> <button id="execute">現在の承認設定で実行</button><p id="answer"></p>';
+    '</h3><p>数値指定では選択した配置の移調、強さ、開始小節、内蔵音色とミックスを変更できます。進行名・パターン名・ボイシングも指定できます。</p><select id="engine"><option>数値指定（モデルなし）</option><option>ローカルモデル</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文、ミキサー数値と候補名をローカルの互換 API に送信します。</small></div><p><input id="prompt" style="width:65%" placeholder="音量を70、残響を20"></p><button id="explain">説明のみ</button> <button id="suggest">比較する</button> <button id="execute">現在の承認設定で実行</button><p id="answer"></p>';
   $("changes").before(box);
   $("engine").onchange = () =>
     ($("modelSettings").hidden = !$("engine").selectedIndex);
@@ -137,13 +137,16 @@ function assistantUI() {
         let prompt = $("prompt").value.trim();
         if (!prompt) throw Error("依頼を入力してください");
         button.disabled = true;
-        const current = readMix(t);
+        const current = readMix(t),
+          target = p,
+          local = !!$("engine").selectedIndex;
         let response = $("engine").selectedIndex
           ? await localMix(
               prompt,
               current,
               +$("port").value,
               $("modelName").value,
+              arrangementChoices(),
             )
           : {
               values: directMix(prompt),
@@ -153,21 +156,30 @@ function assistantUI() {
         if (
           base !== revision ||
           tr !== t ||
+          p !== target ||
+          local !== !!$("engine").selectedIndex ||
           !button.isConnected ||
           !d.open ||
           original !== null
         )
           throw Error("対象が変わりました。再実行してください");
-        let changes = mixProposal(t, response.values, prompt);
-        if (!$("engine").selectedIndex)
-          changes.push(...directArrangement(t, p, prompt));
+        let changes = mixProposal(t, response.values ?? {}, prompt);
+        const arrangement = local
+          ? (response.arrangement ?? {})
+          : namedParts(prompt);
+        changes.push(...partChanges(t, p, arrangement));
+        if (!local) changes.push(...directArrangement(t, p, prompt));
+        if (!changes.length && /伴奏/.test(prompt) && !local)
+          throw Error(
+            "使用する進行名、パターン名、またはボイシングを指定してください",
+          );
         lastExplanation =
           String(response.explanation ?? "") +
           " " +
           changes.map((c) => c.purpose).join(" / ");
         $("answer").textContent = lastExplanation;
         if (!changes.length) {
-          notice("有効な数値変更はありません");
+          notice("変更はありません");
           return;
         }
         if (action === "explain" || /説明だけ|説明のみ|変更しない/.test(prompt))
@@ -279,5 +291,91 @@ function directArrangement(track, place, prompt) {
       "配置 " + track.name + " / " + place.name + "　" + prompt,
     );
   }
+  return changes;
+}
+
+function arrangementChoices() {
+  return {
+    follow: model.progressions.map((g) => g.name),
+    apply: model.patterns.map((x) => x.name),
+    voicing: ["root", "close", "open", "inversion", "drop2", "drop3"],
+    instrument: voices,
+  };
+}
+function namedParts(prompt) {
+  const out = {};
+  for (const [k, label] of Object.entries({
+    follow: "進行",
+    apply: "パターン",
+    voicing: "ボイシング",
+  })) {
+    const m = new RegExp(label + "(?:を|は)?\\s*([A-Za-z0-9_]+)").exec(prompt);
+    if (m) out[k] = m[1];
+  }
+  return out;
+}
+function partChanges(track, place, values) {
+  if (!values || Array.isArray(values) || typeof values !== "object")
+    throw Error("編曲案の形式を確認してください");
+  const choices = arrangementChoices(),
+    changes = [],
+    next = { ...place };
+  let move = false;
+  function change(row, text, purpose) {
+    const before =
+      row == null
+        ? []
+        : model.lines.slice(
+            row,
+            row === place.row && place.blockEnd != null
+              ? place.blockEnd + 1
+              : row + 1,
+          );
+    const after = before.slice();
+    if (!after.length) after.push("  " + text);
+    else patch(after, 0, text);
+    if (before[0] !== after[0])
+      changes.push({
+        line: (row ?? track.end) + 1,
+        before,
+        after,
+        purpose,
+        group: "arrangement",
+      });
+  }
+  for (const [key, value] of Object.entries(values)) {
+    if (Object.hasOwn(choices, key)) {
+      if (!choices[key].includes(value))
+        throw Error("候補にない指定です　" + key + " " + value);
+      if (key === "instrument") {
+        if (track.vst || track.zones?.length)
+          throw Error("外部音源の設定を確認してください");
+        change(track.instrument, 'instrument "' + value + '"', "音色 " + value);
+      } else change(track[key + "Row"], key + " " + value, key + " " + value);
+    } else {
+      const bounds = {
+        transpose: [-127, 127],
+        velocity: [1, 400],
+        bar: [1, 10000],
+      };
+      if (
+        !Object.hasOwn(bounds, key) ||
+        !Number.isInteger(value) ||
+        value < bounds[key][0] ||
+        value > bounds[key][1]
+      )
+        throw Error("編曲の許可範囲外です　" + key);
+      if (place.section || place.implicit)
+        throw Error("小節指定の配置を選んでください");
+      next[key] = value;
+      move = true;
+    }
+  }
+  if (move)
+    change(
+      place.row,
+      placeText(next, next.bar),
+      "配置 " + track.name + " / " + place.name,
+    );
   return changes;
 }
