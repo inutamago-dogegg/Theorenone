@@ -9,6 +9,8 @@ let src = localStorage.score || blank,
   p,
   c,
   selected = -1;
+let barWidth = 90,
+  followUntil = 0;
 let past = [],
   future = [],
   original = null,
@@ -414,9 +416,9 @@ function clock() {
       tick = 0;
     }
   }
-  if (playing) {
+  if (playing && performance.now() > followUntil) {
     for (let [id, x, offset] of [
-      ["timeline", 275 + (tick / model.bar) * 90, 275],
+      ["timeline", 275 + (tick / model.bar) * barWidth, 275],
       [
         "roll",
         54 +
@@ -439,7 +441,7 @@ function clock() {
     pad((tick % model.bar) / (3840 / model.plan.denominator) + 1, 2) +
     "." +
     pad(tick % (3840 / model.plan.denominator), 3);
-  $("songHead").style.left = 275 + (tick / model.bar) * 90 + "px";
+  $("songHead").style.left = 275 + (tick / model.bar) * barWidth + "px";
   $("partHead").style.left =
     54 +
     ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom +
@@ -456,11 +458,14 @@ function select(i, j) {
   pi = j;
   selected = -1;
   $("roll").scrollLeft = 0;
-  draw();
+  draw(true);
   seek(p.start);
-  $("timeline").scrollLeft = Math.max(0, (p.start / model.bar) * 90 - 90);
+  $("timeline").scrollLeft = Math.max(
+    0,
+    (p.start / model.bar) * barWidth - barWidth,
+  );
 }
-function draw() {
+function draw(selectionOnly = false) {
   if (document.body.classList.contains("mixView")) mixView();
   const { tracks, plan, bar } = model;
   ti = clamp(ti, 0, tracks.length - 1);
@@ -499,8 +504,8 @@ function draw() {
     tracks.length + " TRACKS　/　" + plan.notes.length + " NOTES　/　960 PPQ";
   let bars = Math.max(12, Math.ceil(plan.end / bar) + 1),
     arr = $("arr");
-  arr.style.width = 275 + bars * 90 + "px";
-  arr.style.setProperty("--bar", "90px");
+  arr.style.width = 275 + bars * barWidth + "px";
+  arr.style.setProperty("--bar", barWidth + "px");
   const ruler = (n, x, w, first) =>
     '<div class="ruler">' +
     Array.from(
@@ -509,85 +514,141 @@ function draw() {
         '<span style="left:' + (x + i * w) + 'px">' + (first + i) + "</span>",
     ).join("") +
     "</div>";
-  arr.innerHTML =
-    ruler(bars, 275, 90, 1) +
-    arrangementLane(model) +
-    tracks
-      .map(
-        (t, i) =>
-          '<div class="lane" style="--color:' +
-          color(i) +
-          '"><div class="row ' +
-          (ti === i ? "active" : "") +
-          '"><small>' +
-          String(i + 1).padStart(2, "0") +
-          "</small><b>" +
-          t.name +
-          '</b><div class="spacer"></div><button class="' +
-          (t.mute ? "on" : "") +
-          '">M</button><button class="' +
-          (t.solo ? "on" : "") +
-          '">S</button></div>' +
-          t.places
-            .map(
-              (q, j) =>
-                '<div class="clip ' +
-                (ti === i && pi === j ? "active" : "") +
-                '" style="left:' +
-                (275 + (q.start / bar) * 90) +
-                "px;width:" +
-                Math.max(2, ((q.stop - q.start) / bar) * 90 - 2) +
-                'px">' +
-                q.name +
-                q.clip.notes
-                  .map(
-                    (n) =>
-                      '<i style="left:' +
-                      (n.start / bar) * 90 +
-                      "px;width:" +
-                      Math.max(2, (n.len / bar) * 90) +
-                      "px;top:" +
-                      (39 - n.pitch / 6) +
-                      'px"></i>',
-                  )
-                  .join("") +
-                "</div>",
-            )
-            .join("") +
-          "</div>",
-      )
-      .join("") +
-    '<button id="newtrack">＋ トラック追加</button><div class="head" id="songHead"></div>';
-  arr.querySelectorAll(".lane").forEach((el, i) => {
-    let t = tracks[i],
-      row = el.firstChild;
-    row.onclick = (e) => {
-      if (e.target.tagName !== "BUTTON") select(i, 0);
-    };
-    row
-      .querySelectorAll("button")
-      .forEach(
-        (btn, k) =>
-          (btn.onclick = () =>
-            mix(t, k ? { solo: 1 - t.solo } : { mute: 1 - t.mute })),
+  if (selectionOnly === true && arr.querySelector(".lane")) {
+    let rows = arr.querySelectorAll(".lane");
+    arr
+      .querySelectorAll(".active")
+      .forEach((x) => x.classList.remove("active"));
+    rows[ti].firstChild.classList.add("active");
+    rows[ti].querySelectorAll(".clip")[pi].classList.add("active");
+  } else {
+    arr.innerHTML =
+      ruler(bars, 275, barWidth, 1) +
+      arrangementLane(model) +
+      tracks
+        .map(
+          (t, i) =>
+            '<div class="lane" style="--color:' +
+            color(i) +
+            '"><div class="row ' +
+            (ti === i ? "active" : "") +
+            '"><small>' +
+            String(i + 1).padStart(2, "0") +
+            "</small><b>" +
+            t.name +
+            '</b><div class="spacer"></div><button class="' +
+            (t.mute ? "on" : "") +
+            '">M</button><button class="' +
+            (t.solo ? "on" : "") +
+            '">S</button></div>' +
+            t.places
+              .map(
+                (q, j) =>
+                  '<div class="clip ' +
+                  (ti === i && pi === j ? "active" : "") +
+                  '" style="left:' +
+                  (275 + (q.start / bar) * barWidth) +
+                  "px;width:" +
+                  Math.max(2, ((q.stop - q.start) / bar) * barWidth - 2) +
+                  'px">' +
+                  q.name +
+                  q.clip.notes
+                    .map(
+                      (n) =>
+                        '<i style="left:' +
+                        (n.start / bar) * barWidth +
+                        "px;width:" +
+                        Math.max(2, (n.len / bar) * barWidth) +
+                        "px;top:" +
+                        (39 - n.pitch / 6) +
+                        'px"></i>',
+                    )
+                    .join("") +
+                  "</div>",
+              )
+              .join("") +
+            "</div>",
+        )
+        .join("") +
+      '<button id="newtrack">＋ トラック追加</button><div class="head" id="songHead"></div>';
+    arr.querySelectorAll(".lane").forEach((el, i) => {
+      let t = tracks[i],
+        row = el.firstChild;
+      row.onclick = (e) => {
+        if (e.target.tagName !== "BUTTON") select(i, 0);
+      };
+      row
+        .querySelectorAll("button")
+        .forEach(
+          (btn, k) =>
+            (btn.onclick = () =>
+              mix(t, k ? { solo: 1 - t.solo } : { mute: 1 - t.mute })),
+        );
+      el.querySelectorAll(".clip").forEach((box, j) => {
+        let q = t.places[j];
+        box.onpointerdown = (e) => {
+          if (e.button !== 0) return;
+          box.setPointerCapture(e.pointerId);
+          let delta = 0;
+          box.onpointermove = (ev) => {
+            if (showA) return;
+            delta = Math.max(
+              1 - Math.floor(q.bar),
+              Math.round((ev.clientX - e.clientX) / barWidth),
+            );
+            box.style.transform = "translateX(" + delta * barWidth + "px)";
+          };
+          box.onpointercancel = () => {
+            box.style.transform = "";
+            box.onpointermove = null;
+          };
+          box.onpointerup = () => {
+            box.onpointermove = null;
+            box.style.transform = "";
+            if (delta !== 0)
+              replace(
+                q.row,
+                "at bar " + (Math.floor(q.bar) + delta) + " use " + q.name,
+              );
+            select(i, j);
+          };
+        };
+      });
+      for (let r of t.regions ?? []) {
+        let m = timeline(plan),
+          block = document.createElement("div");
+        block.className = "audioBlock";
+        block.style.left = 275 + (r.start / bar) * barWidth + "px";
+        block.style.width =
+          Math.max(
+            3,
+            ((m.tick(m.seconds(r.start) + r.length / 44100) - r.start) / bar) *
+              barWidth,
+          ) + "px";
+        block.title = "音声素材 " + r.id.slice(0, 8);
+        block.onclick = () => {
+          select(i, 0);
+          seek(r.start);
+          soundPanel();
+        };
+        el.append(block);
+      }
+    });
+    click("newtrack", () => {
+      let n = tracks.length + 1;
+      while (tracks.some((x) => x.name === "Track_" + n)) n++;
+      if (update(src + "\n" + trackText("Track_" + n)))
+        select(tracks.length, 0);
+    });
+    arr.firstChild.onclick = (e) =>
+      seek(
+        Math.round(
+          ((e.clientX - arr.getBoundingClientRect().left - 275) / barWidth) *
+            plan.beats,
+        ) *
+          (3840 / plan.denominator),
       );
-    el.querySelectorAll(".clip").forEach(
-      (box, j) => (box.onclick = () => select(i, j)),
-    );
-  });
-  click("newtrack", () => {
-    let n = tracks.length + 1;
-    while (tracks.some((x) => x.name === "Track_" + n)) n++;
-    if (update(src + "\n" + trackText("Track_" + n))) select(tracks.length, 0);
-  });
-  arr.firstChild.onclick = (e) =>
-    seek(
-      Math.round(
-        ((e.clientX - arr.getBoundingClientRect().left - 275) / 90) *
-          plan.beats,
-      ) *
-        (3840 / plan.denominator),
-    );
+  }
   inspect();
   piano(ruler);
 }
@@ -777,36 +838,40 @@ function piano(ruler) {
     color: color(ti),
   }))
     g.style.setProperty("--" + k, k === "color" ? v : v + "px");
-  g.innerHTML =
-    ruler(c.bars, 54, model.bar * unit, p.bar) +
-    Array.from(
-      { length: 128 },
-      (_, i) =>
-        '<div class="pitch ' +
-        (label(127 - i).includes("#") ? "black" : "") +
-        '"><div class="key">' +
-        label(127 - i) +
-        "</div></div>",
-    ).join("") +
-    c.notes
-      .map(
-        (n) =>
-          '<div class="note ' +
-          ((n.key ?? n.row) === selected ? "sel" : "") +
-          '" data-row="' +
-          (n.key ?? n.row) +
-          '" style="left:' +
-          (54 + n.start * unit) +
-          "px;top:" +
-          (25 + (127 - n.pitch) * 20) +
-          "px;width:" +
-          Math.max(4, n.len * unit) +
-          'px">' +
-          label(n.pitch) +
-          "<i></i></div>",
-      )
-      .join("") +
-    '<div class="head" id="partHead"></div>';
+  let signature = [c.bars, model.bar, unit, p.bar].join("/");
+  if (g.dataset.signature !== signature) {
+    g.dataset.signature = signature;
+    g.innerHTML =
+      ruler(c.bars, 54, model.bar * unit, p.bar) +
+      Array.from(
+        { length: 128 },
+        (_, i) =>
+          '<div class="pitch ' +
+          (label(127 - i).includes("#") ? "black" : "") +
+          '"><div class="key">' +
+          label(127 - i) +
+          "</div></div>",
+      ).join("") +
+      '<div id="noteLayer"></div><div class="head" id="partHead"></div>';
+  }
+  $("noteLayer").innerHTML = c.notes
+    .map(
+      (n) =>
+        '<div class="note ' +
+        ((n.key ?? n.row) === selected ? "sel" : "") +
+        '" data-row="' +
+        (n.key ?? n.row) +
+        '" style="left:' +
+        (54 + n.start * unit) +
+        "px;top:" +
+        (25 + (127 - n.pitch) * 20) +
+        "px;width:" +
+        Math.max(4, n.len * unit) +
+        'px">' +
+        label(n.pitch) +
+        "<i></i></div>",
+    )
+    .join("");
   g.oncontextmenu = (e) => e.preventDefault();
   g.onpointerdown = (e) => {
     let r = g.getBoundingClientRect(),
@@ -888,6 +953,30 @@ document.onkeydown = (e) => {
     $(id).click();
   }
 };
+for (let id of ["roll", "timeline"])
+  $(id).addEventListener(
+    "wheel",
+    (e) => {
+      followUntil = performance.now() + 4500;
+      if (id === "timeline" && e.ctrlKey) {
+        e.preventDefault();
+        let old = barWidth;
+        barWidth = clamp(barWidth * (e.deltaY < 0 ? 1.25 : 0.8), 24, 360);
+        let x = $("timeline").scrollLeft;
+        draw();
+        $("timeline").scrollLeft = (x * barWidth) / old;
+      }
+    },
+    { passive: false },
+  );
+click("locate", () => {
+  followUntil = 0;
+  $("timeline").scrollLeft = Math.max(0, (tick / model.bar) * barWidth - 90);
+  $("roll").scrollLeft = Math.max(
+    0,
+    ((tick - p.start) / p.factor / 960) * zoom - 50,
+  );
+});
 draw();
 $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
 clock();
