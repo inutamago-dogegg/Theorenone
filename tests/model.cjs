@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const context=vm.createContext({assert})
-for(let file of ['language','pattern','model'])vm.runInContext(fs.readFileSync('src/'+file+'.js','utf8'),context)
+for(let file of ['language','pattern','functions','model'])vm.runInContext(fs.readFileSync('src/'+file+'.js','utf8'),context)
 vm.runInContext(`
 const code=blank.replace('bars 4','bars 4\\n    unit 1/8\\n    R C4(hold=1/4) R |')
 const note=parse(code).plan.notes[0]
@@ -38,4 +38,12 @@ assert.equal(parse(drum).plan.notes.length,4)
 assert.throws(()=>parse(drum.replace('x...','x..')))
 const patterned=test.replace('follow test','follow test\\n  apply patternA')+'\\npattern patternA {\\n unit 1/1\\n degrees [1]\\n}'
 assert.equal(parse(patterned).plan.notes.length,2)
+`,context)
+vm.runInContext(`
+const template=blank.replace(/clip part1 [{][^}]*[}]/,"clip part1 = identity(C4)")
+const fn="fn identity(x: Pitch) -> Pitch {\\n return x\\n}\\n"
+assert.equal(parse(fn+template).plan.notes.length,1)
+assert.throws(()=>parse(fn.replace("return x","return x + 250ms")+template))
+assert.throws(()=>parse(fn.replace("return x","return identity(x)")+template))
+assert.throws(()=>parse(fn.replace("return x","return globalThis()")+template))
 `,context)

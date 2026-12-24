@@ -696,6 +696,11 @@ function inspect() {
     '">長さ<input type="number" id="bars" value="' +
     c.bars +
     '">小節</div>' +
+    (c.generated
+      ? "<small>関数と同期中</small>"
+      : c.origin
+        ? '<small>同期解除</small> <button id="resync">再同期を比較</button> <button id="independent">由来を外す</button>'
+        : "") +
     '<button id="deleteTrack">トラック削除</button><hr><small>NOTE</small><div class="panel">' +
     (n
       ? label(n.pitch) +
@@ -704,6 +709,23 @@ function inspect() {
         '"><button id="del">削除</button>'
       : "ノートを選択して強さを調整") +
     "</div>";
+  if (c.origin) {
+    $("resync").disabled = original !== null;
+    click("independent", () => replace(c.originRow, ""));
+    click("resync", () => {
+      const lines = model.lines.slice();
+      patch(lines, c.row, "clip " + c.name + " = " + c.origin);
+      lines.splice(c.row + 1, c.end - c.row);
+      const next = lines.join("\n");
+      try {
+        parse(next);
+      } catch (e) {
+        return msg(e.message);
+      }
+      $("compare").click();
+      update(next);
+    });
+  }
   click("sound", soundPanel);
   click("harmony", harmonyPanel);
   click("fx", fxPanel);
@@ -732,7 +754,9 @@ function inspect() {
     replace(p.row, "at bar " + e.target.value + " use " + c.name);
   $("bars").onchange = (e) =>
     edit((lines) => {
-      patch(lines, c.size, "bars " + e.target.value);
+      if (c.generated) return detachClip(lines, c.notes, e.target.value);
+      if (c.size == null) lines.splice(c.end, 0, "    bars " + e.target.value);
+      else patch(lines, c.size, "bars " + e.target.value);
       if (c.span) patch(lines, c.spanRow, "");
     });
   $("deleteTrack").disabled = model.tracks.length === 1;
@@ -760,7 +784,11 @@ for (let id of ["add", "copy", "link"])
         if (id === "add") copy = ["  clip " + name + " {", "    bars 4", "  }"];
         if (id === "copy") {
           copy = lines.slice(c.row, c.end + 1);
-          patch(copy, 0, "clip " + name + " {");
+          patch(
+            copy,
+            0,
+            "clip " + name + (c.generated ? " = " + c.generated : " {"),
+          );
         }
         lines.splice(tr.end, 0, ...copy, "  at bar " + at + " use " + name);
       })
@@ -919,6 +947,7 @@ function piano(ruler) {
       selected = c.end;
       if (
         edit((l) => {
+          if (c.generated) return detachClip(l, [...c.notes, n]);
           if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
           l.splice(c.end, 0, "    " + noteText(n));
         })
