@@ -197,11 +197,20 @@ function protect(base, result) {
     const notes = track.places.map((p) => [
       p.start,
       p.stop,
+      p.scale,
+      p.transpose,
+      p.reverse,
+      p.invert,
+      p.velocity,
+      p.quantize,
       p.clip.notes.map((n) => [n.start, n.pitch, n.len, n.vel]),
     ]);
     return JSON.stringify([
       notes,
       track.harmony ?? [],
+      track.octave,
+      track.apply ? m.patterns.find((x) => x.name === track.apply) : null,
+      m.plan.meters,
       m.plan.bpm,
       m.plan.denominator,
       m.plan.beats,

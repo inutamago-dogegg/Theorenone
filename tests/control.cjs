@@ -22,7 +22,16 @@ assert.equal(job.total,2)
 assert.match(zip.suggestedFilename(),/zip$/)
 assert.equal((await run({method:"export_status"})).state,"done")
 let edit={method:'propose',base,changes:[{line:1,before:['tempo 120'],after:['tempo 95'],purpose:'tempo'},{line:2,before:['meter 4/4'],after:['meter 3/4'],purpose:'meter'}]}
+await click('control');await p.selectOption('#editScope','track');await p.keyboard.press('Escape')
+edit.base=(await run({method:'inspect'})).revision
+assert.match((await run(edit)).error,/許可範囲外/)
+await click('control');await p.selectOption('#editScope','all');await p.keyboard.press('Escape')
+edit.base=(await run({method:'inspect'})).revision
 assert((await run({...edit,base:'old'})).error)
+assert((await run({...edit,changes:edit.changes.map(c=>({...c,group:'both'}))})).pending)
+await click('control');await p.locator('#changes input').last().uncheck()
+assert.equal(await p.locator('#changes input:checked').count(),0)
+await p.keyboard.press('Escape');await click('cancel')
 assert((await run({method:'approve',base})).error)
 assert((await run(edit)).pending)
 assert.equal(await p.inputValue('#tempo'),'95')

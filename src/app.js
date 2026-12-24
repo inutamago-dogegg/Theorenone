@@ -119,6 +119,7 @@ click("b", () => compare(false));
 function finish(adopt) {
   if (adopt && review) {
     try {
+      enforceScope(parse(original), parse(src), review.scope);
       protect(original, src);
     } catch (e) {
       msg(e.message);
@@ -152,6 +153,8 @@ function setSong(text, name) {
   token = null;
   enabledStates.clear();
   safeMode = "normal";
+  editScope = null;
+  lastAutomatic = null;
   protection = null;
   lastExplanation = "";
   automatic = false;
@@ -1079,6 +1082,8 @@ if (localStorage.pendingComparison) {
       parse(pending.candidate);
       $("compare").click();
       review = pending.review ?? null;
+      editScope = review?.scope ?? null;
+      protection = review?.protection ?? null;
       update(pending.candidate);
       compare(true);
       msg("比較中の案を復旧しました。A が確定版、B が未採用の案です");
