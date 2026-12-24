@@ -8,7 +8,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
  await p.waitForFunction(()=>model.plan.notes.length===2076)
  const result=await p.evaluate(async()=>{
  const plan={...model.plan,end:8000,notes:model.plan.notes.filter(n=>n.start<8000).map(n=>({...n,track:0,gain:.1}))}
- const source=new Int16Array(await request("strip",plan),44)
+ // Compare identical performed note lengths before and after the neutral insert.
+ const source=new Int16Array(await request("strip",pedalPlayback(plan)),44)
  const test=async types=>{
    const next=await prepareInstruments({...plan,inserts:[types.map(([plugin,state])=>({native:true,plugin,state}))]})
    return new Int16Array(await request("asset/"+next.regions[0].id,{}),44)
