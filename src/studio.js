@@ -755,7 +755,7 @@ function harmonyPanel() {
     $("studio").close();
   });
 }
-function fxPanel(lane = 0) {
+function fxPanel(lane = 0, relative = false) {
   if (!Number.isInteger(lane)) lane = 0;
   let fx = tr.fx ?? { lowpass: 22000, drive: 0, send: 0, delay: 0 };
   panel(
@@ -770,11 +770,11 @@ function fxPanel(lane = 0) {
 <p id="routeInfo"></p><button id="routeApply">経路を反映</button></fieldset>
 <div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
  <p><button id="applyFx" class="hot">設定を反映</button> <button id="removeFx">FX を解除</button></p>
- <hr><h3>オートメーション</h3><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
+ <hr><h3>オートメーション</h3><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
  <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> tick　
  値 <input type="number" id="autoValue"> <input type="range" id="autoKnob"><label><input id="writeKnob" type="checkbox">再生中にスライダー操作を記録</label>　
  <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option></select>
- <button id="point">追加・更新</button></p><div id="autoList"></div>`,
+ <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>相対移動 tick <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details>`,
   );
   for (let i = 1; i <= 32; i++) $("busOut").add(new Option("バス " + i, i));
   model.tracks.forEach((t) => {
@@ -920,8 +920,26 @@ function fxPanel(lane = 0) {
     fxPanel();
   });
   $("lane").selectedIndex = lane;
-  $("lane").onchange = () => fxPanel($("lane").selectedIndex);
-  let points = (tr.automation ?? []).filter((x) => x.lane === lane);
+  $("lane").onchange = () =>
+    fxPanel($("lane").selectedIndex, $("autoAnchor").value === "clip");
+  const owner = relative ? c : tr;
+  let points = (owner.automation ?? []).filter((x) => x.lane === lane);
+  $("autoAnchor").selectedIndex = +relative;
+  $("autoAnchor").options[1].disabled = !!c.generated;
+  $("autoAnchor").onchange = () =>
+    fxPanel(lane, $("autoAnchor").value === "clip");
+  $("anchorHelp").textContent = relative
+    ? "先頭からの tick。共有する全配置に反映します。"
+    : "";
+  const localTime = (t) => {
+    if (!relative) return Math.floor(t);
+    const span = c.span ?? c.bars * model.bar;
+    let at = Math.floor((t - p.start) / p.factor);
+    if (at < 0 || t >= p.stop) return -1;
+    at %= span;
+    return p.reverse ? span - 1 - at : at;
+  };
+  if (relative) $("autoTime").value = Math.max(0, localTime(tick));
   let scale = lane === 4 ? 1 : 100;
   let low = lane === 4 ? 20 : 0,
     high = lane === 4 ? 22000 : lane === 0 ? 200 : 100;
@@ -947,7 +965,7 @@ function fxPanel(lane = 0) {
         return notice("制御点の時刻と値を確認してください");
       let next = points.find((x) => x.tick >= at);
       let text = [lanes[lane], at, val, $("curve").selectedIndex].join(" ");
-      let row = next?.row ?? tr.end;
+      let row = next?.row ?? owner.end;
       if (!rows.has(row)) rows.set(row, { insert: [] });
       if (next?.tick === at) rows.get(row).replace = text;
       else rows.get(row).insert.push("  " + text);
@@ -960,14 +978,61 @@ function fxPanel(lane = 0) {
         }
       })
     )
-      fxPanel(lane);
+      fxPanel(lane, relative);
   }
+
+  const marked = new Set();
+  for (const pt of owner.automation ?? []) {
+    const label = document.createElement("label"),
+      box = document.createElement("input");
+    box.type = "checkbox";
+    box.onchange = () => (box.checked ? marked.add(pt) : marked.delete(pt));
+    label.append(
+      box,
+      $("lane").options[pt.lane].text +
+        " @" +
+        pt.tick +
+        "　" +
+        Math.round(pt.value * (pt.lane === 4 ? 1 : 100)),
+    );
+    $("pointRows").append(label, document.createElement("br"));
+  }
+  click("applyPoints", () => {
+    if (tr !== target || !marked.size)
+      return notice("編集対象の制御点を選択してください");
+    const shift = +$("movePoints").value,
+      scale = +$("scalePoints").value / 100;
+    if (
+      !$("movePoints").value ||
+      !$("scalePoints").value ||
+      !Number.isInteger(shift) ||
+      !$("scalePoints").checkValidity()
+    )
+      return notice("移動量と倍率を確認してください");
+    if (
+      edit((lines) => {
+        for (const pt of marked)
+          patch(
+            lines,
+            pt.row,
+            [
+              lanes[pt.lane],
+              pt.tick + shift,
+              Math.round(pt.value * (pt.lane === 4 ? 1 : 100) * scale),
+              pt.curve,
+            ].join(" "),
+          );
+      })
+    )
+      fxPanel(lane, relative);
+  });
   let capture = new Map();
   $("autoValue").oninput = () => ($("autoKnob").value = $("autoValue").value);
   $("autoKnob").oninput = (e) => {
     $("autoValue").value = e.target.value;
     if (playing && $("writeKnob").checked) {
-      let at = Math.floor(tick);
+      let at = localTime(tick);
+      if (at < 0) return;
       capture.set(at, +e.target.value);
       $("autoTime").value = at;
     }
@@ -992,7 +1057,7 @@ function fxPanel(lane = 0) {
       " ×";
     btn.onclick = () => {
       replace(point.row, "");
-      fxPanel(lane);
+      fxPanel(lane, relative);
     };
     $("autoList").append(btn);
   }
