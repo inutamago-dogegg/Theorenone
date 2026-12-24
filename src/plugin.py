@@ -25,6 +25,8 @@ def execute():
         "latency": plugin.reported_latency_samples,
         "parameters": len(plugin.parameters),
     }
+    if params["action"]=="version":
+        return settings
     old = params.get("state", "")
     if old:
         if not re.fullmatch("[a-f0-9]{32}", old):
