@@ -320,6 +320,19 @@ function instrumentPanel(target, current, select) {
   });
 }
 
+function rememberLatency(entry, samples) {
+  if (!Number.isFinite(samples)) return;
+  const key = stateKey(entry);
+  if (samples >= 882 && insertLatencies.get(key) !== samples)
+    logStatus(
+      entry.plugin +
+        " が " +
+        (samples / 44.1).toFixed(1) +
+        " ms の遅延を報告しました。音源・素材の挿入 FX で詳細を確認できます",
+      "Warning",
+    );
+  insertLatencies.set(key, samples);
+}
 const insertCache = new Map(),
   insertLatencies = new Map();
 async function processInserts(plan) {
@@ -390,7 +403,7 @@ async function renderFx(input, chain, track) {
         );
         if (step.result.frames !== frames)
           throw Error("FX 処理前後の長さが異なります");
-        insertLatencies.set(v.state, step.result.latency);
+        rememberLatency(v, step.result.latency);
         id = step.id;
       }
       return {
@@ -456,7 +469,7 @@ function insertPanel(target, current, select) {
         bypass: v?.bypass ?? false,
       };
       enableInstrument(entry);
-      insertLatencies.set(entry.state, step.result.latency);
+      rememberLatency(entry, step.result.latency);
       if (v) replace(v.row, line(entry));
       else
         edit((l) =>
@@ -504,7 +517,7 @@ function insertPanel(target, current, select) {
   });
   rows.forEach((v, i) => {
     const el = document.createElement("p");
-    const delay = insertLatencies.get(v.state);
+    const delay = insertLatencies.get(stateKey(v));
     el.textContent =
       i +
       1 +
@@ -513,6 +526,18 @@ function insertPanel(target, current, select) {
       "　" +
       (v.native || enabledStates.has(stateKey(v)) ? "" : "未有効　") +
       (delay == null ? "" : "報告値 " + delay + " samples　");
+    if (delay >= 882) {
+      const info = document.createElement("details");
+      info.className = "latencyInfo";
+      const summary = document.createElement("summary");
+      summary.textContent =
+        "処理遅延 " + (delay / 44.1).toFixed(1) + " ms の影響と対処";
+      info.append(
+        summary,
+        "通常再生と書き出しでは報告値をもとに事前処理で補正します。同期に問題がなければそのまま使えます。鍵盤の試奏はこの処理を通りません。ずれが気になる場合はバイパスで比較し、設定から先読みやオーバーサンプリングを下げてください。",
+      );
+      el.append(info);
+    }
     function btn(text, fn, disabled = false) {
       const b = document.createElement("button");
       b.textContent = text;

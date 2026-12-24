@@ -105,6 +105,43 @@ function diagnostics() {
     };
     $("routingIssues").append(link);
   }
+  const chains = [
+    ...model.tracks.map((t, i) => [i, -1, t.inserts ?? []]),
+    ...Object.entries(model.plan.outputFx ?? {}).map(([id, rows]) => [
+      ti,
+      +id,
+      rows,
+    ]),
+  ];
+  for (const [i, destination, rows] of chains) {
+    for (const entry of rows) {
+      const samples = insertLatencies.get(stateKey(entry));
+      if (!(samples >= 882) || entry.bypass) continue;
+      const link = document.createElement("button");
+      link.textContent =
+        (destination < 0
+          ? model.tracks[i].name
+          : destination
+            ? "Bus " + destination
+            : "Master") +
+        "　" +
+        entry.plugin +
+        "　" +
+        (samples / 44.1).toFixed(1) +
+        " ms　遅延の詳細";
+      link.onclick = () => {
+        select(i, 0);
+        fxDestination = destination;
+        soundPanel();
+        for (const info of document.querySelectorAll(".latencyInfo"))
+          info.open = true;
+        document
+          .querySelector(".latencyInfo")
+          ?.scrollIntoView({ block: "center" });
+      };
+      $("routingIssues").append(link);
+    }
+  }
   $("filterLog").oninput = $("logLevel").onchange = renderLog;
   renderLog();
 }
