@@ -1,3 +1,4 @@
+use base64::{Engine, engine::general_purpose::URL_SAFE};
 mod control;
 mod import;
 mod library;
@@ -30,6 +31,10 @@ fn four() -> u8 {
 }
 #[derive(Deserialize)]
 struct Plan {
+    #[serde(default)]
+    original: String,
+    #[serde(default)]
+    midi_channels: Vec<u8>,
     #[serde(default)]
     zones: Vec<sampler::Zone>,
     #[serde(default)]
@@ -74,13 +79,19 @@ impl Plan {
                     && (0.0..=2.0).contains(&n.gain)
             })
     }
-    fn midi(&self) -> Vec<u8> {
+    fn midi(&self) -> Result<Vec<u8>, String> {
+        let bytes = URL_SAFE
+            .decode(&self.original)
+            .map_err(|_| "元MIDIの形式が不正です")?;
         let mut smf = Smf::new(midly::Header::new(
             midly::Format::Parallel,
             midly::Timing::Metrical(960.into()),
         ));
-        let track = |mut events: Vec<(u32, Kind<'static>)>| {
-            events.push((self.end, Kind::Meta(Meta::EndOfTrack)));
+        fn track(end: u32, mut events: Vec<(u32, Kind<'_>)>) -> Vec<TrackEvent<'_>> {
+            events.push((
+                end.max(events.iter().map(|e| e.0).max().unwrap_or(0)),
+                Kind::Meta(Meta::EndOfTrack),
+            ));
             events.sort_by_key(|e| e.0);
             let mut last = 0;
             events
@@ -91,7 +102,7 @@ impl Plan {
                     TrackEvent { delta, kind }
                 })
                 .collect()
-        };
+        }
         let mut conductor = vec![(
             0,
             Kind::Meta(Meta::TimeSignature(
@@ -107,12 +118,52 @@ impl Plan {
         for t in self.tempos.iter().filter(|t| t.tick <= self.end) {
             conductor.push((t.tick, Kind::Meta(Meta::Tempo(t.us.into()))))
         }
-        smf.tracks.push(track(conductor));
+
+        let mut controllers: Vec<Vec<(u32, Kind)>> = vec![vec![]; 16];
+        if !bytes.is_empty() {
+            let original = Smf::parse(&bytes).map_err(|_| "元MIDIの読み込みに失敗しました")?;
+            let midly::Timing::Metrical(ppq) = original.header.timing else {
+                return Err("SMPTE".into());
+            };
+            let ppq = ppq.as_int() as u64;
+            if ppq == 0 {
+                return Err("PPQ".into());
+            }
+            for part in original.tracks {
+                let mut ticks = 0u64;
+                for e in part {
+                    ticks += e.delta.as_int() as u64;
+                    let tick = (ticks * 960 + ppq / 2) / ppq;
+                    if tick > 20_000_000 {
+                        return Err("MIDI timing".into());
+                    }
+                    let tick = tick as u32;
+                    match e.kind {
+                        Kind::Meta(Meta::Tempo(_) | Meta::TimeSignature(..) | Meta::EndOfTrack)
+                        | Kind::Midi {
+                            message: Msg::NoteOn { .. } | Msg::NoteOff { .. },
+                            ..
+                        } => {}
+                        Kind::Midi { channel, .. } => {
+                            controllers[channel.as_int() as usize].push((tick, e.kind))
+                        }
+                        _ => conductor.push((tick, e.kind)),
+                    }
+                }
+            }
+        }
+        smf.tracks.push(track(self.end, conductor));
         for id in 0..=self.notes.iter().map(|n| n.track).max().unwrap_or(0) {
-            let mut events = vec![];
+            let channel = self
+                .midi_channels
+                .get(id as usize)
+                .copied()
+                .unwrap_or(id % 16)
+                % 16;
+            let mut events = std::mem::take(&mut controllers[channel as usize]);
             for n in self.notes.iter().filter(|n| n.track == id) {
                 let msg = |message| Kind::Midi {
-                    channel: (id % 16).into(),
+                    channel: channel.into(),
                     message,
                 };
                 events.push((
@@ -131,12 +182,15 @@ impl Plan {
                 ));
             }
             if !events.is_empty() {
-                smf.tracks.push(track(events))
+                smf.tracks.push(track(self.end, events))
             }
+        }
+        for events in controllers.into_iter().filter(|c| !c.is_empty()) {
+            smf.tracks.push(track(self.end, events))
         }
         let mut out = vec![];
         smf.write_std(&mut out).unwrap();
-        out
+        Ok(out)
     }
     fn wav(&self, from: u32, to: u32) -> Result<Vec<u8>, String> {
         const RATE: u32 = 44100;
@@ -274,7 +328,7 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         return Err("演奏データが範囲外です".into());
     }
     match path {
-        "/midi" => Ok(p.midi()),
+        "/midi" => p.midi(),
         "/wav" => p.wav(0, p.end),
         _ => {
             let mut parts = path.split('/');

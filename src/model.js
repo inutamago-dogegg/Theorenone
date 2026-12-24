@@ -14,7 +14,7 @@ function parse(source) {
     bpm,
     beats,
     denominator = 4,
-    tempos = [],
+    tempos = [],original="",
     key = "C",
     keyRow = null,
     progressions = [],
@@ -173,7 +173,8 @@ function parse(source) {
         };
         check(z.high >= z.low && z.max >= z.min);
         (t.zones ??= []).push(z);
-      } else if (a[0] === "fx" && a.length === 7) {
+      } else if(a[0]==="midi_channel"&&a.length===2){t.midiChannel=num(a[1],1,16)-1
+} else if (a[0] === "fx" && a.length === 7) {
         check(!t.fx);
         t.fx = {
           row,
@@ -221,7 +222,8 @@ function parse(source) {
         t.voice = voices.indexOf(m[1]);
         t.instrument = row;
       } else check(false);
-    } else if (a[0] === "tempo" && a.length === 2) {
+    }else if(a[0]==="midi_original"&&a.length===2){check(!original);original=a[1]
+} else if (a[0] === "tempo" && a.length === 2) {
       check(!bpm);
       bpm = num(a[1], 30, 300);
     } else if ((m = /^tempo_at (\d+) (\d+)$/.exec(line))) {
@@ -327,7 +329,7 @@ function parse(source) {
     lines,
     bar,
     plan: {
-      zones: tracks.flatMap((t, track) =>
+      original,midi_channels:tracks.map((t,i)=>t.midiChannel??i%16),zones: tracks.flatMap((t, track) =>
         (t.zones ?? []).map((z) => ({ ...z, track })),
       ),
       channels: tracks.flatMap((t, track) =>

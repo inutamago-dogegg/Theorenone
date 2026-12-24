@@ -152,7 +152,7 @@ $("file").onchange = async (e) => {
     let lines = [
       "tempo " + data.bpm,
       "meter " + data.beats + "/" + data.denominator,
-      ...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
+      "midi_original "+data.original,...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
     ];
     data.tracks.forEach((notes, i) => {
       const end = notes.reduce(
@@ -167,13 +167,13 @@ $("file").onchange = async (e) => {
           "\n" +
           notes.map((n) => "    " + noteText(n)).join("\n"),
       );
-      lines.push(part);
+      lines.push(part.replace("  mix ","  midi_channel "+(data.channels[i]+1)+"\n  mix "));
     });
     let next = lines.join("\n");
     parse(next);
     setSong(next, name);
     msg(
-      "MIDI 読込　音符・強さ・テンポ変化・拍子を反映。音色・CC・ペダルは対象外です",
+      "MIDI 読込　音符・強さ・テンポ変化・拍子を反映。CC等は再出力用に保持します",
     );
   } catch (err) {
     msg(err.message);
@@ -227,7 +227,7 @@ click("apply", () => {
 });
 async function request(path, plan) {
   if (path === "wav" || path.startsWith("audio/"))
-    plan = { ...plan, notes: plan.notes.filter((n) => !n.frozen) };
+    plan = { ...plan, original:"",notes: plan.notes.filter((n) => !n.frozen) };
   let res = await fetch("/" + path, {
     method: "POST",
     body: JSON.stringify(plan),

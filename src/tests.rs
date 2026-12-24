@@ -1,6 +1,8 @@
 use super::*;
 fn fixture() -> Plan {
     Plan {
+        original: String::new(),
+        midi_channels: vec![],
         zones: vec![],
         channels: vec![],
         regions: vec![],
@@ -24,7 +26,7 @@ fn fixture() -> Plan {
 #[test]
 fn midi_ticks_survive_roundtrip() {
     let plan = fixture();
-    let data = import::read(&plan.midi()).unwrap();
+    let data = import::read(&plan.midi().unwrap()).unwrap();
     let read: serde_json::Value = serde_json::from_slice(&data).unwrap();
     assert_eq!(
         read["tracks"][0][0],
@@ -63,7 +65,7 @@ fn meter_and_tempo_changes() {
         tick: 960,
         us: 1000000,
     }];
-    let data = import::read(&p.midi()).unwrap();
+    let data = import::read(&p.midi().unwrap()).unwrap();
     let read: serde_json::Value = serde_json::from_slice(&data).unwrap();
     assert_eq!(read["denominator"], 8);
     assert_eq!(read["tempos"][1]["us"], 1000000);
@@ -78,4 +80,44 @@ fn fx_seek_matches_full_render() {
     let sub = p.wav(960, 1920).unwrap();
     assert_eq!(&all[44 + 22050 * 4..44 + 44100 * 4], &sub[44..]);
     assert!(sub[44..].iter().any(|x| *x != 0));
+}
+
+#[test]
+fn preserve_controller_and_marker() {
+    let mut plan = fixture();
+    let file = plan.midi().unwrap();
+    let mut smf = Smf::parse(&file).unwrap();
+    smf.tracks[1].insert(
+        0,
+        TrackEvent {
+            delta: 0.into(),
+            kind: Kind::Midi {
+                channel: 0.into(),
+                message: Msg::Controller {
+                    controller: 64.into(),
+                    value: 127.into(),
+                },
+            },
+        },
+    );
+    smf.tracks[0].insert(
+        0,
+        TrackEvent {
+            delta: 0.into(),
+            kind: Kind::Meta(Meta::Marker(b"intro")),
+        },
+    );
+    let mut original = Vec::new();
+    smf.write_std(&mut original).unwrap();
+    let data: serde_json::Value =
+        serde_json::from_slice(&import::read(&original).unwrap()).unwrap();
+    plan.original = data["original"].as_str().unwrap().to_owned();
+    let roundtrip = plan.midi().unwrap();
+    let smf = Smf::parse(&roundtrip).unwrap();
+    assert!(smf.tracks[1].iter().any(|e|matches!(e.kind,Kind::Midi{message:Msg::Controller{controller,value},..} if controller==64&&value==127)));
+    assert!(
+        smf.tracks[0]
+            .iter()
+            .any(|e| matches!(e.kind, Kind::Meta(Meta::Marker(b"intro"))))
+    );
 }
