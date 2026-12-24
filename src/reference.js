@@ -104,6 +104,39 @@ function samplerPanel() {
     $("mapping").append(box);
   }
 }
+
+function scoreProfile(song) {
+  const { plan } = song,
+    rhythm = Array(16).fill(0),
+    register = Array(11).fill(0),
+    parts = new Set();
+  for (const n of plan.notes) {
+    const bar = song.grid.number(n.start);
+    rhythm[Math.floor((bar - Math.floor(bar)) * 16)]++;
+    register[Math.floor(n.pitch / 12)]++;
+    parts.add(n.track);
+  }
+  const total = Math.max(1, plan.notes.length);
+  return {
+    rhythm: rhythm.map((x) => x / total),
+    register: register.map((x) => x / total),
+    parts: parts.size,
+    density: plan.notes.length / Math.max(1, song.grid.number(plan.end) - 1),
+    meter: plan.beats + "/" + plan.denominator,
+  };
+}
+function scoreDistance(a, b) {
+  const diff = (x, y) => x.reduce((n, v, i) => n + Math.abs(v - y[i]), 0) / 2;
+  const delta = (x, y) => Math.abs(x - y) / Math.max(1, x, y);
+  return (
+    (diff(a.rhythm, b.rhythm) +
+      diff(a.register, b.register) +
+      delta(a.parts, b.parts) +
+      delta(a.density, b.density) +
+      (a.meter === b.meter ? 0 : 1)) /
+    5
+  );
+}
 function referencePanel() {
   panel(
     "ライブラリ　/　参考区間と試聴",
@@ -281,10 +314,13 @@ function referencePanel() {
   const memoryKey = () => "memory:" + $("title").value;
   $("useMemory").checked = localStorage.getItem(memoryKey()) === "1";
   $("useMemory").onchange = () => {
+    searchTicket++;
     localStorage.setItem(memoryKey(), $("useMemory").checked ? "1" : "0");
     $("recommendations").replaceChildren();
   };
-  click("recommend", () => {
+  let searchTicket = 0;
+  click("recommend", async () => {
+    const ticket = ++searchTicket;
     let results = $("recommendations");
     results.replaceChildren();
     if (!$("useMemory").checked)
@@ -299,7 +335,33 @@ function referencePanel() {
       (x) => x.kind === "反例" || x.kind === "否定",
     );
     const blocked = (r) => negatives.some((x) => x.text === r.text);
+
+    const current = scoreProfile(model),
+      distances = new Map();
+    const key = memoryKey();
+    for (const r of rows) {
+      if (!r.archived || blocked(r)) continue;
+      try {
+        const saved = await archive("readonly", (s) => s.get(r.uuid));
+        if (
+          ticket !== searchTicket ||
+          !results.isConnected ||
+          !$("useMemory").checked ||
+          tr !== target ||
+          memoryKey() !== key
+        )
+          return;
+        if (saved)
+          distances.set(
+            r.uuid,
+            scoreDistance(current, scoreProfile(parse(saved.text))),
+          );
+      } catch {
+        continue;
+      }
+    }
     const metric = (r) =>
+      4 * (distances.get(r.uuid) ?? 0.5) +
       Math.abs((r.bpm ?? 0) - model.plan.bpm) / 20 +
       (r.voice === tr.voice ? 0 : 2);
     for (const r of rows
@@ -321,6 +383,12 @@ function referencePanel() {
         "） ・ " +
         (r.voice === tr.voice ? "同じ内蔵音色" : "異なる内蔵音色") +
         "　";
+      if (distances.has(r.uuid))
+        row.append(
+          "全曲の類似度 " +
+            Math.round(100 * (1 - distances.get(r.uuid))) +
+            "%（拍子・発音位置・音域・パート数・音数） ",
+        );
       apply.textContent = "ミックスだけ比較";
       apply.onclick = () => {
         try {
@@ -356,6 +424,7 @@ function referencePanel() {
   const archive = (mode, fn) =>
     bookmarks(mode, fn, "theorenone-preference-scores");
   function prefs() {
+    searchTicket++;
     $("recommendations").replaceChildren();
     $("prefs").replaceChildren();
     let rows = getList("preferences");

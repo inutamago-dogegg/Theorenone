@@ -25,7 +25,7 @@
 |X04〜05|palette、preferences、model、approval で比較と保護条件を確認。仮説の有用性と聴感は本人の評価が必要|
 |X06〜07|review で8小節変更後の位置追従、meters で再生と停止を確認。切替時の聴感や全操作の組み合わせは未検証|
 |X08|control で旧版、別トラック、音量・定位、選択行、指定時間外の共有配置、自己承認を拒否|
-|X09|preferences で参照除外、記録した版の試聴と削除。過去曲全体の類似度評価は未検証|
+|X09|preferences で参照除外、記録した版の試聴と削除。保存を許可した版の拍子・発音位置・音域・パート数・密度を比較。同じ曲のミックス変更は100%、変拍子は別評価になることを確認|
 |X10〜11|recovery、integrity と Rust の隔離試験。欠落素材の差し替え、取消、破損時の救出、隔離状態の継続。第三者DLLの強制クラッシュは実施しない|
 |X12|fixtures、production、rates、exchange、musicxml、unity/export。下記 D16 参照|
 |X13〜14|fixtures、editor、devices で推定値と補正、オフラインでの編集・保存・出力。推定した音楽的内容の正答率は未評価|
