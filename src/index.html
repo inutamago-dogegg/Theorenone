@@ -799,6 +799,45 @@
       :is(section, .tools) {
       margin-inline: min(var(--dockWidth), 30vw);
     }
+
+    #studio.board[open]:not(.floating):not(.detached) {
+      position: fixed;
+      inset: 100px 8px 8px;
+      width: auto;
+      height: auto;
+      max-width: none;
+      max-height: none;
+      margin: 0;
+    }
+    body.splitDock #studio.board[open]:not(.floating):not(.detached) {
+      bottom: calc(100vh - var(--splitAt, 55vh));
+    }
+    #studio.board .boardGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+      gap: 8px;
+      align-items: start;
+    }
+    .boardGrid > details {
+      min-width: 0;
+      border: 1px solid currentColor;
+      border-radius: 6px;
+      padding: 6px;
+    }
+    .boardGrid > details > summary {
+      cursor: pointer;
+      font-weight: bold;
+      padding: 6px;
+    }
+    .boardGrid > details > div {
+      height: 32vh;
+      min-height: 125px;
+      overflow: auto;
+      resize: vertical;
+    }
+    .boardGrid > details:focus-within {
+      outline: 2px solid #69a5ce;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>
@@ -810,6 +849,7 @@
       <option>Mix</option>
       <option>Code</option>
       <option>AI</option>
+      <option value="All">全パネル</option>
     </select>
     <div class="spacer"></div>
     <button id="appearance">設定</button

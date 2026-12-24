@@ -15,7 +15,7 @@
 |R09 編集経路|control.rs、control.js、assistant.js、tools/control.mjs|control、approval。外部ファイルは1件の差分。外部セッションに自己承認機能なし。ローカルモデル接続ではミックス、配置、既存の伴奏パターンと進行、内蔵音色を候補にする|
 |R10 音響|main.rs、mixer.rs、media.rs、sampler.rs、warp.rs|routing、regions、meters、Rust。metronome で変拍子、区間境界、停止、WAV の一致を検査。バス・マスター挿入前の各トラックのピークは処理後・残響戻り前、マスターはブラウザーの実出力経路で測定。トラック挿入FXの順序・バイパス・再利用を模擬試験。バスとマスターの直列処理、先読みと位置補正は latency で確認。aux センドは組み込み処理で検査。第三者の外部FXを通したセンド、ASIOとWASAPI排他の実機での音切れは未検証。直接出力は native.rs、native.py、devices.js|
 |R11 交換・復旧|bounce.js、exchange.js、musicxml.js、recovery.js、devices.js|rates、exchange、musicxml、recovery、devices。出力レートと内部レンダーのレートを区別する。機器切断試験は模擬機器を使用|
-|R12 画面|workspace.js、commands.js、review.js|commands、layout、perf、unity/export。7ワークスペース、左右ドック、浮動パネル、Codeとの上下分割、配置保存、ログ検索。任意の全パネルの同時表示は未対応|
+|R12 画面|workspace.js、commands.js、review.js|commands、layout、perf、unity/export。8ワークスペース、左右ドック、浮動パネル、Codeとの上下分割、配置保存、ログ検索。board で13パネルの同時表示、折りたたみ復元、Code 併用を確認|
 
 ## 受け入れ例を再確認する順序
 

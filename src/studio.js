@@ -1,6 +1,34 @@
 function panel(title, body) {
   stopPalette();
   const d = $("studio");
+
+  const grid = d.querySelector(".boardGrid");
+  if (grid && d.open) {
+    const name = title.split(/　[／/]/)[0];
+    let tile = [...grid.children].find((t) => t.dataset.name === name);
+    if (!tile) {
+      tile = document.createElement("details");
+      tile.dataset.name = name;
+      tile.open = !JSON.parse(localStorage.boardHidden || "[]").includes(name);
+      tile.ontoggle = () => {
+        if (tile.isConnected) {
+          localStorage.boardHidden = JSON.stringify(
+            [...grid.children]
+              .filter((x) => !x.open)
+              .map((x) => x.dataset.name),
+          );
+          saveLayout();
+        }
+      };
+      grid.append(tile);
+    }
+    const label = document.createElement("summary"),
+      contents = document.createElement("div");
+    label.textContent = title;
+    contents.innerHTML = body;
+    tile.replaceChildren(label, contents);
+    return;
+  }
   if (!review || !d.open) d.classList.remove("reviewWide");
   let handle = d.querySelector(".dockHandle");
   d.innerHTML =
