@@ -1,0 +1,35 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict')
+;(async()=>{
+const browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
+try{
+const page=await browser.newPage()
+let errors=[]
+page.on('pageerror',e=>errors.push(e.message))
+await page.goto('http://127.0.0.1:17846')
+await page.selectOption('#den','8')
+await page.fill('#meter','6');await page.press('#meter','Tab')
+await page.click('#tempoMap')
+await page.fill('#atBar','2');await page.fill('#newBpm','60')
+await page.click('#setTempo')
+await page.keyboard.press('Escape')
+assert.equal(await page.evaluate(()=>timeline(model.plan).seconds(5760)),4.5)
+await page.click('#sound')
+await page.waitForFunction(()=>$('plugins').options.length>0)
+console.log(await page.locator('#plugins').textContent())
+let dur=await page.evaluate(async()=>{
+ let empty=new AudioBuffer({numberOfChannels:2,length:44100,sampleRate:44100})
+ let key=await storeAudio(empty)
+ edit(l=>l.splice(tr.end,0,'  region '+key+' 0 0 44100'))
+ let data=await request('wav',model.plan)
+ return data.byteLength
+})
+assert.equal(dur,44+4*44100*10.5)
+await page.keyboard.press('Escape')
+await page.click('#render')
+await page.fill('#fromFrame','7');await page.fill('#toFrame','1234')
+const [dl]=await Promise.all([page.waitForEvent('download'),page.click('#bounce')])
+assert.equal(require('fs').statSync(await dl.path()).size,44+(1234-7)*4)
+assert.deepEqual(errors,[])
+console.log('OK')
+}finally{await browser.close()}
+})()

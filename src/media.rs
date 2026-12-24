@@ -1,0 +1,83 @@
+use super::library;
+use serde::Deserialize;
+use std::{fs::File, io::BufReader};
+
+#[derive(Deserialize)]
+pub struct Region {
+    pub id: String,
+    pub start: u32,
+    pub offset: u32,
+    pub length: u32,
+    pub pan: f32,
+    pub gain: f32,
+    pub track: u8,
+}
+impl Region {
+    pub fn valid(&self) -> bool {
+        self.length <= 39690000
+            && self.offset <= 39690000
+            && self.start <= 20000000
+            && self.pan.abs() <= 1.
+            && (0.0..=2.0).contains(&self.gain)
+            && self.id.len() == 32
+            && self.id.bytes().all(|b| b.is_ascii_hexdigit())
+    }
+}
+pub struct Stream<'a> {
+    file: hound::WavReader<BufReader<File>>,
+    start: usize,
+    end: usize,
+    region: &'a Region,
+}
+impl<'a> Stream<'a> {
+    pub fn open(region: &'a Region, start: usize, from: usize) -> Result<Self, String> {
+        let mut file = hound::WavReader::open(library::root().join(format!("{}.wav", region.id)))
+            .map_err(|_| {
+            format!(
+                "Track {} 素材を再指定してください",
+                region.track as usize + 1
+            )
+        })?;
+        let spec = file.spec();
+        if spec.sample_rate != 44100 || spec.channels != 2 || spec.bits_per_sample != 16 {
+            return Err("素材形式を確認してください".into());
+        }
+        let offset = region.offset as usize + from.saturating_sub(start);
+        let end = start
+            + region
+                .length
+                .min(file.duration().saturating_sub(region.offset)) as usize;
+        if end > from {
+            file.seek(offset as u32).map_err(|e| e.to_string())?
+        }
+        Ok(Self {
+            file,
+            start,
+            end,
+            region,
+        })
+    }
+    pub fn mix(&mut self, base: usize, buf: &mut [[f32; 2]]) -> Result<(), String> {
+        let from = self.start.max(base);
+        let to = self.end.min(base + buf.len());
+        if from >= to {
+            return Ok(());
+        }
+        let mut input = self.file.samples::<i16>();
+        for frame in &mut buf[from - base..to - base] {
+            for (ch, value) in frame.iter_mut().enumerate() {
+                let pan = if ch == 0 {
+                    -self.region.pan
+                } else {
+                    self.region.pan
+                };
+                let sample = input
+                    .next()
+                    .ok_or("素材が途中で切れています")?
+                    .map_err(|e| e.to_string())?;
+                *value += sample as f32 / 32768. * self.region.gain * (1. + pan).sqrt();
+            }
+        }
+        Ok(())
+    }
+}
