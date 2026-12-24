@@ -280,7 +280,10 @@ function renderPanel() {
  <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップの区間</button>
  <p>開始 <input style="width:130px" type="number" id="fromFrame"> 終端 <input style="width:130px" type="number" id="toFrame"></p>
  <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
- <select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option></select> <button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button>`,
+ <select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option></select> <button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button>
+<hr><h3>DAWproject 1.0</h3>
+<p>曲全体の演奏ノートとミックス値を保存します。音色と処理結果も残すにはステムを含めます。ミュート・ソロの選択が反映されます。</p>
+<label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
   );
   model.tracks.forEach((t, i) => $("stem").add(new Option(t.name, i)));
   let range = (a, b) => {
@@ -338,6 +341,18 @@ function renderPanel() {
       ),
       ".markers.json",
     );
+  });
+  click("daw", async () => {
+    try {
+      notice("DAWproject を作成中…");
+      download(
+        await exportDAW(model, $("includeAudio").checked),
+        ".dawproject",
+      );
+      notice("書き出しました");
+    } catch (e) {
+      notice(e.message);
+    }
   });
   click("bounce", async () => {
     try {

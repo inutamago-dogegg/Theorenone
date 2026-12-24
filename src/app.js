@@ -152,6 +152,14 @@ $("file").onchange = async (e) => {
   if (!f) return;
   try {
     const name = f.name.replace(/\.[^.]+$/, "");
+    if (/\.dawproject$/i.test(f.name)) {
+      let text = await importDAW(f);
+      setSong(text, name);
+      msg(
+        "DAWproject　基本ノート・埋込音声・音量・定位を読込。プラグインやネストした素材は復元されません",
+      );
+      return;
+    }
     if (/\.theopack$/i.test(f.name)) return setSong(await unpack(f), name);
     if (!/\.midi?$/i.test(f.name)) return setSong(await f.text(), name);
     let res = await fetch("/import", {
