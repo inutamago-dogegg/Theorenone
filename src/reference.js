@@ -865,6 +865,7 @@ function referencePanel() {
         algorithm: analysis.algorithm,
         confidence: analysis.confidence,
       },
+      profile: analysis.profile,
       rms: analysis.rms,
       width: analysis.width,
     };
