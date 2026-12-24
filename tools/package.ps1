@@ -1,6 +1,7 @@
 param([switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$stageRoot = $null
 Push-Location $root
 try {
     if (-not $SkipBuild) {
@@ -9,7 +10,8 @@ try {
     }
     $rev = git rev-parse --short HEAD
     if ($LASTEXITCODE -or $rev -notmatch '^[0-9a-f]+$') { throw 'Cannot identify revision' }
-    $folder = Join-Path $root "target/Theorenone-win-x64-$rev"
+    $stageRoot = Join-Path $root ("target/package-" + [guid]::NewGuid().ToString("N"))
+    $folder = Join-Path $stageRoot 'Theorenone-win-x64'
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
     foreach ($item in 'target/release/theorenone.exe','README.md','requirements.txt','tools/Install.ps1','tools/Setup-VST.ps1') {
         Copy-Item -LiteralPath $item -Destination $folder -Force
@@ -31,7 +33,16 @@ try {
             Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $licenses "$($package.name)-$($package.version)-$($_.Name)") -Force
         }
     } | Set-Content -LiteralPath (Join-Path $licenses 'dependencies.txt') -Encoding utf8
-    $archive = "$folder.zip"
+    Set-Content -LiteralPath (Join-Path $folder "revision.txt") -Value $rev
+    $archive = Join-Path $root "target/Theorenone-win-x64.zip"
     Compress-Archive -LiteralPath $folder -DestinationPath $archive -Force
     Get-FileHash -Algorithm SHA256 -LiteralPath $archive | Format-List
-} finally { Pop-Location }
+} finally {
+    if ($stageRoot -and (Test-Path -LiteralPath $stageRoot)) {
+        $resolved = (Resolve-Path -LiteralPath $stageRoot).Path
+        if ((Split-Path -Parent $resolved) -eq (Join-Path $root 'target') -and (Split-Path -Leaf $resolved) -match '^package-[a-f0-9]{32}$') {
+            Remove-Item -LiteralPath $resolved -Recurse -Force
+        }
+    }
+    Pop-Location
+}
