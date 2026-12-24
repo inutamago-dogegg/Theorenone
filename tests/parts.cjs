@@ -49,7 +49,20 @@ const { chromium } = require("playwright"),
     await p.click("#silencePart");
     await p.locator("#partEdit input").last().fill("63");
     await p.click("#fixPart");
+    await p.selectOption("#partMethod", "persistent");
     await p.click("#extractParts");
+    await p.waitForSelector("#partResults");
+    assert.match(await p.textContent("#partStatus"), /広帯域/);
+    assert.equal(await p.locator("#partEdit input").last().inputValue(), "63");
+    await p.click("#analyze");
+    await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));
+    await p.click("#saveRef");
+    await p.waitForFunction(() => $("refList").options.length === 2);
+    await p.selectOption("#partMethod", "parts");
+    await p.selectOption("#refList", { index: 1 });
+    await p.waitForFunction(() => $("partMethod").value === "persistent");
+    await p.click("#extractParts");
+    await p.waitForSelector("#partResults");
     assert.equal(await p.locator("#partEdit input").last().inputValue(), "63");
     const [file] = await Promise.all([
       p.waitForEvent("download"),
