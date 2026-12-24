@@ -24,14 +24,16 @@ const limits=await p.evaluate(()=>{
  }
  const change=score.replace("vel=90","vel=80"), clip="part1"
  const repeated=score.replace("at bar 1 use part1","at bar 1 use part1\n  at bar 5 use part1")
+ const scoped={clip,range:[0,960],noteField:"velocity"}
  return [
+ test(scoped,change),test(scoped,change.replace("C4:","D4:")),test({...scoped,noteField:"pitch"},change),test({...scoped,noteField:"length"},score.replace(":480/",":500/")),test({...scoped,noteField:"start"},score.replace("at 0/","at 10/")),
  test({field:"gain"},score.replace("mix 80","mix 55")),
  test({field:"pan"},score.replace("mix 80","mix 55")),
  test({clip,rows:[row]},change),test({clip,rows:[row+1]},change),
  test({clip,range:[0,480]},change),test({clip,range:[0,470]},change),
  test({clip,range:[0,480]},repeated.replace("vel=90","vel=80"),parse(repeated))]
 })
-assert.deepEqual(limits,[true,false,true,false,true,false,false])
+assert.deepEqual(limits,[true,false,false,true,true,true,false,true,false,true,false,false])
 let {revision:base}=await run({method:'inspect'})
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path")
 const input=path.join(os.tmpdir(),require("node:crypto").randomUUID()+".theo")

@@ -317,7 +317,17 @@ function enforceScope(before, after, scope = editScope) {
           )
             continue;
         }
-        patch(lines, row, "<note>");
+        if (scope.noteField) {
+          const masks = {
+            velocity: /\bvel=\d+/,
+            pitch: /[A-G][#b]?-?\d+(?=:)/,
+            length: /:\d+\/\d+/,
+            start: /at \d+\/\d+/,
+          };
+          if (!Object.hasOwn(masks, scope.noteField))
+            throw Error("許可項目を確認してください");
+          lines[row] = lines[row].replace(masks[scope.noteField], "<field>");
+        } else patch(lines, row, "<note>");
       }
     } else lines.splice(target.row, target.end - target.row + 1);
     // A solo or a sidechain change can alter another track even when its source is unchanged.
@@ -392,6 +402,45 @@ function scopePanel() {
     controlPanel();
   };
   $("bridge").before(select);
+  if (!p.overrides && !c.generated) {
+    const controls = document.createElement("div");
+    controls.innerHTML =
+      '<label>小節 <input id="scopeStart" type="number" min="1" max="100000" style="width:65px"></label> 〜 <input id="scopeEnd" type="number" min="1" max="100000" style="width:65px"><select id="scopeField"><option value="velocity">強さだけ</option><option value="pitch">音高だけ</option><option value="length">長さだけ</option><option value="start">開始位置だけ</option></select><button id="scopeApply">このクリップに制限</button><small>独立した音符行が対象。区間外の共有配置に影響する変更は拒否します。</small>';
+    select.after(controls);
+    const start = $("scopeStart"),
+      end = $("scopeEnd"),
+      field = $("scopeField");
+    start.value = Math.floor(model.grid.number(p.start));
+    end.value = Math.max(
+      +start.value,
+      Math.ceil(model.grid.number(p.stop)) - 1,
+    );
+    $("scopeApply").disabled = original !== null;
+    click("scopeApply", () => {
+      if (
+        !start.value ||
+        !end.value ||
+        !start.checkValidity() ||
+        !end.checkValidity() ||
+        +end.value < +start.value
+      )
+        return notice("小節範囲を確認してください");
+      editScope = {
+        track: tr.name,
+        clip: c.name,
+        range: [model.grid.at(+start.value), model.grid.at(+end.value + 1)],
+        noteField: field.value,
+        label:
+          start.value +
+          "〜" +
+          end.value +
+          "小節 " +
+          field.selectedOptions[0].textContent,
+      };
+      revision = crypto.randomUUID();
+      controlPanel();
+    });
+  }
   if (lastAutomatic && lastAutomatic.after === src && original === null) {
     let compareButton = document.createElement("button");
     compareButton.textContent = "直前の自動反映と比較";
