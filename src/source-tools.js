@@ -207,3 +207,93 @@ function sourceTools() {
   });
 }
 sourceTools();
+
+// A file handle is read only for the lifetime of this editor window.
+function followSourceFile() {
+  const button = $("watchSource"),
+    editor = $("editor"),
+    text = $("source"),
+    error = $("error");
+  let session;
+  function end() {
+    if (session) clearTimeout(session.timer);
+    session = null;
+    button.textContent = "外部ファイルを監視";
+  }
+  editor.addEventListener("close", end);
+  button.hidden = typeof window.showOpenFilePicker !== "function";
+  button.onclick = async () => {
+    if (session) {
+      end();
+      return;
+    }
+    if (original !== null || src !== draftBase || text.value !== src) {
+      error.textContent =
+        "比較中や未反映の下書きがある場合は監視を開始できません";
+      return;
+    }
+    const watch = (session = { base: src, revision, shown: text.value });
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        multiple: false,
+        types: [
+          {
+            description: "楽曲ソース",
+            accept: { "text/plain": [".theo", ".music", ".txt"] },
+          },
+        ],
+      });
+      if (session !== watch) return;
+      button.textContent = "監視停止 · " + handle.name;
+      async function read() {
+        if (session !== watch) return;
+        try {
+          const file = await handle.getFile();
+          if (file.size > 8000000)
+            throw Error("8 MB以下のソースを選択してください");
+          const next = (await file.text()).replaceAll("\r\n", "\n");
+          if (session !== watch || !editor.open) return;
+          if (
+            src !== watch.base ||
+            revision !== watch.revision ||
+            text.value !== watch.shown ||
+            original !== null
+          ) {
+            end();
+            error.textContent =
+              "画面側で変更されたため、監視を停止しました。外部ファイルは変更していません。";
+            return;
+          }
+          if (next !== watch.shown) {
+            text.value = watch.shown = next;
+            text.oninput();
+            try {
+              parse(next);
+              if (!update(next)) throw Error("反映できません");
+              draftBase = watch.base = next;
+              watch.revision = revision;
+              clearDraft();
+              error.textContent = "外部ファイルを反映しました";
+            } catch (e) {
+              error.textContent =
+                e.message + "　編集中の変更はまだ鳴っていません";
+            }
+          }
+          watch.timer = setTimeout(read, 900);
+        } catch (e) {
+          if (watch === session) {
+            end();
+            error.textContent = e.message;
+          }
+        }
+      }
+      await read();
+    } catch (e) {
+      if (session === watch) {
+        end();
+        if (e.name !== "AbortError") error.textContent = e.message;
+      }
+    }
+  };
+}
+followSourceFile();
