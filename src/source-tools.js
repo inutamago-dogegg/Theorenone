@@ -20,6 +20,68 @@ function sourceTools() {
       (parseFloat(getComputedStyle(source).lineHeight) || 18) * (row - 2),
     );
   }
+  const exportsWithScore = new Set([
+    "wav",
+    "midi",
+    "bounce",
+    "markers",
+    "gameZip",
+    "mpeExport",
+    "midi0",
+    "musicxml",
+    "daw",
+  ]);
+  const warning = document.createElement("dialog");
+  warning.innerHTML =
+    '<h3>下書きの変更はまだ反映されていません</h3><p></p><button id="inspectDraft">下書きを確認</button> <button id="exportApplied">現在の正常版を書き出す</button> <button id="cancelExport">取消</button>';
+  document.body.append(warning);
+  let approved = null;
+  document.addEventListener(
+    "click",
+    (event) => {
+      const button = event.target.closest?.("button");
+      if (!button || !exportsWithScore.has(button.id) || button === approved)
+        return;
+      const draft = localStorage.draft;
+      if (draft == null || draft === src || draft === localStorage.base) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      const before = src;
+      let row = 0,
+        message = "書き出しには反映済みの曲を使用します。下書きは残ります。";
+      try {
+        parse(draft);
+      } catch (e) {
+        row = Math.max(0, Number(e.message.match(/(\d+) 行目/)?.[1] ?? 1) - 1);
+        message = e.message + "　" + message;
+      }
+      warning.querySelector("p").textContent = message;
+      $("inspectDraft").onclick = () => {
+        warning.close();
+        if (!$("editor").open) $("code").click();
+        error.textContent = message;
+        jump(row);
+      };
+      $("exportApplied").onclick = () => {
+        warning.close();
+        if (
+          !button.isConnected ||
+          before !== src ||
+          draft !== localStorage.draft
+        )
+          return msg("内容が変更されました。書き出しを選び直してください");
+        approved = button;
+        try {
+          button.click();
+        } finally {
+          approved = null;
+        }
+      };
+      $("cancelExport").onclick = () => warning.close();
+      warning.showModal();
+    },
+    true,
+  );
   function fill() {
     links.replaceChildren(new Option("参照一覧", ""));
     const symbol = symbols[list.value];
