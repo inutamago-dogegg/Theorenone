@@ -124,7 +124,10 @@ function parse(source) {
         t = null;
       }
     } else if (c) {
-      if (a[0] === "bars" && a.length === 2) {
+      if (a[0] === "span" && a.length === 2) {
+        c.span = num(a[1], 1, 20000000);
+        c.spanRow = row;
+      } else if (a[0] === "bars" && a.length === 2) {
         check(!c.bars);
         c.bars = num(a[1], 1, 1024);
         c.size = row;
