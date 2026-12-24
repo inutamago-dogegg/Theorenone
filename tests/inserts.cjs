@@ -11,7 +11,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  plugin=async args=>{
   if(args.action==='list')return {result:[]}
   calls.push(args.plugin)
-  return {id:args.source,result:{latency:64,frames:352800}}
+  return {id:args.source,result:{latency:1852,frames:352800}}
  }
  let blocked=false
  try{await prepareInstruments(model.plan)}catch(e){blocked=e.message.includes("有効化")}
@@ -29,6 +29,6 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  await p.keyboard.press("Escape")
  await p.click("#undo")
  assert.equal(await p.evaluate(()=>tr.inserts[0].bypass),false)
- console.log("inserts OK")
+ await p.click("#console");await p.locator("#routingIssues button").filter({hasText:"42.0 ms"}).first().click();assert.equal(await p.locator(".latencyInfo[open]").count(),2);console.log("inserts OK")
  }finally{await b.close()}
 })()
