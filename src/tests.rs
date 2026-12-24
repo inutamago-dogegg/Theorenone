@@ -9,6 +9,7 @@ fn fixture() -> Plan {
         bpm: 120,
         denominator: 4,
         tempos: vec![],
+        meters: vec![],
         beats: 4,
         end: 3840,
         notes: vec![Note {
@@ -120,4 +121,16 @@ fn preserve_controller_and_marker() {
             .iter()
             .any(|e| matches!(e.kind, Kind::Meta(Meta::Marker(b"intro"))))
     );
+}
+
+#[test]
+fn both_midi_formats_keep_meter_changes() {
+    let mut p = fixture();
+    p.meters = vec![(1920, 6, 8), (3360, 3, 4)];
+    for data in [p.midi().unwrap(), p.single_track().unwrap()] {
+        let doc: serde_json::Value = serde_json::from_slice(&import::read(&data).unwrap()).unwrap();
+        assert_eq!(doc["meters"], serde_json::json!(p.meters));
+    }
+    let bytes = p.single_track().unwrap();
+    assert_eq!(Smf::parse(&bytes).unwrap().tracks.len(), 1);
 }

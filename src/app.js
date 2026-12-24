@@ -197,6 +197,7 @@ $("file").onchange = async (e) => {
       "tempo " + data.bpm,
       "meter " + data.beats + "/" + data.denominator,
       "midi_original " + data.original,
+      ...data.meters.map(([t, n, d]) => "meter_at " + t + " " + n + "/" + d),
       ...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
     ];
     data.tracks.forEach((notes, i) => {
@@ -225,7 +226,7 @@ $("file").onchange = async (e) => {
     parse(next);
     setSong(next, name);
     msg(
-      "MIDI 読込　音符・強さ・テンポ変化・拍子を反映。CC等は再出力用に保持します",
+      "MIDI 読込　音符・強さ・テンポ変化を反映。拍子変更とCC等は再出力用に保持します。グリッドは冒頭の拍子です",
     );
   } catch (err) {
     msg(err.message);
