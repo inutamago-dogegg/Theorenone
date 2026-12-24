@@ -1,0 +1,39 @@
+# 仕様書と実装・試験の対応
+
+[製品要件・受け入れ例](../Theorenone-Implementation-Kit/README.md) の番号に対応。試験名は tests 以下の .cjs。判定欄には確認した条件だけを記載する。実機や聴感を含むシナリオ全体の合格判定は別に行う。
+
+|要件|実装箇所（src）|確認できる操作と境界|
+|---|---|---|
+|R01 手入力|app.js、selection.js、model.js|editor、selection で空の曲、独立した配置、複数音の編集、Undo。生成結果は編集時に元定義と分離する|
+|R02 共通の曲データ|language.js、functions.js、pattern.js、model.js、control.js|model、functions、overrides、control。記述言語は実装済み構文に限定。L01〜16 の全構文の網羅保証なし|
+|R03 和声|language.js、pattern.js、studio.js|model で度数・進行・ボイシング。和音記号、度数、実音の表示を切り替える。共有配置からの差分は overrides で確認|
+|R04 素材|reference.js、analysis.js、import.rs、studio.js|fixtures、regions、time。原音の選択範囲と手修正を保持。単一の基準音と拍の候補を推定し、複数楽器を分離する機能は含まない|
+|R05 好みの検証|reference.js、assistant.js|preferences、approval。本人が記録した理由と比較用の条件を使う。自動で因果を特定するものではない|
+|R06 音源|library.rs、plugin.py、soundfont.rs、instruments.js、synth.rs|studio、instruments、Rust の音色試験。内蔵13種、サンプラー、VST3のレンダーと再利用。SF2実バンク・Musio多出力・実際のMIDI鍵盤の遅延は実機確認外。Vital連続処理はメモリー出力で検証|
+|R07 個人データ|reference.js|preferences。ローカルに残したミックス値の検索・比較・削除。別端末への自動同期なし|
+|R08 提案|control.js、review.js|review、control。グループの採否、区間移動、比較、再検査。意味上の依存はグループ指定とパースによる検証に依存|
+|R09 編集経路|control.rs、control.js、assistant.js、tools/control.mjs|control、approval。外部ファイルは1件の差分。外部セッションに自己承認機能なし。ローカルモデル接続はミックス値のみ|
+|R10 音響|main.rs、mixer.rs、media.rs、sampler.rs、warp.rs|routing、regions、meters、Rust。トラックのピークは処理後・残響戻り前、マスターはブラウザーの実出力経路で測定。任意の外部FXチェーンの遅延補正、ASIOとWASAPI排他の実機での音切れは未検証。直接出力は native.rs、native.py、devices.js|
+|R11 交換・復旧|bounce.js、exchange.js、musicxml.js、recovery.js、devices.js|rates、exchange、musicxml、recovery、devices。出力レートと内部レンダーのレートを区別する。機器切断試験は模擬機器を使用|
+|R12 画面|workspace.js、commands.js、review.js|commands、perf、unity/export。7ワークスペース、左右ドック、幅変更、ログ。複数ドックを任意に組み合わせるレイアウトは未対応|
+
+## 受け入れ例を再確認する順序
+
+|ID|試験と目視確認|
+|---|---|
+|X01〜03|editor、model、control、functions、overrides で構文エラー前の版、手編集後の同期解除、差分と再同期を確認。全書式での往復は未網羅|
+|X04〜05|preferences、model、approval で比較と保護条件を確認。仮説の有用性と聴感は本人の評価が必要|
+|X06〜07|review で8小節変更後の位置追従、meters で再生と停止を確認。切替時の聴感や全操作の組み合わせは未検証|
+|X08|control で旧版、別トラック、音量・定位、選択行、指定時間外の共有配置、自己承認を拒否|
+|X09|preferences で参照除外と削除。過去曲全体の類似度評価は未検証|
+|X10〜11|recovery と Rust の隔離試験。欠落素材の差し替え、取消、破損時の救出、隔離状態の継続。第三者DLLの強制クラッシュは実施しない|
+|X12|fixtures、production、rates、exchange、musicxml、unity/export。下記 D16 参照|
+|X13〜14|fixtures、editor、devices で推定値と補正、オフラインでの編集・保存・出力。推定した音楽的内容の正答率は未評価|
+|X15〜16|approval、control で承認設定の変更、模擬応答待ち、個別Undo、説明だけの依頼を確認|
+
+## D16 の残る判定
+
+- A の代替試験は既存のCC0演奏で、6/8、16トラック、3個のテンポイベント、4バス。指定テーマの新曲、Musioの音色選び、最終ミックスの聴感評価は含まない。
+- B はイントロ・ループ・レイヤーのフレーム数とメタデータを自動検査。Unity側は別途、無音ステム2本の取り込みと予約を確認。境界の振幅差が小さくても音楽的に自然とは限らない。
+- D は [実曲試験の記録](VALIDATION.md) にMIDI比較条件を記載。Sonarでの再読込・ドラム差し替え後の比較は未確認。
+

@@ -14,6 +14,11 @@ try {
     foreach ($item in 'target/release/theorenone.exe','README.md','requirements.txt','tools/Install.ps1','tools/Setup-VST.ps1') {
         Copy-Item -LiteralPath $item -Destination $folder -Force
     }
+    foreach ($file in 'tools/control.mjs','package.json','package-lock.json','tests/VALIDATION.md','tests/ACCEPTANCE.md','Theorenone-Implementation-Kit/README.md') {
+        $target = Join-Path $folder $file
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+        Copy-Item -LiteralPath $file -Destination $target -Force
+    }
     $licenses = Join-Path $folder 'licenses'
     New-Item -ItemType Directory -Path $licenses -Force | Out-Null
     Copy-Item -LiteralPath 'src/vendor/fflate.LICENSE' -Destination $licenses -Force
