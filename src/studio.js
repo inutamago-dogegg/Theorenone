@@ -1,4 +1,5 @@
 function panel(title, body) {
+  stopFxCompare();
   stopPalette();
   const d = $("studio");
 
@@ -920,6 +921,72 @@ function harmonyPanel() {
     $("studio").close();
   });
 }
+
+let compareNode = null,
+  fxJob = 0;
+function stopFxCompare() {
+  fxJob++;
+  compareNode?.stop();
+  compareNode = null;
+}
+function fxCompare() {
+  const target = tr;
+  const holder = $("effectAB");
+  $("studio").addEventListener("close", stopFxCompare, { once: true });
+  click("stopEffect", stopFxCompare);
+  for (const id of ["beforeEffect", "afterEffect"])
+    click(id, async () => {
+      try {
+        if (target !== tr) throw Error("ミキサーを開き直してください");
+        stop();
+        stopPalette();
+        unlock();
+        const ticket = fxJob;
+        const track = ti,
+          plan = model.plan,
+          from = p.start,
+          tm = timeline(plan);
+        const to = Math.min(p.stop, Math.ceil(tm.tick(tm.seconds(from) + 30)));
+        const dry = id === "beforeEffect";
+        const copy = {
+          ...plan,
+          inserts: plan.inserts.map((v, i) => (dry && i === track ? [] : v)),
+          channels: plan.channels.map((c) =>
+            !dry || c.track !== track
+              ? c
+              : {
+                  ...c,
+                  tone: undefined,
+                  sidechain: undefined,
+                  drive: 0,
+                  send: 0,
+                  delay: 0,
+                  mono: false,
+                  invert: false,
+                  lowpass: 22000,
+                  automation: [],
+                  modulators: [],
+                  aux: undefined,
+                },
+          ),
+        };
+        const wav = await request("audio/" + from + "/" + to, copy);
+        const buffer = await ctx.decodeAudioData(wav);
+        if (fxJob !== ticket || target !== tr || holder !== $("effectAB"))
+          return;
+        compareNode = ctx.createBufferSource();
+        compareNode.buffer = buffer;
+        compareNode.connect(outputNode());
+        compareNode.start();
+        holder.dataset.mode = dry ? "dry" : "wet";
+        notice(
+          dry ? "選択トラックの処理前を試聴中" : "選択トラックの処理後を試聴中",
+        );
+      } catch (e) {
+        notice(e.message);
+      }
+    });
+}
 function fxPanel(lane = 0, relative = false) {
   if (!Number.isInteger(lane)) lane = 0;
   let fx = tr.fx ?? { lowpass: 22000, drive: 0, send: 0, delay: 0 };
@@ -927,6 +994,7 @@ function fxPanel(lane = 0, relative = false) {
     "ミキサー　/　" + tr.name,
     `
  <p>トラック → フィルター → ドライブ → 共通の残響・ディレイ → マスター</p>
+ <div id="effectAB"><button id="beforeEffect">A 処理前</button> <button id="afterEffect">B 処理後</button> <button id="stopEffect">試聴停止</button><p>選択した配置を先頭から最大30秒、曲全体の中で比較します。Aではこのトラックの挿入FX・音量制御点・変調・センドを含む処理を外します。バスとマスターは共通です。</p></div>
  <fieldset><legend>出力経路</legend>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
@@ -1125,6 +1193,7 @@ function fxPanel(lane = 0, relative = false) {
     fxPanel();
   });
 
+  fxCompare();
   modulationPanel(lane);
   $("lane").selectedIndex = lane;
   $("lane").onchange = () =>
