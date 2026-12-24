@@ -255,6 +255,9 @@ function relinkButton(song, id) {
               lines[i] = hint.replace(id, key);
           for (const x of uses) lines[x.row] = lines[x.row].replace(id, key);
           for (const t of song.tracks)
+            for (const r of t.returns ?? [])
+              if (r.frozen === id) lines[r.row] = lines[r.row].replace(id, key);
+          for (const t of song.tracks)
             if (t.vst?.freeze === id)
               lines[t.vst.row] = lines[t.vst.row].replace(
                 /([a-f0-9]{32})(\s*(?:\/\/.*)?)$/,

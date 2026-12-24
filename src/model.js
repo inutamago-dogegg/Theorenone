@@ -723,6 +723,20 @@ function parse(source) {
         );
         check(z.high >= z.low && z.max >= z.min);
         (t.zones ??= []).push(z);
+      } else if (a[0] === "vst_receive" && a.length === 3) {
+        (t.receives ??= []).push({
+          name: a[1],
+          channel: num(a[2], 1, 16) - 1,
+          row,
+        });
+      } else if (a[0] === "vst_return" && [3, 4].includes(a.length)) {
+        check(!a[3] || /^[a-f0-9]{32}$/.test(a[3]));
+        (t.returns ??= []).push({
+          name: a[2],
+          bus: num(a[1], 0, 63),
+          frozen: a[3],
+          row,
+        });
       } else if (a[0] === "vst_ports" && a.length === 3) {
         check(t.portRow == null);
         t.portRow = row;
@@ -934,6 +948,34 @@ function parse(source) {
     end = 0,
     solo = tracks.some((x) => x.solo),
     total = 0;
+  for (const owner of tracks) {
+    const used = new Set([owner.ports?.output ?? 0]);
+    const sources = new Set();
+    for (const route of [...(owner.receives ?? []), ...(owner.returns ?? [])]) {
+      const index = tracks.findIndex((t) => t.name === route.name),
+        target = tracks[index];
+      check(
+        target && target !== owner,
+        "配線先には別トラックを指定してください",
+        route.row,
+      );
+      route.track = index;
+      if (route.bus != null) {
+        check(
+          !used.has(route.bus),
+          "同じ出力端子が既に使われています",
+          route.row,
+        );
+        used.add(route.bus);
+        route.gain =
+          target.mute || (solo && !target.solo) ? 0 : target.gain / 100;
+        route.pan = target.pan / 100;
+      } else {
+        check(!sources.has(route.name), "受信元が重複しています", route.row);
+        sources.add(route.name);
+      }
+    }
+  }
   const tempoPoints = tempos,
     grid = meterGrid(beats, denominator, meters);
   tempos = renderTempoPoints(
@@ -1227,6 +1269,10 @@ function parse(source) {
               ...t.vst,
               keyswitch: t.keyswitch,
               ...t.ports,
+              receives: t.receives,
+              returns: t.returns,
+              mainGain: t.mute || (solo && !t.solo) ? 0 : t.gain / 100,
+              mainPan: t.pan / 100,
               channel: t.midiChannel ?? 0,
               parameters: t.parameters,
             }

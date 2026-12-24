@@ -201,6 +201,12 @@ async function unpack(file, result = {}) {
   for (let t of song.tracks) {
     for (let r of [...(t.regions ?? []), ...(t.zones ?? [])])
       song.lines[r.row] = song.lines[r.row].replace(r.id, map.get(r.id));
+    for (const route of t.returns ?? [])
+      if (map.has(route.frozen))
+        song.lines[route.row] = song.lines[route.row].replace(
+          route.frozen,
+          map.get(route.frozen),
+        );
     if (t.vst && map.has(t.vst.freeze))
       song.lines[t.vst.row] = song.lines[t.vst.row].replace(
         /([a-f0-9]{32})(\s*(?:\/\/.*)?)$/,

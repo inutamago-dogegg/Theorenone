@@ -18,6 +18,12 @@ with wave.open(job['out']) as w:
     assert w.getnframes()==513
     assert w.readframes(512)==bytes(512*4)
     assert struct.unpack('<hh', w.readframes(1))==(5999,-5999)
+job['returns']=[[0,str(folder/'main.wav')]]
+assert invoke().get("frames")==513
+with wave.open(str(folder/'main.wav')) as main, wave.open(job["out"]) as extra:
+    assert main.readframes(513)==bytes(513*4)
+    extra.setpos(512)
+    assert struct.unpack("<hh",extra.readframes(1))==(5999,-5999)
 job['input']=2
 assert 'error' in invoke()
 print('VST3 secondary input and output OK')

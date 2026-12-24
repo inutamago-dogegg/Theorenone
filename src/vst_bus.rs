@@ -92,6 +92,8 @@ struct Job {
     source: String,
     key: String,
     out: String,
+    #[serde(default)]
+    returns: Vec<(usize, String)>,
     input: usize,
     output: usize,
     level: f32,
@@ -309,6 +311,15 @@ unsafe fn process(
     require(c.setState(state.as_ptr()) == 0, "VST3 state rejected")?;
     let mut inputs = Buses::new(c, 0, j.input)?;
     let mut outputs = Buses::new(c, 1, j.output)?;
+    require(j.returns.len() <= 63, "Too many returns")?;
+    for (index, _) in &j.returns {
+        require(
+            *index < outputs.samples.len()
+                && *index != j.output
+                && c.activateBus(0, 1, *index as i32, 1) == 0,
+            "Unavailable return bus",
+        )?;
+    }
     let mut result = json!({"inputs":inputs.names,"outputs":outputs.names,"classId":j.cid});
 
     let event_count = c.getBusCount(1, 0);
@@ -362,16 +373,22 @@ unsafe fn process(
     } else {
         None
     };
-    let mut writer = hound::WavWriter::create(
-        &j.out,
-        hound::WavSpec {
-            channels: 2,
-            sample_rate: 44100,
-            bits_per_sample: 16,
-            sample_format: hound::SampleFormat::Int,
-        },
-    )
-    .map_err(|e| e.to_string())?;
+    let mut writers = std::iter::once((j.output, &j.out))
+        .chain(j.returns.iter().map(|(index, path)| (*index, path)))
+        .map(|(index, path)| {
+            hound::WavWriter::create(
+                path,
+                hound::WavSpec {
+                    channels: 2,
+                    sample_rate: 44100,
+                    bits_per_sample: 16,
+                    sample_format: hound::SampleFormat::Int,
+                },
+            )
+            .map(|writer| (index, writer))
+            .map_err(|e| e.to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     for start in (0..frames + latency).step_by(512) {
         if let Some(r) = &mut src {
             inputs.fill(0, &mut r.samples::<i16>().map(Result::unwrap), 1.);
@@ -412,25 +429,29 @@ unsafe fn process(
             ..std::mem::zeroed()
         };
         require(cpu.process(&mut data) == 0, "VST3 processing failed")?;
-        let channels = &outputs.samples[j.output];
-        for i in 0..512 {
-            if !(latency..frames + latency).contains(&(start + i)) {
-                continue;
-            }
-            for ch in 0..2 {
-                let index = ch % channels.len();
-                let sample = if outputs.buffers[j.output].silenceFlags & (1 << index) != 0 {
-                    0.
-                } else {
-                    channels[index][i as usize]
-                };
-                writer
-                    .write_sample((sample.clamp(-1., 1.) * 32767.) as i16)
-                    .map_err(|e| e.to_string())?;
+        for (bus, writer) in &mut writers {
+            let channels = &outputs.samples[*bus];
+            for i in 0..512 {
+                if !(latency..frames + latency).contains(&(start + i)) {
+                    continue;
+                }
+                for ch in 0..2 {
+                    let index = ch % channels.len();
+                    let sample = if outputs.buffers[*bus].silenceFlags & (1 << index) != 0 {
+                        0.
+                    } else {
+                        channels[index][i as usize]
+                    };
+                    writer
+                        .write_sample((sample.clamp(-1., 1.) * 32767.) as i16)
+                        .map_err(|e| e.to_string())?;
+                }
             }
         }
     }
-    writer.finalize().map_err(|e| e.to_string())?;
+    for (_, writer) in writers {
+        writer.finalize().map_err(|e| e.to_string())?;
+    }
     cpu.setProcessing(0);
     c.setActive(0);
     result["frames"] = json!(frames);

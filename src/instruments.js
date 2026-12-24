@@ -247,7 +247,15 @@ async function renderVoices(plan) {
       safeMode === String(i)
     )
       continue;
-    const events = plan.notes.filter((n) => n.track === i);
+    const sf2 = v.plugin.startsWith("sf2:");
+    const channels = new Map(
+      (sf2 ? [] : (v.receives ?? [])).map((r) => [r.track, r.channel]),
+    );
+    const returns = sf2 ? [] : (v.returns ?? []).filter((r) => r.gain > 0);
+    const events = plan.notes.filter(
+      (n) => n.track === i || channels.has(n.track),
+    );
+    if (v.mainGain === 0 && !returns.length) continue;
     if (!events.length) continue;
     if (!enabledStates.has(stateKey(v)))
       throw Error(
@@ -259,7 +267,11 @@ async function renderVoices(plan) {
       tm.seconds(n.start + n.len),
       n.pitch,
       n.vel,
-      ...(n.detune ? [n.detune] : []),
+      ...(channels.has(n.track)
+        ? [n.detune ?? 0, channels.get(n.track)]
+        : n.detune
+          ? [n.detune]
+          : []),
     ]);
     sendArticulation(notes, v);
     const duration = Math.min(
@@ -273,6 +285,7 @@ async function renderVoices(plan) {
       v.channel ?? 0,
       v.eventBus,
       v.output,
+      returns.map((r) => r.bus),
       notes,
       automation,
     ]);
@@ -280,7 +293,7 @@ async function renderVoices(plan) {
     if (!task) {
       task = (async () => {
         const began = performance.now();
-        let id;
+        let id, extra;
         const sf = v.plugin.match(/^sf2:(\d+):(\d+)$/);
         if (sf) {
           const buffer = await request("sf2", {
@@ -297,6 +310,7 @@ async function renderVoices(plan) {
             channel: v.channel ?? 0,
             eventBus: v.eventBus,
             output: v.output,
+            returns: returns.map((r) => r.bus),
             automation,
             plugin: v.plugin,
             state: v.state,
@@ -305,33 +319,46 @@ async function renderVoices(plan) {
           });
           rememberLoad(v, data.result, duration);
           id = data.id;
+          extra = data.result.returns;
         }
         instrumentCosts.set(v.state, {
           elapsed: Math.round(performance.now() - began),
           duration,
         });
-        return id;
+        return { id, extra };
       })();
       instrumentCache.set(key, task);
       if (instrumentCache.size > 32)
         instrumentCache.delete(instrumentCache.keys().next().value);
     }
-    let id;
+    let id, extra;
     try {
-      id = await task;
+      ({ id, extra } = await task);
     } catch (e) {
       instrumentCache.delete(key);
       throw e;
     }
     next.notes = next.notes.filter((n) => n.track !== i);
+    for (const r of returns) {
+      if (!extra?.[r.bus]) throw Error("追加出力を取得できませんでした");
+      next.regions.push({
+        id: extra[r.bus],
+        track: r.track,
+        start: 0,
+        offset: 0,
+        length: Math.round(duration * 44100),
+        gain: r.gain,
+        pan: r.pan,
+      });
+    }
     next.regions.push({
       id,
       track: i,
       start: 0,
       offset: 0,
       length: Math.round(duration * 44100),
-      gain: events[0].gain,
-      pan: events[0].pan,
+      gain: events.find((n) => n.track === i)?.gain ?? v.mainGain,
+      pan: events.find((n) => n.track === i)?.pan ?? v.mainPan,
     });
   }
   return { ...next, instruments: [] };

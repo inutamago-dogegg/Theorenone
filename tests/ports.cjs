@@ -70,6 +70,27 @@ const { chromium } = require("playwright"),
       eventBus: 1,
       output: 2,
     });
+    await p.click("#vstPorts summary");
+    await p.click("#receiveNotes");
+    await p.click("#vstPorts summary");
+    await p.click("#routeAudio");
+    assert.deepEqual(await p.evaluate(async()=>{
+      let sent;
+      plugin=async args=>{sent=args;return {id:"a".repeat(32),result:{returns:{1:"b".repeat(32)}}}};
+      const score=parse(src.replace("instrument", "vst demo.vst3 "+"1".repeat(32)+" -\n  instrument").replaceAll("bars 4","bars 4\n C4"));
+      enableInstrument(score.tracks[0].vst);
+      const out=await renderVoices(score.plan);
+      return [sent.notes.find(n=>n.length===6)?.[5],sent.returns,out.regions.find(r=>r.id==="b".repeat(32))?.track,out.notes.map(n=>n.track)];
+    }),[1,[1],1,[1]]);
+    const mapped=await p.evaluate(async()=>{
+      const id=model.tracks[0].regions[0].id;
+      const text=src.replace("vst_return 1 KeyTrack","vst_return 1 KeyTrack "+id);
+      const song=parse(text);
+      const file=await pack(song);
+      const restored=parse(await unpack(file));
+      return restored.tracks[0].returns[0].frozen===restored.tracks[0].regions[0].id;
+    });
+    assert(mapped);
     console.log("FX and instrument port routing OK");
   } finally {
     await b.close();
