@@ -18,7 +18,7 @@ def inspect(file):
         if msg.type=='set_tempo':
             tempos.append((at,msg.tempo))
         if msg.type=='note_off' or msg.type=='note_on' and msg.velocity==0:
-            event=('off',msg.channel,msg.note)
+            event=('off',msg.channel,msg.note,msg.velocity)
         else:
             event=tuple(msg.bytes())
         chans[at,event]+=1

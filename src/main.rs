@@ -158,6 +158,8 @@ impl Plan {
             conductor.push((t.tick, Kind::Meta(Meta::Tempo(t.us.into()))))
         }
 
+        // Preserve note-off velocities only for unchanged pitch, channel and timing.
+        let mut releases = std::collections::HashMap::new();
         let mut controllers: Vec<Vec<(u32, Kind)>> = vec![vec![]; 16];
         if !bytes.is_empty() {
             let original = Smf::parse(&bytes).map_err(|_| "元MIDIの読み込みに失敗しました")?;
@@ -169,6 +171,7 @@ impl Plan {
                 return Err("PPQ".into());
             }
             for part in original.tracks {
+                let mut held = std::collections::HashMap::new();
                 let mut ticks = 0u64;
                 for e in part {
                     ticks += e.delta.as_int() as u64;
@@ -177,6 +180,28 @@ impl Plan {
                         return Err("MIDI timing".into());
                     }
                     let tick = tick as u32;
+                    if let Kind::Midi { channel, message } = e.kind {
+                        let ch = channel.as_int();
+                        match message {
+                            Msg::NoteOn { key, vel } if vel.as_int() != 0 => {
+                                held.entry((ch, key.as_int()))
+                                    .or_insert_with(std::collections::VecDeque::new)
+                                    .push_back(tick);
+                            }
+                            Msg::NoteOff { key, vel } | Msg::NoteOn { key, vel } => {
+                                if let Some(start) = held
+                                    .get_mut(&(ch, key.as_int()))
+                                    .and_then(|q| q.pop_front())
+                                {
+                                    releases
+                                        .entry((ch, key.as_int(), start, (tick - start).max(1)))
+                                        .or_insert_with(std::collections::VecDeque::new)
+                                        .push_back(vel);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
                     match e.kind {
                         Kind::Meta(Meta::Tempo(_) | Meta::TimeSignature(..) | Meta::EndOfTrack)
                         | Kind::Midi {
@@ -299,7 +324,10 @@ impl Plan {
                     n.start + n.len,
                     msg(Msg::NoteOff {
                         key: n.pitch.into(),
-                        vel: 0.into(),
+                        vel: releases
+                            .get_mut(&(channel, n.pitch, n.start, n.len))
+                            .and_then(|q| q.pop_front())
+                            .unwrap_or(0.into()),
                     }),
                 ));
                 events.push((
