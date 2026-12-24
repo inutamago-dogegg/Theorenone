@@ -323,8 +323,8 @@ function soundPanel() {
         throw Error("SoundFont とプリセットを選択してください");
       let [bank, program] = presetSelect.value.split(":").map(Number),
         tm = timeline(model.plan);
-      let notes = model.plan.notes
-        .filter((n) => n.track === index)
+      let notes = pedalPlayback(model.plan)
+        .notes.filter((n) => n.track === index)
         .map((n) => [
           tm.seconds(n.start),
           tm.seconds(n.start + n.len),
@@ -472,8 +472,8 @@ function soundPanel() {
         let name = select.value;
         if (!name) throw Error("音源を選んでください");
         let tm = timeline(model.plan);
-        let notes = model.plan.notes
-          .filter((n) => n.track === index)
+        let notes = pedalPlayback(model.plan)
+          .notes.filter((n) => n.track === index)
           .map((n) => [
             tm.seconds(n.start),
             tm.seconds(n.start + n.len),
