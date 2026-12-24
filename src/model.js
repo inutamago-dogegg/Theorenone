@@ -20,6 +20,8 @@ function parse(source) {
     keyRow = null,
     progressions = [],
     group = null,
+    arrangement = { sections: [], markers: [], regions: [], bars: 0 },
+    inArrangement = false,
     row = 0,
     block = false;
   function check(ok, msg = "記法を確認してください") {
@@ -53,6 +55,22 @@ function parse(source) {
     if (!line) continue;
     let a = line.split(/\s+/),
       m;
+    if (inArrangement) {
+      if (line === "}") {
+        if (arrangement.current) arrangement.current = null;
+        else {
+          arrangement.end = row;
+          inArrangement = false;
+        }
+      } else arrangementLine(arrangement, line, row, check);
+      continue;
+    }
+    if (!group && !t && line === "arrangement {") {
+      check(arrangement.row == null);
+      arrangement.row = row;
+      inArrangement = true;
+      continue;
+    }
     if (group) {
       if (line === "}") {
         group.end = row;
@@ -140,7 +158,23 @@ function parse(source) {
         t.clips.push(c);
       } else if ((m = /^at bar (\d+) use (\S+)$/.exec(line)))
         t.places.push({ bar: num(m[1], 1, 10000), name: m[2], row });
-      else if ((m = /^follow (\w+)$/.exec(line))) {
+      else if (
+        (m =
+          /^at (\w+)(?: ([+-]) (\d+\/\d+))? use (\S+)(?: fill=(loop|stretch|trim|none))?$/.exec(
+            line,
+          ))
+      ) {
+        let offset = m[3]
+          ? Math.round(fraction(m[3])) * (m[2] === "-" ? -1 : 1)
+          : 0;
+        t.places.push({
+          section: m[1],
+          name: m[4],
+          offset,
+          fill: m[5] ?? "none",
+          row,
+        });
+      } else if ((m = /^follow (\w+)$/.exec(line))) {
         check(!t.follow);
         t.follow = m[1];
         t.followRow = row;
@@ -248,7 +282,8 @@ function parse(source) {
     } else check(false);
   }
   check(
-    !group &&
+    !inArrangement &&
+      !group &&
       !block &&
       !t &&
       tracks.length &&
@@ -263,6 +298,8 @@ function parse(source) {
     end = 0,
     solo = tracks.some((x) => x.solo),
     total = 0;
+  arrange(arrangement, bar, check);
+  end = arrangement.bars * bar;
   for (let g of progressions) g.events = progression(g.text, key, "close", bar);
   tracks.forEach((tr, track) => {
     if (tr.follow) {
@@ -302,13 +339,11 @@ function parse(source) {
       row = p.row;
       p.clip = tr.clips.find((x) => x.name === p.name);
       check(p.clip, "参照先がありません");
-      p.start = (p.bar - 1) * bar;
-      p.stop = p.start + p.clip.bars * bar;
+      placement(p, arrangement.sections, bar, check);
       end = Math.max(end, p.stop);
-      for (let n of p.clip.notes) {
+      for (let n of placedNotes(p, bar, check)) {
         row = n.row;
-        check(n.start < p.stop - p.start, "開始がクリップ外です");
-        let start = p.start + n.start;
+        let start = n.start;
         end = Math.max(end, start + n.len);
         check(++total <= 100000 && end <= 20000000, "演奏範囲が大きすぎます");
         if (!tr.mute && (!solo || tr.solo))
@@ -330,6 +365,7 @@ function parse(source) {
     key,
     keyRow,
     progressions,
+    arrangement,
     lines,
     bar,
     plan: {
@@ -387,7 +423,10 @@ function fork(lines, p, name) {
   let c = p.clip,
     copy = lines.slice(c.row, c.end + 1);
   patch(copy, 0, "clip " + name + " {");
-  patch(lines, p.row, "at bar " + p.bar + " use " + name);
+  lines[p.row] = lines[p.row].replace(
+    /(use\s+)\S+/,
+    (_, prefix) => prefix + name,
+  );
   lines.splice(p.row, 0, ...copy);
 }
 

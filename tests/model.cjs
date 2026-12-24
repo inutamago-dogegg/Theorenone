@@ -17,3 +17,12 @@ assert.equal(parse(blank.replace('bars 4','bars 4\\n [C4 Eb4 G4]:1/2')).plan.not
 assert.equal(parse(blank.replace('bars 4','bars 4\\n at 2:2:80 C4')).plan.notes[0].start,4880)
 console.log('model OK')
 `,context)
+vm.runInContext(`
+const arranged=code.replace('at bar 1 use part1','at second use part1 fill=loop')+'\\narrangement {\\n section first 4bars\\n section second 8bars\\n marker loop_start at second\\n marker loop_end at second.end\\n region loop {\\n from loop_start\\n to loop_end\\n }\\n}'
+const sections=parse(arranged)
+assert.equal(sections.plan.notes.length,2)
+assert.equal(sections.arrangement.regions[0].start,4*3840)
+assert.equal(parse(arranged.replace('first 4bars','first 8bars')).plan.notes[0].start,8*3840+480)
+assert.equal(parse(arranged.replace('fill=loop','fill=stretch')).plan.notes[0].len,1920)
+assert.throws(()=>parse(arranged.replace('at second use','at missing use')))
+`,context)

@@ -230,3 +230,87 @@ function reviseNote(n, next) {
     patch(lines, n.row, commands.join("\n").trimStart());
   });
 }
+
+function arrangementLine(song, text, row, check) {
+  let m;
+  if ((m = /^section (\w+) (\d+)bars$/.exec(text))) {
+    check(
+      !song.sections.some((s) => s.name === m[1]) &&
+        +m[2] > 0 &&
+        +m[2] <= 10000,
+    );
+    song.sections.push({ row, name: m[1], bars: +m[2], at: song.bars });
+    song.bars += +m[2];
+  } else if (
+    (m = /^marker (\w+) at (\w+)(\.end)?(?: ([+-]) (\d+)bars)?$/.exec(text))
+  ) {
+    check(!song.markers.some((t) => t.name === m[1]));
+    song.markers.push({
+      name: m[1],
+      target: m[2],
+      end: !!m[3],
+      offset: (m[4] === "-" ? -1 : 1) * Number(m[5] ?? 0),
+      row,
+    });
+  } else if ((m = /^region (\w+) \{$/.exec(text)) && !song.current) {
+    song.current = { row, name: m[1] };
+    song.regions.push(song.current);
+  } else if (song.current && (m = /^(from|to) (\w+)$/.exec(text)))
+    song.current[m[1]] = m[2];
+  else check(false, "構成の記法を確認してください");
+}
+function arrange(song, bar, check) {
+  for (let marker of song.markers) {
+    let s = song.sections.find((s) => s.name === marker.target);
+    check(s, "マーカーの参照先が見つかりません");
+    marker.tick = (s.at + (marker.end ? s.bars : 0) + marker.offset) * bar;
+    check(
+      marker.tick >= 0 && marker.tick <= song.bars * bar,
+      "マーカーの位置が構成範囲外です",
+    );
+  }
+  for (let r of song.regions) {
+    r.start = song.markers.find((m) => m.name === r.from)?.tick;
+    r.stop = song.markers.find((m) => m.name === r.to)?.tick;
+    check(r.start < r.stop, "区間の始点と終点を確認してください");
+  }
+}
+function placement(p, sections, bar, check) {
+  let span = p.clip.bars * bar;
+  let s = p.section && sections.find((s) => s.name === p.section);
+  if (p.section) {
+    check(s, "セクションが見つかりません　" + p.section);
+    p.start = s.at * bar + (p.offset ?? 0);
+    check(
+      p.start >= 0 && p.start < (s.at + s.bars) * bar,
+      "配置位置が範囲外です",
+    );
+    p.bar = 1 + p.start / bar;
+  } else p.start = (p.bar - 1) * bar;
+  let available = s ? (s.at + s.bars) * bar - p.start : span;
+  let length =
+    { trim: Math.min(span, available), stretch: available, loop: available }[
+      p.fill
+    ] ?? span;
+  p.stop = p.start + length;
+  p.factor = p.fill === "stretch" ? length / span : 1;
+  if (p.fill === "loop")
+    check(
+      Math.ceil(length / span) * p.clip.notes.length <= 100000,
+      "反復回数が多すぎます",
+    );
+}
+function* placedNotes(p, bar, check) {
+  let span = p.clip.bars * bar;
+  for (let n of p.clip.notes) check(n.start < span, "開始がクリップ外です");
+  for (let at = p.start; at < p.stop; at += span) {
+    for (let n of p.clip.notes) {
+      let start = at + Math.round(n.start * p.factor);
+      if (start >= p.stop) continue;
+      let end = at + Math.round((n.start + n.len) * p.factor);
+      if (p.fill === "trim" || p.fill === "loop") end = Math.min(end, p.stop);
+      yield { ...n, start, len: Math.max(1, end - start) };
+    }
+    if (p.fill !== "loop") break;
+  }
+}
