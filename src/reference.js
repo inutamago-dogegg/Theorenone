@@ -52,6 +52,13 @@ function zoneText(z) {
     z.attack,
     z.release,
     +z.repeat,
+    z.decay ?? 0,
+    z.sustain ?? 100,
+    +(z.reverse ?? false),
+    z.transpose ?? 0,
+    z.loop_start ?? 0,
+    z.loop_end ?? 0,
+    z.voices ?? 0,
   ].join(" ");
 }
 function samplerPanel() {
@@ -75,12 +82,20 @@ function samplerPanel() {
       offset: "先頭 sample",
       length: "長さ sample",
       attack: "立上り ms",
-      release: "減衰 ms",
+      decay: "減衰 ms",
+      sustain: "保持 %",
+      release: "リリース ms",
+      reverse: "逆再生 0/1",
+      transpose: "移調 半音",
+      loop_start: "ループ開始 sample",
+      loop_end: "終了（0は末尾）",
+      voices: "最大発音数（0は無制限）",
       repeat: "反復 0/1",
     })) {
       let el = document.createElement("input");
       el.type = "number";
       el.value = +z[key];
+      el.dataset.sampleField = key;
       el.style.width = "98px";
       let label = document.createElement("label");
       label.style.display = "inline-grid";
