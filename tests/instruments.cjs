@@ -15,7 +15,7 @@ const {chromium}=require("playwright"),path=require("node:path"),assert=require(
    const v={state:loaded.id,plugin:"Vital.vst3",freeze:"-"}
    const info=await plugin({action:'parameters',plugin:v.plugin,state:v.state});
    const param=info.result.controls.find(item=>item.key==='volume')??info.result.controls[0];
-   v.parameters=[{id:v.plugin,param:param.key,tick:480,value:param.value}];
+   v.parameters=[{id:v.plugin,param:param.key,tick:480,value:0}];
    const score={...model.plan,notes:excerpt,instruments:[v]}
    let protectedState=false
    try{await prepareInstruments(score)}catch(e){protectedState=e.message.includes("有効化")}
@@ -23,9 +23,12 @@ const {chromium}=require("playwright"),path=require("node:path"),assert=require(
    const a=await prepareInstruments(score),b=await prepareInstruments(score)
    const c=await prepareInstruments({...score,notes:excerpt.slice(0,-1)})
    const wave=await request("asset/"+a.regions[0].id,{})
-   return [protectedState,a.notes.length,a.regions[0].id===b.regions[0].id,c.regions[0].id!==a.regions[0].id,new Int16Array(wave,44).some(x=>x!==0)]
+   const pcm=new Int16Array(wave,44),split=Math.round(timeline(score).seconds(480)*44100)*2;
+   function rms(a){return Math.sqrt(a.reduce((sum,n)=>sum+n*n,0)/a.length)}
+   return [param.key,rms(pcm.slice(0,split)),rms(pcm.slice(split+22050)),protectedState,a.notes.length,a.regions[0].id===b.regions[0].id,c.regions[0].id!==a.regions[0].id,new Int16Array(wave,44).some(x=>x!==0)]
  })
  console.log(results)
- assert.deepEqual(results,[true,0,true,true,true])
+ assert.equal(results[0],'volume'); assert(results[1]>0); assert.equal(results[2],0);
+ assert.deepEqual(results.slice(3),[true,0,true,true,true])
  }finally{await browser.close()}
 })()
