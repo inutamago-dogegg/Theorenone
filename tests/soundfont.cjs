@@ -29,6 +29,11 @@ assert.equal(await p.locator("#program option").count(),1,await p.textContent("#
 await p.click("#renderSF")
 await p.waitForFunction(()=>tr.vst?.plugin==="sf2:0:0")
 assert(await p.evaluate(async()=>new Int16Array(await request("asset/"+tr.vst.freeze,{}),44).some(x=>x!==0)))
+assert(await p.evaluate(async()=>{
+const file=await pack(model,false,true)
+const recovered=parse(await unpack(file)).tracks[0].vst
+return recovered.state!==tr.vst.state&&recovered.freeze!==tr.vst.freeze&&await contentId(await request("sf2/"+tr.vst.state,{}))===await contentId(await request("sf2/"+recovered.state,{}))
+}))
 console.log("soundfont OK")
 }finally{await b.close()}
 })()

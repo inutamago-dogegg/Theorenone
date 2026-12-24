@@ -399,6 +399,13 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if path.starts_with("/native/") {
         return native::handle(path, data);
     }
+    if let Some(id) = path.strip_prefix("/sf2/") {
+        if id.len() != 32 || !id.bytes().all(|x| x.is_ascii_hexdigit()) {
+            return Err("SF2 ID".into());
+        }
+        return std::fs::read(library::root().join(format!("{id}.sf2")))
+            .map_err(|_| "SoundFont が見つかりません".into());
+    }
     if path == "/sf2" {
         return std::panic::catch_unwind(|| soundfont::handle(data))
             .map_err(|_| "SF2 読込でエラーが発生しました")?;
