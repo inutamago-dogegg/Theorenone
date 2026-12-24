@@ -901,7 +901,9 @@ function referencePanel() {
               fade_out: 0,
               reverse: false,
             });
-      if (edit((l) => l.splice(tr.end, 0, "  " + text))) {
+      const hint = await mediaHint(key, buffer, fileName);
+      if (target !== tr) throw Error("トラックを選び直してください");
+      if (edit((l) => l.splice(tr.end, 0, hint, "  " + text))) {
         stopSample();
         if (id === "bringSample") samplerPanel();
         else dialog.close();

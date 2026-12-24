@@ -207,6 +207,7 @@ async function unpack(file, result = {}) {
         (_, id, tail) => map.get(id) + tail,
       );
   }
+  remapHints(song.lines, map);
   const remap = new Map();
   for (const { id, length, bank } of states) {
     const res = await fetch(bank ? "/sf2" : "/voice-state", {
@@ -238,6 +239,7 @@ async function recoveryPanel() {
     "プロジェクト・復旧",
     `
  <p><button id="pack" class="hot">音声素材をまとめて保存</button> <button id="checkFiles">依存素材を確認</button></p>
+ <label>不足素材をフォルダから照合 <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
  <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
  <details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
  <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
@@ -264,6 +266,19 @@ async function recoveryPanel() {
   }
   recoveryTools(song);
   modulePanel();
+  $("mediaFolder").onchange = async (e) => {
+    const base = model;
+    try {
+      const { text, report } = await resolveMedia(base, [...e.target.files]);
+      if (model !== base) throw Error("曲が変更されました");
+      if (text !== src && update(text)) await recoveryPanel();
+      $("fileReport").textContent = report;
+    } catch (err) {
+      notice(err.message);
+    } finally {
+      e.target.value = "";
+    }
+  };
   click("pack", async () => {
     try {
       notice("パッケージを作成中…");
@@ -577,11 +592,12 @@ function modulePanel() {
         mergeMusic(files),
         files.get("project.meta.toml"),
       );
+      const resolved = await resolveMedia(parse(source), [...e.target.files]);
       if (base !== revision || original !== null)
         throw Error("曲を確認してから再度開いてください");
-      setSong(source, title);
+      setSong(resolved.text, title);
       $("studio").close();
-      msg("プロジェクトを統合しました。元のフォルダは変更していません");
+      msg("プロジェクトを統合しました。" + resolved.report);
     } catch (e) {
       notice(e.message);
     } finally {
