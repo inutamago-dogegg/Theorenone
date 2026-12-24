@@ -83,3 +83,18 @@ assert.equal(parse(blank.replace("bars 4","bars 4\\n    chord(C7)")).plan.notes.
 const ranged=parse(test.replace("follow test","follow test\\n  range C3..C6\\n  override bar 1 {\\n    voicing [Ab2 Eb3 C4]\\n  }").replace("range C3","range C2"))
 assert.deepEqual(ranged.tracks[0].harmony[0].pitches,[44,51,60])
 `,context)
+
+const spec=fs.readFileSync('Theorenone-Implementation-Kit/Language-Spec.md','utf8').replaceAll('\r','')
+const example=spec.slice(spec.indexOf('chords harmony { Cm | Ab | Eb | Bb | }')).split('~~~')[0]
+assert(example.includes('clip picking'))
+context.example='tempo 120\nmeter 6/8\n'+example
+vm.runInContext(`
+{
+ const m=parse(example), tm=timeline(m.plan)
+ const notes=m.plan.notes
+ assert.equal(notes.length,48)
+ assert.deepEqual([22,23,46,47].map(i=>tm.seconds(notes[i].start)),[5.5,5.75,11.5,11.75])
+ assert.equal(tm.seconds(notes[22].start+notes[22].len),5.75)
+ assert.equal(tm.seconds(notes[46].start+notes[46].len),12)
+}
+`,context)

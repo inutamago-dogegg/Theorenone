@@ -699,7 +699,9 @@ function harmonyPanel() {
       changes.push([model.keyRow, 1, "key " + $("tonic").value]);
     else changes.push([0, 0, "key " + $("tonic").value]);
     if (g && !copy) {
-      if (text !== g.text.trim())
+      if (g.inline)
+        changes.push([g.row, 1, "chords " + name + " { " + text + " }"]);
+      else if (text !== g.text.trim())
         changes.push([g.row + 1, g.end - g.row - 1, "  " + text]);
     } else
       changes.push([
