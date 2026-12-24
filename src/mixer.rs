@@ -2,6 +2,8 @@ use serde::Deserialize;
 pub type Frame = [f32; 2];
 #[derive(Deserialize)]
 pub struct Point {
+    #[serde(default)]
+    lane: usize,
     tick: u32,
     value: f32,
     curve: u8,
@@ -37,11 +39,23 @@ impl Channel {
             && self.send <= 100
             && self.delay <= 100
             && self.automation.len() <= 10000
-            && self
-                .automation
-                .iter()
-                .all(|p| p.tick <= 20000000 && p.curve <= 2 && (0.0..=2.0).contains(&p.value))
-            && self.automation.windows(2).all(|p| p[0].tick < p[1].tick)
+            && self.automation.iter().all(|p| {
+                p.lane < 5
+                    && p.tick <= 20000000
+                    && p.curve <= 2
+                    && match p.lane {
+                        0 => (0.0..=2.0).contains(&p.value),
+                        4 => (20.0..=22000.0).contains(&p.value),
+                        _ => (0.0..=1.0).contains(&p.value),
+                    }
+            })
+            && (0..5).all(|i| {
+                self.automation
+                    .iter()
+                    .filter(|p| p.lane == i)
+                    .map(|p| p.tick)
+                    .is_sorted_by(|a, b| a < b)
+            })
     }
 }
 struct Strip<'a> {
@@ -49,19 +63,20 @@ struct Strip<'a> {
     filter: Frame,
     envelope: f32,
     duck: Vec<f32>,
-    control: Vec<(usize, f32, u8)>,
+    control: [Vec<(usize, f32, u8)>; 5],
 }
 impl Strip<'_> {
-    fn level(&self, time: usize) -> f32 {
-        let n = self.control.partition_point(|x| x.0 <= time);
+    fn value(&self, lane: usize, time: usize, default: f32) -> f32 {
+        let control = &self.control[lane];
+        let n = control.partition_point(|x| x.0 <= time);
         if n == 0 {
-            return self.control.first().map_or(1., |p| p.1);
+            return control.first().map_or(default, |p| p.1);
         }
-        let (at, value, curve) = self.control[n - 1];
-        if n == self.control.len() || curve == 1 {
+        let (at, value, curve) = control[n - 1];
+        if n == control.len() || curve == 1 {
             return value;
         }
-        let (next, target, _) = self.control[n];
+        let (next, target, _) = control[n];
         let t = (time - at) as f32 / (next - at) as f32;
         value + (target - value) * if curve == 2 { t * t * (3. - 2. * t) } else { t }
     }
@@ -87,11 +102,14 @@ impl<'a> Mixer<'a> {
                     } else {
                         vec![]
                     },
-                    control: config
-                        .automation
-                        .iter()
-                        .map(|p| (sample(p.tick), p.value, p.curve))
-                        .collect(),
+                    control: std::array::from_fn(|lane| {
+                        config
+                            .automation
+                            .iter()
+                            .filter(|p| p.lane == lane)
+                            .map(|p| (sample(p.tick), p.value, p.curve))
+                            .collect()
+                    }),
                 })
                 .collect(),
             room: vec![[0.; 2]; 44100],
@@ -142,19 +160,33 @@ impl<'a> Mixer<'a> {
                     1. - (-std::f32::consts::TAU * c.lowpass as f32 / 44100.).exp()
                 };
                 for (j, frame) in frames.iter_mut().take(out.len()).enumerate() {
-                    let level = strip.level(base + j) * if c.invert { -1. } else { 1. };
+                    let time = base + j;
+                    let send = strip.value(1, time, c.send as f32 / 100.);
+                    let delay = strip.value(2, time, c.delay as f32 / 100.);
+                    let drive = strip.value(3, time, c.drive as f32 / 100.);
+                    let alpha = if strip.control[4].is_empty() {
+                        alpha
+                    } else {
+                        let hz = strip.value(4, time, c.lowpass as f32);
+                        if hz >= 22000. {
+                            1.
+                        } else {
+                            1. - (-std::f32::consts::TAU * hz / 44100.).exp()
+                        }
+                    };
+                    let level = strip.value(0, time, 1.) * if c.invert { -1. } else { 1. };
                     if c.mono {
                         *frame = [(frame[0] + frame[1]) * 0.5; 2]
                     }
                     for (k, x) in frame.iter_mut().enumerate() {
                         strip.filter[k] += alpha * (*x - strip.filter[k]);
                         *x = strip.filter[k] * level;
-                        if c.drive != 0 {
-                            *x = (*x * (1. + c.drive as f32 / 20.)).tanh()
+                        if drive != 0. {
+                            *x = (*x * (1. + drive * 5.)).tanh()
                         }
                         *x *= c.bus_gain * strip.duck.get(j).copied().unwrap_or(1.);
-                        wet[j][k] += *x * c.send as f32 / 100.;
-                        echo[j][k] += *x * c.delay as f32 / 100.;
+                        wet[j][k] += *x * send;
+                        echo[j][k] += *x * delay;
                     }
                 }
             }

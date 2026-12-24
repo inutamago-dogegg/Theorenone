@@ -16,6 +16,13 @@ const assert=require('node:assert/strict')
  await p.check('#busMute')
  await p.click('#routeApply')
  assert.equal(await p.evaluate(()=>model.plan.channels[0].bus_gain),0)
+ for(let [lane,at,value] of [[4,0,800],[4,480,12000],[1,0,80],[1,480,20],[0,120,60]]){
+   await p.selectOption('#lane',{index:lane})
+   await p.fill('#autoTime',String(at))
+   await p.fill('#autoValue',String(value))
+   await p.click('#point')
+ }
+ assert.equal(await p.evaluate(()=>model.plan.channels[0].automation.length),5)
  await p.keyboard.press('Escape')
  await p.click('#render')
  await p.selectOption('#stem','-5')
