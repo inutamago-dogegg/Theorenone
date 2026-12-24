@@ -13,6 +13,7 @@ await p.click("#sound")
 await p.click("#resumeInstrument")
 assert.equal(await p.evaluate(()=>tr.vst.freeze),"-")
 assert.equal(await p.evaluate(()=>model.plan.regions.length),0)
+await p.click('[data-sound="1"]')
 for(const id of ["0","3"]){
 await p.selectOption("#fxTarget",id)
 await p.getByRole("button",{name:"挿入",exact:true}).click()

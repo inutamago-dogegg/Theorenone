@@ -6,6 +6,8 @@ const p=await b.newPage()
 p.setDefaultTimeout(20000)
 await p.goto("http://127.0.0.1:17846")
 await p.click("#sound")
+await p.click('[data-sound="4"]')
+
 await p.click("#midiEvents summary")
 await p.fill("#ctlParam","11")
 await p.fill("#ctlValue","0")

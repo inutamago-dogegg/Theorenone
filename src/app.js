@@ -257,7 +257,7 @@ window.addEventListener("drop", async (e) => {
       }
     }
     await insertAudioFiles(files);
-    soundPanel();
+    soundPage="2";soundPanel();
     notice(files.length + " 件を現在位置に配置しました");
   } catch (err) {
     msg(err.message);
@@ -948,7 +948,7 @@ function draw(selectionOnly = false) {
         block.onclick = () => {
           select(i, 0);
           seek(r.start);
-          soundPanel();
+          soundPage="2";soundPanel();
         };
         el.append(block);
       }

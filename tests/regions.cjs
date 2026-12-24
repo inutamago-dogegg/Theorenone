@@ -15,6 +15,8 @@ const assert=require('node:assert/strict')
  })
  assert(size>44100*4)
  await p.click('#sound')
+await p.click('[data-sound="2"]')
+
  await p.getByText('再生位置で分割',{exact:true}).click()
  assert.deepEqual(await p.evaluate(()=>tr.regions.map(r=>[r.start,r.offset,r.length,r.clip_gain,r.shift])),[[0,29400,14700,80,2],[960,0,29400,80,2]])
  await p.evaluate(()=>{let r=tr.regions[1];replace(r.row,regionText({...r,start:480}));soundPanel()})
@@ -32,6 +34,8 @@ const assert=require('node:assert/strict')
  await p.keyboard.press('Escape'); await p.click('#undo')
  await p.waitForFunction(()=>tr.regions.length===2)
  await p.click('#sound')
+await p.click('[data-sound="2"]')
+
  async function select(){
   await p.getByText("波形で範囲選択",{exact:true}).first().click()
   const rect=await p.locator('#regions canvas').boundingBox()
