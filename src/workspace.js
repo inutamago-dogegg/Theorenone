@@ -1,16 +1,47 @@
 let docking = false;
 const logs = [];
-function logStatus(message) {
+function logStatus(message, level) {
+  message = String(message);
+  level ??= /失敗|できません|エラー|切断|不正|Error|上限|必要です/.test(message)
+    ? "Error"
+    : /ください|見つかりません|停止中|注意|遅延|不足/.test(message)
+      ? "Warning"
+      : /候補|試せます|推奨/.test(message)
+        ? "Suggestion"
+        : "Info";
   $("status").textContent = message;
-  if (message !== logs[0]?.message)
-    logs.unshift({ at: new Date().toLocaleTimeString(), message });
+  if (message !== logs[0]?.message || level !== logs[0]?.level)
+    logs.unshift({ at: new Date().toLocaleTimeString(), message, level });
   if (logs.length > 150) logs.pop();
-  $("console").textContent = "ログ " + logs.length;
+  const warnings = logs.filter(
+    (x) => x.level === "Warning" || x.level === "Error",
+  ).length;
+  $("console").textContent =
+    "ログ " + logs.length + (warnings ? " ⚠ " + warnings : "");
+  if ($("logEntries") && $("studio")?.open) renderLog();
+}
+function renderLog() {
+  const box = $("logEntries"),
+    filter = $("filterLog").value.toLowerCase(),
+    level = $("logLevel").value;
+  box.replaceChildren();
+  for (const item of logs) {
+    if (
+      (level && item.level !== level) ||
+      !item.message.toLowerCase().includes(filter)
+    )
+      continue;
+    const p = document.createElement("p");
+    p.textContent = item.at + "　" + item.level + "　" + item.message;
+    if (item.level === "Error" || item.level === "Warning")
+      p.style.fontWeight = "bold";
+    box.append(p);
+  }
 }
 function diagnostics() {
   panel(
     "コンソール",
-    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">機器を選択</button></p><p>再生レート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
+    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">機器を選択</button></p><p>再生レート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
   );
   devicePanel();
   hardwarePanel();
@@ -74,17 +105,8 @@ function diagnostics() {
     };
     $("routingIssues").append(link);
   }
-  $("filterLog").oninput = () => {
-    for (const el of $("logEntries").children)
-      el.hidden = !el.textContent
-        .toLowerCase()
-        .includes($("filterLog").value.toLowerCase());
-  };
-  for (let { at, message } of logs) {
-    let p = document.createElement("p");
-    p.textContent = at + "　" + message;
-    $("logEntries").append(p);
-  }
+  $("filterLog").oninput = $("logLevel").onchange = renderLog;
+  renderLog();
 }
 function mixView() {
   let rack = $("rack");

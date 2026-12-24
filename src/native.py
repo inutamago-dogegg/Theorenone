@@ -40,7 +40,7 @@ def perform(config,sd,source):
         return
     rate=config["rate"]
     block=config["block"]
-    if rate not in (44100,48000,88200,96000) or block not in (128,256,512,1024,2048):
+    if rate not in (44100,48000,88200,96000) or block not in (64,128,256,512,1024,2048):
         raise ValueError("Invalid rate or buffer")
     selected=config["device"]
     if selected not in devices(sd):
