@@ -469,6 +469,31 @@
         width: 48px;
       }
     }
+    .audioBlock {
+      position: absolute;
+      bottom: 1px;
+      height: 12px;
+      background: var(--color);
+      cursor: pointer;
+      border-radius: 3px;
+      opacity: 0.85;
+    }
+    .clip {
+      touch-action: none;
+    }
+    #inspect > button {
+      margin: 0 2px 4px 0;
+      padding: 5px 7px;
+    }
+    #arr {
+      min-height: 100%;
+    }
+    .lane {
+      background-position: 275px 0;
+    }
+    #noteLayer {
+      display: contents;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>
@@ -524,9 +549,10 @@
   </section>
   <div class="tools">
     <small>PIANO ROLL</small><b id="part"></b
-    ><button id="structure">構成</button><button id="add">＋ 空白</button
-    ><button id="link">共有配置</button><button id="copy">複製配置</button
-    ><button id="unlink">独立化</button><button id="remove">配置削除</button>
+    ><button id="locate">再生位置へ</button><button id="structure">構成</button
+    ><button id="add">＋ 空白</button><button id="link">共有配置</button
+    ><button id="copy">複製配置</button><button id="unlink">独立化</button
+    ><button id="remove">配置削除</button>
     <div class="spacer"></div>
     グリッド<select id="snap">
       <option>1/4</option>

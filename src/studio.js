@@ -627,9 +627,9 @@ function arrangementLane(song) {
   if (!a.sections.length && !song.progressions.length) return "";
   const paint = (text, start, len) =>
     '<span style="position:absolute;overflow:hidden;white-space:nowrap;padding:3px 5px;left:' +
-    (275 + start * 90) +
+    (275 + start * barWidth) +
     "px;width:" +
-    len * 90 +
+    len * barWidth +
     'px;height:23px;border-left:2px solid #ad3a27">' +
     text +
     "</span>";
