@@ -1,5 +1,6 @@
 function panel(title, body) {
   const d = $("studio");
+  if (!review || !d.open) d.classList.remove("reviewWide");
   let handle = d.querySelector(".dockHandle");
   d.innerHTML =
     '<button style="float:right" onclick="this.closest(\'dialog\').close()">閉じる</button><h2>' +
@@ -879,7 +880,9 @@ function arrangementLane(song) {
     'px;height:23px;border-left:2px solid #ad3a27">' +
     text +
     "</span>";
-  let sections = a.sections.map((s) => paint(s.name,s.begin/bar,(s.stop-s.begin)/bar)).join("");
+  let sections = a.sections
+    .map((s) => paint(s.name, s.begin / bar, (s.stop - s.begin) / bar))
+    .join("");
   let rows = song.progressions
     .map(
       (g) =>

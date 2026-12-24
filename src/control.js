@@ -129,6 +129,7 @@ function controlPanel() {
   );
   assistantUI();
   scopePanel();
+  proposalSummary();
   let lock = document.createElement("button");
   lock.textContent = protection
     ? protection.name + " の固定を解除"
@@ -198,6 +199,8 @@ function controlPanel() {
           update(next);
           review.active = active;
           review.expected = next;
+          document.querySelector(".proposalHeader")?.remove();
+          proposalSummary();
           $("changes")
             .querySelectorAll("input")
             .forEach((el, j) => (el.checked = active[j]));
@@ -210,6 +213,7 @@ function controlPanel() {
       summary.append(
         input,
         (change.group ? "[" + change.group + "] " : "") +
+          (change.before.length ? (change.after.length ? "↔ " : "− ") : "＋ ") +
           String(change.purpose ?? "変更") +
           "　行 " +
           change.line,

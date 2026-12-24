@@ -32,7 +32,7 @@
     }
     header,
     footer {
-      background: #31312f;
+      background: #393936;
       color: #eeede8;
     }
     strong {
@@ -47,7 +47,7 @@
       height: 17px;
       margin: 0 12px 0 4px;
       box-shadow:
-        5px 0 #31312f,
+        5px 0 #393936,
         9px 0 #fa5036;
     }
     .spacer {
@@ -62,7 +62,7 @@
       color: inherit;
       border: 1px solid #939088;
       border-radius: 4px;
-      background: #eeeae2;
+      background: #edeae6;
       padding: 5px 9px;
       box-shadow:
         inset 0 1px #ffffff80,
@@ -93,7 +93,7 @@
     }
     button.on,
     .hot {
-      background: #db4129;
+      background: #ce311d;
       color: white;
       border-color: #b83720;
     }
@@ -315,7 +315,7 @@
       top: 0;
       bottom: 0;
       width: 2px;
-      background: #ef4327;
+      background: #ce311d;
       z-index: 6;
       pointer-events: none;
     }
@@ -324,7 +324,7 @@
       position: absolute;
       left: -5px;
       border: 6px solid transparent;
-      border-top: 10px solid #ef4327;
+      border-top: 10px solid #ce311d;
     }
     dialog {
       width: 75vw;
@@ -371,6 +371,7 @@
       scrollbar-width: thin;
     }
     #workspace,
+    #commands,
     #console {
       background: #454542;
       color: #fff;
@@ -493,6 +494,68 @@
     }
     #noteLayer {
       display: contents;
+    }
+
+    #studio.reviewWide {
+      position: fixed;
+      inset: 2vh 2vw;
+      width: 96vw;
+      max-width: none;
+      height: 96vh;
+      max-height: none;
+      z-index: 100;
+    }
+    .proposalHeader {
+      position: sticky;
+      top: 0;
+      background: #edeae6;
+      z-index: 4;
+      padding: 8px;
+      border-bottom: 2px solid #393936;
+    }
+    #changes details {
+      padding: 6px;
+      margin: 4px 0;
+      border-left: 4px solid #ce311d;
+      background: repeating-linear-gradient(
+        -45deg,
+        #0000 0 7px,
+        #ce311d0e 7px 10px
+      );
+    }
+    #changes details:has(input:not(:checked)) {
+      border: 1px dashed #686862;
+      background: transparent;
+      color: #595955;
+    }
+    #changes summary {
+      cursor: pointer;
+    }
+    #changes pre {
+      overflow: auto;
+    }
+    #studio.reviewWide #changes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+      gap: 8px;
+    }
+    #studio.reviewWide #changes details {
+      min-width: 0;
+    }
+    #studio.reviewWide #changes details[hidden] {
+      display: none;
+    }
+    #studio.reviewWide .proposalHeader {
+      top: -15px;
+    }
+    .sectionDiff {
+      display: flex;
+      overflow-x: auto;
+      gap: 4px;
+      margin: 6px 0;
+    }
+    .sectionDiff button {
+      flex: none;
     }
   </style>
   <header>
@@ -643,6 +706,7 @@
   <script src="/recovery.js"></script>
   <script src="/project.js"></script>
   <script src="/assistant.js"></script>
+  <script src="/review.js"></script>
   <script src="/control.js"></script>
   <script src="/devices.js"></script>
   <script src="/workspace.js"></script>
