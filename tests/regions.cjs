@@ -20,6 +20,17 @@ const assert=require('node:assert/strict')
  await p.evaluate(()=>{let r=tr.regions[1];replace(r.row,regionText({...r,start:480}));soundPanel()})
  await p.getByText('次とクロスフェード',{exact:true}).first().click()
  assert.deepEqual(await p.evaluate(()=>[tr.regions[0].fade_out,tr.regions[1].fade_in]),[11025,11025])
+ await p.evaluate(async()=>{
+  const wav=await request('asset/'+tr.regions[0].id,{});
+  const dt=new DataTransfer()
+  for(let i=0;i<2;i++)dt.items.add(new File([wav],i+'.wav',{type:'audio/wav'}))
+  seek(720)
+  window.dispatchEvent(new DragEvent('drop',{dataTransfer:dt}))
+ })
+ await p.waitForFunction(()=>tr.regions.length===4)
+ assert.deepEqual(await p.evaluate(()=>tr.regions.slice(-2).map(r=>r.start)),[720,720])
+ await p.keyboard.press('Escape'); await p.click('#undo')
+ await p.waitForFunction(()=>tr.regions.length===2)
  console.log("regions OK")
  }finally{await browser.close()}
 })()
