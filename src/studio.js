@@ -641,7 +641,8 @@ function soundPanel() {
             name === target.vst?.plugin,
           ),
         );
-      if(!result.length)select.add(new Option("VST3 が見つかりません",""));select.dispatchEvent(new Event("indexReady"));
+      if (!result.length) select.add(new Option("VST3 が見つかりません", ""));
+      select.dispatchEvent(new Event("indexReady"));
       const reset = select.parentNode?.querySelector("#retryPlugin");
       if (!reset) return;
       select.onchange = () => (reset.hidden = !blocked.includes(select.value));
