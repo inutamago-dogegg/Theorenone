@@ -67,7 +67,7 @@ function operate(data) {
     if (data.play === true && ctx?.state === "running") start();
     return { playing, tick };
   }
-  if (original !== null || document.querySelector("dialog[open]"))
+  if (original !== null || document.querySelector("dialog[open]:not(.docked)"))
     throw Error("編集または比較中です");
   if (method === "undo" || method === "redo") {
     if (!automatic)

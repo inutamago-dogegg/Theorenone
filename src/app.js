@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id),
   click = (id, fn) => ($(id).onclick = fn);
-const msg = (s) => ($("status").textContent = s);
+const msg = logStatus;
 let src = localStorage.score || blank,
   model = parse(src),
   ti = 0,
@@ -191,7 +191,7 @@ click("code", () => {
     draftBase === src
       ? ""
       : "下書き後に曲が変更されています。再読込してください";
-  $("editor").showModal();
+  showPanel($("editor"));
 });
 $("source").oninput = () => {
   localStorage.draft = $("source").value;
@@ -420,6 +420,7 @@ function select(i, j) {
   $("timeline").scrollLeft = Math.max(0, (p.start / model.bar) * 90 - 90);
 }
 function draw() {
+  if (document.body.classList.contains("mixView")) mixView();
   const { tracks, plan, bar } = model;
   ti = clamp(ti, 0, tracks.length - 1);
   tr = tracks[ti];
@@ -823,7 +824,7 @@ function piano(ruler) {
 }
 document.onkeydown = (e) => {
   if (
-    document.querySelector("dialog[open]") ||
+    document.querySelector("dialog[open]:not(.docked)") ||
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
   )
     return;
@@ -845,3 +846,4 @@ document.onkeydown = (e) => {
 draw();
 $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
 clock();
+initWorkspace();

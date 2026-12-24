@@ -1,0 +1,182 @@
+let docking = false;
+const logs = [];
+function logStatus(message) {
+  $("status").textContent = message;
+  if (message !== logs[0]?.message)
+    logs.unshift({ at: new Date().toLocaleTimeString(), message });
+  if (logs.length > 150) logs.pop();
+  $("console").textContent = "ログ " + logs.length;
+}
+function diagnostics() {
+  panel("コンソール", '<div id="logEntries"></div>');
+  for (let { at, message } of logs) {
+    let p = document.createElement("p");
+    p.textContent = at + "　" + message;
+    $("logEntries").append(p);
+  }
+}
+function mixView() {
+  let rack = $("rack");
+  rack.replaceChildren();
+  model.tracks.forEach((t, i) => {
+    let strip = document.createElement("div");
+    strip.className = "strip";
+    strip.style.borderTop = "6px solid " + color(i);
+    strip.innerHTML =
+      "<b>" +
+      t.name +
+      '</b><p></p><small>VOLUME</small><p><input aria-label="音量" type="range" min="0" max="150" value="' +
+      t.gain +
+      '"><output>' +
+      t.gain +
+      '</output></p><small>PAN</small><p><input aria-label="定位" type="range" min="-100" max="100" value="' +
+      t.pan +
+      '"><output>' +
+      t.pan +
+      "</output></p>";
+    strip.querySelector("p").textContent =
+      t.vst?.plugin ?? (t.zones ? "Sampler" : voices[t.voice]);
+    strip.querySelectorAll("input").forEach((slider, k) => {
+      slider.oninput = () => (slider.nextSibling.value = slider.value);
+      slider.onchange = () => mix(t, { [k ? "pan" : "gain"]: +slider.value });
+    });
+    for (let [text, fn, on] of [
+      ["M", () => mix(t, { mute: 1 - t.mute }), t.mute],
+      ["S", () => mix(t, { solo: 1 - t.solo }), t.solo],
+      [
+        "FX",
+        () => {
+          ti = i;
+          pi = 0;
+          draw();
+          fxPanel();
+        },
+        !!t.fx,
+      ],
+      [
+        "音源",
+        () => {
+          ti = i;
+          pi = 0;
+          draw();
+          soundPanel();
+        },
+        !!t.vst,
+      ],
+    ]) {
+      let button = document.createElement("button");
+      button.textContent = text;
+      button.onclick = fn;
+      button.classList.toggle("on", !!on);
+      strip.append(button);
+    }
+    rack.append(strip);
+  });
+}
+function showPanel(d) {
+  if (d.open) return;
+  if (!docking) {
+    d.showModal();
+    return;
+  }
+  d.classList.add("docked");
+  d.show();
+  document.body.classList.add("withDock");
+  let bar = document.createElement("div");
+  bar.className = "dockHandle";
+  bar.innerHTML =
+    "<button>⇄ 左右</button> <button>拡大</button> <button>収納</button>";
+  d.prepend(bar);
+  let [side, max, hide] = bar.children;
+  side.onclick = () => {
+    document.body.classList.toggle("leftDock");
+    saveLayout();
+  };
+  max.onclick = () => d.classList.toggle("wide");
+  hide.onclick = () => d.close();
+  bar.onpointerdown = (e) => {
+    if (e.target !== bar) return;
+    bar.setPointerCapture(e.pointerId);
+    bar.onpointermove = (ev) => {
+      let width = document.body.classList.contains("leftDock")
+        ? ev.clientX
+        : innerWidth - ev.clientX;
+      document.body.style.setProperty(
+        "--dockWidth",
+        clamp(width, 280, Math.max(280, innerWidth - 660)) + "px",
+      );
+    };
+    bar.onpointerup = () => {
+      bar.onpointermove = null;
+      saveLayout();
+    };
+  };
+  d.onclose = () => {
+    if (d.open) return;
+    d.onclose = null;
+    bar.remove();
+    d.classList.remove("wide", "docked");
+    if (!document.querySelector("dialog.docked[open]")) {
+      document.body.classList.remove("withDock");
+      if (!document.body.classList.contains("mixView"))
+        $("workspace").value = "Arrange";
+      saveLayout();
+    }
+  };
+}
+function saveLayout() {
+  localStorage.layout = JSON.stringify({
+    name: $("workspace").value,
+    left: document.body.classList.contains("leftDock"),
+    width: document.body.style.getPropertyValue("--dockWidth"),
+  });
+}
+function workspace(name) {
+  for (let d of document.querySelectorAll("dialog[open]")) {
+    d.close();
+    d.onclose?.();
+  }
+  document.body.classList.toggle("mixView", name === "Mix");
+  $("workspace").value = name;
+  if (name === "Mix") mixView();
+  let open = {
+    Compose: harmonyPanel,
+    Reference: referencePanel,
+    Sound: soundPanel,
+    Code: () => $("code").click(),
+    AI: controlPanel,
+  }[name];
+  if (open) {
+    docking = true;
+    try {
+      open();
+    } finally {
+      docking = false;
+    }
+  }
+  saveLayout();
+}
+function initWorkspace() {
+  click("console", diagnostics);
+  $("workspace").onchange = (e) => workspace(e.target.value);
+  let layout = JSON.parse(localStorage.layout || "{}");
+  document.body.classList.toggle("leftDock", !!layout.left);
+  if (layout.width)
+    document.body.style.setProperty("--dockWidth", layout.width);
+  if (layout.name && layout.name !== "Arrange") workspace(layout.name);
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.querySelector("dialog.docked[open]"))
+      workspace("Arrange");
+    if (e.key === "F6") {
+      e.preventDefault();
+      let group = [$("workspace"), $("play"), $("add"), $("console")];
+      group[
+        (group.indexOf(document.activeElement) + (e.shiftKey ? 3 : 1)) % 4
+      ].focus();
+    }
+  });
+  window.addEventListener("error", (e) => msg(e.message));
+  window.addEventListener("unhandledrejection", (e) =>
+    msg(e.reason?.message ?? String(e.reason)),
+  );
+}
