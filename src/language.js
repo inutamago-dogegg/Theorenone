@@ -425,7 +425,17 @@ function meterGrid(beats, den, changes) {
     }
     return '<div class="ruler">' + labels.join("") + "</div>";
   }
-  return { at, number, ruler };
+  function position(tick) {
+    let p = find("tick", tick),
+      within = (tick - p.tick) % p.width,
+      beat = 3840 / p.den;
+    return {
+      bar: Math.floor(number(tick)),
+      beat: Math.floor(within / beat) + 1,
+      tick: within % beat,
+    };
+  }
+  return { at, number, ruler, position };
 }
 function renderTempoPoints(bpm, points, check) {
   const out = [];

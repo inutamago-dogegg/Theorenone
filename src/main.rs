@@ -422,6 +422,7 @@ fn html() -> &'static [u8] {
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
         embed!("assistant", "assistant.js");
+        embed!("review", "review.js");
         embed!("control", "control.js");
         embed!("devices", "devices.js");
         embed!("workspace", "workspace.js");

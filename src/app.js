@@ -19,14 +19,7 @@ let past = [],
   zoom = 80,
   tick = 0,
   loop = false;
-const colors = [
-  "#177baf",
-  "#c45421",
-  "#158064",
-  "#8b52bc",
-  "#c63b68",
-  "#95700a",
-];
+const colors = ["#ce3219", "#154dc7", "#a41c77", "#00754e"];
 const color = (i) => colors[i % colors.length],
   step = () => 3840 / Number($("snap").value.slice(2));
 const clamp = (v, l, h) => Math.max(l, Math.min(h, v));
@@ -76,6 +69,7 @@ function update(next, record = true) {
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   noteGroup.clear();
   src = next;
+  tick = mapPosition(model, parsed, tick);
   model = parsed;
   tick = Math.min(tick, model.plan.end);
   persist();
@@ -113,7 +107,9 @@ function compare(a) {
   noteGroup.clear();
   selected = -1;
   showA = a;
-  model = parse(a ? original : src);
+  const other = parse(a ? original : src);
+  tick = mapPosition(model, other, tick);
+  model = other;
   draw();
   refresh();
 }
@@ -483,12 +479,13 @@ function clock() {
     }
   }
   let pad = (n, k) => String(Math.floor(n)).padStart(k, "0");
+  const position = model.grid.position(tick);
   $("pos").textContent =
-    pad(tick / model.bar + 1, 3) +
+    pad(position.bar, 3) +
     "." +
-    pad((tick % model.bar) / (3840 / model.plan.denominator) + 1, 2) +
+    pad(position.beat, 2) +
     "." +
-    pad(tick % (3840 / model.plan.denominator), 3);
+    pad(position.tick, 3);
   $("songHead").style.left = 275 + (tick / model.bar) * barWidth + "px";
   $("partHead").style.left =
     54 +
