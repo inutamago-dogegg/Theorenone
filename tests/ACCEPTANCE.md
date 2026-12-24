@@ -9,23 +9,23 @@
 |R03 和声|language.js、pattern.js、studio.js|model で度数・進行・ボイシング。和音記号、度数、実音の表示を切り替える。共有配置からの差分は overrides で確認|
 |R04 素材|reference.js、analysis.js、import.rs、studio.js|fixtures、comparison、regions、time。原音の選択範囲と手修正を保持。基準音、拍と小節ごとの長短三和音の候補を推定し、複数楽器を分離する機能は含まない|
 |R05 好みの検証|reference.js、assistant.js|preferences、approval。本人が記録した理由と比較用の条件を使う。自動で因果を特定するものではない|
-|R06 音源|library.rs、plugin.py、soundfont.rs、instruments.js、synth.rs|palette、studio、instruments、Rust の音色試験。内蔵13種、サンプラー、VST3のレンダーと再利用。SF2実バンク・Musio多出力・実際のMIDI鍵盤の遅延は実機確認外。Vital連続処理はメモリー出力で検証|
+|R06 音源|library.rs、plugin.py、soundfont.rs、instruments.js、synth.rs|palette、studio、instruments、Rust の音色試験。内蔵13種、サンプラー、VST3のレンダーと再利用。soundfont で既存演奏から作った単一サンプルのSF2を読み込みレンダー。市販バンク・Musio多出力・実際のMIDI鍵盤の遅延は実機確認外。Vital連続処理はメモリー出力で検証|
 |R07 個人データ|reference.js|preferences。ローカルに残したミックス値の検索・比較・削除。別端末への自動同期なし|
 |R08 提案|control.js、review.js|review、control。グループの採否、区間移動、比較、再検査。意味上の依存はグループ指定とパースによる検証に依存|
 |R09 編集経路|control.rs、control.js、assistant.js、tools/control.mjs|control、approval。外部ファイルは1件の差分。外部セッションに自己承認機能なし。ローカルモデル接続ではミックス、配置、既存の伴奏パターンと進行、内蔵音色を候補にする|
 |R10 音響|main.rs、mixer.rs、media.rs、sampler.rs、warp.rs|routing、regions、meters、Rust。バス・マスター挿入前の各トラックのピークは処理後・残響戻り前、マスターはブラウザーの実出力経路で測定。トラック挿入FXの順序・バイパス・再利用を模擬試験。バスとマスターの直列処理、先読みと位置補正は latency で確認。外部FXの任意センド、ASIOとWASAPI排他の実機での音切れは未検証。直接出力は native.rs、native.py、devices.js|
 |R11 交換・復旧|bounce.js、exchange.js、musicxml.js、recovery.js、devices.js|rates、exchange、musicxml、recovery、devices。出力レートと内部レンダーのレートを区別する。機器切断試験は模擬機器を使用|
-|R12 画面|workspace.js、commands.js、review.js|commands、layout、perf、unity/export。7ワークスペース、左右ドック、Codeとの上下分割、配置保存、ログ検索。任意の全パネルの同時表示は未対応|
+|R12 画面|workspace.js、commands.js、review.js|commands、layout、perf、unity/export。7ワークスペース、左右ドック、浮動パネル、Codeとの上下分割、配置保存、ログ検索。任意の全パネルの同時表示は未対応|
 
 ## 受け入れ例を再確認する順序
 
 |ID|試験と目視確認|
 |---|---|
 |X01〜03|editor、model、control、functions、overrides で構文エラー前の版、手編集後の同期解除、差分と再同期を確認。Language-Spec.md の6/8例を直接読み、2回目だけ250 ms重なることを確認。全書式での往復は未網羅|
-|X04〜05|preferences、model、approval で比較と保護条件を確認。仮説の有用性と聴感は本人の評価が必要|
+|X04〜05|palette、preferences、model、approval で比較と保護条件を確認。仮説の有用性と聴感は本人の評価が必要|
 |X06〜07|review で8小節変更後の位置追従、meters で再生と停止を確認。切替時の聴感や全操作の組み合わせは未検証|
 |X08|control で旧版、別トラック、音量・定位、選択行、指定時間外の共有配置、自己承認を拒否|
-|X09|preferences で参照除外と削除。過去曲全体の類似度評価は未検証|
+|X09|preferences で参照除外、記録した版の試聴と削除。過去曲全体の類似度評価は未検証|
 |X10〜11|recovery、integrity と Rust の隔離試験。欠落素材の差し替え、取消、破損時の救出、隔離状態の継続。第三者DLLの強制クラッシュは実施しない|
 |X12|fixtures、production、rates、exchange、musicxml、unity/export。下記 D16 参照|
 |X13〜14|fixtures、editor、devices で推定値と補正、オフラインでの編集・保存・出力。推定した音楽的内容の正答率は未評価|
