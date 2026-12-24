@@ -125,6 +125,7 @@ click("accept", () => finish(true));
 click("cancel", () => finish(false));
 click("recovery", recoveryPanel);
 click("library", referencePanel);
+click("steps", stepPanel);
 click("structure", structurePanel);
 click("control", controlPanel);
 function setSong(text, name) {
