@@ -650,6 +650,29 @@ function renderPanel() {
     }
   });
 }
+function updateProgression(lines, g, text) {
+  const tokens = (value) => value.match(/[^\s|]+|\|/g) ?? [];
+  const old = tokens(g.text),
+    next = tokens(text);
+  const raw = lines.slice(g.row, g.end + 1).join("\n");
+  const mask = raw.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (s) =>
+    " ".repeat(s.length),
+  );
+  const start = mask.indexOf("{") + 1,
+    end = mask.lastIndexOf("}");
+  const found = [...mask.slice(start, end).matchAll(/[^\s|]+|\|/g)];
+  if (found.length !== old.length || found.some((x, i) => x[0] !== old[i]))
+    throw Error("コード位置を特定できません。ソースで編集してください");
+  let result = raw;
+  for (let i = found.length - 1; i >= 0; i--) {
+    const pos = start + found[i].index;
+    const replacement =
+      i === found.length - 1 ? next.slice(i).join(" ") : (next[i] ?? "");
+    result =
+      result.slice(0, pos) + replacement + result.slice(pos + old[i].length);
+  }
+  return [g.row, g.end - g.row + 1, ...result.split("\n")];
+}
 function harmonyPanel() {
   panel(
     "和声　/　" + tr.name,
@@ -657,7 +680,7 @@ function harmonyPanel() {
  <p>調 <select id="tonic"></select>　共有進行 <select id="groups"><option value="">新規</option></select>
  名称 <input id="gName" size="12">　配置 <select id="voicing"></select></p>
  <textarea id="chords" style="height:100px" placeholder="コード名またはローマ数字を入力。小節は | で区切ります。"></textarea>
- <p>表示 <select id="chordView"><option value="symbol">コード名</option><option value="roman">ローマ数字</option><option value="number">度数</option><option value="tones">構成音</option></select>
+ <p><select id="chordIndex"></select><input id="singleChord" size="10"><button id="swapChord">このコードを置換</button></p><p>表示 <select id="chordView"><option value="symbol">コード名</option><option value="roman">ローマ数字</option><option value="number">度数</option><option value="tones">構成音</option></select>
  音域 <input id="chordRange" placeholder="C3..C6" size="10"></p><div id="chordPreview"></div><small id="chordUsers"></small>
  <p>この進行を参照するトラックに反映します。手入力した音符は固定されます。</p>
  <button id="follow" class="hot">共有して追従</button> <button id="duplicate">別名で複製して追従</button> <button id="detach">追従解除</button>`,
@@ -669,7 +692,34 @@ function harmonyPanel() {
   for (let g of model.progressions)
     $("groups").add(new Option(g.name, g.name, false, g.name === tr.follow));
   $("chordRange").value = tr.range?.map(label).join("..") ?? "";
+  const chordTokens = () => [...$("chords").value.matchAll(/[^\s|]+/g)];
+  const selectChord = () => {
+    $("singleChord").value =
+      chordTokens()[$("chordIndex").selectedIndex]?.[0] ?? "";
+  };
+  $("chordIndex").onchange = selectChord;
+  click("swapChord", () => {
+    const token = chordTokens()[$("chordIndex").selectedIndex],
+      value = $("singleChord").value.trim();
+    if (!token || !value || /[\s|]/.test(value))
+      return notice("コードを1つ指定してください");
+    const len = token[0].split(":")[1];
+    $("chords").setRangeText(
+      value + (len && !value.includes(":") ? ":" + len : ""),
+      token.index,
+      token.index + token[0].length,
+    );
+    previewChords();
+  });
   function previewChords() {
+    const menu = $("chordIndex"),
+      prev = menu.selectedIndex;
+    menu.replaceChildren();
+    chordTokens().forEach(([text], i) =>
+      menu.add(new Option(i + 1 + "　" + text, i)),
+    );
+    if (menu.length) menu.selectedIndex = clamp(prev, 0, menu.length - 1);
+    selectChord();
     try {
       const list = progression(
         $("chords").value,
@@ -714,20 +764,23 @@ function harmonyPanel() {
       return notice("名称を変更する場合は複製を選んでください");
     let changes = [];
     const range = $("chordRange").value.trim();
-    if (range || tr.rangeRow != null)
+    if (range !== (tr.range?.map(label).join("..") ?? ""))
       changes.push([
         tr.rangeRow ?? tr.end,
         tr.rangeRow == null ? 0 : 1,
         ...(range ? ["  range " + range] : []),
       ]);
-    if (model.keyRow !== null)
-      changes.push([model.keyRow, 1, "key " + $("tonic").value]);
-    else changes.push([0, 0, "key " + $("tonic").value]);
+    if ($("tonic").value !== model.key) {
+      if (model.keyRow !== null)
+        changes.push([model.keyRow, 1, "key " + $("tonic").value]);
+      else changes.push([0, 0, "key " + $("tonic").value]);
+    }
     if (g && !copy) {
-      if (g.inline)
-        changes.push([g.row, 1, "chords " + name + " { " + text + " }"]);
-      else if (text !== g.text.trim())
-        changes.push([g.row + 1, g.end - g.row - 1, "  " + text]);
+      try {
+        changes.push(updateProgression(model.lines, g, text));
+      } catch (e) {
+        return notice(e.message);
+      }
     } else
       changes.push([
         model.lines.length,
@@ -740,12 +793,21 @@ function harmonyPanel() {
       ["follow", name],
       ["voicing", $("voicing").value],
     ]) {
+      if ((tr[key] ?? (key === "voicing" ? "close" : null)) === v) continue;
       let row = tr[key + "Row"];
       changes.push([row ?? tr.end, row == null ? 0 : 1, "  " + key + " " + v]);
     }
     if (
       edit((lines) => {
-        for (let op of changes.sort((a, b) => b[0] - a[0])) lines.splice(...op);
+        for (const op of changes.sort((a, b) => b[0] - a[0])) {
+          if (
+            op[1] === 1 &&
+            op.length === 3 &&
+            !op[2].trim().startsWith("chords ")
+          )
+            patch(lines, op[0], op[2].trim());
+          else lines.splice(...op);
+        }
       })
     )
       $("studio").close();
