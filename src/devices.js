@@ -91,3 +91,65 @@ function devicePanel() {
   click("allOff", releaseKeys);
 }
 window.addEventListener("blur", releaseKeys);
+
+async function checkSpeakers() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const id = localStorage.outputId;
+    if (
+      id &&
+      !devices.some((d) => d.kind === "audiooutput" && d.deviceId === id)
+    ) {
+      stop();
+      releaseKeys();
+      if (ctx) await ctx.suspend();
+      msg(
+        "選択した出力が見つからないため停止しました。ログから再接続してください",
+      );
+    } else msg("接続機器が変わりました。ログから出力先を変更できます");
+    if ($("speaker")) speakerPanel();
+  } catch (e) {
+    msg(e.message);
+  }
+}
+function speakerPanel() {
+  const select = $("speaker"),
+    button = $("chooseSpeaker"),
+    devices = navigator.mediaDevices;
+  select.replaceChildren(new Option("システム既定", ""));
+  function add(d) {
+    if (
+      d.deviceId &&
+      !Array.from(select.options).some((o) => o.value === d.deviceId)
+    )
+      select.add(
+        new Option(d.label || "出力 " + select.options.length, d.deviceId),
+      );
+  }
+  if (localStorage.outputId) {
+    add({ deviceId: localStorage.outputId, label: "前回の出力" });
+    select.value = localStorage.outputId;
+  }
+  select.onchange = () => {
+    $("playRate").value =
+      localStorage.getItem("outputRate:" + select.value) || "48000";
+  };
+  button.disabled = !devices?.selectAudioOutput;
+  button.onclick = async () => {
+    try {
+      const d = await devices.selectAudioOutput();
+      add(d);
+      select.value = d.deviceId;
+      select.onchange();
+    } catch (e) {
+      notice(e.message);
+    }
+  };
+  if (devices?.enumerateDevices && AudioContext.prototype.setSinkId)
+    devices
+      .enumerateDevices()
+      .then((list) => {
+        for (let d of list) if (d.kind === "audiooutput") add(d);
+      })
+      .catch((e) => msg(e.message));
+}
