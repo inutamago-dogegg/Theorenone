@@ -32,9 +32,9 @@ function safeAudioPlan(plan) {
     ),
   };
 }
-function bookmarks(mode, fn) {
+function bookmarks(mode, fn, database = "theorenone-bookmarks") {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("theorenone-bookmarks", 1);
+    const request = indexedDB.open(database, 1);
     request.onupgradeneeded = () =>
       request.result.createObjectStore("named", { keyPath: "id" });
     request.onerror = () => reject(request.error);

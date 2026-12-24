@@ -18,6 +18,14 @@ await page.waitForFunction(()=>$("notice").textContent.includes("試聴中"))
 await page.click("#stopSound")
 assert.equal(await page.evaluate(()=>src),source)
 }
+for(const mode of ["gain","pitch"]){
+await page.selectOption("#testFactor",mode)
+await page.click("#soundCandidate")
+await page.waitForFunction(()=>$("notice").textContent.includes("試聴中"))
+await page.click("#stopSound")
+assert.equal(await page.evaluate(()=>src),source)
+}
+await page.selectOption("#testFactor","voice")
 await page.click("#chooseSound")
 assert.equal(await page.evaluate(()=>tr.voice),1)
 await page.keyboard.press("Escape")
