@@ -162,6 +162,13 @@ $("file").onchange = async (e) => {
   if (!f) return;
   try {
     const name = f.name.replace(/\.[^.]+$/, "");
+    if (/\.(musicxml|xml)$/i.test(f.name)) {
+      setSong(await readMusicXML(f), name);
+      msg(
+        "MusicXML　音高・時刻・音価・強さ・固定拍子・テンポを読み込みました。譜面レイアウトと音色は対象外です",
+      );
+      return;
+    }
     if (/\.dawproject$/i.test(f.name)) {
       let text = await importDAW(f);
       setSong(text, name);

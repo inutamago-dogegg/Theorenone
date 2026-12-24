@@ -1,4 +1,4 @@
-const outputFormats = ["wav", "flac", "mp3", "ogg", "aiff"];
+const outputFormats = ["wav", "flac", "mp3", "ogg", "aiff", "aac", "m4a"];
 let lastBounce = null;
 function exportAudio(song, options) {
   if (lastBounce?.state === "running") throw Error("書き出し中です");
@@ -29,7 +29,7 @@ function exportAudio(song, options) {
   if (
     !Array.isArray(formats) ||
     !formats.length ||
-    formats.length > 5 ||
+    formats.length > outputFormats.length ||
     !formats.every((x) => outputFormats.includes(x))
   )
     throw Error("出力形式を確認してください");
