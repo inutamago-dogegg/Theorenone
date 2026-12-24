@@ -111,3 +111,13 @@ assert.throws(()=>make("sequence(rest(47185920),C4)"))
 assert.equal(make("parallel(rest(960),C4)").notes[0].start,0)
 }
 `,context)
+vm.runInContext(`
+{
+const f=scoreFunctions((ok,msg)=>assert(ok,msg))
+for(const line of ['enum Mode { Fixed, Free }','struct Item { label: String, value: Pitch, mode: Mode }','let item = Item("label", C4, Mode.Fixed)','let selected = filter([item], |v| v.mode == Mode.Fixed)','let read = |v| v.value'])assert(f.consume(line))
+assert.equal(f.expand('map(selected,read)').notes[0].pitch,60)
+assert.equal(f.expand('map(filter(selected, |x| x.label == "label"), |v| v.value)').notes.length,1)
+assert.throws(()=>f.expand('item.constructor'))
+assert.throws(()=>f.expand('Item(3,C4,Mode.Free).value'))
+}
+`,context)

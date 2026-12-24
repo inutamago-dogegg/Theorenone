@@ -1,6 +1,7 @@
 // Score expressions are evaluated in a bounded interpreter. No dynamic JS or host access.
 function scoreFunctions(check) {
-  const defs = new Map(),
+  const records = new Map(),
+    defs = new Map(),
     globals = new Map();
   let fuel = 100000,
     depth = 0;
@@ -92,7 +93,7 @@ function scoreFunctions(check) {
     );
     const tokens =
       code.match(
-        /[A-G][#b]?-?\d+\b|\d+(?:\.\d+)?(?:st|ms|Hz|dB)?|[A-Za-z_]\w*|==|!=|>=|<=|[^\s]/g,
+        /"(?:\\.|[^"\\])*"|[A-G][#b]?-?\d+\b|\d+(?:\.\d+)?(?:st|ms|Hz|dB)?|[A-Za-z_]\w*|==|!=|>=|<=|[^\s]/g,
       ) ?? [];
     let i = 0,
       nesting = 0;
@@ -122,6 +123,29 @@ function scoreFunctions(check) {
       return [values, kw];
     }
     function atom() {
+      if (take("|")) {
+        const param = tokens[i++];
+        check(/^[a-zA-Z_]\w*$/.test(param));
+        need("|");
+        const begin = i;
+        let level = 0;
+        while (i < tokens.length) {
+          const token = tokens[i];
+          if (!level && [",", "]", ")"].includes(token)) break;
+          if (token === "[" || token === "(") level++;
+          if (token === "]" || token === ")") level--;
+          i++;
+        }
+        check(begin < i);
+        fuel -= env.size + i - begin;
+        spend();
+        return {
+          type: "Function",
+          param,
+          body: tokens.slice(begin, i).join(" "),
+          scope: new Map(env),
+        };
+      }
       if (take("(")) {
         const v = expr();
         need(")");
@@ -134,6 +158,8 @@ function scoreFunctions(check) {
       }
       const token = tokens[i++];
       check(token, "式が途中です");
+      if (token.startsWith('"'))
+        return { type: "String", n: JSON.parse(token) };
       const pitch = /^([A-G][#b]?)(-?\d+)$/.exec(token);
       if (pitch)
         return scalar((+pitch[2] + 1) * 12 + pitchClass(pitch[1]), "Pitch");
@@ -147,7 +173,12 @@ function scoreFunctions(check) {
         );
       if (token === "true" || token === "false")
         return scalar(Number(token === "true"), "Bool");
-      if (take("(")) return call(token, ...args(")"));
+      if (take("(")) {
+        const [a, k] = args(")");
+        return env.get(token)?.type === "Function"
+          ? invoke(env.get(token), a, k)
+          : call(token, a, k);
+      }
       if (defs.has(token)) return { type: "Function", name: token };
       check(env.has(token), "未定義の変数　" + token);
       return env.get(token);
@@ -156,7 +187,14 @@ function scoreFunctions(check) {
       spend();
       check(++nesting <= 64, "式の入れ子が深すぎます");
       let x = atom();
-      while (take("[")) {
+      while (tokens[i] === "[" || tokens[i] === ".") {
+        if (take(".")) {
+          const key = tokens[i++];
+          check(x.fields?.has(key), "フィールドがありません　" + key);
+          x = x.fields.get(key);
+          continue;
+        }
+        need("[");
         let k = expr();
         need("]");
         check(
@@ -180,7 +218,28 @@ function scoreFunctions(check) {
     depth--;
     return value;
   }
+  function invoke(fn, args, kw) {
+    if (!fn.scope) return call(fn.name, args, kw);
+    check(args.length === 1 && !kw.size, "ラムダの引数は1個です");
+    fuel -= fn.scope.size;
+    spend();
+    return evaluate(fn.body, new Map(fn.scope).set(fn.param, args[0]));
+  }
   function call(name, args, kw) {
+    if (records.has(name)) {
+      const layout = records.get(name);
+      check(args.length + kw.size === layout.length);
+      const fields = new Map();
+      layout.forEach(([k, type], i) => {
+        const val = args[i] ?? kw.get(k);
+        check(
+          val && compatible(val, type),
+          "フィールドの型を確認してください　" + k,
+        );
+        fields.set(k, val);
+      });
+      return { type: name, fields };
+    }
     if (["event", "rest", "sequence", "parallel"].includes(name)) {
       const integer = (v, min, max) => {
         check(
@@ -282,7 +341,7 @@ function scoreFunctions(check) {
       );
       return items[name]((x) => {
         spend();
-        const value = call(fn.name, [x], new Map());
+        const value = invoke(fn, [x], new Map());
         if (name === "map") return value;
         check(value.type === "Bool", "filter の条件が真偽値ではありません");
         return !!value.n;
@@ -369,6 +428,44 @@ function scoreFunctions(check) {
       if (line.endsWith("{")) braces++;
       if (line === "}" && --braces === 0) current = null;
       else current.body.push(line);
+      return true;
+    }
+    const decl = /^(struct|enum) (\w+)\s*\{([^}]+)\}$/.exec(line);
+    if (decl) {
+      const [, kind, name, body] = decl;
+      check(
+        !records.has(name) &&
+          !globals.has(name) &&
+          !defs.has(name) &&
+          ![
+            "Bool",
+            "String",
+            "Pitch",
+            "Int",
+            "Float",
+            "Number",
+            "Function",
+            "Clip",
+            "List",
+            "Chord",
+          ].includes(name),
+      );
+      const fields = body.split(",").map((x) => x.trim().split(/\s*:\s*/));
+      check(
+        new Set(fields.map((x) => x[0])).size === fields.length &&
+          fields.every(
+            (x) =>
+              x.length === (kind === "enum" ? 1 : 2) &&
+              x.every((v) => /^[A-Za-z_]\w*$/.test(v)),
+          ),
+        "型の定義を確認してください",
+      );
+      if (kind === "struct") records.set(name, fields);
+      else
+        globals.set(name, {
+          type: "Enum",
+          fields: new Map(fields.map(([key], i) => [key, scalar(i, name)])),
+        });
       return true;
     }
     let m = /^fn (\w+)\s*\(([^)]*)\)\s*(?:->\s*(\w+)\s*)?\{$/.exec(line);
