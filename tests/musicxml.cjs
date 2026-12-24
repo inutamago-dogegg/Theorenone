@@ -12,6 +12,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    const signature=n=>[n.start,n.len,n.vel,n.pitch,n.track].join("/")
    const notes=s=>s.plan.notes.map(signature).sort()
    const tempos=s=>s.plan.tempos.map(t=>[t.tick,t.us])
+   const changed=parse(model.lines.join("\n").replace("meter 4/4","meter 4/4\nmeter_at 3840 6/8\nmeter_at 7170 3/4"))
+   const restored=parse(await readMusicXML(new Blob([writeMusicXML(changed)])))
+   if(changed.plan.meters.length!==2||JSON.stringify(restored.plan.meters)!==JSON.stringify(changed.plan.meters)||JSON.stringify(notes(restored))!==JSON.stringify(notes(changed)))throw Error("meter round trip")
    return [JSON.stringify(notes(model))===JSON.stringify(notes(next)),next.plan.end===model.plan.end,JSON.stringify(tempos(model))===JSON.stringify(tempos(next))]
  })
  console.log(check)

@@ -240,7 +240,7 @@ async function openProjectFile(f) {
     if (/\.(musicxml|xml)$/i.test(f.name)) {
       setSong(await readMusicXML(f), name);
       msg(
-        "MusicXML　音高・時刻・音価・強さ・固定拍子・テンポを読み込みました。譜面レイアウトと音色は対象外です",
+        "MusicXML　音高・時刻・音価・強さ・拍子変更・テンポを読み込みました。譜面レイアウトと音色は対象外です",
       );
       return;
     }
