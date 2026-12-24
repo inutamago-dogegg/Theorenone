@@ -155,6 +155,96 @@ function scoreDistance(a, b) {
     5
   );
 }
+function measuredVoices(groups, beats) {
+  const bar = beats * 960,
+    parts = [[], [], []];
+  for (const [i, g] of groups.entries()) {
+    if (g.symbol === "N.C.") continue;
+    if (!g.peaks) throw Error("コードを再推定してください");
+    const strongest = Math.max(...g.peaks.map((p) => p.level));
+    const measured = chord(g.symbol, "C", "close")
+      .map((p) => g.peaks[p % 12])
+      .filter((p) => p.level > strongest * 0.055)
+      .sort((a, b) => b.pitch - a.pitch);
+    for (const [j, p] of measured.entries()) {
+      const voice = j === 0 ? 0 : j === measured.length - 1 ? 2 : 1;
+      parts[voice].push({
+        pitch: p.pitch,
+        start: i * bar,
+        len: Math.round(bar * g.coverage),
+        vel: Math.round(90 * Math.sqrt(p.level / strongest)),
+      });
+    }
+  }
+  return parts;
+}
+async function referenceScore(harmony, beats, bank, picks, stillCurrent) {
+  const { groups, bpm, text } = harmony;
+  const parts = measuredVoices(groups, beats);
+  if (!parts.some((part) => part.length))
+    throw Error("和音を検出できませんでした");
+  const lines = [
+    "tempo " + bpm,
+    "meter " + beats + "/4",
+    "chords reference1 {",
+    "  " + text,
+    "}",
+  ];
+  const seconds = (tick) => (tick * 60) / (960 * bpm);
+  for (const [index, part] of parts.entries()) {
+    if (!part.length) continue;
+    const item = picks[index];
+    const name =
+      ["High", "Mid", "Low"][index] +
+      "_" +
+      item.name.replace(/[^a-zA-Z0-9]+/g, "_");
+    const notes = part.map((n) => [
+      seconds(n.start),
+      seconds(n.start + n.len),
+      n.pitch,
+      n.vel,
+    ]);
+    const duration = notes.at(-1)[1];
+    if (!stillCurrent()) throw Error("選択が変わりました");
+    const { id, peak, rms } = JSON.parse(
+      new TextDecoder().decode(
+        await request("sf2", {
+          id: bank.id,
+          bank: item.bank,
+          program: item.program,
+          notes,
+          duration,
+        }),
+      ),
+    );
+    if (!peak || !rms) throw Error(item.name + " の音域を確認してください");
+    const level = Math.round(
+      100 * Math.min(16, 0.34 / peak, [0.055, 0.052, 0.075][index] / rms),
+    );
+    lines.push(
+      "track " + name + " {",
+      '  instrument "Keys"',
+      "  mix 75 0 0 0",
+      "  vst sf2:" + item.bank + ":" + item.program + " " + bank.id + " " + id,
+      "  region " +
+        id +
+        " 0 0 " +
+        Math.round(duration * 44100) +
+        " 64 441 0 " +
+        level +
+        " 100 0",
+      "  clip part1 {",
+      "    bars " + groups.length,
+      ...part.map((n) => "    " + noteText(n)),
+      "  }",
+      "  at bar 1 use part1",
+      "}",
+    );
+  }
+  const source = lines.join("\n");
+  parse(source);
+  return source;
+}
 function referencePanel() {
   panel(
     "ライブラリ　/　参考区間と試聴",
@@ -175,7 +265,10 @@ function referencePanel() {
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
 <div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">Tap</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">テンポを適用</button></div>
 <div class="refLine"><button id="refGuess">コード推定</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">進行を追加</button></div>
-<div id="guessInfo"></div><details id="refFine"><summary>拍の調整・解析設定</summary>
+<div id="guessInfo"></div><details id="refBand"><summary>推定コードを楽器で鳴らす</summary>
+<div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
+<div class="bandVoices"><label>高音<select id="refHigh"></select></label><label>中音<select id="refMid"></select></label><label>低音<select id="refLow"></select></label></div>
+<div class="refLine"><button id="bandPlay" title="楽器で試聴" aria-label="楽器で試聴">▶</button><button id="bandStop" title="停止" aria-label="試聴停止">■</button><button id="bandEdit" class="hot">B案で開く</button><button id="bandSave">別の曲として保存</button></div></details><details id="refFine"><summary>拍の調整・解析設定</summary>
 <div class="refLine"><label>拍数 <input type="number" id="refBeats" min="1" max="12" value="4"></label><label>強拍 (0始まり) <input type="number" id="refAccent" min="0" max="11" value="0"></label><label>拍の開始 (秒) <input id="beatOffset" type="number" step="0.001" min="0" value="0"></label></div>
 <div class="refLine"><label>基準 MIDI <input type="number" id="refRoot"></label><select id="analysisMode"><option value="energy">音量変化</option><option value="transient">高域の変化</option></select><button id="resetEstimate">推定値に戻す</button></div><span id="estimates"></span><span id="correction"></span></details></div>
 <div id="balance" class="refPage" hidden><div class="refLine"><button id="compareA">A　参考曲</button><button id="compareB">B　制作中</button><select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select></div><output id="matchInfo"></output></div>
@@ -437,6 +530,8 @@ function referencePanel() {
   const stopSample = () => {
     compareTicket++;
     comparison = null;
+    bandJob++;
+    status.textContent = "";
     if ($("matchInfo")) {
       $("matchInfo").textContent = "";
       for (const id of ["compareA", "compareB"])
@@ -1224,7 +1319,8 @@ function referencePanel() {
     );
     list();
   });
-  run("refGuess", async () => {
+  run("refGuess", guessHarmony);
+  async function guessHarmony() {
     const [a, b] = range(),
       bpm = Number($("refTempo").value);
     if (!analysis || bpm < 30 || bpm > 300)
@@ -1277,7 +1373,151 @@ function referencePanel() {
     notice(
       "曲の拍子に合わせた長・短三和音の推定です。必要に応じて修正してください",
     );
-  });
+  }
+  const bankMenu = $("refBank"),
+    partsMenu = ["refHigh", "refMid", "refLow"].map($),
+    status = $("refBandStatus");
+  let cachedBand,
+    bandJob = 0;
+  function setVoices() {
+    const bank = bankMenu.selectedOptions[0]?.bank;
+    if (!bank) return;
+    for (const [i, menu] of partsMenu.entries()) {
+      menu.replaceChildren();
+      for (const [idx, item] of bank.presets.entries()) {
+        const opt = new Option(
+          item.name + " · " + item.bank + "/" + item.program,
+          idx,
+        );
+        menu.add(opt);
+        if (item.bank === 0 && item.program === [73, 71, 4][i])
+          menu.value = idx;
+      }
+    }
+  }
+  bankMenu.onchange = setVoices;
+  soundBanks()
+    .then((banks) => {
+      if (bankMenu !== $("refBank")) return;
+      for (const bank of banks) {
+        const option = new Option(bank.name || bank.id, bank.id);
+        option.bank = bank;
+        bankMenu.add(option);
+        if (bank.name === "GeneralUser GS") bankMenu.value = bank.id;
+      }
+      if (!banks.length)
+        status.textContent = "「音源」でSF2を読み込んでください";
+      setVoices();
+    })
+    .catch((e) => (status.textContent = e.message));
+  const stopBand = () => {
+    bandJob++;
+    stopSample();
+    status.textContent = "";
+  };
+  $("bandStop").onclick = stopBand;
+  for (const action of ["bandPlay", "bandSave", "bandEdit"])
+    $(action).onclick = async () => {
+      try {
+        if (action === "bandEdit" && original !== null)
+          throw Error("現在の比較を終了してから開いてください");
+        if (!analysis) throw Error("音源と区間を選んで再解析してください");
+        const bank = bankMenu.selectedOptions[0]?.bank;
+        if (!bank) throw Error("音源でSF2を読み込んでください");
+        const base = revision;
+        stopSample();
+        if (action === "bandPlay") unlock();
+        const ticket = ++bandJob,
+          origin = analysis;
+        const settings = () =>
+          [
+            bankMenu,
+            $("refTempo"),
+            $("refBeats"),
+            $("refAccent"),
+            $("beatOffset"),
+            ...partsMenu,
+          ]
+            .map((el) => el.value)
+            .join("/");
+        const signature = settings(),
+          valid = () =>
+            ticket === bandJob &&
+            origin === analysis &&
+            canvas === $("waveform") &&
+            signature === settings() &&
+            dialog.open;
+        if (
+          !cachedBand ||
+          cachedBand.origin !== origin ||
+          cachedBand.signature !== signature
+        ) {
+          status.textContent = "和音を解析中…";
+          await guessHarmony();
+          if (!valid()) return;
+          if ($("refHarmony").value !== origin.harmony.text)
+            throw Error("手修正した進行は「進行を追加」で取り込めます");
+          status.textContent = "楽器を準備中…";
+          const source = await referenceScore(
+            origin.harmony,
+            +$("refBeats").value,
+            bank,
+            partsMenu.map((m) => bank.presets[+m.value]),
+            valid,
+          );
+          if (!valid()) return;
+          cachedBand = { origin, signature, source };
+        }
+        if ($("refHarmony").value !== origin.harmony.text)
+          throw Error("手修正した進行は「進行を追加」で取り込めます");
+        const score = cachedBand.source;
+        status.textContent = origin.harmony.groups.length + " 小節";
+        if (action === "bandSave") {
+          download(
+            score,
+            ".theo",
+            fileName.replace(/\.[^.]+$/, "") + "_voices",
+          );
+          return;
+        }
+        if (action === "bandEdit") {
+          if (base !== revision || original !== null)
+            throw Error("曲が変わりました");
+          operate({
+            method: "propose",
+            base,
+            preview: true,
+            changes: [
+              {
+                line: 1,
+                before: src.split("\n"),
+                after: score.split("\n"),
+                purpose: "参考曲の和音を3声に分ける",
+              },
+            ],
+          });
+          seek(0);
+          finishPanelEdit();
+          return;
+        }
+        const clip = await ctx.decodeAudioData(
+          await request("wav", parse(score).plan),
+        );
+        if (!valid()) return;
+        const node = ctx.createBufferSource();
+        node.buffer = clip;
+        node.connect(monitor());
+        audition = node;
+        status.textContent = "試聴中";
+        node.onended = () => {
+          if (audition === node) audition = null;
+          if (ticket === bandJob) status.textContent = "";
+        };
+        node.start();
+      } catch (e) {
+        status.textContent = e.message;
+      }
+    };
   run("bringHarmony", () => {
     const text = $("refHarmony").value.trim();
     if (!text || /[{}\n\r]/.test(text)) throw Error("コードを入力してください");

@@ -34,3 +34,6 @@ $current = & $s | Out-String | ConvertFrom-Json
 
 For a constant tempo, seconds = bars × beats per bar × 60 / BPM when the beat units match. Check tempo changes and clip speed before reporting duration. The transport loop uses the selected placement. On explicit session end use -Action Disconnect for a connection opened through the UI. Keep separate user-owned MCP sessions intact.
 
+## Reference audio
+
+For authorized existing audio, use 参考曲 → 拍・コード → 推定コードを楽器で鳴らす. Confirm the actual file, selected range, tempo and downbeat first. Audition the measured chord reduction with installed SoundFont presets, then use B案で開く to compare against the whole current project. Do not discard a pending comparison. Use 別の曲として保存 while comparing. Report skipped voices and distinguish measured triads from a melody transcription. The .theo file references local frozen audio. After note edits rerender the affected track. Verify playback.side, playback.empty, playback.regions and playback.seconds.

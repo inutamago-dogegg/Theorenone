@@ -174,7 +174,8 @@ function estimateHarmony(left, right, { bar, offset }) {
   for (let pos = offset; pos < left.length && groups.length < 256; pos += bar) {
     const width = Math.min(left.length - pos, bar),
       n = Math.min(4096, Math.floor(width / 4)),
-      power = new Float64Array(12);
+      power = new Float64Array(12),
+      spectrum = new Float64Array(bins.length);
     if (n < 512) break;
     const data = new Float64Array(n);
     for (const center of [0.2, 0.5, 0.8]) {
@@ -202,7 +203,9 @@ function estimateHarmony(left, right, { bar, offset }) {
           b = a;
           a = v;
         }
-        power[i % 12] += Math.sqrt(Math.max(0, a * a + b * b - coeff * a * b));
+        const strength = Math.sqrt(Math.max(0, a * a + b * b - coeff * a * b));
+        power[i % 12] += strength;
+        spectrum[i] += strength;
       }
     }
     let best = 0,
@@ -222,8 +225,15 @@ function estimateHarmony(left, right, { bar, offset }) {
       }
     groups.push({
       start: Math.floor(pos),
+      coverage: width / bar,
       symbol: sum < 0.01 || best < 0.36 ? "N.C." : symbol,
       margin: best - second,
+      peaks: Array.from({ length: 12 }, (_, pc) => {
+        let peak = pc;
+        for (let j = pc + 12; j < spectrum.length; j += 12)
+          if (spectrum[j] > spectrum[peak]) peak = j;
+        return { pitch: peak + 36, level: spectrum[peak] };
+      }),
     });
   }
   return groups;

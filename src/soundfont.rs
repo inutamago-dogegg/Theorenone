@@ -124,6 +124,8 @@ pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
     };
     let mut output = hound::WavWriter::create(library::root().join(format!("{key}.wav")), spec)
         .map_err(|e| e.to_string())?;
+    let mut peak = 0.0_f32;
+    let mut energy = 0.0_f64;
     let mut position = 0;
     let (mut left, mut right) = ([0f32; 4096], [0f32; 4096]);
     let mut current = [0; 16];
@@ -133,6 +135,8 @@ pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
             synth.render(&mut left[..n], &mut right[..n]);
             for i in 0..n {
                 for x in [left[i], right[i]] {
+                    peak = peak.max(x.abs());
+                    energy += f64::from(x).powi(2);
                     output
                         .write_sample((x.clamp(-1., 1.) * 32767.) as i16)
                         .map_err(|e| e.to_string())?
@@ -164,5 +168,8 @@ pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
     output.finalize().map_err(|e| e.to_string())?;
-    Ok(json!({"id":key}).to_string().into_bytes())
+    let rms = (energy / (2 * position.max(1)) as f64).sqrt();
+    Ok(json!({"id":key,"peak":peak,"rms":rms})
+        .to_string()
+        .into_bytes())
 }
