@@ -25,6 +25,10 @@ node tests/fixtures.cjs
 
 Unity 6000.3.19f1 の専用プロジェクトで tests/unity/export.cjs の2本の無音ステムを取り込んだ。範囲は [113, 44213) で、どちらもステレオ、44,100 Hz、44,100フレーム。TheorenoneCheck.cs で同じ DSP 時刻への予約まで確認した。実機の音切れやループ境界の聴感は未検証。
 
+追加試験では tests/unity/game.cjs で layers.theo の先頭12秒を48 kHzに変換し、96,000フレームのイントロと480,000フレームのループに分けた。Unity 6000.3.19f1 の専用プロジェクトで tests/unity/GameCheck.cs を実行。16組を取り込み、ループ区間で信号のあるレイヤーは14本。分割後のミックスを連結して同じ12秒の一括出力と比較したところ、PCMの最大絶対差は0。32個のAudioSourceをイントロ開始とループ開始の2時刻に予約し、検査後に破棄した。スピーカーからの出音、継ぎ目の自然さ、連続再生のドリフトは対象外。
+
+再実行時は空の試験用フォルダを game.cjs の引数に渡し、出力した game.zip の内容と reference.wav を検証専用Unityプロジェクトの Assets/GameLayers に置く。GameCheck.cs を Assets/Editor に置き、バッチモードで GameCheck.Verify を実行するとプロジェクト直下に game-result.txt ができる。
+
 [DAWproject 公式リポジトリ](https://github.com/bitwig/dawproject) の Project.xsd で tests/exchange.cjs の出力例を検証。外部 DAW 独自の機器設定は対象外。Sonar は未アクティベートで会員プランの選択画面が開き、実機での読み込みは未検証。
 
 VST3 は Vital のパラメーター取得、状態復元と無音バッファの処理、Musio の情報取得を確認。隔離の回帰試験は異常終了後の記録を模擬する。実際の DLL 障害を誘発する試験や長時間の負荷試験は実施していない。
