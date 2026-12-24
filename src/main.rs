@@ -428,6 +428,7 @@ fn html() -> &'static [u8] {
         embed!("musicxml", "musicxml.js");
         embed!("exchange", "exchange.js");
         embed!("pattern", "pattern.js");
+        embed!("selection", "selection.js");
         embed!("commands", "commands.js");
         embed!("app", "app.js");
         text

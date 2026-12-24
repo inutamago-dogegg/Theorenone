@@ -74,6 +74,7 @@ function update(next, record = true) {
   if (original === null && src !== next) revision = crypto.randomUUID();
   if (original === null && src !== next)
     snapshot(src, $("title").value).catch((e) => msg(e.message));
+  noteGroup.clear();
   src = next;
   model = parsed;
   tick = Math.min(tick, model.plan.end);
@@ -109,6 +110,8 @@ click("compare", () => {
   msg("B を編集し、A と聴き比べてください");
 });
 function compare(a) {
+  noteGroup.clear();
+  selected = -1;
   showA = a;
   model = parse(a ? original : src);
   draw();
@@ -499,6 +502,7 @@ function mix(t, values) {
   replace(t.mix, ["mix", v.gain, v.pan, v.mute, v.solo].join(" "));
 }
 function select(i, j) {
+  noteGroup.clear();
   ti = i;
   pi = j;
   selected = -1;
@@ -760,6 +764,8 @@ function inspect() {
   }
   $("transform").disabled = !!p.section;
   click("transform", transformPanel);
+  const uses = tr.places.filter((q) => q.clip === c).length;
+  if (uses > 1) $("inspect").prepend("共有中　" + uses + " 配置に反映");
   click("sound", soundPanel);
   click("harmony", harmonyPanel);
   click("fx", fxPanel);
@@ -798,7 +804,11 @@ function inspect() {
   );
   if (n) {
     $("vel").onchange = (e) => reviseNote(n, { ...n, vel: e.target.value });
-    click("del", () => removeNote(n));
+    click("del", () =>
+      noteGroup.size > 1
+        ? batchNotes(selectedNotes(), () => null)
+        : removeNote(n),
+    );
   }
 }
 function unique() {
@@ -944,7 +954,7 @@ function piano(ruler) {
     .map(
       (n) =>
         '<div class="note ' +
-        ((n.key ?? n.row) === selected ? "sel" : "") +
+        (noteKey(n) === selected || noteGroup.has(noteKey(n)) ? "sel" : "") +
         '" data-row="' +
         (n.key ?? n.row) +
         '" style="left:' +
@@ -990,8 +1000,12 @@ function piano(ruler) {
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
+    if (e.shiftKey || e.ctrlKey) return toggleNote(n);
+    if (!noteGroup.has(noteKey(n))) {
+      noteGroup.clear();
+      g.querySelectorAll(".sel").forEach((x) => x.classList.remove("sel"));
+    }
     selected = n.key ?? n.row;
-    g.querySelector(".sel")?.classList.remove("sel");
     el.classList.add("sel");
     inspect();
     let resize = e.target.tagName === "I",
@@ -1019,7 +1033,14 @@ function piano(ruler) {
         n.len !== next.len ||
         n.pitch !== next.pitch
       )
-        reviseNote(n, next);
+        if (noteGroup.size > 1)
+          batchNotes(selectedNotes(), (x) => ({
+            ...x,
+            start: x.start + next.start - n.start,
+            pitch: x.pitch + next.pitch - n.pitch,
+            len: x.len + next.len - n.len,
+          }));
+        else reviseNote(n, next);
       preview(next.pitch, next.vel);
     };
     el.onpointercancel = draw;
@@ -1033,6 +1054,10 @@ document.onkeydown = (e) => {
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
   )
     return;
+  if (editKey(e)) {
+    e.preventDefault();
+    return;
+  }
   let id = shortcutTarget(e);
   if (id?.startsWith("workspace.")) {
     e.preventDefault();
