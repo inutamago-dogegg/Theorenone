@@ -82,20 +82,7 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         reason
     };
     let editor = args["action"] == "editor" || args["action"] == "effect";
-    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-    let folder = executable.parent().ok_or("実行フォルダを取得できません")?;
-    let local = folder.join(".venv/Scripts/python.exe");
-    let python = if local.exists() {
-        local
-    } else if folder
-        .parent()
-        .and_then(|p| p.file_name())
-        .is_some_and(|s| s == "target")
-    {
-        folder.join("../../.venv/Scripts/python.exe")
-    } else {
-        return Err("配布フォルダの Setup-VST.ps1 を実行してください".into());
-    };
+    let python = worker_python()?;
     let mut child = Command::new(python)
         .args(["-I", "-X", "utf8", "-c", include_str!("plugin.py")])
         .arg(&dir)
@@ -156,4 +143,27 @@ fn isolated_plugin_survives_restart_until_explicit_reset() {
     check_plugin(&dir, &json!({"action":"unblock","plugin":"failed.vst3"})).unwrap();
     assert!(check_plugin(&dir, &probe).is_ok());
     fs::remove_dir(dir).unwrap();
+}
+
+pub fn worker_python() -> Result<PathBuf, String> {
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let folder = executable.parent().ok_or("実行フォルダを取得できません")?;
+    let local = folder.join(".venv/Scripts/python.exe");
+    let python = if local.exists() {
+        local
+    } else if folder
+        .parent()
+        .and_then(|p| p.file_name())
+        .is_some_and(|s| s == "target")
+    {
+        folder.join("../../.venv/Scripts/python.exe")
+    } else {
+        return Err("配布フォルダの Setup-VST.ps1 を実行してください".into());
+    };
+    Ok(python)
+}
+
+pub fn allow_live(args: &Value) -> Result<(), String> {
+    check_plugin(&root(), args)?.ok_or("音源を選択してください")?;
+    Ok(())
 }

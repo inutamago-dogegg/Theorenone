@@ -6,6 +6,7 @@ mod import;
 mod library;
 mod media;
 mod mixer;
+mod native;
 mod sampler;
 mod synth;
 mod warp;
@@ -385,6 +386,9 @@ impl Plan {
 }
 
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if path.starts_with("/native/") {
+        return native::handle(path, data);
+    }
     if path == "/sf2" {
         return std::panic::catch_unwind(|| soundfont::handle(data))
             .map_err(|_| "SF2 読込でエラーが発生しました")?;
@@ -533,7 +537,8 @@ fn main() {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
                         }
                         _ => {
-                            if (path == "/sf2"
+                            if (path.starts_with("/native/")
+                                || path == "/sf2"
                                 || path.starts_with("/asset")
                                 || path.starts_with("/encode/")
                                 || path == "/plugin")
@@ -546,7 +551,7 @@ fn main() {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path == "/sf2" {
+                            let limit = if path == "/native/open" || path == "/sf2" {
                                 350000000
                             } else if path == "/asset" || path.starts_with("/encode/") {
                                 160000000
