@@ -10,8 +10,79 @@ function enableInstrument(v) {
 }
 async function prepareInstruments(plan) {
   const prepared = await renderVoices(plan);
-  if (!prepared.inserts?.some((chain) => chain.length)) return prepared;
-  return processInserts(prepared);
+
+  const mixed = prepared.inserts?.some((c) => c.length)
+    ? await processInserts(prepared)
+    : prepared;
+  if (["all", "source"].includes(safeMode)) return mixed;
+  const active = Object.entries(mixed.outputFx ?? {})
+    .map(([id, list]) => [+id, list.filter((x) => !x.bypass)])
+    .filter(([, c]) => c.length);
+  if (!active.length) return mixed;
+  let input = {
+    ...mixed,
+    original: "",
+    outputFx: {},
+    notes: mixed.notes.filter((n) => !n.frozen),
+  };
+  const groups = new Map(active);
+  const master = groups.get(0);
+  groups.delete(0);
+  if (groups.size) {
+    const byTrack = new Map(input.channels.map((c) => [c.track, c.bus]));
+    const members = new Map();
+    for (const { track } of [...input.notes, ...input.regions]) {
+      const bus = byTrack.get(track),
+        key = groups.has(bus) ? bus : 0;
+      if (!members.has(key)) members.set(key, new Set());
+      members.get(key).add(track);
+    }
+    const regions = [];
+    for (const [id, set] of members) {
+      const channels = input.channels.filter((c) => set.has(c.track));
+      const keys = new Set(
+        channels
+          .map((c) => c.sidechain)
+          .filter((t) => t != null && !set.has(t)),
+      );
+      for (const track of keys)
+        channels.push({
+          track,
+          lowpass: 22000,
+          drive: 0,
+          send: 0,
+          delay: 0,
+          mono: false,
+          invert: false,
+          bus_gain: 0,
+          automation: [],
+        });
+      const pick = (n) => set.has(n.track) || keys.has(n.track);
+      regions.push(
+        await renderFx(
+          {
+            ...input,
+            channels,
+            notes: input.notes.filter(pick),
+            regions: input.regions.filter(pick),
+            zones: input.zones.filter(pick),
+          },
+          groups.get(id) ?? [],
+          set.values().next().value,
+        ),
+      );
+    }
+    input = { ...input, channels: [], notes: [], regions, zones: [] };
+  }
+  if (master && (input.notes.length || input.regions.length))
+    input = {
+      ...input,
+      channels: [],
+      notes: [],
+      zones: [],
+      regions: [await renderFx(input, master, 0)],
+    };
+  return input;
 }
 async function renderVoices(plan) {
   if (!plan.instruments?.some(Boolean)) return plan;
@@ -128,7 +199,7 @@ function instrumentActions(target, detach, current) {
         edit((lines) => {
           detach(lines);
           lines.splice(
-            target.end,
+            prefix ? l.length : target.end,
             0,
             "  vst " + encodeURIComponent(v.plugin) + " " + v.state + " -",
           );
@@ -279,66 +350,85 @@ async function processInserts(plan) {
       inserts: [],
       instruments: [],
     };
-    const cacheKey = JSON.stringify([input, chain.map(stateKey)]);
-    let task = insertCache.get(cacheKey);
-    if (!task) {
-      task = (async () => {
-        const pcm = await request("strip", input);
-        const frames = (pcm.byteLength - 44) / 4;
-        const res = await fetch("/asset", { method: "POST", body: pcm });
-        if (!res.ok) throw Error(await res.text());
-        let id = await res.text();
-        for (const v of chain) {
-          const step = await plugin(
-            v.native
-              ? {
-                  action: "processor",
-                  kind: v.plugin,
-                  value: v.state,
-                  source: id,
-                }
-              : {
-                  action: "insert",
-                  plugin: v.plugin,
-                  state: v.state,
-                  source: id,
-                },
-          );
-          if (step.result.frames !== frames)
-            throw Error("FX 処理前後の長さが異なります");
-          insertLatencies.set(v.state, step.result.latency);
-          id = step.id;
-        }
-        return {
-          id,
-          length: frames,
-          offset: 0,
-          start: 0,
-          track,
-          gain: 1,
-          pan: 0,
-        };
-      })();
-      insertCache.set(cacheKey, task);
-      if (insertCache.size > 16)
-        insertCache.delete(insertCache.keys().next().value);
-    }
-    try {
-      const rendered = await task;
-      next.notes = next.notes.filter((n) => !onTrack(n));
-      next.regions = next.regions.filter((n) => !onTrack(n));
-      next.regions.push(rendered);
-    } catch (e) {
-      insertCache.delete(cacheKey);
-      throw e;
-    }
+    const rendered = await renderFx(input, chain, track);
+    next.notes = next.notes.filter((n) => !onTrack(n));
+    next.regions = next.regions.filter((n) => !onTrack(n));
+    next.regions.push(rendered);
   }
   return next;
 }
+async function renderFx(input, chain, track) {
+  if (chain.some((v) => !v.native && !enabledStates.has(stateKey(v))))
+    throw Error("音源・素材から出力 FX を有効化してください");
+  const cacheKey = JSON.stringify([track, input, chain.map(stateKey)]);
+  let task = insertCache.get(cacheKey);
+  if (!task) {
+    task = (async () => {
+      const pcm = await request("strip", input);
+      const frames = (pcm.byteLength - 44) / 4;
+      const res = await fetch("/asset", { method: "POST", body: pcm });
+      if (!res.ok) throw Error(await res.text());
+      let id = await res.text();
+      for (const v of chain) {
+        const step = await plugin(
+          v.native
+            ? {
+                action: "processor",
+                kind: v.plugin,
+                value: v.state,
+                source: id,
+              }
+            : {
+                action: "insert",
+                plugin: v.plugin,
+                state: v.state,
+                source: id,
+              },
+        );
+        if (step.result.frames !== frames)
+          throw Error("FX 処理前後の長さが異なります");
+        insertLatencies.set(v.state, step.result.latency);
+        id = step.id;
+      }
+      return {
+        id,
+        length: frames,
+        offset: 0,
+        start: 0,
+        track,
+        gain: 1,
+        pan: 0,
+      };
+    })();
+    insertCache.set(cacheKey, task);
+    if (insertCache.size > 16)
+      insertCache.delete(insertCache.keys().next().value);
+  }
+  try {
+    return await task;
+  } catch (e) {
+    insertCache.delete(cacheKey);
+    throw e;
+  }
+}
+let fxDestination = -1;
 function insertPanel(target, current, select) {
-  const rows = target.inserts ?? [],
+  const menu = $("fxTarget");
+  for (let id = -1; id <= 32; id++)
+    menu.add(new Option(id < 0 ? "トラック" : id ? "Bus " + id : "Master", id));
+  menu.value = fxDestination;
+  menu.onchange = () => {
+    fxDestination = +menu.value;
+    soundPanel();
+  };
+  const prefix = fxDestination < 0 ? "" : "output_fx " + fxDestination + " ";
+  const rows =
+      (fxDestination < 0
+        ? target.inserts
+        : model.plan.outputFx[fxDestination]) ?? [],
     holder = $("insertList");
   const line = (v) =>
+    prefix +
     [
       v.native ? "processor" : "insert",
       encodeURIComponent(v.plugin),
@@ -365,7 +455,10 @@ function insertPanel(target, current, select) {
       enableInstrument(entry);
       insertLatencies.set(entry.state, step.result.latency);
       if (v) replace(v.row, line(entry));
-      else edit((l) => l.splice(target.end, 0, "  " + line(entry)));
+      else
+        edit((l) =>
+          l.splice(prefix ? l.length : target.end, 0, "  " + line(entry)),
+        );
       soundPanel();
     } catch (e) {
       notice(e.message);
@@ -386,7 +479,7 @@ function insertPanel(target, current, select) {
         l.splice(
           target.end,
           0,
-          "  processor " + kind.value + " " + value.value + " 0",
+          "  " + prefix + "processor " + kind.value + " " + value.value + " 0",
         ),
       );
       soundPanel();

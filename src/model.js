@@ -59,6 +59,35 @@ function parse(source) {
     );
     return n;
   }
+  function addFx(t, a) {
+    if (a[0] === "processor" && a.length === 4) {
+      check(
+        ["limiter", "gain"].includes(a[1]) && (t.inserts?.length ?? 0) < 16,
+      );
+      (t.inserts ??= []).push({
+        native: true,
+        plugin: a[1],
+        state: num(a[2], -48, a[1] === "gain" ? 18 : 0),
+        bypass: !!num(a[3], 0, 1),
+        row,
+      });
+    } else if (a[0] === "insert" && a.length === 4) {
+      const plugin = decodeURIComponent(a[1]);
+      check(
+        plugin.toLowerCase().endsWith(".vst3") &&
+          plugin.length <= 256 &&
+          /^[a-f0-9]{32}$/.test(a[2]) &&
+          (t.inserts?.length ?? 0) < 16,
+      );
+      (t.inserts ??= []).push({
+        plugin,
+        state: a[2],
+        bypass: !!num(a[3], 0, 1),
+        row,
+      });
+    } else check(false);
+  }
+  const outputFx = {};
   const functions = scoreFunctions(check);
   for (; row < lines.length; row++) {
     let raw = lines[row],
@@ -548,31 +577,8 @@ function parse(source) {
           stretch: num(a[9] ?? 100, 25, 400),
           shift: num(a[10] ?? 0, -24, 24),
         });
-      } else if (a[0] === "processor" && a.length === 4) {
-        check(
-          ["limiter", "gain"].includes(a[1]) && (t.inserts?.length ?? 0) < 16,
-        );
-        (t.inserts ??= []).push({
-          native: true,
-          plugin: a[1],
-          state: num(a[2], -48, a[1] === "gain" ? 18 : 0),
-          bypass: !!num(a[3], 0, 1),
-          row,
-        });
-      } else if (a[0] === "insert" && a.length === 4) {
-        const plugin = decodeURIComponent(a[1]);
-        check(
-          plugin.toLowerCase().endsWith(".vst3") &&
-            plugin.length <= 256 &&
-            /^[a-f0-9]{32}$/.test(a[2]) &&
-            (t.inserts?.length ?? 0) < 16,
-        );
-        (t.inserts ??= []).push({
-          plugin,
-          state: a[2],
-          bypass: !!num(a[3], 0, 1),
-          row,
-        });
+      } else if (["processor", "insert"].includes(a[0])) {
+        addFx(t, a);
       } else if (a[0] === "vst_point" && a.length === 5) {
         const id = decodeURIComponent(a[1]),
           param = decodeURIComponent(a[2]);
@@ -629,6 +635,9 @@ function parse(source) {
       check(!hasMeter);
       hasMeter = true;
       beats = num(m[1], 1, 12);
+    } else if (a[0] === "output_fx") {
+      const id = num(a[1], 0, 32);
+      addFx((outputFx[id] ??= {}), a.slice(2));
     } else if ((m = /^bus (\d+) (\d+) ([01])$/.exec(line))) {
       let id = num(m[1], 1, 32);
       check(!buses.has(id), "バス番号が重複しています");
@@ -798,6 +807,9 @@ function parse(source) {
         t.vst
           ? { ...t.vst, channel: t.midiChannel ?? 0, parameters: t.parameters }
           : null,
+      ),
+      outputFx: Object.fromEntries(
+        Object.entries(outputFx).map(([k, v]) => [k, v.inserts]),
       ),
       inserts: tracks.map((t) => t.inserts ?? []),
       freezes: tracks.map((t) => t.vst?.freeze ?? null),
