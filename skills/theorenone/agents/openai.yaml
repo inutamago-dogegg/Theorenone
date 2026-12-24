@@ -1,0 +1,4 @@
+interface:
+  display_name: "Theorenone"
+  short_description: "Theorenone で選択中の曲を確認し、変更案を比較する"
+  default_prompt: "$theorenone で開いている曲を確認して、変更案を比較したい。"
