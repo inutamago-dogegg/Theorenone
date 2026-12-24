@@ -671,6 +671,10 @@ function voicePalette(target, current, index) {
       throw Error("登録内容が不正です");
     lines.splice(target.end, 0, ...body.map((line) => "  " + line));
   }
+  $("testFactor").onchange = () => {
+    $("chooseSound").disabled = $("testFactor").value !== "voice";
+    stopPalette();
+  };
   action("chooseSound", () => {
     const item = pick();
     stopPalette();
@@ -684,7 +688,15 @@ function voicePalette(target, current, index) {
       unlock();
       const job = ticket,
         lines = model.lines.slice();
-      if (id === "soundCandidate") apply(lines, pick());
+      const factor =
+        id === "soundCandidate" ? $("testFactor").value : "original";
+      const amount = +$("testAmount").value;
+      if (factor === "voice") apply(lines, pick());
+      if (
+        ["pitch", "gain"].includes(factor) &&
+        (!$("testAmount").value || !$("testAmount").checkValidity())
+      )
+        throw Error("比較値を確認してください");
       const plan = parse(lines.join("\n")).plan;
       const { start, stop: end } = p;
       if (
@@ -697,9 +709,17 @@ function voicePalette(target, current, index) {
         );
       const tm = timeline(plan),
         to = Math.min(end, Math.ceil(tm.tick(tm.seconds(start) + 30)));
+      const notes = plan.notes.filter((n) => n.track === index);
+      if (factor === "pitch") {
+        for (const n of notes) {
+          if (n.frozen) throw Error("音域の比較にはフリーズを解除してください");
+          n.pitch += amount;
+          if (n.pitch < 0 || n.pitch > 127) throw Error("音域を超えています");
+        }
+      }
       const wav = await request("audio/" + start + "/" + to, {
         ...plan,
-        notes: plan.notes.filter((n) => n.track === index),
+        notes,
         regions: plan.regions.filter(
           (r) => r.track === index && r.id === plan.freezes[index],
         ),
@@ -711,7 +731,9 @@ function voicePalette(target, current, index) {
       current();
       node = ctx.createBufferSource();
       node.buffer = audio;
-      node.connect(outputNode());
+      const level = ctx.createGain();
+      level.gain.value = factor === "gain" ? 10 ** (amount / 20) : 1;
+      node.connect(level).connect(outputNode());
       node.start();
       notice((id === "soundCandidate" ? "候補" : "現在の音色") + "を試聴中");
     });

@@ -119,7 +119,7 @@ function referencePanel() {
  <button id="saveRef">区間登録</button></div>
  <div class="panel"><button id="refGuess">コード推定</button><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div><p id="guessInfo"></p><input id="refHarmony" style="width:70%" placeholder="小節ごとに | で区切る"><button id="bringHarmony">進行だけを追加</button>
  <hr><h3>制作メモと好み</h3>
- <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><button id="addPref">現在のミックスと記録</button></div>
+ <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
  <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
  <div id="recommendations"></div><div id="prefs"></div>`,
   );
@@ -353,6 +353,8 @@ function referencePanel() {
       results.textContent =
         "使用可能な明言と設定の組み合わせがありません。仮説・否定・反例は推薦に使用しません。";
   });
+  const archive = (mode, fn) =>
+    bookmarks(mode, fn, "theorenone-preference-scores");
   function prefs() {
     $("recommendations").replaceChildren();
     $("prefs").replaceChildren();
@@ -365,6 +367,39 @@ function referencePanel() {
       input.value = r.text;
       input.size = 35;
       line.append(r.kind + " ・ " + r.source + "　", input);
+      if (r.archived) {
+        const listen = document.createElement("button");
+        listen.textContent = "記録時の曲を試聴";
+        listen.onclick = async () => {
+          try {
+            stopSample();
+            stop();
+            unlock();
+            const id = compareTicket;
+            const record = await archive("readonly", (s) => s.get(r.uuid));
+            if (!record) throw Error("記録時の版がありません");
+            const plan = parse(record.text).plan;
+            const tm = timeline(plan),
+              from = record.start,
+              to = Math.min(
+                plan.end,
+                Math.ceil(tm.tick(tm.seconds(from) + 30)),
+              );
+            const audio = await ctx.decodeAudioData(
+              await request("audio/" + from + "/" + to, plan),
+            );
+            if (id !== compareTicket || canvas !== $("waveform")) return;
+            audition = ctx.createBufferSource();
+            audition.buffer = audio;
+            audition.connect(outputNode());
+            audition.start();
+            notice("記録時の曲を試聴中　" + r.project);
+          } catch (e) {
+            notice(e.message);
+          }
+        };
+        line.append(listen);
+      }
       for (let action of ["修正", "明言に変更", "否定", "削除"]) {
         let b = document.createElement("button");
         b.textContent = action;
@@ -372,10 +407,19 @@ function referencePanel() {
           r.text = input.value;
           if (action === "否定") r.kind = "否定";
           if (action === "明言に変更") r.kind = "本人の明言";
-          saveList(
-            "preferences",
-            rows.filter((x) => action !== "削除" || x !== r),
-          );
+          if (
+            saveList(
+              "preferences",
+              rows.filter((x) => action !== "削除" || x !== r),
+            ) &&
+            action === "削除" &&
+            r.archived
+          ) {
+            stopSample();
+            archive("readwrite", (s) => s.delete(r.uuid)).catch((e) =>
+              notice(e.message),
+            );
+          }
           prefs();
         };
         line.append(b);
@@ -384,24 +428,35 @@ function referencePanel() {
     }
   }
   prefs();
-  click("addPref", () => {
+  click("addPref", async () => {
     if (!$("pref").value.trim()) return;
-    saveList("preferences", [
-      {
-        kind: $("kind").value,
-        uuid: crypto.randomUUID(),
-        mix: readMix(tr),
-        voice: tr.voice,
-        bpm: model.plan.bpm,
-        text: $("pref").value,
-        project: $("title").value,
-        at: Date.now(),
-        source: fileName
-          ? fileName + " " + $("refStart").value + "–" + $("refEnd").value + "s"
-          : $("title").value,
-      },
-      ...getList("preferences"),
-    ]);
+    const archived = $("rememberScore").checked,
+      record = { id: crypto.randomUUID(), text: src, start: p.start };
+    const item = {
+      archived,
+      kind: $("kind").value,
+      uuid: record.id,
+      mix: readMix(tr),
+      voice: tr.voice,
+      bpm: model.plan.bpm,
+      text: $("pref").value,
+      project: $("title").value,
+      at: Date.now(),
+      source: fileName
+        ? fileName + " " + $("refStart").value + "–" + $("refEnd").value + "s"
+        : $("title").value,
+    };
+    try {
+      if (archived) await archive("readwrite", (s) => s.put(record));
+      if (!saveList("preferences", [item, ...getList("preferences")])) {
+        if (archived) await archive("readwrite", (s) => s.delete(record.id));
+        return;
+      }
+    } catch (e) {
+      notice(e.message);
+      return;
+    }
+    if (canvas !== $("waveform")) return;
     $("pref").value = "";
     prefs();
   });
