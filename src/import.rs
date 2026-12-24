@@ -12,9 +12,31 @@ struct Event {
 }
 
 pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    read_sequence(bytes, None)
+}
+pub fn read_sequence(bytes: &[u8], sequence: Option<usize>) -> Result<Vec<u8>, String> {
     let smf = Smf::parse(bytes).map_err(|_| "MIDI ファイルを読み取れません")?;
     if smf.header.format == Format::Sequential {
-        return Err("独立シーケンス形式には未対応です".into());
+        let Some(i) = sequence else {
+            let sequences:Vec<_>=smf.tracks.iter().enumerate().map(|(i,t)|{
+let name=t.iter().find_map(|e|if let Kind::Meta(Meta::TrackName(name))=e.kind{Some(String::from_utf8_lossy(name).into_owned())}else{None});
+let notes=t.iter().filter(|e|matches!(e.kind,Kind::Midi{message:Msg::NoteOn{vel,..},..} if vel.as_int()>0)).count();
+serde_json::json!({"index":i,"name":name,"notes":notes})
+}).collect();
+            return Ok(serde_json::json!({"sequences":sequences})
+                .to_string()
+                .into_bytes());
+        };
+        let mut single = Smf::new(midly::Header::new(Format::SingleTrack, smf.header.timing));
+        single.tracks.push(
+            smf.tracks
+                .into_iter()
+                .nth(i)
+                .ok_or("シーケンス番号が不正です")?,
+        );
+        let mut data = vec![];
+        single.write_std(&mut data).map_err(|e| e.to_string())?;
+        return read(&data);
     }
     let Timing::Metrical(ppq) = smf.header.timing else {
         return Err("SMPTE 時間には未対応です".into());

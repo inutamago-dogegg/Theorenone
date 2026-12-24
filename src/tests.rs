@@ -169,3 +169,26 @@ fn timbres_seek_without_phase_reset() {
         prev = whole;
     }
 }
+
+#[test]
+fn independent_midi_sequences_are_not_layered() {
+    let mut a = fixture();
+    let mut b = fixture();
+    a.bpm = 90;
+    b.bpm = 150;
+    let x = a.single_track().unwrap();
+    let y = b.single_track().unwrap();
+    let mut songs = Smf::parse(&x).unwrap();
+    songs.header.format = midly::Format::Sequential;
+    songs.tracks.extend(Smf::parse(&y).unwrap().tracks);
+    let mut bytes = vec![];
+    songs.write_std(&mut bytes).unwrap();
+    let menu: serde_json::Value = serde_json::from_slice(&import::read(&bytes).unwrap()).unwrap();
+    assert_eq!(menu["sequences"].as_array().unwrap().len(), 2);
+    for (i, bpm) in [90, 150].into_iter().enumerate() {
+        let doc: serde_json::Value =
+            serde_json::from_slice(&import::read_sequence(&bytes, Some(i)).unwrap()).unwrap();
+        assert_eq!(doc["bpm"], bpm);
+    }
+    assert!(import::read_sequence(&bytes, Some(2)).is_err());
+}
