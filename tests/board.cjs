@@ -27,13 +27,24 @@ const { chromium } = require("playwright"),
     await p.click(".boardGrid>details:first-child>summary");
 
     await p.click(".boardGrid>details:nth-child(2) .zoomTile");
-    assert.equal(await p.locator(".boardGrid>details:visible").count(),1)
+    assert.equal(await p.locator(".boardGrid>details:visible").count(), 1);
     await p.click(".maxTile .zoomTile");
-    const [popup]=await Promise.all([p.waitForEvent("popup"),p.click(".boardGrid>details:nth-child(2) .popTile")]);
+    const [popup] = await Promise.all([
+      p.waitForEvent("popup"),
+      p.click(".boardGrid>details:nth-child(2) .popTile"),
+    ]);
     assert(await popup.locator(".tileBody").isVisible());
     await p.click(".boardGrid>details:nth-child(2) .popTile");
-    await p.dragAndDrop(".boardGrid>details:nth-child(2)>summary",".boardGrid>details:nth-child(3)>summary");
-    assert.equal(await p.locator(".boardGrid>details:nth-child(2)").getAttribute("data-name"),"ミキサー")
+    await p.dragAndDrop(
+      ".boardGrid>details:nth-child(2)>summary",
+      ".boardGrid>details:nth-child(3)>summary",
+    );
+    assert.equal(
+      await p
+        .locator(".boardGrid>details:nth-child(2)")
+        .getAttribute("data-name"),
+      "ミキサー",
+    );
     await p.click("#dualCode");
     assert(await p.isVisible("#editor"));
     await p.selectOption("#workspace", "Arrange");
@@ -43,13 +54,20 @@ const { chromium } = require("playwright"),
     assert.equal(await p.locator(".boardGrid>details[open]").count(), 12);
     assert.deepEqual(errors, []);
 
-    assert.equal(await p.locator(".boardGrid>details:nth-child(2)").getAttribute("data-name"),"ミキサー")
-    await p.evaluate(()=>revealTile("和声"))
-    assert.equal(await p.locator(".boardGrid>details[open]").count(),13);
-    await p.evaluate(()=>update(blank+"\n"+trackText("Another")));
-    await p.selectOption("#boardTrack","1,0")
-    await p.waitForFunction(()=>$("tile-和声").previousElementSibling.textContent.includes("Another"))
-    assert.equal(await p.evaluate(()=>tr.name),"Another")
+    assert.equal(
+      await p
+        .locator(".boardGrid>details:nth-child(2)")
+        .getAttribute("data-name"),
+      "ミキサー",
+    );
+    await p.evaluate(() => revealTile("和声"));
+    assert.equal(await p.locator(".boardGrid>details[open]").count(), 13);
+    await p.evaluate(() => update(blank + "\n" + trackText("Another")));
+    await p.selectOption("#boardTrack", "1,0");
+    await p.waitForFunction(() =>
+      $("tile-和声").previousElementSibling.textContent.includes("Another"),
+    );
+    assert.equal(await p.evaluate(() => tr.name), "Another");
     console.log("panel grid OK");
   } finally {
     await b.close();
