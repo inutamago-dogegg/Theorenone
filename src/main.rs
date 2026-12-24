@@ -1,0 +1,230 @@
+use midly::{MetaMessage as Meta, MidiMessage as Msg, Smf, TrackEvent, TrackEventKind as Kind};
+use serde::Deserialize;
+use std::io::{Cursor, Read};
+use tiny_http::{Header, Response, Server};
+
+#[derive(Deserialize)]
+struct Note {
+    start: u32,
+    len: u32,
+    pitch: u8,
+    vel: u8,
+    track: u8,
+    voice: u8,
+    gain: f32,
+    pan: f32,
+}
+#[derive(Deserialize)]
+struct Plan {
+    bpm: u32,
+    beats: u8,
+    end: u32,
+    notes: Vec<Note>,
+}
+impl Plan {
+    fn valid(&self) -> bool {
+        (30..=300).contains(&self.bpm)
+            && (1..=12).contains(&self.beats)
+            && self.end <= 20_000_000
+            && self.notes.len() <= 100000
+            && self.notes.iter().all(|n| {
+                n.start <= self.end
+                    && n.len > 0
+                    && n.len <= 20_000_000
+                    && n.vel <= 127
+                    && n.pitch <= 127
+                    && n.pan.abs() <= 1.
+                    && (0.0..=2.0).contains(&n.gain)
+            })
+    }
+    fn midi(&self) -> Vec<u8> {
+        let mut smf = Smf::new(midly::Header::new(
+            midly::Format::Parallel,
+            midly::Timing::Metrical(960.into()),
+        ));
+        let track = |mut events: Vec<(u32, Kind<'static>)>| {
+            events.push((self.end, Kind::Meta(Meta::EndOfTrack)));
+            events.sort_by_key(|e| e.0);
+            let mut last = 0;
+            events
+                .into_iter()
+                .map(|(t, kind)| {
+                    let delta = (t - last).into();
+                    last = t;
+                    TrackEvent { delta, kind }
+                })
+                .collect()
+        };
+        smf.tracks.push(track(vec![
+            (0, Kind::Meta(Meta::Tempo((60000000 / self.bpm).into()))),
+            (0, Kind::Meta(Meta::TimeSignature(self.beats, 2, 24, 8))),
+        ]));
+        for id in 0..=self.notes.iter().map(|n| n.track).max().unwrap_or(0) {
+            let mut events = vec![];
+            for n in self.notes.iter().filter(|n| n.track == id) {
+                let msg = |message| Kind::Midi {
+                    channel: (id % 16).into(),
+                    message,
+                };
+                events.push((
+                    n.start + n.len,
+                    msg(Msg::NoteOff {
+                        key: n.pitch.into(),
+                        vel: 0.into(),
+                    }),
+                ));
+                events.push((
+                    n.start,
+                    msg(Msg::NoteOn {
+                        key: n.pitch.into(),
+                        vel: n.vel.into(),
+                    }),
+                ));
+            }
+            if !events.is_empty() {
+                smf.tracks.push(track(events))
+            }
+        }
+        let mut out = vec![];
+        smf.write_std(&mut out).unwrap();
+        out
+    }
+    fn wav(&self, from: u32, to: u32) -> Result<Vec<u8>, String> {
+        const RATE: u32 = 44100;
+        let sample = |t: u32| (t as u64 * 60 * RATE as u64 / (self.bpm as u64 * 960)) as usize;
+        let a = sample(from);
+        let b = sample(to);
+        if b <= a || b - a > RATE as usize * 900 {
+            return Err("書き出し範囲は15分以内にしてください".into());
+        }
+        let mut out = Cursor::new(vec![]);
+        let mut writer = hound::WavWriter::new(
+            &mut out,
+            hound::WavSpec {
+                channels: 2,
+                sample_rate: RATE,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            },
+        )
+        .unwrap();
+        let mut active = vec![];
+        let mut notes: Vec<_> = self
+            .notes
+            .iter()
+            .map(|n| {
+                let omega = std::f64::consts::TAU * 440. * 2f64.powf((n.pitch as f64 - 69.) / 12.)
+                    / RATE as f64;
+                (sample(n.start), sample(n.start + n.len), omega, n)
+            })
+            .collect();
+        notes.sort_by_key(|n| n.0);
+        let mut queue = notes.into_iter().peekable();
+        let mut work = 0;
+        for base in (a..b).step_by(2048) {
+            let stop = b.min(base + 2048);
+            let mut buf = [[0f32; 2]; 2048];
+            while queue.peek().is_some_and(|n| n.0 < stop) {
+                active.push(queue.next().unwrap())
+            }
+            active.retain(|n| n.1 > base);
+            for &(start, end, w, n) in &active {
+                let gain = n.gain * n.vel as f32 / 127. * 0.21;
+                let l = gain * (1. - n.pan).sqrt();
+                let r = gain * (1. + n.pan).sqrt();
+                let range = base.max(start)..stop.min(end);
+                work += range.len();
+                if work > 500_000_000 {
+                    return Err("音数が多すぎます。トラックを分けてください".into());
+                }
+                for i in range {
+                    let x = (i - start) as f64 * w;
+                    let t = (i - start) as f32 / RATE as f32;
+                    let wave = match n.voice {
+                        1 => x.sin() as f32,
+                        2 => {
+                            ((x.sin() + 0.32 * (3. * x).sin() + 0.16 * (5. * x).sin()) as f32)
+                                * (t * 6.).min(1.)
+                        }
+                        3 => (x.sin() + 0.5 * (2. * x).sin()) as f32,
+                        _ => {
+                            (x.sin() as f32 + 0.38 * (2. * x).sin() as f32 * (-4. * t).exp())
+                                * (-2.3 * t).exp()
+                        }
+                    };
+                    let v = wave * (t * 240.).min(1.) * ((end - i) as f32 / 800.).min(1.);
+                    buf[i - base][0] += l * v;
+                    buf[i - base][1] += r * v;
+                }
+            }
+            for &v in buf[..stop - base].iter().flatten() {
+                writer.write_sample((v.tanh() * 32767.) as i16).unwrap()
+            }
+        }
+        writer.finalize().unwrap();
+        Ok(out.into_inner())
+    }
+}
+
+fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    let p: Plan = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    if !p.valid() {
+        return Err("演奏データが範囲外です".into());
+    }
+    match path {
+        "/midi" => Ok(p.midi()),
+        "/wav" => p.wav(0, p.end),
+        _ => {
+            let mut parts = path.split('/');
+            if parts.nth(1) != Some("audio") {
+                return Err("unknown route".into());
+            }
+            let mut tick = || parts.next().and_then(|s| s.parse().ok()).ok_or("tick");
+            p.wav(tick()?, tick()?)
+        }
+    }
+}
+fn main() {
+    let host = "127.0.0.1:17846";
+    let server = Server::http(host).expect("ポート17846を使用中です");
+    println!("Theorenone   http://{host}");
+    if !std::env::args().any(|s| s == "--headless") {
+        let _ = std::process::Command::new("explorer.exe")
+            .arg(format!("http://{host}"))
+            .spawn();
+    }
+    for mut req in server.incoming_requests() {
+        if req.headers().iter().any(|h| {
+            (h.field.equiv("Host") && h.value.as_str() != host)
+                || (h.field.equiv("Origin") && h.value.as_str() != format!("http://{host}"))
+        }) {
+            let _ = req.respond(Response::empty(403));
+            continue;
+        }
+        let path = req.url().to_owned();
+        let (mime, body) = match path.as_str() {
+            "/" => (
+                "text/html; charset=utf-8",
+                include_bytes!("index.html").to_vec(),
+            ),
+            "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
+            "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
+            _ => {
+                let mut data = vec![];
+                let _ = req.as_reader().take(16000000).read_to_end(&mut data);
+                match api(&path, &data) {
+                    Ok(bytes) => ("application/octet-stream", bytes),
+                    Err(e) => {
+                        let _ = req.respond(Response::from_string(e).with_status_code(400));
+                        continue;
+                    }
+                }
+            }
+        };
+        let _ = req.respond(
+            Response::from_data(body)
+                .with_header(Header::from_bytes("Content-Type", mime).unwrap())
+                .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap()),
+        );
+    }
+}
