@@ -1,3 +1,4 @@
+mod import;
 use midly::{MetaMessage as Meta, MidiMessage as Msg, Smf, TrackEvent, TrackEventKind as Kind};
 use serde::Deserialize;
 use std::io::{Cursor, Read};
@@ -167,6 +168,9 @@ impl Plan {
 }
 
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if path == "/import" {
+        return import::read(data);
+    }
     let p: Plan = serde_json::from_slice(data).map_err(|e| e.to_string())?;
     if !p.valid() {
         return Err("演奏データが範囲外です".into());
@@ -228,3 +232,6 @@ fn main() {
         );
     }
 }
+
+#[cfg(test)]
+mod tests;
