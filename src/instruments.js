@@ -2,6 +2,16 @@
 const enabledStates = new Set(),
   instrumentCache = new Map(),
   instrumentCosts = new Map();
+const workerLoads = new Map();
+function rememberLoad(v, result, duration) {
+  if (!Number.isFinite(result?.cpu_seconds) || !(duration > 0)) return;
+  const key = stateKey(v),
+    ratio = result.cpu_seconds / duration;
+  workerLoads.delete(key);
+  workerLoads.set(key, { ratio, duration, cpu: result.cpu_seconds });
+  if (workerLoads.size > 256)
+    workerLoads.delete(workerLoads.keys().next().value);
+}
 function stateKey(v) {
   return JSON.stringify([v.plugin, v.state]);
 }
@@ -182,6 +192,7 @@ async function renderVoices(plan) {
             notes,
             duration,
           });
+          rememberLoad(v, data.result, duration);
           id = data.id;
         }
         instrumentCosts.set(v.state, {
@@ -431,6 +442,7 @@ async function renderFx(input, chain, track) {
         );
         if (step.result.frames !== frames)
           throw Error("FX 処理前後の長さが異なります");
+        rememberLoad(v, step.result, frames / 44100);
         rememberLatency(v, step.result.latency);
         id = step.id;
       }

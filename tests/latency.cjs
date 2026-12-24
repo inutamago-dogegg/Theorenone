@@ -29,6 +29,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
  if(sends.regions.length!==2||Math.abs(summed-peak(source)*1.2506)>4)throw Error("send level "+summed)
  const quiet=await prepareInstruments({...plan,channels:parse(blank.replace("mix 80","aux 3 50\n  mix 80")+"\nbus 3 100 1").plan.channels})
  if(quiet.regions.length)throw Error("muted send")
+ if(!workerLoads.size||![...workerLoads.values()].every(x=>Number.isFinite(x.ratio)))throw Error("missing CPU measurements")
  return [source.length,neutral.length,peak(source),neutral.reduce((a,x,i)=>Math.max(a,Math.abs(x-source[i])),0),peak(compressed)]
  })
  console.log(result)

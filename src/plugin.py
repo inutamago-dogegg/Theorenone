@@ -4,6 +4,7 @@ import json
 import sys
 import re
 import wave
+import time
 from pathlib import Path
 import numpy as np
 import pedalboard as pb
@@ -141,7 +142,10 @@ def execute():
 
 
 try:
+    started = time.process_time()
     result = execute()
+    if isinstance(result, dict) and params["action"] in ("insert", "processor", "render"):
+        result["cpu_seconds"] = time.process_time() - started
 except Exception as error:
     result = {"error": str(error)}
 (root / (key + ".json")).write_text(json.dumps(result), encoding="utf8")
