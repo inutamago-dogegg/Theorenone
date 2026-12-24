@@ -838,6 +838,29 @@
     .boardGrid > details:focus-within {
       outline: 2px solid #69a5ce;
     }
+
+    .boardGrid summary > button {
+      float: right;
+      padding: 1px 5px;
+      font-size: 11px;
+    }
+    .boardGrid:has(> .maxTile) > details:not(.maxTile) {
+      display: none;
+    }
+    .boardGrid > .maxTile {
+      grid-column: 1/-1;
+    }
+    .boardGrid > .maxTile > .tileBody {
+      height: 60vh;
+    }
+    .boardGrid > .dropTile {
+      outline: 3px dashed #7294cc;
+    }
+    .tileBody.detached {
+      height: 100vh;
+      overflow: auto;
+      padding: 8px;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>

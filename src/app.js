@@ -1340,6 +1340,11 @@ document.onkeydown = (e) => {
     return;
   }
   let id = shortcutTarget(e);
+  if (id?.startsWith("panel.")) {
+    e.preventDefault();
+    revealTile(id.slice(6));
+    return;
+  }
   if (id?.startsWith("workspace.")) {
     e.preventDefault();
     workspace(id.slice(10));
