@@ -156,6 +156,10 @@ function exportAudio(song, options) {
       const pcm = intro
         ? await outputRange(rendered, a, stop, rate, true)
         : rendered;
+      if (options.monitor === true) {
+        await monitorBounce(job, pcm);
+        if (job.cancelled) return;
+      }
       if (game) {
         const data = new Int16Array(pcm, 44);
         seams.push(
@@ -315,4 +319,46 @@ async function outputRange(wav, start, stop, rate, converted = false) {
     }
   }
   return bytes;
+}
+
+async function monitorBounce(job, pcm) {
+  const context = ctx;
+  if (!context) throw Error("再生機器を開いてください");
+  const buffer = await context.decodeAudioData(pcm.slice(0));
+  if (job.cancelled) return;
+  if (context.state !== "running") throw Error("再生機器を確認してください");
+  const node = context.createBufferSource();
+  node.buffer = buffer;
+  node.connect(outputNode());
+  await new Promise((resolve, reject) => {
+    let timer;
+    function finish(error) {
+      clearInterval(timer);
+      node.onended = null;
+      node.disconnect();
+      if (error) reject(error);
+      else resolve();
+    }
+    node.onended = () => finish();
+    const at = context.currentTime;
+    node.start(at);
+    timer = setInterval(() => {
+      if (context !== ctx || context.state !== "running" || job.cancelled) {
+        node.stop();
+        finish(job.cancelled ? null : Error("試聴中に再生機器が変わりました"));
+      } else {
+        job.monitoredSeconds = Math.min(
+          buffer.duration,
+          context.currentTime - at,
+        );
+        notice(
+          "書き出し試聴 " +
+            job.monitoredSeconds.toFixed(1) +
+            " / " +
+            buffer.duration.toFixed(1) +
+            " 秒",
+        );
+      }
+    }, 150);
+  });
 }

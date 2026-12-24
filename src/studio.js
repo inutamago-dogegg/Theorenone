@@ -29,6 +29,8 @@ async function plugin(data) {
   });
   if (!res.ok) throw Error(await res.text());
   const payload = await res.json();
+  if (data.action === "render")
+    rememberLoad({ ...data, state: payload.id }, payload.result, data.duration);
   const latency = payload.result?.latency;
   if (Number.isFinite(latency)) {
     logStatus(
@@ -486,7 +488,7 @@ function renderPanel() {
  <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップの区間</button>
  <p>開始 <input style="width:130px" type="number" id="fromFrame"> 終端 <input style="width:130px" type="number" id="toFrame"></p>
  <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
- <p><label><input type="checkbox" id="dry">ミキサー FX・バス処理前</label> <label><input type="checkbox" id="tail">曲末の余韻を2秒追加</label></p><select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">設定保存</button><button id="loadOutput">設定読込</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button> <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻なし">ゲーム用 ZIP ↓</button>
+ <p><label><input type="checkbox" id="monitorBounce">実時間で試聴して書き出す</label><label><input type="checkbox" id="dry">ミキサー FX・バス処理前</label> <label><input type="checkbox" id="tail">曲末の余韻を2秒追加</label></p><select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">設定保存</button><button id="loadOutput">設定読込</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button> <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻なし">ゲーム用 ZIP ↓</button>
 <p><button id="midi0">MIDI 形式0 ↓</button><button id="musicxml">MusicXML ↓</button>　演奏ノート・拍子・テンポを出力</p><hr><h3>DAWproject 1.0</h3>
 <p>曲全体の演奏ノートとミックス値を保存します。音色と処理結果も残すにはステムを含めます。ミュート・ソロの選択が反映されます。</p>
 <label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
@@ -637,6 +639,11 @@ function renderPanel() {
         throw Error("曲が変更されました。書き出し画面を開き直してください");
       const [from, to] = bounds(),
         opts = settings();
+      if ($("monitorBounce").checked) {
+        stop();
+        unlock();
+        opts.monitor = true;
+      }
       exportAudio(song, {
         ...opts,
         from,

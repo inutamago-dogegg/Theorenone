@@ -172,6 +172,54 @@ function diagnostics() {
       rows,
     ]),
   ];
+  const loads = [];
+  for (const [i, dest, entries] of chains) {
+    const track = model.tracks[i];
+    for (const v of [
+      ...(dest < 0 && track.vst ? [track.vst] : []),
+      ...entries,
+    ]) {
+      const cost = workerLoads.get(stateKey(v));
+      if (!cost) continue;
+      loads.push({ i, dest, v, ...cost });
+    }
+  }
+  if (loads.length) {
+    const box = document.createElement("details"),
+      summary = document.createElement("summary");
+    box.id = "cpuReport";
+    summary.textContent = "音源・FX の CPU 処理時間";
+    box.append(
+      summary,
+      "直近の同じ設定でのワーカー CPU 時間 ÷ 音声の長さ。読込を含む参考値です。キャッシュ再生時や PC 全体の使用率とは異なります。",
+    );
+    for (const cost of loads.sort((a, b) => b.ratio - a.ratio)) {
+      const btn = document.createElement("button");
+      btn.textContent =
+        (cost.dest < 0
+          ? model.tracks[cost.i].name
+          : cost.dest
+            ? "Bus " + cost.dest
+            : "Master") +
+        " · " +
+        cost.v.plugin +
+        "　" +
+        cost.cpu.toFixed(2) +
+        "秒 / " +
+        cost.duration.toFixed(2) +
+        "秒　" +
+        (cost.ratio * 100).toFixed(1) +
+        "%" +
+        (cost.ratio >= 1 ? "　負荷大" : "");
+      btn.onclick = () => {
+        select(cost.i, 0);
+        fxDestination = cost.dest;
+        soundPanel();
+      };
+      box.append(document.createElement("br"), btn);
+    }
+    $("routingIssues").append(box);
+  }
   for (const [i, destination, rows] of chains) {
     for (const entry of rows) {
       const samples = insertLatencies.get(stateKey(entry));
