@@ -4,9 +4,9 @@ Push-Location (Join-Path $PSScriptRoot "..")
 try {
     New-Item -ItemType Directory -Force -Path "$env:TEMP/theotest" | Out-Null
     if (-not $env:NODE_PATH) { $env:NODE_PATH="$env:TEMP/theotest/node_modules" }
-    cargo test --locked
+    cargo test --release --locked
     if ($LASTEXITCODE) { throw "Rust tests failed" }
-    cargo clippy --locked -- -D warnings
+    cargo clippy --release --locked -- -D warnings
     if ($LASTEXITCODE) { throw "Clippy failed" }
     $cases = @("model","editor","chord-edit","source-tools","control","freeze","routing","automation","modulation","inserts","ports","insert-ui","palette","sound-index","preview","metronome","bundle-state","monitor","regions","functions","recovery","media-recovery","commands","discovery","devices","exchange","preferences","overrides","rates","review","variants","selection","performance","definitions","time","approval","layout","dock-modes","board","popout","themes","contrast","perf")
     if ($Plugins) { & ./tests/vst-bus.ps1; $cases += @("studio","integrity","separation") }
