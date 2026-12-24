@@ -9,7 +9,7 @@ function saveList(k, list) {
   }
 }
 let audition = null;
-function analyzeClip(buffer, start, end, signal, harmony) {
+function analyzeClip(buffer, start, end, signal, harmony, method) {
   const worker = new Worker("/analysis.js");
   return new Promise((resolve, reject) => {
     signal?.addEventListener(
@@ -32,7 +32,10 @@ function analyzeClip(buffer, start, end, signal, harmony) {
     const right = buffer
       .getChannelData(Math.min(1, buffer.numberOfChannels - 1))
       .slice(start, end);
-    worker.postMessage({ left, right, harmony }, [left.buffer, right.buffer]);
+    worker.postMessage({ left, right, harmony, method }, [
+      left.buffer,
+      right.buffer,
+    ]);
   });
 }
 function zoneText(z) {
@@ -107,11 +110,11 @@ function referencePanel() {
     `
  <div class="panel"><input id="refFile" type="file" accept="audio/*"><input id="searchRef" placeholder="素材名・メモを検索"><select id="refList" style="max-width:260px"></select><button id="deleteRef">登録解除</button></div>
  <canvas id="waveform" width="1100" height="110" style="width:100%;background:#383835"></canvas>
- <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><button id="analyze">再解析</button><button id="abortAnalysis">解析中止</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
+ <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><select id="analysisMode"><option value="energy">音量変化</option><option value="transient">高域の変化</option></select><button id="analyze">再解析</button><button id="abortAnalysis">解析中止</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
 <div class="panel">曲の再生位置から最大30秒 <select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select><button id="compareA">A 参考音源</button><button id="compareB">B 制作中</button><span id="matchInfo"></span></div>
  <p id="metrics"></p>
 <p>拍の開始秒（区間内） <input id="beatOffset" type="number" step="0.001" min="0" value="0"><button id="tapTempo">タップ BPM</button> <button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></p>
-<small>波形をクリックして拍を合わせます。ドラッグで解析範囲を絞り込めます。</small><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
+<small>波形をクリックして拍を合わせます。ドラッグで解析範囲を絞り込めます。</small><span id="estimates"></span><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
  <div class="panel">BPM <input id="refTempo" type="number"> 基準 MIDI <input type="number" id="refRoot"> <input id="impression" size="32" placeholder="感じたこと（任意）">
  <button id="saveRef">区間登録</button></div>
  <div class="panel"><button id="refGuess">コード推定</button><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div><p id="guessInfo"></p><input id="refHarmony" style="width:70%" placeholder="小節ごとに | で区切る"><button id="bringHarmony">進行だけを追加</button>
@@ -138,7 +141,8 @@ function referencePanel() {
     audition = null;
   };
   dialog.addEventListener("close", stopSample, { once: true });
-  let corrections = {},
+  let estimates = {},
+    corrections = {},
     task,
     taps = [];
   $("abortAnalysis").onclick = () => task?.abort();
@@ -195,6 +199,8 @@ function referencePanel() {
       drag = Math.abs(e.clientX - down) > 4;
     down = null;
     if (drag && Math.abs(x - y) > 441) {
+      stopSample();
+      estimates = {};
       $("refStart").value = Math.min(x, y) / 44100;
       $("refEnd").value = Math.max(x, y) / 44100;
       try {
@@ -425,13 +431,33 @@ function referencePanel() {
     task = new AbortController();
     let data;
     try {
-      data = await analyzeClip(buffer, a, b, task.signal);
+      data = await analyzeClip(
+        buffer,
+        a,
+        b,
+        task.signal,
+        undefined,
+        $("analysisMode").value,
+      );
     } catch (e) {
       if (serial === job) throw e;
       return;
     }
     if (serial !== job || canvas !== $("waveform")) return;
     analysis = data;
+    const method = $("analysisMode").value;
+    estimates[method] = {
+      algorithm: data.algorithm,
+      bpm: data.bpm,
+      root: data.root,
+      confidence: data.confidence,
+      offset: data.offset,
+    };
+    $("estimates").textContent = Object.values(estimates)
+      .map(
+        (x) => x.algorithm + "　" + (x.bpm ?? "—") + " BPM　" + x.offset + "秒",
+      )
+      .join(" ／ ");
     if (saved?.estimated?.harmony) data.harmony = saved.estimated.harmony;
     $("guessInfo").textContent = data.harmony
       ? "原推定 " + data.harmony.text
@@ -474,6 +500,8 @@ function referencePanel() {
     );
     if (audio.duration > 900) throw Error("15分を超える素材には未対応です");
     if (canvas !== $("waveform")) return;
+    estimates = ref?.estimates ?? {};
+    $("analysisMode").value = ref?.method ?? "energy";
     corrections = {};
     buffer = audio;
     key = ref?.key;
@@ -506,8 +534,11 @@ function referencePanel() {
       stopSample();
       analysis = null;
       serial++;
+      estimates = {};
+      $("estimates").textContent = "";
       $("metrics").textContent = "区間変更後は再解析してください";
     };
+  $("analysisMode").onchange = () => analyze().catch((e) => notice(e.message));
   run("analyze", () => analyze());
   run("stopRef", stopSample);
   for (let id of ["listen", "monoRef"])
@@ -631,6 +662,8 @@ function referencePanel() {
       bpm: $("refTempo").value,
       root: $("refRoot").value,
       corrections: { ...corrections },
+      method: $("analysisMode").value,
+      estimates,
       estimated: {
         harmony: analysis.harmony,
         root: analysis.root,
