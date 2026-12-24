@@ -449,7 +449,25 @@ function meterGrid(beats, den, changes) {
       tick: within % beat,
     };
   }
-  return { at, number, ruler, position };
+
+  function* beatsBetween(from, to) {
+    for (
+      let i = points.indexOf(find("tick", from));
+      i < points.length && points[i].tick < to;
+      i++
+    ) {
+      const p = points[i],
+        step = 3840 / p.den,
+        end = Math.min(to, points[i + 1]?.tick ?? to);
+      for (
+        let n = Math.max(0, Math.ceil((from - p.tick) / step));
+        p.tick + n * step < end;
+        n++
+      )
+        yield [p.tick + n * step, n % p.beats === 0];
+    }
+  }
+  return { at, number, ruler, position, beatsBetween };
 }
 function renderTempoPoints(bpm, points, check) {
   const out = [];
