@@ -76,6 +76,15 @@ function update(next, record = true) {
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   noteGroup.clear();
   src = next;
+  if ($("editor").open && $("editor").classList.contains("docked")) {
+    if ($("source").value === draftBase) {
+      $("source").value = draftBase = next;
+      $("error").textContent = "";
+    } else if (next !== draftBase)
+      $("error").textContent =
+        "編集中に曲が変わりました。下書きを控えて再読込してください";
+    else $("error").textContent = "";
+  }
   tick = mapPosition(model, parsed, tick);
   model = parsed;
   tick = Math.min(tick, model.plan.end);
