@@ -20,17 +20,12 @@ impl Drop for Output {
 }
 static OUTPUT: Mutex<Option<Output>> = Mutex::new(None);
 fn command() -> Result<Command, String> {
-    let mut c = Command::new(crate::library::worker_python()?);
+    let mut c = crate::worker_command(crate::library::worker_python()?);
     c.args(["-I", "-X", "utf8", "-u", "-c", include_str!("native.py")])
         .arg(crate::library::root())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x08000000);
-    }
     Ok(c)
 }
 fn launch(data: &[u8]) -> Result<Output, String> {
