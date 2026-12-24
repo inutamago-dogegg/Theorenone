@@ -95,6 +95,18 @@ const { chromium } = require("playwright"),
       original.map((t) => [t.tick, t.us]),
     );
     assert.match(await p.evaluate(() => src), /500003 linear 1\/4\. .*first/);
+    assert.deepEqual(
+      await p.evaluate(() => {
+        const text =
+          blank.replace("bars 4", "bars 4\n  C4") + "\nmidi_event 0 1 4 0 40";
+        return [
+          parse(text).plan.notes[0].voice,
+          parse(text.replace("mix 80", "follow_program\n  mix 80")).plan
+            .notes[0].voice,
+        ];
+      }),
+      [0, 4],
+    );
     console.log("performance timing and tempo units OK");
   } finally {
     await b.close();
