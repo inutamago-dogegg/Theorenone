@@ -135,6 +135,9 @@ function parse(source) {
     "drive.mix",
     "filter.cutoff",
   ];
+  const articulationMaps = new Map(),
+    dynamics = {};
+  let writingMap;
   function readControl(line) {
     if (!modulation) {
       const start = /^(macro|modulator) (\w+) \{$/.exec(line);
@@ -269,6 +272,50 @@ function parse(source) {
       !group
     )
       continue;
+    if (!c && !pattern && !inArrangement && !group && !holdBlock) {
+      if (writingMap) {
+        if (line === "}") writingMap = null;
+        else {
+          const item = /^(\S+) keyswitch (\S+)$/.exec(line);
+          check(
+            item && !writingMap.has(item[1]),
+            "奏法名と keyswitch の指定を確認してください",
+          );
+          writingMap.set(item[1], absolutePitch(item[2]));
+        }
+        continue;
+      }
+      const map = /^articulation_map (\S+) \{$/.exec(line);
+      if (!t && map) {
+        check(!articulationMaps.has(map[1]), "奏法マップ名の重複");
+        articulationMaps.set(map[1], (writingMap = new Map()));
+        continue;
+      }
+      const command = /^(articulation_map|articulation) (\S+)$/.exec(line);
+      if (t && command) {
+        const k = command[1];
+        check(!t[k], "奏法設定の重複");
+        t[k] = command[2];
+        t[k + "Row"] = row;
+        continue;
+      }
+      if (line.startsWith("dynamics ")) {
+        check(
+          t ? !t.clips.length : !tracks.length && !globalClips.size,
+          "強弱はクリップとトラックの定義前に指定してください",
+        );
+        const d = t ? (t.dynamics ??= {}) : dynamics;
+        for (const field of line.slice(9).trim().split(/\s+/)) {
+          const pair = /^(pp|p|mp|mf|f|ff)=(\d+)$/.exec(field);
+          check(
+            pair && !Object.hasOwn(d, pair[1]),
+            "強弱指定を確認してください",
+          );
+          d[pair[1]] = num(pair[2], 1, 127);
+        }
+        continue;
+      }
+    }
     if (!t && !c && !pattern && !inArrangement && !group && readControl(line))
       continue;
     if (holdBlock) {
@@ -483,6 +530,7 @@ function parse(source) {
           let start = part.cursor ?? 0,
             measure = part.measure ?? 0;
           part.key = key;
+          part.dynamics = { ...dynamics, ...t?.dynamics };
           sequence(part, line, row, (beats * 3840) / denominator, check);
           c.sequences[row] = {
             start,
@@ -850,7 +898,8 @@ function parse(source) {
     } else check(false);
   }
   check(
-    !modulation &&
+    !writingMap &&
+      !modulation &&
       functions.done() &&
       !pattern &&
       !inArrangement &&
@@ -1052,6 +1101,24 @@ function parse(source) {
       }
     }
   });
+  for (const track of tracks) {
+    if (track.articulation_map)
+      check(
+        articulationMaps.has(track.articulation_map),
+        "未定義の奏法マップ",
+        track.articulation_mapRow,
+      );
+    if (track.articulation) {
+      track.keyswitch = articulationMaps
+        .get(track.articulation_map)
+        ?.get(track.articulation);
+      check(
+        track.keyswitch != null,
+        "奏法とマップの対応を確認してください",
+        track.articulationRow,
+      );
+    }
+  }
   for (const track of tracks)
     if (track.clipPoints) {
       const combined = [...(track.automation ?? []), ...track.clipPoints].sort(
@@ -1114,6 +1181,7 @@ function parse(source) {
     }
   check(end <= 20000000);
   return {
+    articulationMaps,
     tracks,
     tuning,
     tuningRow,
@@ -1140,6 +1208,7 @@ function parse(source) {
         t.vst
           ? {
               ...t.vst,
+              keyswitch: t.keyswitch,
               ...t.ports,
               channel: t.midiChannel ?? 0,
               parameters: t.parameters,

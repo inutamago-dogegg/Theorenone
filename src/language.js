@@ -190,7 +190,9 @@ function sequence(c, line, row, bar, check) {
       else if (/^gate=\d+%$/.test(option))
         gate = Number(option.slice(5, -1)) / 100;
       else {
-        vel = { pp: 32, p: 48, mp: 64, mf: 80, f: 100, ff: 116 }[option];
+        vel =
+          c.dynamics?.[option] ??
+          { pp: 32, p: 48, mp: 64, mf: 80, f: 100, ff: 116 }[option];
         check(vel, "強弱指定を確認してください");
       }
     }

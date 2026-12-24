@@ -163,7 +163,7 @@ function soundPanel() {
 番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
 <p>CC 7 音量、10 定位、11 表情、64 ペダル。ベンドは中央8192、内蔵音源は±2半音。圧力とプログラム変更はMIDI出力で使用します。</p>
 <button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
-<h3>VST3 楽器</h3><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small></details><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
+<h3>VST3 楽器</h3><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> <small>ソースの articulation_map を使用します。フリーズ中は再レンダーが必要です。</small></p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small></details><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
  <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div><small>フリーズ中は保存音声が固定されます。解除すると編集後の最初の再生時に音声を再計算します。</small>
  <hr><h3>挿入 FX</h3><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">この列を有効化</button><div id="insertList"></div><small>トラック挿入 → ミキサー → バス挿入 → マスターの順で処理します。試奏は挿入 FX を通りません。</small><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
@@ -356,6 +356,39 @@ function soundPanel() {
   let select = $("plugins");
   instrumentPanel(target, current, select);
   voicePalette(target, current, index);
+  const choices = [null],
+    art = $("artChoice");
+  art.add(new Option("指定なし", "0"));
+  for (const [name, map] of model.articulationMaps) {
+    for (const [term, key] of map) {
+      choices.push([name, term]);
+      art.add(
+        new Option(
+          name + " / " + term + " (MIDI " + key + ")",
+          choices.length - 1,
+        ),
+      );
+      if (name === target.articulation_map && term === target.articulation)
+        art.selectedIndex = choices.length - 1;
+    }
+  }
+  click("saveArt", () => {
+    if (target !== tr) return notice("トラックを選び直してください");
+    const choice = choices[art.selectedIndex];
+    if (
+      edit((lines) => {
+        const added = [];
+        for (const [i, key] of ["articulation_map", "articulation"].entries()) {
+          const row = target[key + "Row"],
+            value = choice ? key + " " + choice[i] : "";
+          if (row != null) patch(lines, row, value);
+          else if (value) added.push("  " + value);
+        }
+        lines.splice(target.end, 0, ...added);
+      })
+    )
+      soundPanel();
+  });
   insertPanel(target, current, select);
   let available = (tr.regions ?? []).filter((r) => r.id !== tr.vst?.freeze);
   for (let r of available)
@@ -449,6 +482,7 @@ function soundPanel() {
           ]);
         if (action === "render" && !notes.length)
           throw Error("音符とミュート・ソロを確認してください");
+        sendArticulation(notes, target);
         let duration = target.places.reduce(
           (end, p) => Math.max(end, tm.seconds(p.stop)),
           0,

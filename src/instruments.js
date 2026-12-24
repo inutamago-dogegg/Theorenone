@@ -225,6 +225,10 @@ function pedalPlayback(plan) {
     }),
   };
 }
+function sendArticulation(notes, track) {
+  if (notes.length && track.keyswitch != null)
+    notes.unshift([0, 0.025, track.keyswitch, 100]);
+}
 async function renderVoices(plan) {
   plan = pedalPlayback(plan);
   if (!plan.instruments?.some(Boolean)) return plan;
@@ -256,6 +260,7 @@ async function renderVoices(plan) {
       n.pitch,
       n.vel,
     ]);
+    sendArticulation(notes, v);
     const duration = Math.min(
       900,
       notes.reduce((d, n) => Math.max(d, n[1]), 0) + 1,
