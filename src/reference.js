@@ -167,7 +167,7 @@ function referencePanel() {
  <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><select id="analysisMode"><option value="energy">音量変化</option><option value="transient">高域の変化</option></select><button id="analyze">再解析</button><button id="abortAnalysis">解析中止</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
 <div class="panel">曲の再生位置から最大30秒 <select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select><button id="compareA">A 参考音源</button><button id="compareB">B 制作中</button><span id="matchInfo"></span></div>
  <p id="metrics"></p>
-<p>拍の開始秒（区間内） <input id="beatOffset" type="number" step="0.001" min="0" value="0"><button id="tapTempo">タップ BPM</button> <button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></p>
+<p>小節あたりの拍数 <input type="number" id="refBeats" min="1" max="12" value="4"> 最初の強拍（0始まり） <input type="number" id="refAccent" min="0" max="11" value="0"></p><p>拍の開始秒（区間内） <input id="beatOffset" type="number" step="0.001" min="0" value="0"><button id="tapTempo">タップ BPM</button> <button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></p>
 <small>波形をクリックして拍を合わせます。ドラッグで解析範囲を絞り込めます。</small><span id="estimates"></span><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
  <div class="panel">BPM <input id="refTempo" type="number"> 基準 MIDI <input type="number" id="refRoot"> <input id="impression" size="32" placeholder="感じたこと（任意）">
  <button id="saveRef">区間登録</button></div>
@@ -227,7 +227,10 @@ function referencePanel() {
     const period = 60 / bpm,
       skip = Math.max(1, Math.ceil(seconds / period / 220));
     for (let i = 0; i * period + start < seconds; i += skip) {
-      g.fillStyle = i % 4 === 0 ? "#ffffffcc" : "#ffffff55";
+      g.fillStyle =
+        (i - Number($("refAccent").value)) % (+$("refBeats").value || 4) === 0
+          ? "#ffffffcc"
+          : "#ffffff55";
       g.fillRect((1100 * (start + i * period)) / seconds, 0, 1, 110);
     }
   }
@@ -287,13 +290,17 @@ function referencePanel() {
       ? "手修正中　" +
         Object.keys(corrections)
           .map((k) =>
-            k === "harmony"
-              ? "コード"
-              : k === "root"
-                ? "基準音"
-                : k === "offset"
-                  ? "拍位置"
-                  : "BPM",
+            k === "meter"
+              ? "拍数"
+              : k === "downbeat"
+                ? "強拍"
+                : k === "harmony"
+                  ? "コード"
+                  : k === "root"
+                    ? "基準音"
+                    : k === "offset"
+                      ? "拍位置"
+                      : "BPM",
           )
           .join("・")
       : "";
@@ -301,6 +308,8 @@ function referencePanel() {
   for (const [id, k] of [
     ["refHarmony", "harmony"],
     ["beatOffset", "offset"],
+    ["refBeats", "meter"],
+    ["refAccent", "downbeat"],
     ["refTempo", "bpm"],
     ["refRoot", "root"],
   ]) {
@@ -318,6 +327,8 @@ function referencePanel() {
     $("refTempo").value = analysis.bpm ?? "";
     $("refRoot").value = analysis.root ?? "";
     $("beatOffset").value = analysis.offset;
+    $("refBeats").value = analysis.meter ?? 4;
+    $("refAccent").value = analysis.downbeat ?? 0;
     paintReference();
   };
   $("similar").onclick = () => {
@@ -639,6 +650,16 @@ function referencePanel() {
         ? "左右の差が広がりに寄与している可能性があります。モノ比較で確認できます。"
         : "音量や音色の影響も比較してください。");
     $("beatOffset").value = corrections.offset ?? data.offset;
+    $("refBeats").value = corrections.meter ?? data.meter ?? 4;
+    $("refAccent").value = corrections.downbeat ?? data.downbeat ?? 0;
+    $("metrics").textContent += data.meter
+      ? " 推定 " +
+        data.meter +
+        " 拍周期（相関 " +
+        data.meterScore.toFixed(2) +
+        "）"
+      : " 拍周期は未確定";
+
     $("metrics").textContent +=
       "　推定拍位置 " +
       data.offset +
@@ -862,8 +883,22 @@ function referencePanel() {
       bpm = Number($("refTempo").value);
     if (!analysis || bpm < 30 || bpm > 300)
       throw Error("区間を解析してBPMを30〜300で指定してください");
-    const offset = Math.round(Number($("beatOffset").value) * 44100);
-    const bar = Math.round((((44100 * 60) / bpm) * model.bar) / 960);
+
+    const beats = +$("refBeats").value,
+      accent = +$("refAccent").value;
+    if (
+      !Number.isInteger(beats) ||
+      beats < 1 ||
+      beats > 12 ||
+      !Number.isInteger(accent) ||
+      accent < 0 ||
+      accent >= beats
+    )
+      throw Error("拍数と強拍位置を確認してください");
+    const offset = Math.round(
+      (Number($("beatOffset").value) + (accent * 60) / bpm) * 44100,
+    );
+    const bar = Math.round((44100 * 60 * beats) / bpm);
     if (
       !Number.isFinite(offset) ||
       offset < 0 ||
