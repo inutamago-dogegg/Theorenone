@@ -12,7 +12,7 @@ await p.click("#library")
 await p.setInputFiles("#refFile",path.join(root,"Chopin-Op55-2.ogg"))
 await p.waitForFunction(()=>$("metrics").textContent.includes("RMS"))
 await p.fill("#refStart","8");await p.fill("#refEnd","9")
-await p.fill("#refRoot","63");await p.click("#bringSample")
+await p.click("#refFine summary");await p.fill("#refRoot","63");await p.click("[data-ref=use]");await p.click("#bringSample")
 await p.waitForFunction(()=>model.plan.zones.length===1)
 await p.keyboard.press("Escape")
 const result=await p.evaluate(async()=>{

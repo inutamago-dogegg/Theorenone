@@ -2,6 +2,8 @@ function panel(title, body) {
   stopFxCompare();
   stopPalette();
   const d = $("studio");
+  if (!d.querySelector(".boardGrid") || title.startsWith("ライブラリ"))
+    $("waveform")?.cleanup?.();
 
   const caption = title
     .replace("AI 操作・外部連携", "AI編集")

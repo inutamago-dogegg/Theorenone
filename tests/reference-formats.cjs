@@ -22,7 +22,7 @@ dt.items.add(new File([clips[i]],"reference."+ext,{type:i?"audio/mpeg":"audio/wa
 $("refFile").files=dt.files;$("refFile").dispatchEvent(new Event("change"))
 },{i,ext})
 await p.waitForFunction(()=>$("estimates").textContent.includes("flux-autocorrelation"))
-await p.fill("#beatOffset","0.125")
+await p.click("#refFine summary");await p.fill("#beatOffset","0.125")
 await p.fill("#refBeats","3")
 await p.fill("#refAccent","1")
 await p.selectOption("#analysisMode","transient")
