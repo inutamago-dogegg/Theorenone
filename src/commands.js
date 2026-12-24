@@ -41,6 +41,20 @@ function shortcutTarget(e) {
     (chord === "Ctrl+Shift+KeyZ" ? "redo" : null)
   );
 }
+
+const focusActions = {
+  pan: "定位 ・ 音を左右に振る ・ パン ・ ステレオ位置",
+  gain: "音量 ・ 音を大きくする ・ 音を小さくする ・ ボリューム",
+  voice: "音色を変える ・ 楽器を選ぶ",
+  tempo: "速さを変える ・ テンポ ・ BPM",
+  bars: "クリップの長さ ・ 小節数",
+};
+function focusControl(key) {
+  const el = $(key);
+  if (!el || el.disabled) return msg("今の選択では操作できません");
+  el.scrollIntoView({ block: "nearest" });
+  el.focus();
+}
 function commandPalette() {
   const d = $("palette"),
     q = $("commandSearch"),
@@ -53,6 +67,8 @@ function commandPalette() {
       run: () => b.click(),
       disabled: b.disabled,
     }));
+  for (const [key, title] of Object.entries(focusActions))
+    actions.push({ id: "focus." + key, title, run: () => focusControl(key) });
   for (const name of boardCommands)
     actions.push({
       id: "panel." + name,

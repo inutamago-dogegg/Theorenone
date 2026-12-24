@@ -441,6 +441,7 @@ function scheduleClicks(from, to, when) {
   }
 }
 function stop() {
+  stopFxCompare();
   for (const click of clickNodes) click.stop();
   clickNodes.clear();
   stopHardware();
@@ -1340,6 +1341,11 @@ document.onkeydown = (e) => {
     return;
   }
   let id = shortcutTarget(e);
+  if (id?.startsWith("focus.")) {
+    e.preventDefault();
+    focusControl(id.slice(6));
+    return;
+  }
   if (id?.startsWith("panel.")) {
     e.preventDefault();
     revealTile(id.slice(6));
