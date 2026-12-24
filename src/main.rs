@@ -555,6 +555,7 @@ fn main() {
                     let (mime, body) = match path.as_str() {
                         "/health" => ("text/plain", b"Theorenone".to_vec()),
                         "/" => ("text/html; charset=utf-8", html().to_vec()),
+                        "/tick.wav" => ("audio/wav", include_bytes!("tick.wav").to_vec()),
                         "/analysis.js" => {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
                         }

@@ -13,7 +13,7 @@
 |R07 個人データ|reference.js|preferences。ローカルに残したミックス値の検索・比較・削除。別端末への自動同期なし|
 |R08 提案|control.js、review.js|review、control。グループの採否、区間移動、比較、再検査。意味上の依存はグループ指定とパースによる検証に依存|
 |R09 編集経路|control.rs、control.js、assistant.js、tools/control.mjs|control、approval。外部ファイルは1件の差分。外部セッションに自己承認機能なし。ローカルモデル接続ではミックス、配置、既存の伴奏パターンと進行、内蔵音色を候補にする|
-|R10 音響|main.rs、mixer.rs、media.rs、sampler.rs、warp.rs|routing、regions、meters、Rust。バス・マスター挿入前の各トラックのピークは処理後・残響戻り前、マスターはブラウザーの実出力経路で測定。トラック挿入FXの順序・バイパス・再利用を模擬試験。バスとマスターの直列処理、先読みと位置補正は latency で確認。aux センドは組み込み処理で検査。第三者の外部FXを通したセンド、ASIOとWASAPI排他の実機での音切れは未検証。直接出力は native.rs、native.py、devices.js|
+|R10 音響|main.rs、mixer.rs、media.rs、sampler.rs、warp.rs|routing、regions、meters、Rust。metronome で変拍子、区間境界、停止、WAV の一致を検査。バス・マスター挿入前の各トラックのピークは処理後・残響戻り前、マスターはブラウザーの実出力経路で測定。トラック挿入FXの順序・バイパス・再利用を模擬試験。バスとマスターの直列処理、先読みと位置補正は latency で確認。aux センドは組み込み処理で検査。第三者の外部FXを通したセンド、ASIOとWASAPI排他の実機での音切れは未検証。直接出力は native.rs、native.py、devices.js|
 |R11 交換・復旧|bounce.js、exchange.js、musicxml.js、recovery.js、devices.js|rates、exchange、musicxml、recovery、devices。出力レートと内部レンダーのレートを区別する。機器切断試験は模擬機器を使用|
 |R12 画面|workspace.js、commands.js、review.js|commands、layout、perf、unity/export。7ワークスペース、左右ドック、浮動パネル、Codeとの上下分割、配置保存、ログ検索。任意の全パネルの同時表示は未対応|
 
@@ -57,7 +57,7 @@
 |T11|control で強さだけを許可し、音高の同時変更や古い基準版を拒否|
 |T12|reference-formats で WAV と MP3 の拍補正を別方式で再解析し、出力のハッシュが変わらないことを確認|
 |T13|inserts で 1,852 サンプルの申告を模擬し、コンソールから42.0 msの詳細へ移動。latency は別途実際のリミッターを使用|
-|T14|preview で保存時の出力と同梱音声の一致、改変の検出、再生、存在しないマスター FX の診断。soundfont でバンクと保存音声を復元|
+|T14|preview で保存時の出力と同梱音声の一致、改変の検出、再生、存在しないマスター FX の診断。bundle-state で外部からのアクセス拒否と16MB超の設定の復元を確認。soundfont でバンクと保存音声を復元|
 |T15|variants で提案2件を比較し、案ごとの採否を維持して弦だけを採用後、一回で戻す。freeze で外部操作中の曲と承認設定の変更も検査|
 |T16|sampler-play で CC0 音声の1秒を鍵盤に割当。MIDI入力イベントを模擬し、試奏前後のソース一致と音声出力の変化を確認。物理鍵盤は対象外|
 

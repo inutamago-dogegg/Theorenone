@@ -413,7 +413,36 @@ function unlock() {
   }
   ctx.resume();
 }
+
+const clickNodes = new Set();
+let clickBuffer,
+  metronome = localStorage.getItem("metronome") === "on";
+function displayClick() {
+  $("metronome").classList.toggle("on", metronome);
+  $("metronome").setAttribute("aria-pressed", String(metronome));
+}
+displayClick();
+$("metronome").onclick = () => {
+  metronome = !metronome;
+  localStorage.setItem("metronome", metronome ? "on" : "off");
+  displayClick();
+  refresh();
+};
+function scheduleClicks(from, to, when) {
+  for (const [at, accent] of model.grid.beatsBetween(from, to)) {
+    const source = ctx.createBufferSource(),
+      gain = ctx.createGain();
+    source.buffer = clickBuffer;
+    gain.gain.value = accent ? 1 : 0.55;
+    source.connect(gain).connect(outputNode());
+    clickNodes.add(source);
+    source.onended = () => clickNodes.delete(source);
+    source.start(when + speed.seconds(at) - speed.seconds(from));
+  }
+}
 function stop() {
+  for (const click of clickNodes) click.stop();
+  clickNodes.clear();
   stopHardware();
   playing = false;
   generation++;
@@ -446,6 +475,11 @@ async function start() {
   let cursor = origin,
     when;
   try {
+    if (metronome && !clickBuffer)
+      clickBuffer = await ctx.decodeAudioData(
+        await (await fetch("/tick.wav")).arrayBuffer(),
+      );
+    if (ticket !== generation) return;
     const prepared = await prepareInstruments(safeAudioPlan(plan));
     const strips = preOutputMeters.get(prepared);
     while (playing && ticket === generation) {
@@ -487,6 +521,7 @@ async function start() {
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
       node.meterData = { when, peaks };
       node.start(when);
+      if (metronome) scheduleClicks(cursor, to, when);
       when += buffer.duration;
       cursor = to;
       if (to === hi) {
