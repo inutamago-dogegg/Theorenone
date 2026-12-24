@@ -156,7 +156,14 @@ function soundPanel() {
     `
  <details id="voicePalette"><summary>音色の登録とフレーズ比較</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><p>選択した配置を最大30秒試聴。内蔵音色、サンプラーの割当、VST3の設定を記録します。音声ファイル、フリーズ結果、曲のオートメーションは含みません。外部音源は使用前に有効化してください。</p></details>
  <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
- <h3>VST3 楽器</h3><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small></details><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
+ <details id="midiEvents"><summary>MIDI 制御イベント</summary><p>チャンネル単位で編集します。同じチャンネルを使う全トラックに反映されます。</p>
+<select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
+<p>tick <input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
+<select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
+番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
+<p>CC 7 音量、10 定位、11 表情、64 ペダル。ベンドは中央8192、内蔵音源は±2半音。圧力とプログラム変更はMIDI出力で使用します。</p>
+<button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
+<h3>VST3 楽器</h3><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small></details><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
  <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div><small>フリーズ中は保存音声が固定されます。解除すると編集後の最初の再生時に音声を再計算します。</small>
  <hr><h3>挿入 FX</h3><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">この列を有効化</button><div id="insertList"></div><small>トラック挿入 → ミキサー → バス挿入 → マスターの順で処理します。試奏は挿入 FX を通りません。</small><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
@@ -178,6 +185,7 @@ function soundPanel() {
         : "　保存音声を使用中")
     : "内蔵音源";
 
+  midiControlEditor();
   const midiPort = $("midiPort"),
     audioPort = $("audioPort");
   $("enablePorts").checked = !!target.ports;
@@ -1873,4 +1881,138 @@ function modulationPanel(lane) {
       "}",
     ]);
   });
+}
+
+function midiControlEditor() {
+  const song = model;
+  if (
+    song.plan.original &&
+    song.controlRow == null &&
+    !song.controllerRows.length
+  ) {
+    const button = document.createElement("button");
+    button.textContent = "原本から制御情報を展開";
+    button.onclick = async () => {
+      try {
+        const bytes = Uint8Array.from(
+          atob(song.plan.original.replaceAll("-", "+").replaceAll("_", "/")),
+          (x) => x.charCodeAt(0),
+        );
+        const data = await importMidiFile(new Blob([bytes]));
+        if (!data || song !== model) return;
+        if (
+          edit((lines) => {
+            lines.push("midi_controls");
+            for (const event of data.controls) lines.push(midiEventText(event));
+          })
+        ) {
+          soundPanel();
+          $("midiEvents").open = true;
+        }
+      } catch (e) {
+        notice(e.message);
+      }
+    };
+    const box = $("midiEvents");
+    box.replaceChildren(box.querySelector("summary"), button);
+    return;
+  }
+  const rows = song.controllerRows
+    .slice()
+    .sort((a, b) => a.event[0] - b.event[0]);
+  const pick = $("controlPick"),
+    kind = $("ctlType"),
+    value = $("ctlValue"),
+    param = $("ctlParam"),
+    ch = $("ctlChannel"),
+    time = $("ctlTime");
+  let page = 0;
+  function fill() {
+    pick.replaceChildren(new Option("新規追加　全" + rows.length + "件", ""));
+    for (
+      let index = page * 100;
+      index < Math.min(rows.length, page * 100 + 100);
+      index++
+    ) {
+      const [t, c, k, n, v] = rows[index].event;
+      pick.add(
+        new Option(
+          t +
+            " · ch " +
+            (c + 1) +
+            " · " +
+            kind.options[k].text +
+            " " +
+            n +
+            " = " +
+            v,
+          index,
+        ),
+      );
+    }
+    $("controlPrev").disabled = page === 0;
+    $("controlNext").disabled = (page + 1) * 100 >= rows.length;
+    pick.onchange();
+  }
+  kind.onchange = () => {
+    param.disabled = ![0, 2].includes(kind.selectedIndex);
+    value.max = kind.selectedIndex === 1 ? 16383 : 127;
+  };
+  pick.onchange = () => {
+    const [t, c, k, n, v] = rows[pick.value]?.event ?? [
+      Math.floor(tick),
+      song.plan.midi_channels[ti],
+      0,
+      64,
+      127,
+    ];
+    time.value = t;
+    ch.value = c + 1;
+    kind.selectedIndex = k;
+    param.value = n;
+    value.value = v;
+    kind.onchange();
+    $("ctlDelete").disabled = !pick.value;
+  };
+  click("controlPrev", () => {
+    page--;
+    fill();
+  });
+  click("controlNext", () => {
+    page++;
+    fill();
+  });
+  fill();
+  for (const id of ["ctlSave", "ctlDelete"])
+    click(id, () => {
+      if (model !== song) return notice("曲を開き直してください");
+      const item = rows[pick.value];
+      if (
+        id === "ctlSave" &&
+        [time, ch, param, value].some(
+          (f) => !f.disabled && (!f.value || !f.checkValidity()),
+        )
+      )
+        return notice("値の範囲を確認してください");
+      const text =
+        id === "ctlDelete"
+          ? ""
+          : midiEventText([
+              +time.value,
+              +ch.value - 1,
+              kind.selectedIndex,
+              param.disabled ? 0 : +param.value,
+              +value.value,
+            ]);
+      if (
+        edit((lines) => {
+          if (item) patch(lines, item.row, text);
+          else if (text) lines.push(text);
+          if (song.controlRow == null) lines.push("midi_controls");
+        })
+      ) {
+        soundPanel();
+        $("midiEvents").open = true;
+      }
+    });
 }

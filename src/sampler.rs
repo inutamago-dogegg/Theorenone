@@ -129,8 +129,8 @@ impl Voice<'_> {
     pub fn release_frames(&self) -> usize {
         (self.zone.release as f64 * 44.1).round() as usize
     }
-    pub fn sample(&self, i: usize, remaining: usize) -> [f32; 2] {
-        let pos = i as f64 * self.ratio;
+    pub fn sample(&self, i: usize, remaining: usize, position: f64) -> [f32; 2] {
+        let pos = position * self.ratio;
         let len = self.data.len();
         if !self.zone.repeat && pos >= len as f64 {
             return [0.; 2];
@@ -185,9 +185,9 @@ fn reverse_subloop_sustain_and_release() {
         ratio: 1.,
         gate: 40,
     };
-    assert_eq!(v.sample(0, 500), [0.5; 2]);
-    assert_eq!(v.sample(3, 490), [0.25; 2]);
-    assert_eq!(v.sample(4, 482), [0.125; 2]);
-    assert_eq!(v.sample(480, 0), [0.; 2]);
+    assert_eq!(v.sample(0, 500, 0.), [0.5; 2]);
+    assert_eq!(v.sample(3, 490, 3.), [0.25; 2]);
+    assert_eq!(v.sample(4, 482, 4.), [0.125; 2]);
+    assert_eq!(v.sample(480, 0, 480.), [0.; 2]);
     assert_eq!(v.polyphony(), 1);
 }

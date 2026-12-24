@@ -3,6 +3,7 @@ fn fixture() -> Plan {
     Plan {
         original: String::new(),
         midi_channels: vec![],
+        controls: None,
         zones: vec![],
         channels: vec![],
         regions: vec![],
@@ -191,4 +192,41 @@ fn independent_midi_sequences_are_not_layered() {
         assert_eq!(doc["bpm"], bpm);
     }
     assert!(import::read_sequence(&bytes, Some(2)).is_err());
+}
+
+#[test]
+fn controller_edits_replace_original_once() {
+    let mut p = fixture();
+    let events = vec![
+        (0, 0, 0, 64, 127),
+        (1, 0, 1, 0, 8500),
+        (2, 0, 2, 61, 90),
+        (3, 0, 3, 0, 33),
+        (4, 0, 4, 0, 9),
+    ];
+    p.controls = Some(events.clone());
+    let raw = p.midi().unwrap();
+    p.original = URL_SAFE.encode(&raw);
+    let doc: serde_json::Value =
+        serde_json::from_slice(&import::read(&p.midi().unwrap()).unwrap()).unwrap();
+    assert_eq!(doc["controls"], serde_json::json!(events));
+    p.controls = Some(vec![]);
+    let doc: serde_json::Value =
+        serde_json::from_slice(&import::read(&p.midi().unwrap()).unwrap()).unwrap();
+    assert_eq!(doc["controls"], serde_json::json!([]));
+}
+
+#[test]
+fn channel_automation_survives_seeking() {
+    let mut p = fixture();
+    p.controls = Some(vec![
+        (0, 0, 0, 10, 64),
+        (250, 0, 1, 0, 12288),
+        (500, 0, 0, 11, 0),
+    ]);
+    let full = p.wav(0, 960).unwrap();
+    let muted = p.wav(500, 960).unwrap();
+    assert!(full[44..].iter().any(|v| *v != 0));
+    assert!(muted[44..].iter().all(|v| *v == 0));
+    assert!(full.ends_with(&muted[44..]));
 }

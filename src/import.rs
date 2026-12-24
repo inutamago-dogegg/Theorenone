@@ -45,6 +45,7 @@ serde_json::json!({"index":i,"name":name,"notes":notes})
     if resolution == 0 {
         return Err("PPQ が不正です".into());
     }
+    let mut controls = vec![];
     let mut tempos = BTreeMap::new();
     let mut beats = None;
     let mut meters = BTreeMap::new();
@@ -109,7 +110,24 @@ serde_json::json!({"index":i,"name":name,"notes":notes})
                                 })
                             }
                         }
-                        _ => {}
+                        other => {
+                            let (kind, param, value) = match other {
+                                Msg::Controller { controller, value } => {
+                                    (0, controller.as_int(), value.as_int() as u16)
+                                }
+                                Msg::PitchBend { bend } => (1, 0, bend.0.as_int()),
+                                Msg::Aftertouch { key, vel } => {
+                                    (2, key.as_int(), vel.as_int() as u16)
+                                }
+                                Msg::ChannelAftertouch { vel } => (3, 0, vel.as_int() as u16),
+                                Msg::ProgramChange { program } => (4, 0, program.as_int() as u16),
+                                _ => unreachable!(),
+                            };
+                            if controls.len() >= 100000 {
+                                return Err("MIDI制御イベントは10万件までです".into());
+                            }
+                            controls.push((tick, ch, kind, param, value));
+                        }
                     }
                 }
                 _ => {}
@@ -134,5 +152,5 @@ serde_json::json!({"index":i,"name":name,"notes":notes})
         .into_iter()
         .map(|(tick, us)| serde_json::json!({"tick":tick,"us":us}))
         .collect();
-    Ok(serde_json::to_vec(&serde_json::json!({"meters":meters,"tracks":tracks,"original":URL_SAFE.encode(bytes),"channels":channels,"bpm":bpm,"beats":beats,"denominator":1u32<<power,"tempos":tempos,"end":end})).unwrap())
+    Ok(serde_json::to_vec(&serde_json::json!({"controls":controls,"meters":meters,"tracks":tracks,"original":URL_SAFE.encode(bytes),"channels":channels,"bpm":bpm,"beats":beats,"denominator":1u32<<power,"tempos":tempos,"end":end})).unwrap())
 }

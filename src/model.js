@@ -38,6 +38,8 @@ function parse(source) {
     meters = [],
     meterRows = [],
     original = "",
+    controlRow = null,
+    controllerRows = [],
     key = "C",
     keyRow = null,
     progressions = [],
@@ -749,6 +751,22 @@ function parse(source) {
         t.voice = voices.indexOf(m[1]);
         t.instrument = row;
       } else check(false);
+    } else if (a[0] === "midi_controls" && a.length === 1) {
+      check(controlRow == null);
+      controlRow = row;
+    } else if (a[0] === "midi_event" && a.length === 6) {
+      check(controllerRows.length < 100000);
+      const kind = num(a[3], 0, 4);
+      controllerRows.push({
+        row,
+        event: [
+          num(a[1], 0, 20000000),
+          num(a[2], 1, 16) - 1,
+          kind,
+          num(a[4], 0, 127),
+          num(a[5], 0, kind === 1 ? 16383 : 127),
+        ],
+      });
     } else if (a[0] === "midi_original" && a.length === 2) {
       check(!original);
       original = a[1];
@@ -1044,6 +1062,8 @@ function parse(source) {
   check(end <= 20000000);
   return {
     tracks,
+    controlRow,
+    controllerRows,
     macros,
     modulators,
     tempoPoints,
@@ -1074,6 +1094,10 @@ function parse(source) {
       ),
       inserts: tracks.map((t) => t.inserts ?? []),
       freezes: tracks.map((t) => t.vst?.freeze ?? null),
+      controls:
+        controlRow != null || controllerRows.length
+          ? controllerRows.map((x) => x.event)
+          : undefined,
       midi_channels: tracks.map((t, i) => t.midiChannel ?? i % 16),
       zones: tracks.flatMap((t, track) =>
         (t.zones ?? []).map((z) => ({ ...z, track })),
