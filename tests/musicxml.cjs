@@ -8,6 +8,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await p.setInputFiles('#file',path.join(process.env.LOCALAPPDATA,'Theorenone','validation','roundtrip.theo'))
  await p.waitForFunction(()=>model.plan.notes.length===2076)
  const check=await p.evaluate(async()=>{
+   for(const drum of [true,false]){
+     const sample=parse(blank.replace("Keys",drum?"Drums":"Keys").replace("bars 4","bars 4\n F##4(+15c)"));
+     const data=writeMusicXML(sample), restored=parse(await readMusicXML(new Blob([data])));
+     if(restored.plan.notes[0].pitch!==67||(drum?voices[restored.tracks[0].voice]!=="Drums":restored.plan.notes[0].cents!==15))throw Error("XML pitch or percussion");
+   }
    let xml=writeMusicXML(model),next=parse(await readMusicXML(new Blob([xml])))
    const signature=n=>[n.start,n.len,n.vel,n.pitch,n.track].join("/")
    const notes=s=>s.plan.notes.map(signature).sort()

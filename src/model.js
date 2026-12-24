@@ -521,7 +521,7 @@ function parse(source) {
         c.size = row;
       } else {
         m =
-          /^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)(?:,([+-]\d+(?:\.\d+)?)c)?(?:,offset=([+-]?\d+)ms)?\))?$/.exec(
+          /^at (\d+)\/3840 ([A-G](?:##|bb|[#b]?))(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)(?:,([+-]\d+(?:\.\d+)?)c)?(?:,offset=([+-]?\d+)ms)?\))?$/.exec(
             line,
           );
         if (!m) {
@@ -541,8 +541,8 @@ function parse(source) {
           };
           continue;
         }
-        let pitch = (Number(m[3]) + 1) * 12 + names.indexOf(m[2]);
-        check(names.includes(m[2]) && pitch >= 0 && pitch < 128, "音域外です");
+        let pitch = (Number(m[3]) + 1) * 12 + pitchClass(m[2]);
+        check(pitch >= 0 && pitch < 128, "音域外です");
         let len = (3840 * num(m[4], 1, 20000000)) / num(m[5], 1, 20000000);
         check(
           Number.isInteger(len) && len <= 20000000,
@@ -552,6 +552,8 @@ function parse(source) {
         check(Math.abs(cents) <= 1200, "微調整は±1200セント以内です");
         c.notes.push({
           row,
+          spelling: m[2] + m[3],
+          writtenPitch: pitch,
           ...(cents ? { cents } : {}),
           pitch,
           len,
