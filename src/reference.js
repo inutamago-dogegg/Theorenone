@@ -105,8 +105,9 @@ function referencePanel() {
  <button id="saveRef">区間登録</button></div>
  <div class="panel"><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div>
  <hr><h3>制作メモと好み</h3>
- <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><button id="addPref">記録</button></div>
- <div id="prefs"></div>`,
+ <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><button id="addPref">現在のミックスと記録</button></div>
+ <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
+ <div id="recommendations"></div><div id="prefs"></div>`,
   );
   let buffer = null,
     key = null,
@@ -169,7 +170,83 @@ function referencePanel() {
   }
   list();
   $("searchRef").oninput = list;
+  const memoryKey = () => "memory:" + $("title").value;
+  $("useMemory").checked = localStorage.getItem(memoryKey()) === "1";
+  $("useMemory").onchange = () => {
+    localStorage.setItem(memoryKey(), $("useMemory").checked ? "1" : "0");
+    $("recommendations").replaceChildren();
+  };
+  click("recommend", () => {
+    let results = $("recommendations");
+    results.replaceChildren();
+    if (!$("useMemory").checked)
+      return notice("この曲では記録を使用していません");
+    const target = tr;
+    const rows = getList("preferences").filter(
+      (x) =>
+        x.kind === "本人の明言" ||
+        (x.kind === "この曲限定" && x.project === $("title").value),
+    );
+    const negatives = getList("preferences").filter(
+      (x) => x.kind === "反例" || x.kind === "否定",
+    );
+    const blocked = (r) => negatives.some((x) => x.text === r.text);
+    const metric = (r) =>
+      Math.abs((r.bpm ?? 0) - model.plan.bpm) / 20 +
+      (r.voice === tr.voice ? 0 : 2);
+    for (const r of rows
+      .filter((x) => x.mix && !blocked(x))
+      .sort((a, b) => metric(a) - metric(b))
+      .slice(0, 8)) {
+      let row = document.createElement("p"),
+        apply = document.createElement("button");
+      row.textContent =
+        r.text +
+        "　出典 " +
+        r.source +
+        " ／ " +
+        r.project +
+        " ・ " +
+        r.bpm +
+        " BPM（差 " +
+        Math.abs(r.bpm - model.plan.bpm) +
+        "） ・ " +
+        (r.voice === tr.voice ? "同じ内蔵音色" : "異なる内蔵音色") +
+        "　";
+      apply.textContent = "ミックスだけ比較";
+      apply.onclick = () => {
+        try {
+          if (tr !== target || original !== null || !$("useMemory").checked)
+            throw Error("比較先を選び直してください");
+          let fresh = getList("preferences").find((x) => x.uuid === r.uuid);
+          if (!fresh || fresh.text !== r.text || fresh.kind !== r.kind)
+            throw Error("記録が変更されました。再検索してください");
+          let changes = mixProposal(
+            tr,
+            r.mix,
+            "記録 " + r.source + " ／ " + r.text,
+          );
+          if (!changes.length) return notice("同じミックス設定です");
+          $("studio").close();
+          operate({
+            method: "propose",
+            base: revision,
+            changes,
+            preview: true,
+          });
+        } catch (e) {
+          notice(e.message);
+        }
+      };
+      row.append(apply);
+      results.append(row);
+    }
+    if (!results.childElementCount)
+      results.textContent =
+        "使用可能な明言と設定の組み合わせがありません。仮説・否定・反例は推薦に使用しません。";
+  });
   function prefs() {
+    $("recommendations").replaceChildren();
     $("prefs").replaceChildren();
     let rows = getList("preferences");
     for (let r of rows.filter(
@@ -180,11 +257,12 @@ function referencePanel() {
       input.value = r.text;
       input.size = 35;
       line.append(r.kind + " ・ " + r.source + "　", input);
-      for (let action of ["修正", "明言に変更", "削除"]) {
+      for (let action of ["修正", "明言に変更", "否定", "削除"]) {
         let b = document.createElement("button");
         b.textContent = action;
         b.onclick = () => {
           r.text = input.value;
+          if (action === "否定") r.kind = "否定";
           if (action === "明言に変更") r.kind = "本人の明言";
           saveList(
             "preferences",
@@ -203,6 +281,10 @@ function referencePanel() {
     saveList("preferences", [
       {
         kind: $("kind").value,
+        uuid: crypto.randomUUID(),
+        mix: readMix(tr),
+        voice: tr.voice,
+        bpm: model.plan.bpm,
         text: $("pref").value,
         project: $("title").value,
         at: Date.now(),
