@@ -9,7 +9,7 @@ function saveList(k, list) {
   }
 }
 let audition = null;
-function analyzeClip(buffer, start, end, signal) {
+function analyzeClip(buffer, start, end, signal, harmony) {
   const worker = new Worker("/analysis.js");
   return new Promise((resolve, reject) => {
     signal?.addEventListener(
@@ -32,7 +32,7 @@ function analyzeClip(buffer, start, end, signal) {
     const right = buffer
       .getChannelData(Math.min(1, buffer.numberOfChannels - 1))
       .slice(start, end);
-    worker.postMessage({ left, right }, [left.buffer, right.buffer]);
+    worker.postMessage({ left, right, harmony }, [left.buffer, right.buffer]);
   });
 }
 function zoneText(z) {
@@ -113,7 +113,7 @@ function referencePanel() {
 <small>波形をクリックして拍を合わせます。ドラッグで解析範囲を絞り込めます。</small><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
  <div class="panel">BPM <input id="refTempo" type="number"> 基準 MIDI <input type="number" id="refRoot"> <input id="impression" size="32" placeholder="感じたこと（任意）">
  <button id="saveRef">区間登録</button></div>
- <div class="panel"><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div>
+ <div class="panel"><button id="refGuess">コード推定</button><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div><p id="guessInfo"></p><input id="refHarmony" style="width:70%" placeholder="小節ごとに | で区切る"><button id="bringHarmony">進行だけを追加</button>
  <hr><h3>制作メモと好み</h3>
  <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><button id="addPref">現在のミックスと記録</button></div>
  <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
@@ -210,12 +210,19 @@ function referencePanel() {
       ? "手修正中　" +
         Object.keys(corrections)
           .map((k) =>
-            k === "root" ? "基準音" : k === "offset" ? "拍位置" : "BPM",
+            k === "harmony"
+              ? "コード"
+              : k === "root"
+                ? "基準音"
+                : k === "offset"
+                  ? "拍位置"
+                  : "BPM",
           )
           .join("・")
       : "";
   }
   for (const [id, k] of [
+    ["refHarmony", "harmony"],
     ["beatOffset", "offset"],
     ["refTempo", "bpm"],
     ["refRoot", "root"],
@@ -230,6 +237,7 @@ function referencePanel() {
     if (!analysis) return;
     corrections = {};
     showCorrection();
+    $("refHarmony").value = analysis.harmony?.text ?? "";
     $("refTempo").value = analysis.bpm ?? "";
     $("refRoot").value = analysis.root ?? "";
     $("beatOffset").value = analysis.offset;
@@ -418,6 +426,12 @@ function referencePanel() {
     }
     if (serial !== job || canvas !== $("waveform")) return;
     analysis = data;
+    if (saved?.estimated?.harmony) data.harmony = saved.estimated.harmony;
+    $("guessInfo").textContent = data.harmony
+      ? "原推定 " + data.harmony.text
+      : "";
+    $("refHarmony").value =
+      (saved?.corrections ?? corrections).harmony ?? data.harmony?.text ?? "";
     if (saved)
       corrections = saved.corrections ?? { bpm: saved.bpm, root: saved.root };
     showCorrection();
@@ -520,6 +534,7 @@ function referencePanel() {
       root: $("refRoot").value,
       corrections: { ...corrections },
       estimated: {
+        harmony: analysis.harmony,
         root: analysis.root,
         bpm: analysis.bpm,
         offset: analysis.offset,
@@ -540,6 +555,56 @@ function referencePanel() {
       getList("references").filter((r) => r.uuid !== $("refList").value),
     );
     list();
+  });
+  run("refGuess", async () => {
+    const [a, b] = range(),
+      bpm = Number($("refTempo").value);
+    if (!analysis || bpm < 30 || bpm > 300)
+      throw Error("区間を解析してBPMを30〜300で指定してください");
+    const offset = Math.round(Number($("beatOffset").value) * 44100);
+    const bar = Math.round((((44100 * 60) / bpm) * model.bar) / 960);
+    if (
+      !Number.isFinite(offset) ||
+      offset < 0 ||
+      offset >= b - a ||
+      b - a - offset > 256 * bar
+    )
+      throw Error("拍位置を確認し、256小節以内にしてください");
+    const base = analysis;
+    const groups = await analyzeClip(buffer, a, b, task.signal, {
+      bar,
+      offset,
+    });
+    if (analysis !== base || canvas !== $("waveform")) return;
+    if (!groups.length) throw Error("解析区間が短すぎます");
+    const text = groups.map((x) => x.symbol).join(" | ");
+    analysis.harmony = {
+      text,
+      groups,
+      bpm,
+      offset,
+      bar,
+      algorithm: "chroma-triads/1",
+    };
+    $("guessInfo").textContent =
+      "原推定 " +
+      text +
+      " ／ 判別が難しい小節 " +
+      groups.flatMap((x, i) => (x.margin < 0.04 ? [i + 1] : [])).join("、");
+    $("refHarmony").value = corrections.harmony ?? text;
+    notice(
+      "曲の拍子に合わせた長・短三和音の推定です。必要に応じて修正してください",
+    );
+  });
+  run("bringHarmony", () => {
+    const text = $("refHarmony").value.trim();
+    if (!text || /[{}\n\r]/.test(text)) throw Error("コードを入力してください");
+    progression(text, model.key, "close", model.bar);
+    let i = 1;
+    while (model.progressions.some((g) => g.name === "reference" + i)) i++;
+    const name = "reference" + i;
+    if (edit((l) => l.push("chords " + name + " {", "  " + text, "}")))
+      notice(name + " を追加しました。和声画面で参照できます");
   });
   run("bringTempo", () => {
     if (!$("refTempo").value) throw Error("BPMを入力してください");
