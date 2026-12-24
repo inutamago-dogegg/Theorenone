@@ -276,6 +276,9 @@ fn main() {
                             "text/html; charset=utf-8",
                             include_bytes!("index.html").to_vec(),
                         ),
+                        "/language.js" => {
+                            ("text/javascript", include_bytes!("language.js").to_vec())
+                        }
                         "/studio.js" => ("text/javascript", include_bytes!("studio.js").to_vec()),
                         "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
                         "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),

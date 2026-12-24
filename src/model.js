@@ -15,6 +15,10 @@ function parse(source) {
     beats,
     denominator = 4,
     tempos = [],
+    key = "C",
+    keyRow = null,
+    progressions = [],
+    group = null,
     row = 0,
     block = false;
   function check(ok, msg = "記法を確認してください") {
@@ -48,6 +52,25 @@ function parse(source) {
     if (!line) continue;
     let a = line.split(/\s+/),
       m;
+    if (group) {
+      if (line === "}") {
+        group.end = row;
+        group = null;
+      } else group.text += " " + line;
+      continue;
+    }
+    if (!t && (m = /^chords (\w+) \{$/.exec(line))) {
+      check(!progressions.some((x) => x.name === m[1]));
+      group = { name: m[1], row, text: "" };
+      progressions.push(group);
+      continue;
+    }
+    if (!t && (m = /^key ([A-G][#b]?)$/.exec(line))) {
+      check(keyRow == null);
+      key = m[1];
+      keyRow = row;
+      continue;
+    }
     if (line === "}") {
       if (c) {
         c.end = row;
@@ -71,7 +94,20 @@ function parse(source) {
           /^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)\))?$/.exec(
             line,
           );
-        check(m, "at 位置/3840 音名:音価(vel=強さ) を指定してください");
+        if (!m) {
+          check(beats, "先に meter を指定してください");
+          let start = c.cursor ?? 0,
+            measure = c.measure ?? 0;
+          sequence(c, line, row, (beats * 3840) / denominator, check);
+          c.sequences[row] = {
+            start,
+            end: c.cursor,
+            bars: c.measure - measure,
+            measure: c.measure,
+            explicit: line.startsWith("at "),
+          };
+          continue;
+        }
         let pitch = (Number(m[3]) + 1) * 12 + names.indexOf(m[2]);
         check(names.includes(m[2]) && pitch >= 0 && pitch < 128, "音域外です");
         let len = (3840 * num(m[4], 1, 20000000)) / num(m[5], 1, 20000000);
@@ -93,11 +129,26 @@ function parse(source) {
           !t.clips.some((x) => x.name === m[1]),
           "クリップ名が重複しています",
         );
-        c = { name: m[1], row, notes: [] };
+        c = {
+          name: m[1],
+          row,
+          notes: [],
+          sequences: {},
+          beat: 3840 / denominator,
+        };
         t.clips.push(c);
       } else if ((m = /^at bar (\d+) use (\S+)$/.exec(line)))
         t.places.push({ bar: num(m[1], 1, 10000), name: m[2], row });
-      else if (a[0] === "mix" && a.length === 5) {
+      else if ((m = /^follow (\w+)$/.exec(line))) {
+        check(!t.follow);
+        t.follow = m[1];
+        t.followRow = row;
+      } else if (
+        (m = /^voicing (root|close|open|drop2|drop3|inversion)$/.exec(line))
+      ) {
+        t.voicing = m[1];
+        t.voicingRow = row;
+      } else if (a[0] === "mix" && a.length === 5) {
         check(!t.mix);
         t.mix = row;
         t.gain = num(a[1], 0, 150);
@@ -147,7 +198,13 @@ function parse(source) {
     } else check(false);
   }
   check(
-    !block && !t && tracks.length && tracks.length <= 256 && beats && bpm,
+    !group &&
+      !block &&
+      !t &&
+      tracks.length &&
+      tracks.length <= 256 &&
+      beats &&
+      bpm,
     "閉じ括弧、テンポ、拍子、トラックを確認してください",
   );
   let bar = (beats * 3840) / denominator,
@@ -156,7 +213,32 @@ function parse(source) {
     end = 0,
     solo = tracks.some((x) => x.solo),
     total = 0;
+  for (let g of progressions) g.events = progression(g.text, key, "close", bar);
   tracks.forEach((tr, track) => {
+    if (tr.follow) {
+      row = tr.followRow;
+      let g = progressions.find((g) => g.name === tr.follow);
+      check(g, "コード進行が見つかりません");
+      tr.harmony = progression(g.text, key, tr.voicing ?? "close", bar);
+      for (let event of tr.harmony) {
+        end = Math.max(end, event.start + event.len);
+        if (!tr.mute && (!solo || tr.solo))
+          for (let pitch of event.pitches) {
+            check(++total <= 100000);
+            notes.push({
+              start: event.start,
+              len: event.len,
+              pitch,
+              vel: 80,
+              track,
+              voice: tr.voice,
+              gain: tr.gain / 100,
+              pan: tr.pan / 100,
+              frozen: !!tr.vst && tr.vst.freeze !== "-",
+            });
+          }
+      }
+    }
     for (let r of tr.regions ?? []) {
       let tm = timeline({ bpm, tempos });
       end = Math.max(
@@ -195,6 +277,9 @@ function parse(source) {
   check(end <= 20000000);
   return {
     tracks,
+    key,
+    keyRow,
+    progressions,
     lines,
     bar,
     plan: { bpm, beats, denominator, tempos, regions, notes, end },
