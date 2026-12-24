@@ -118,7 +118,9 @@ impl<'a> Bank<'a> {
             gate: usize::MAX,
             zone,
             data: data.clone(),
-            ratio: 2f64.powf((n.pitch as f64 - zone.root as f64 + zone.transpose as f64) / 12.),
+            ratio: 2f64.powf(
+                (n.pitch as f64 + n.detune / 100. - zone.root as f64 + zone.transpose as f64) / 12.,
+            ),
         })
     }
 }

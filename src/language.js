@@ -1,8 +1,8 @@
 function accidental(a) {
-  return a === "#" ? 1 : a === "b" ? -1 : 0;
+  return a === "#" ? 1 : a === "b" ? -1 : a === "##" ? 2 : a === "bb" ? -2 : 0;
 }
 function pitchClass(s) {
-  const m = /^([A-G])([#b]?)$/.exec(s);
+  const m = /^([A-G])(##|bb|[#b]?)$/.exec(s);
   if (!m) throw Error("音名を確認してください　" + s);
   return names.indexOf(m[1]) + accidental(m[2]);
 }
@@ -163,7 +163,7 @@ function sequence(c, line, row, bar, check) {
   let serial = 0;
   function add(token, at, duration) {
     let m =
-      /^([A-G][b#]?|R)(-?\d+)?(?::(\d+\/\d+\.?)|\*(\d+))?(?:\(([^()]+)\))?$/.exec(
+      /^([A-G](?:##|bb|[b#]?)|R)(-?\d+)?(?::(\d+\/\d+\.?)|\*(\d+))?(?:\(([^()]+)\))?$/.exec(
         token,
       );
     check(m, "音符または休符を確認してください　" + token);
@@ -175,11 +175,15 @@ function sequence(c, line, row, bar, check) {
     let hold,
       gate,
       offsetMs = 0,
+      cents = 0,
       vel = c.velocity;
     for (let option of m[5]?.split(",") ?? []) {
       if (/^vel=[+-]?\d+$/.test(option))
         vel = (/vel=[+-]/.test(option) ? vel : 0) + Number(option.slice(4));
-      else if (/^offset=[+-]?\d+ms$/.test(option)) {
+      else if (/^[+-]\d+(?:\.\d+)?c$/.test(option)) {
+        cents = Number(option.slice(0, -1));
+        check(Math.abs(cents) <= 1200, "微調整は±1200セント以内です");
+      } else if (/^offset=[+-]?\d+ms$/.test(option)) {
         offsetMs = Number(option.slice(7, -2));
         check(Math.abs(offsetMs) <= 2000, "発音ずれは±2000ms以内です");
       } else if (/^hold=/.test(option)) hold = fraction(option.slice(5));
@@ -208,6 +212,7 @@ function sequence(c, line, row, bar, check) {
         key: row + "." + serial++,
         spelling: m[1] + (m[2] ?? c.octave),
         writtenPitch: pitch,
+        cents,
         offsetMs,
         pitch,
         start: Math.round(at),
@@ -514,8 +519,14 @@ function localNotes(place, check) {
       map.delete(id);
       continue;
     }
-    const [start, pitch, len, vel, offsetMs = map.get(id)?.offsetMs ?? 0] =
-      value.split(":").map(Number);
+    const [
+      start,
+      pitch,
+      len,
+      vel,
+      offsetMs = map.get(id)?.offsetMs ?? 0,
+      cents = map.get(id)?.cents ?? 0,
+    ] = value.split(":").map(Number);
     check(
       start >= 0 &&
         start < 20000000 &&
@@ -534,6 +545,7 @@ function localNotes(place, check) {
       len,
       vel,
       offsetMs,
+      cents,
       key: "override." + id,
       row: place.row,
       localKey: id,
@@ -565,7 +577,16 @@ function isolatedText(clip, name) {
 function writeOverrides(items, transform, additions = []) {
   const map = new Map((p.overrides ?? []).map((x) => x.split("=")));
   const encode = (n) =>
-    n ? [n.start, n.pitch, n.len, n.vel, n.offsetMs ?? 0].join(":") : "-";
+    n
+      ? [
+          n.start,
+          n.pitch,
+          n.len,
+          n.vel,
+          n.offsetMs ?? 0,
+          ...(n.cents ? [n.cents] : []),
+        ].join(":")
+      : "-";
   for (const note of items) map.set(note.localKey, encode(transform(note)));
   let serial = 0;
   for (const n of additions) {

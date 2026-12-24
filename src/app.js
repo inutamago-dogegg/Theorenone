@@ -586,7 +586,7 @@ async function start() {
     }
   }
 }
-async function preview(pitch, vel = 96, live = null) {
+async function preview(pitch, vel = 96, live = null, cents = 0) {
   let length = live ? 7680 : 720;
   unlock();
   try {
@@ -600,6 +600,7 @@ async function preview(pitch, vel = 96, live = null) {
         {
           start: 0,
           len: length,
+          detune: 1200 * Math.log2(model.tuning / 440) + cents,
           pitch,
           vel,
           track: ti,
@@ -955,6 +956,8 @@ function inspect() {
         n.vel +
         '"> ずれ ms<input id="noteOffset" type="number" min="-2000" max="2000" value="' +
         (n.offsetMs ?? 0) +
+        '"> セント<input id="noteCents" type="number" min="-1200" max="1200" step="any" value="' +
+        (n.cents ?? 0) +
         '"><button id="del">削除</button>'
       : "ノートを選択して強さを調整") +
     "</div>";
@@ -1085,6 +1088,11 @@ function inspect() {
     edit((l) => l.splice(tr.row, tr.end - tr.row + 1)),
   );
   if (n) {
+    $("noteCents").onchange = (e) => {
+      if (e.target.value && e.target.checkValidity())
+        reviseNote(n, { ...n, cents: +e.target.value });
+      else msg("セント値を確認してください");
+    };
     $("noteOffset").onchange = (e) => {
       if (!e.target.value || !e.target.checkValidity())
         return msg("ずれは±2000ms以内の整数です");
@@ -1377,7 +1385,7 @@ function piano(ruler) {
             len: x.len + next.len - n.len,
           }));
         else reviseNote(n, next);
-      preview(next.pitch, next.vel);
+      preview(next.pitch, next.vel, null, next.cents);
     };
     el.onpointercancel = draw;
   };

@@ -156,7 +156,7 @@ function soundPanel() {
     `
  <details id="voicePalette"><summary>音色の登録とフレーズ比較</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><p>選択した配置を最大30秒試聴。内蔵音色、サンプラーの割当、VST3の設定を記録します。音声ファイル、フリーズ結果、曲のオートメーションは含みません。外部音源は使用前に有効化してください。</p></details>
  <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
- <details id="midiEvents"><summary>MIDI 制御イベント</summary><p>チャンネル単位で編集します。同じチャンネルを使う全トラックに反映されます。</p>
+ <p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><p>チャンネル単位で編集します。同じチャンネルを使う全トラックに反映されます。</p>
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
 <p>tick <input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
@@ -185,6 +185,16 @@ function soundPanel() {
         : "　保存音声を使用中")
     : "内蔵音源";
 
+  $("pitchHz").value = model.tuning;
+  click("setPitchHz", () => {
+    const f = $("pitchHz");
+    if (!f.value || !f.checkValidity())
+      return notice("300〜600Hzで指定してください");
+    const line = "tuning " + f.value + "Hz";
+    if (model.tuningRow == null) edit((l) => l.unshift(line));
+    else replace(model.tuningRow, line);
+    soundPanel();
+  });
   midiControlEditor();
   const midiPort = $("midiPort"),
     audioPort = $("audioPort");

@@ -38,6 +38,8 @@ function parse(source) {
     meters = [],
     meterRows = [],
     original = "",
+    tuning = 440,
+    tuningRow = null,
     controlRow = null,
     controllerRows = [],
     key = "C",
@@ -551,7 +553,7 @@ function parse(source) {
         }
         for (let token of m[3].trim().split(/\s+/).filter(Boolean)) {
           if (
-            /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+(?::-?\d+)?)$/.test(
+            /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+(?::-?\d+(?::-?\d+(?:\.\d+)?)?)?)$/.test(
               token,
             )
           ) {
@@ -751,6 +753,14 @@ function parse(source) {
         t.voice = voices.indexOf(m[1]);
         t.instrument = row;
       } else check(false);
+    } else if (a[0] === "tuning" && a.length === 2) {
+      check(
+        tuningRow === null && /^\d+(?:\.\d+)?Hz$/.test(a[1]),
+        "基準周波数を Hz で指定してください",
+      );
+      tuning = Number(a[1].slice(0, -2));
+      check(tuning >= 300 && tuning <= 600, "基準周波数は300〜600Hzです");
+      tuningRow = row;
     } else if (a[0] === "midi_controls" && a.length === 1) {
       check(controlRow == null);
       controlRow = row;
@@ -1020,6 +1030,11 @@ function parse(source) {
       }
       track.combined = combined;
     }
+  for (const n of notes) {
+    check(Math.abs(n.cents ?? 0) <= 1200, "微調整は±1200セント以内です");
+    if (tuning !== 440 || n.cents)
+      n.detune = 1200 * Math.log2(tuning / 440) + (n.cents ?? 0);
+  }
   if (notes.some((n) => n.offsetMs)) {
     const tm = timeline({ bpm, tempos });
     for (const note of notes) {
@@ -1062,6 +1077,8 @@ function parse(source) {
   check(end <= 20000000);
   return {
     tracks,
+    tuning,
+    tuningRow,
     controlRow,
     controllerRows,
     macros,
@@ -1159,6 +1176,7 @@ function noteText(n) {
     n.len +
     "/3840(vel=" +
     n.vel +
+    (n.cents ? "," + (n.cents > 0 ? "+" : "") + n.cents + "c" : "") +
     (n.offsetMs ? ",offset=" + n.offsetMs + "ms" : "") +
     ")"
   );

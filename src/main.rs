@@ -21,6 +21,8 @@ struct Note {
     start: u32,
     len: u32,
     pitch: u8,
+    #[serde(default)]
+    detune: f64,
     vel: u8,
     track: u8,
     voice: u8,
@@ -101,6 +103,7 @@ impl Plan {
                     && n.len <= 20_000_000
                     && n.vel <= 127
                     && n.pitch <= 127
+                    && n.detune.abs() <= 2000.
                     && n.pan.abs() <= 1.
                     && (0.0..=2.0).contains(&n.gain)
             })
@@ -361,7 +364,9 @@ impl Plan {
         let mut notes: Vec<_> = sorted
             .into_iter()
             .map(|n| {
-                let omega = std::f64::consts::TAU * 440. * 2f64.powf((n.pitch as f64 - 69.) / 12.)
+                let omega = std::f64::consts::TAU
+                    * 440.
+                    * 2f64.powf((n.pitch as f64 + n.detune / 100. - 69.) / 12.)
                     / RATE as f64;
                 (
                     sample(n.start),

@@ -143,3 +143,15 @@ assert.doesNotThrow(()=>parse('let label = "https://example.invalid/path/*" // m
 assert.throws(()=>parse('fn recurse(x: Int) -> Int {\\n return recurse(x)\\n}\\nlet t = recurse(1)\\n'+blank),/上限/)
 }
 `,context)
+vm.runInContext(`
+{
+for(const [symbol,detune] of [["C4(+15c)",15],["Eb4(-12c)",-12],["F##4",0],["Bbb4",0]]){
+const song=parse("tuning 442Hz\\n"+blank.replace("bars 4","bars 4\\n "+symbol))
+const item=song.tracks[0].clips[0].notes[0]
+assert.equal(item.cents,detune)
+assert.equal(song.tuning,442)
+assert.equal(song.plan.notes[0].detune,1200*Math.log2(442/440)+detune)
+assert.equal(parse(blank.replace("bars 4","bars 4\\n "+noteText(item))).plan.notes[0].pitch,item.pitch)
+}
+}
+`,context)
