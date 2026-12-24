@@ -27,6 +27,12 @@ const clamp = (v, l, h) => Math.max(l, Math.min(h, v));
 $("title").value = localStorage.title || "Untitled";
 $("title").oninput = () => (localStorage.title = $("title").value);
 function persist() {
+  if (rescueInPlace) {
+    msg(
+      "容量が不足しています。復旧画面で元のソースを退避するまで自動保存を停止します",
+    );
+    return;
+  }
   try {
     if (
       localStorage.rejectedSource &&
@@ -148,6 +154,8 @@ click("steps", stepPanel);
 click("structure", structurePanel);
 click("control", controlPanel);
 function setSong(text, name) {
+  if (original !== null)
+    return msg("比較案を採用または取り消してから別の曲を開いてください");
   try {
     parse(text);
   } catch (e) {
@@ -169,7 +177,12 @@ function setSong(text, name) {
   ti = pi = tick = 0;
   selected = -1;
   update(text);
-  $("title").value = localStorage.title = name;
+  $("title").value = name;
+  try {
+    localStorage.title = name;
+  } catch {
+    msg("曲名を自動保存できません。ファイルに保存してください");
+  }
 }
 click("fresh", () => setSong(blank, "Untitled"));
 click("open", () => $("file").click());
@@ -296,8 +309,14 @@ click("code", () => {
   showPanel($("editor"));
 });
 $("source").oninput = () => {
-  localStorage.draft = $("source").value;
-  localStorage.base = draftBase;
+  try {
+    localStorage.base = draftBase;
+    localStorage.draft = $("source").value;
+  } catch {
+    clearDraft();
+    $("error").textContent =
+      "下書きを保存できません。画面を閉じる前に内容をコピーしてください";
+  }
 };
 function clearDraft() {
   delete localStorage.draft;
@@ -1232,7 +1251,7 @@ draw();
 $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
 clock();
 initWorkspace();
-if (localStorage.rejectedSource && src === blank)
+if (rejectedScore() && src === blank)
   msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
 // Restore only against the exact saved base. Never restore an external session.
 if (localStorage.pendingComparison) {

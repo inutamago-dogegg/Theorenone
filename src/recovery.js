@@ -1,10 +1,18 @@
+let rescueInPlace = false;
+function rejectedScore() {
+  return rescueInPlace ? localStorage.score : localStorage.rejectedSource;
+}
 function restoreScore() {
   const text = localStorage.score || blank;
   try {
     parse(text);
     return text;
   } catch {
-    localStorage.rejectedSource = text;
+    try {
+      localStorage.rejectedSource = text;
+    } catch {
+      rescueInPlace = true;
+    }
     return blank;
   }
 }
@@ -56,10 +64,22 @@ function recoveryTools(song) {
         : "復旧用の代替音で試聴・音声出力します。ソースは保持します",
     );
   };
-  if (localStorage.rejectedSource) {
+  if (rejectedScore()) {
     $("rescue").hidden = false;
-    $("rescue").onclick = () =>
-      download(localStorage.rejectedSource, ".recovery.theo");
+    $("rescue").onclick = () => {
+      download(rejectedScore(), ".recovery.theo");
+      if (rescueInPlace) {
+        if (
+          confirm(
+            "退避ファイルの保存を確認できましたか？ OK で破損した自動保存を現在の曲で置き換えます。",
+          )
+        ) {
+          rescueInPlace = false;
+          persist();
+          $("rescue").hidden = true;
+        }
+      }
+    };
   }
   async function list() {
     let items = await bookmarks("readonly", (s) => s.getAll());
