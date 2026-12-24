@@ -356,9 +356,131 @@
       color: white;
       border-color: #565650;
     }
+
+    body {
+      --dockWidth: 360px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    header,
+    nav,
+    .tools,
+    footer {
+      white-space: nowrap;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    #workspace,
+    #console {
+      background: #454542;
+      color: #fff;
+    }
+    #rack {
+      display: none;
+    }
+    .mixView #roll,
+    .mixView #inspect {
+      display: none;
+    }
+    .mixView #rack {
+      display: flex;
+      grid-column: span 2;
+      overflow: auto;
+      background: #aeaaa1;
+    }
+    .strip {
+      min-width: 166px;
+      background: linear-gradient(#ece9e1, #c5c1b8);
+      border-right: 2px solid #86827a;
+      padding: 12px;
+      overflow: auto;
+    }
+    .strip input {
+      width: 95px;
+    }
+    .strip button {
+      padding: 5px;
+      margin: 3px;
+    }
+    .withDock section,
+    .withDock .tools {
+      margin-right: min(var(--dockWidth), 45vw);
+    }
+    .withDock.leftDock section,
+    .withDock.leftDock .tools {
+      margin-right: 0;
+      margin-left: min(var(--dockWidth), 45vw);
+    }
+    dialog.docked {
+      position: fixed;
+      inset: 108px 0 30px auto;
+      width: min(var(--dockWidth), 45vw);
+      height: auto;
+      max-height: none;
+      max-width: none;
+      margin: 0;
+      border-radius: 0;
+      border-left: 2px solid #8b887e;
+      z-index: 10;
+      overflow: auto;
+    }
+    .leftDock dialog.docked {
+      left: 0;
+      right: auto;
+    }
+    dialog.docked.wide {
+      width: 85vw;
+    }
+    .dockHandle {
+      cursor: ew-resize;
+      margin: -15px -15px 12px;
+      padding: 8px;
+      background: #aaa79e;
+      border-bottom: 2px solid #888;
+    }
+    dialog.docked .panel {
+      flex-wrap: wrap;
+    }
+    dialog.docked input,
+    dialog.docked select {
+      max-width: 100%;
+    }
+    dialog.docked textarea {
+      height: 45vh;
+    }
+    #status {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (max-width: 1300px) {
+      nav button,
+      header button {
+        padding: 4px 6px;
+      }
+      #title {
+        width: 110px;
+      }
+      header,
+      nav {
+        padding: 0 6px;
+        gap: 4px;
+      }
+      #meter {
+        width: 48px;
+      }
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>
+    <select id="workspace" aria-label="ワークスペース">
+      <option>Arrange</option>
+      <option>Compose</option>
+      <option>Reference</option>
+      <option>Sound</option>
+      <option>Mix</option>
+      <option>Code</option>
+      <option>AI</option>
+    </select>
     <div class="spacer"></div>
     <button id="library">ライブラリ</button
     ><input id="title" value="Untitled" aria-label="曲名" /><button id="fresh">
@@ -413,6 +535,7 @@
     ><button id="minus">−</button><button id="plus">＋</button>
   </div>
   <section>
+    <div id="rack"></div>
     <aside id="inspect"></aside>
     <div id="roll"><div id="grid"></div></div>
   </section>
@@ -441,7 +564,7 @@
         value="-60"
       ></meter>
     </div>
-    <span id="count"></span>
+    <button id="console">ログ 0</button><span id="count"></span>
   </footer>
   <dialog id="map">
     <h3>テンポ変化　・　四分音符基準</h3>
@@ -470,5 +593,6 @@
   <script src="/studio.js"></script>
   <script src="/reference.js"></script>
   <script src="/control.js"></script>
+  <script src="/workspace.js"></script>
   <script src="/app.js"></script>
 </html>

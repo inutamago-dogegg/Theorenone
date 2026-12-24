@@ -336,6 +336,9 @@ fn main() {
                         "/reference.js" => {
                             ("text/javascript", include_bytes!("reference.js").to_vec())
                         }
+                        "/workspace.js" => {
+                            ("text/javascript", include_bytes!("workspace.js").to_vec())
+                        }
                         "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
                         "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
                         _ => {

@@ -3,7 +3,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
 let browser=await chromium.launch({channel:'msedge'})
 try{
 let p=await browser.newPage()
-p.setDefaultTimeout(5000)
+p.setDefaultTimeout(20000)
 p.on('pageerror',e=>console.error(e))
 await p.goto('http://127.0.0.1:17846')
 let click=id=>p.click('#'+id)

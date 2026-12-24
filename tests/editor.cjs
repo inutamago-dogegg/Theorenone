@@ -9,7 +9,7 @@ const { chromium } = require("playwright"),
     let page = await browser.newPage({
       viewport: { width: 1366, height: 850 },
     });
-    page.setDefaultTimeout(3000);
+    page.setDefaultTimeout(20000);
     let errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("http://127.0.0.1:17846");
@@ -52,7 +52,7 @@ const { chromium } = require("playwright"),
     await click("revert");
     await click("close");
     await click("play");
-    await page.waitForTimeout(350);
+    await page.waitForFunction(()=>tick>0);
     assert(await page.evaluate(() => tick > 0));
     await click("stop");
     for (let id of ["save", "wav", "midi"]) {

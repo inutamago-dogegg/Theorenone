@@ -1,12 +1,14 @@
 function panel(title, body) {
   const d = $("studio");
+  let handle = d.querySelector(".dockHandle");
   d.innerHTML =
     '<button style="float:right" onclick="this.closest(\'dialog\').close()">閉じる</button><h2>' +
     title +
     "</h2>" +
     body +
     '<p id="notice"></p>';
-  if (!d.open) d.showModal();
+  if (handle) d.prepend(handle);
+  showPanel(d);
 }
 function notice(s) {
   if ($("notice")) $("notice").textContent = s;
