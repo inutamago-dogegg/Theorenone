@@ -74,4 +74,3 @@ tests/approval.cjs では数値指定による配置変更とミックス変更�
 - timbre.cjs は Op126-timing.mid の既存の演奏情報を保ったまま内蔵 Drums に差し替え、timbre.theo を再読込して timbre.mid を出力する。roundtrip.mid と timbre.mid の SHA-256 はともに D944683DAD666D50DC5596D887F6E212863C94EB381BE892A7E1CF1C88205591。既存の打楽器演奏や Sonar の音源マッピングは別の検証が必要。
 - automation.cjs は同じクリップを2回配置し、曲に固定した点を残して音量・残響の2レーンを同時編集する。latency.cjs はマスター直送とバス経由の減衰量、50% の追加センド、リターンのミュートを測定する。
 - popout.cjs、dock-modes.cjs、layout.cjs、themes.cjs で別窓回収、下書き保持、タブ、左右と上下、拡大表示、テーマの適用と破棄、別ページへの反映を検査する。モニターの物理切断や全色の視認性を保証する試験は含まない。
-
