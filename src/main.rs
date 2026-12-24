@@ -1,3 +1,5 @@
+#![windows_subsystem = "windows"]
+mod desktop;
 mod performance;
 mod separate;
 mod soundfont;
@@ -721,47 +723,43 @@ fn html() -> &'static [u8] {
     });
     PAGE.as_bytes()
 }
-fn running(host: &str) -> bool {
-    use std::io::{Read, Write};
-    let Ok(mut connection) = std::net::TcpStream::connect(host) else {
-        return false;
-    };
-    if connection
-        .set_read_timeout(Some(std::time::Duration::from_secs(2)))
-        .is_err()
-        || write!(
-            connection,
-            "GET /health HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n"
-        )
-        .is_err()
-    {
-        return false;
-    }
-    let mut response = String::new();
-    connection.take(2048).read_to_string(&mut response).is_ok()
-        && response.ends_with("\r\n\r\nTheorenone")
-}
 mod vst_bus;
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--vst-bus") {
         return vst_bus::worker();
     }
     let host = "127.0.0.1:17846";
+    let headless = std::env::args().any(|s| s == "--headless");
+    if !headless && desktop::activate() {
+        return;
+    }
     let server = match Server::http(host) {
-        Ok(server) => Some(server),
-        Err(_) if !std::env::args().any(|s| s == "--headless") && running(host) => None,
+        Ok(server) => server,
         Err(e) => {
-            eprintln!("ポート17846を開けません {e}");
+            let text = format!(
+                "ローカルの音響エンジンを起動できません。ポート17846を確認してください。\n{e}"
+            );
+            if headless {
+                eprintln!("{text}");
+            } else if !desktop::activate() {
+                desktop::alert(&text);
+            }
             std::process::exit(1)
         }
     };
-    println!("Theorenone   http://{host}");
-    if !std::env::args().any(|s| s == "--headless") {
-        let _ = std::process::Command::new("explorer.exe")
-            .arg(format!("http://{host}"))
-            .spawn();
+    if headless {
+        serve(server, host);
+        return;
     }
-    let Some(server) = server else { return };
+    std::thread::spawn(move || serve(server, host));
+    if let Err(error) = desktop::run(host) {
+        desktop::alert(&format!(
+            "画面を初期化できません。Microsoft Edge WebView2 Runtimeを確認してください。\n{error}"
+        ));
+        std::process::exit(1);
+    }
+}
+fn serve(server: Server, host: &'static str) {
     let server = std::sync::Arc::new(server);
     std::thread::scope(|scope| {
         for _ in 0..4 {

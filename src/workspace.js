@@ -28,7 +28,7 @@ function separatePanel(d, button) {
   const child = window.open("", "_blank", "popup,width=620,height=720");
   if (!child)
     return msg(
-      "別ウィンドウを開けません。ブラウザーのポップアップ設定を確認してください",
+      "別ウィンドウを開けません。パネルを閉じて開き直してください",
     );
   const doc = child.document;
   doc.title =
