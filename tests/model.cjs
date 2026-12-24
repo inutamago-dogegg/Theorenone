@@ -64,3 +64,13 @@ assert(varying.plan.tempos.length>100)
 assert.equal(varying.plan.tempos.at(-1).us,1000000)
 assert.equal(Math.round(timeline(varying.plan).tick(timeline(varying.plan).seconds(3333))),3333)
 `,context)
+vm.runInContext(`
+const shorthand=['track piano {',' instrument "Grand Piano"',' clip part {',' voice right {',' R R',' }',' voice left {',' R',' }',' }','}'].join('\\n')
+const part=parse(shorthand).tracks[0]
+assert.equal(part.gain,80)
+assert.equal(part.places[0].start,0)
+assert.equal(part.clips[0].extent,960)
+const higher=['fn positive(v: Int) -> Bool {',' return v > 0','}','fn helper(v: Int) -> Int {',' return v + 1','}','fn sum() -> Int {',' let result = 0',' for v in map(filter(range(4), positive), helper) {',' result = result + v',' }',' return result','}','let total = sum()','let rng = random(seed=42)'].join('\\n')
+assert.doesNotThrow(()=>parse(higher+'\\n'+shorthand))
+assert.throws(()=>parse('let nope = random()\\n'+shorthand))
+`,context)

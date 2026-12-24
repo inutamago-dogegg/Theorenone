@@ -152,6 +152,7 @@ function editKey(e) {
           name +
           (localCopy.generated ? " = " + localCopy.generated : " {"),
       );
+      if (p.implicit) clone.unshift("  at bar 1 use " + c.name);
       const at = Math.floor(model.grid.number(tick));
       if (
         edit((l) =>

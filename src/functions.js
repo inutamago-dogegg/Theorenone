@@ -14,6 +14,7 @@ function scoreFunctions(check) {
   function compatible(value, type) {
     return (
       !type ||
+      (type === "List" && Array.isArray(value)) ||
       type === value.type ||
       (type === "Float" && value.type === "Number") ||
       (type === "Int" &&
@@ -39,6 +40,12 @@ function scoreFunctions(check) {
     "%": 3,
   };
   function binary(a, op, b) {
+    if (op === "+" && Array.isArray(a) && Array.isArray(b)) {
+      check(a.length + b.length <= 4096, "リストが長すぎます");
+      fuel -= a.length + b.length;
+      spend();
+      return a.concat(b);
+    }
     check(a.type && b.type, "数値または単位付きの値が必要です");
     const x = a.n,
       y = b.n;
@@ -138,7 +145,10 @@ function scoreFunctions(check) {
             number[2]
           ],
         );
+      if (token === "true" || token === "false")
+        return scalar(Number(token === "true"), "Bool");
       if (take("(")) return call(token, ...args(")"));
+      if (defs.has(token)) return { type: "Function", name: token };
       check(env.has(token), "未定義の変数　" + token);
       return env.get(token);
     }
@@ -171,6 +181,42 @@ function scoreFunctions(check) {
     return value;
   }
   function call(name, args, kw) {
+    if (name === "length") {
+      check(Array.isArray(args[0]));
+      return scalar(args[0].length);
+    }
+    if (name === "range") {
+      const stop = args[0]?.n;
+      check(
+        Number.isInteger(stop) && stop >= 0 && stop <= 4096,
+        "range の上限は4096です",
+      );
+      fuel -= stop;
+      spend();
+      return Array.from({ length: stop }, (_, i) => scalar(i));
+    }
+    if (name === "random") {
+      let seed = kw.get("seed")?.n ?? args[0]?.n;
+      check(Number.isInteger(seed), "乱数には整数の seed が必要です");
+      let n = (seed + 0x6d2b79f5) | 0;
+      n = Math.imul(n ^ (n >>> 15), n | 1);
+      n ^= n + Math.imul(n ^ (n >>> 7), n | 61);
+      return scalar(((n ^ (n >>> 14)) >>> 0) / 4294967296);
+    }
+    if (["map", "filter"].includes(name)) {
+      const [items, fn] = args;
+      check(
+        Array.isArray(items) && fn?.type === "Function",
+        "リストと関数名を指定してください",
+      );
+      return items[name]((x) => {
+        spend();
+        const value = call(fn.name, [x], new Map());
+        if (name === "map") return value;
+        check(value.type === "Bool", "filter の条件が真偽値ではありません");
+        return !!value.n;
+      });
+    }
     if (["min", "max", "clamp", "sin", "cos", "abs", "round"].includes(name)) {
       check(
         args.length && args.every((v) => v.type === args[0].type),
@@ -209,7 +255,7 @@ function scoreFunctions(check) {
           env.set(m[1], evaluate(m[2], env));
           continue;
         }
-        m = /^(if|while) (.+)\s*\{$/.exec(line);
+        m = /^(if|while|for) (.+)\s*\{$/.exec(line);
         check(m, "関数内の文を確認してください　" + line);
         let close = i + 1,
           n = 1;
@@ -218,11 +264,23 @@ function scoreFunctions(check) {
           if (def.body[close] === "}" && !--n) break;
         }
         check(close < end, "関数の閉じ括弧が不足しています");
-        while (evaluate(m[2], env).n) {
-          const v = execute(i + 1, close);
-          if (v) return v;
-          if (m[1] === "if") break;
-        }
+        if (m[1] === "for") {
+          const match = /^(\w+) in (.+)$/.exec(m[2]);
+          check(match, "for の条件を確認してください");
+          const values = evaluate(match[2], env);
+          check(Array.isArray(values), "for にはリストが必要です");
+          for (const row of values) {
+            spend();
+            env.set(match[1], row);
+            const v = execute(i + 1, close);
+            if (v) return v;
+          }
+        } else
+          while (evaluate(m[2], env).n) {
+            const v = execute(i + 1, close);
+            if (v) return v;
+            if (m[1] === "if") break;
+          }
         i = close;
       }
     }
