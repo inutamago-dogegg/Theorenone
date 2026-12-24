@@ -1,3 +1,61 @@
+const panelWindows = new Map();
+function detachedElement(id) {
+  for (const { d } of panelWindows.values()) {
+    if (d.id === id) return d;
+    const child = d.ownerDocument.getElementById(id);
+    if (child && d.contains(child)) return child;
+  }
+  return null;
+}
+function collectPanel(d) {
+  const entry = panelWindows.get(d.id);
+  if (!entry) return;
+  panelWindows.delete(d.id);
+  entry.placeholder.replaceWith(d);
+  d.classList.remove("detached");
+  entry.button.textContent = "別窓";
+  if (!entry.child.closed) entry.child.close();
+}
+function collectPanels() {
+  for (const { d } of [...panelWindows.values()]) collectPanel(d);
+}
+function separatePanel(d, button) {
+  if (panelWindows.has(d.id)) {
+    collectPanel(d);
+    saveLayout();
+    return;
+  }
+  const child = window.open("", "_blank", "popup,width=620,height=720");
+  if (!child)
+    return msg(
+      "別ウィンドウを開けません。ブラウザーのポップアップ設定を確認してください",
+    );
+  const doc = child.document;
+  doc.title =
+    "Theorenone · " + (d.id === "editor" ? "Code" : $("workspace").value);
+  doc.head.append(document.querySelector("style").cloneNode(true));
+  const style = doc.createElement("style");
+  style.textContent =
+    "body{display:block}dialog.detached[open]{inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important} .dockHandle button:not(.windowButton){display:none}";
+  doc.head.append(style);
+  if (document.documentElement.dataset.theme)
+    doc.documentElement.dataset.theme = document.documentElement.dataset.theme;
+  floatPanel(d, null);
+  d.classList.remove("wide");
+  d.classList.add("detached");
+  const placeholder = document.createComment(d.id);
+  d.before(placeholder);
+  panelWindows.set(d.id, { d, child, button, placeholder });
+  button.textContent = "戻す";
+  doc.body.append(d);
+  child.addEventListener("pagehide", () => collectPanel(d), { once: true });
+  child.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") collectPanel(d);
+  });
+  saveLayout();
+}
+window.addEventListener("pagehide", collectPanels);
+let cancelDockDrag = null;
 let docking = false;
 const logs = [];
 function logStatus(message, level) {
@@ -271,6 +329,11 @@ function showPanel(d) {
     saveLayout();
   };
   bar.append(float);
+  const external = document.createElement("button");
+  external.textContent = "別窓";
+  external.className = "windowButton";
+  external.onclick = () => separatePanel(d, external);
+  bar.append(external);
   d.onpointerdown = () => {
     if (d.classList.contains("floating")) {
       document
@@ -297,6 +360,16 @@ function showPanel(d) {
     if (e.target !== bar) return;
     bar.setPointerCapture(e.pointerId);
     const rect = d.getBoundingClientRect();
+    if (d.classList.contains("detached")) return;
+    const before = document.body.style.cssText;
+    cancelDockDrag = () => {
+      bar.onpointermove = null;
+      document.body.style.cssText = before;
+      if (d.classList.contains("floating")) floatPanel(d, rect);
+      cancelDockDrag = null;
+      saveLayout();
+    };
+    bar.onpointercancel = () => cancelDockDrag?.();
     bar.onpointermove = (ev) => {
       if (d.classList.contains("floating")) {
         floatPanel(d, {
@@ -324,6 +397,7 @@ function showPanel(d) {
       );
     };
     bar.onpointerup = () => {
+      cancelDockDrag = null;
       bar.onpointermove = null;
       saveLayout();
     };
@@ -331,6 +405,7 @@ function showPanel(d) {
   d.onclose = () => {
     if (d.open) return;
     d.onclose = null;
+    collectPanel(d);
     if (document.body.classList.contains("splitDock")) {
       document.body.classList.remove("splitDock");
       if (d.id === "studio" && $("editor").open) $("workspace").value = "Code";
@@ -366,6 +441,7 @@ function saveLayout() {
   });
 }
 function workspace(name) {
+  collectPanels();
   for (let d of document.querySelectorAll("dialog[open]")) {
     d.close();
     d.onclose?.();
@@ -397,6 +473,11 @@ function initWorkspace() {
     const root = document.documentElement;
     if (["indigo", "fire", "moon"].includes(value)) root.dataset.theme = value;
     else delete root.dataset.theme;
+    for (const { d } of panelWindows.values()) {
+      const r = d.ownerDocument.documentElement;
+      if (root.dataset.theme) r.dataset.theme = root.dataset.theme;
+      else delete r.dataset.theme;
+    }
   }
   function restoreTheme() {
     displayTheme(localStorage.theme);
@@ -424,6 +505,19 @@ function initWorkspace() {
     for (const d of document.querySelectorAll("dialog.floating[open]"))
       floatPanel(d, d.getBoundingClientRect());
   });
+  click("recoverPanels", () => {
+    collectPanels();
+    for (const d of document.querySelectorAll("dialog.floating[open]"))
+      floatPanel(d, null);
+    saveLayout();
+  });
+  click("resetLayout", () => {
+    collectPanels();
+    document.body.classList.remove("leftDock");
+    for (const name of ["--dockWidth", "--splitAt"])
+      document.body.style.removeProperty(name);
+    workspace("Arrange");
+  });
   click("console", diagnostics);
   navigator.mediaDevices?.addEventListener("devicechange", checkSpeakers);
   $("workspace").onchange = (e) => workspace(e.target.value);
@@ -436,6 +530,11 @@ function initWorkspace() {
       document.querySelector("dialog[open]:not(.docked)")
     )
       return;
+    if (e.key === "Escape" && cancelDockDrag) {
+      cancelDockDrag();
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Escape" && document.querySelector("dialog.docked[open]"))
       workspace("Arrange");
     if (e.key === "F6") {

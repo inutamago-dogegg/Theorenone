@@ -623,7 +623,7 @@ function insertPanel(target, current, select) {
 
 let stopPalette = () => {};
 function voicePalette(target, current, index) {
-  const box = $("palette"),
+  const box = $("voicePalette"),
     selected = $("soundChoice"),
     search = $("soundSearch");
   let library = getList("voiceLibrary"),
@@ -780,7 +780,7 @@ function voicePalette(target, current, index) {
         outputFx: {},
       });
       const audio = await ctx.decodeAudioData(wav);
-      if (ticket !== job || box !== $("palette")) return;
+      if (ticket !== job || box !== $("voicePalette")) return;
       current();
       node = ctx.createBufferSource();
       node.buffer = audio;
