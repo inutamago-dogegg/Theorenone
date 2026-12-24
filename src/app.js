@@ -392,6 +392,7 @@ function unlock() {
   ctx.resume();
 }
 function stop() {
+  stopHardware();
   playing = false;
   generation++;
   nodes.forEach((x) => x.stop());

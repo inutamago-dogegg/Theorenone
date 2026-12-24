@@ -37,6 +37,23 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  assert.equal(await p.inputValue('#playRate'),'44100')
  await p.evaluate(async()=>{navigator.mediaDevices.enumerateDevices=async()=>[];await checkSpeakers()})
  assert.equal(await p.evaluate(()=>ctx.state),'suspended')
+ const stats=await p.evaluate(async()=>{
+ const ops=[]
+ hardwareRequest=async(action,data,wav)=>{
+  ops.push([action,data.bytes,wav?.byteLength])
+  if(action==='list')return {devices:[{api:'Windows WASAPI',index:23,name:'mock',rate:44100}]}
+  if(action==='open')return {id:'test'}
+  return {status:"playing"}
+ }
+ $('scanOutputs').click()
+ await new Promise(resolve=>setTimeout(resolve,10))
+ $('nativePlay').click()
+ for(let i=0;!hardware?.id&&i<100;i++)await new Promise(resolve=>setTimeout(resolve,50))
+ stop()
+ return ops
+ })
+ assert.deepEqual(stats.map(x=>x[0]),['list','open','pulse','stop'])
+ assert.equal(stats[1][1],stats[1][2])
  console.log('devices OK')
  }finally{await browser.close()}
 })()

@@ -13,6 +13,7 @@ function releaseKey(key) {
   }
 }
 function releaseKeys() {
+  if (hardware?.mode === "keys") stopHardware();
   for (let k of liveKeys.keys()) releaseKey(k);
 }
 function midiMessage({ data }) {
@@ -23,7 +24,24 @@ function midiMessage({ data }) {
     releaseKeys();
     return;
   }
-  if (command !== 128 && command !== 144) return;
+  if (
+    command !== 128 &&
+    command !== 144 &&
+    !(hardware?.mode === "keys" && [176, 224].includes(command))
+  )
+    return;
+  if (hardware?.mode === "keys") {
+    if (hardware.id) {
+      hardware.events.push([
+        command | (hardware.channel ?? channel),
+        pitch,
+        velocity,
+      ]);
+      if (hardware.events.length > 512) stopHardware();
+      else pulseHardware(hardware);
+    }
+    return;
+  }
   const key = channel * 128 + pitch;
   releaseKey(key);
   if (command !== 144 || !velocity) return;
@@ -153,3 +171,156 @@ function speakerPanel() {
       })
       .catch((e) => msg(e.message));
 }
+
+let hardware = null;
+async function hardwareRequest(path, value, wave) {
+  const res = await fetch("/native/" + path, {
+    method: "POST",
+    body:
+      path === "open"
+        ? new Blob([JSON.stringify(value) + "\n", wave ?? new Uint8Array()])
+        : JSON.stringify(value),
+  });
+  if (!res.ok) throw Error(await res.text());
+  const result = await res.json();
+  if (result.status === "error") throw Error(result.error);
+  return result;
+}
+function stopHardware() {
+  const h = hardware;
+  hardware = null;
+  if (h?.id) hardwareRequest("stop", { id: h.id }).catch((e) => msg(e.message));
+  if (h) msg("直接出力を停止しました");
+}
+async function pulseHardware(h) {
+  if (h !== hardware || !h.id || h.waiting) return;
+  h.waiting = true;
+  try {
+    const res = await hardwareRequest("pulse", {
+      id: h.id,
+      events: h.events.splice(0, 128),
+    });
+    if (h !== hardware) return;
+    if (res.status === "finished") {
+      hardware = null;
+      notice("直接出力が終了しました　" + res.frames + " フレーム");
+      return;
+    }
+    if ($("nativeStatus"))
+      $("nativeStatus").textContent =
+        (h.mode === "keys" ? "VST3 試奏" : "直接出力") +
+        "　" +
+        ((res.frames || 0) / h.rate).toFixed(1) +
+        " 秒 ／ バッファ不足 " +
+        (res.underruns || 0) +
+        " 回";
+    h.waiting = false;
+    if (h.events.length) pulseHardware(h);
+    else setTimeout(() => pulseHardware(h), 300);
+  } catch (e) {
+    if (hardware === h) {
+      stopHardware();
+      notice(e.message);
+    }
+  }
+}
+function hardwarePanel() {
+  const holder = $("nativeOut");
+  holder.innerHTML =
+    '<summary>Windows 直接出力・VST3 試奏</summary><p>Setup-VST.ps1 で追加します。直接再生は現在位置から曲末までの固定版です。編集内容は再開時に反映されます。排他モードは他アプリの音声を止める場合があります。</p><button id="scanOutputs">機器を検索</button><select id="nativeDevice"></select> <label><input id="exclusive" type="checkbox">WASAPI 排他</label><p>Hz <select id="nativeRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> バッファ <select id="nativeBlock"><option>128</option><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select></p><button id="nativePlay">直接再生</button> <button id="nativeKeys">選択トラックの VST3 を鍵盤で試奏</button> <button id="nativeStop">直接出力を停止</button><p id="nativeStatus"></p>';
+  let list = [];
+  const device = $("nativeDevice"),
+    exclusive = $("exclusive"),
+    rate = $("nativeRate"),
+    block = $("nativeBlock");
+  const key = (d) => "hardware:" + JSON.stringify([d.api, d.name, d.index]);
+  device.onchange = () => {
+    const d = list[device.selectedIndex];
+    if (!d) return;
+    const saved = JSON.parse(localStorage.getItem(key(d)) || "{}");
+    rate.value = String(saved.rate || d.rate);
+    if (!rate.value) rate.value = "48000";
+    block.value = String(saved.block || 512);
+    exclusive.disabled = d.api === "ASIO";
+    exclusive.checked = !exclusive.disabled && !!saved.exclusive;
+  };
+  click("scanOutputs", async () => {
+    try {
+      list = (await hardwareRequest("list", {})).devices;
+      device.replaceChildren(
+        ...list.map((d) => new Option(d.api + " ／ " + d.name)),
+      );
+      device.onchange();
+      notice(list.length + " 台を検出しました");
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  click("nativeStop", stopHardware);
+  for (let mode of ["keys", "wave"])
+    click(mode === "wave" ? "nativePlay" : "nativeKeys", async () => {
+      const d = list[device.selectedIndex];
+      if (!d || hardware)
+        return notice("機器を選択し、前の直接出力を停止してください");
+      const settings = {
+        rate: +rate.value,
+        block: +block.value,
+        exclusive: exclusive.checked,
+      };
+      const h = { events: [], mode, rate: settings.rate };
+      try {
+        stop();
+        releaseKeys();
+        hardware = h;
+        const config = { ...settings, mode, device: d };
+        let wave;
+        notice("直接出力を準備中…");
+        if (mode === "keys") {
+          const v = tr.vst;
+          if (
+            !keyboardInput ||
+            !v ||
+            v.plugin.startsWith("sf2:") ||
+            !enabledStates.has(stateKey(v)) ||
+            safeMode !== "normal"
+          )
+            throw Error(
+              "MIDI 入力を選択し、音源画面で VST3 を有効にしてください",
+            );
+          config.state = v.state;
+          config.plugin = v.plugin;
+          h.channel = tr.midiChannel;
+        } else {
+          const plan = model.plan,
+            tm = timeline(plan),
+            from = Math.floor(tm.seconds(tick) * h.rate),
+            to = Math.floor(tm.seconds(plan.end) * h.rate);
+          if (to <= from || 4 * (to - from) > 349000000)
+            throw Error("再生範囲を確認してください");
+          wave = await outputRange(
+            await request("wav", plan),
+            from,
+            to,
+            h.rate,
+          );
+          config.bytes = wave.byteLength;
+        }
+        if (h !== hardware) return;
+        const result = await hardwareRequest("open", config, wave);
+        if (hardware !== h) {
+          await hardwareRequest("stop", { id: result.id });
+          return;
+        }
+        h.id = result.id;
+        localStorage.setItem(key(d), JSON.stringify(settings));
+        notice("直接出力を開始しました。停止ボタンで終了できます");
+        pulseHardware(h);
+      } catch (e) {
+        if (hardware === h) {
+          stopHardware();
+          notice(e.message);
+        }
+      }
+    });
+}
+window.addEventListener("pagehide", stopHardware);

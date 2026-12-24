@@ -52,6 +52,9 @@ assert(await page.evaluate(async()=>{
  let source=await unpack(await pack(model));let copy=parse(source)
  return copy.plan.zones.length===1&&copy.plan.zones[0].id!==model.plan.zones[0].id
 }))
+const endpoints=await page.evaluate(async()=> (await hardwareRequest("list",{})).devices)
+assert(endpoints.every(d=>d.api==="ASIO"||d.api==="Windows WASAPI"))
+console.log('WASAPI',endpoints.filter(d=>d.api==="Windows WASAPI").length,'ASIO',endpoints.filter(d=>d.api==="ASIO").length)
 assert.deepEqual(errors,[])
 console.log('OK')
 }finally{await browser.close()}
