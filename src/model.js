@@ -78,6 +78,15 @@ function parse(source) {
     }
     let line = str.trim();
     if (!line) continue;
+    if (
+      line === "language 1.0" &&
+      !t &&
+      !c &&
+      !pattern &&
+      !inArrangement &&
+      !group
+    )
+      continue;
     if (holdBlock) {
       if (line === "}") {
         holdBlock.blockEnd = row;
