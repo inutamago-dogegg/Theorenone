@@ -38,6 +38,7 @@ function compileChanges(base, changes) {
   let result = lines.join("\n");
   if (result.length > 8000000) throw Error("変更が大きすぎます");
   let parsed = parse(result);
+  protect(base, result);
   return { result, count: parsed.plan.notes.length };
 }
 function operate(data) {
@@ -103,6 +104,16 @@ function controlPanel() {
  <p>接続キーを持つローカルツールは楽曲ソースを読み、変更を提案できます。切断・再読込で無効になります。</p>
  <div id="changes"></div><details><summary>操作 JSON</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`,
   );
+  assistantUI();
+  let lock = document.createElement("button");
+  lock.textContent = protection
+    ? protection.name + " の固定を解除"
+    : "このトラックの音符・時間を固定";
+  lock.onclick = () => {
+    protection = protection ? null : { name: tr.name };
+    controlPanel();
+  };
+  $("mode").after(lock);
   $("mode").textContent = automatic
     ? "承認なし → 承認あり"
     : "承認あり → 承認なし";
