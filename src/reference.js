@@ -156,6 +156,12 @@ function referencePanel() {
   panel(
     "ライブラリ　/　参考区間と試聴",
     `
+ <details id="midiSource"><summary>参考 MIDI からトラックと範囲を選択</summary>
+<input id="refMidi" type="file" accept=".mid,.midi"><select id="refMidiTrack"></select>
+<p>開始 tick <input type="number" min="0" id="refMidiStart"> 終了 tick（含まない）<input type="number" min="1" id="refMidiEnd"></p>
+<label><input id="refMidiSeconds" type="checkbox">元の演奏時間を維持</label>
+<p><button id="listenMidi">選択範囲を試聴</button><button id="stopMidi">停止</button><button id="copyMidi">選択クリップのカーソル位置に追加</button></p>
+<output id="midiRangeInfo"></output></details>
  <div class="panel"><input id="refFile" type="file" accept="audio/*"><input id="searchRef" placeholder="素材名・メモを検索"><select id="refList" style="max-width:260px"></select><button id="deleteRef">登録解除</button></div>
  <canvas id="waveform" width="1100" height="110" style="width:100%;background:#383835"></canvas>
  <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><select id="analysisMode"><option value="energy">音量変化</option><option value="transient">高域の変化</option></select><button id="analyze">再解析</button><button id="abortAnalysis">解析中止</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
@@ -663,6 +669,7 @@ function referencePanel() {
   }
 
   setupParts(() => buffer, range, run, stopSample);
+  midiReference(run, stopSample);
   $("refFile").openAudio = async (f, action) => {
     await load(await f.arrayBuffer(), f.name);
     if (canvas !== $("waveform")) return;
@@ -1215,5 +1222,147 @@ function setupParts(getAudio, range, run, stopSample) {
       }))
       .sort((a, b) => a.start - b.start);
     download(await request("midi", plan), "-transcription.mid");
+  });
+}
+
+function midiReference(run, stopSample) {
+  const picker = $("refMidi"),
+    tracks = $("refMidiTrack"),
+    a = $("refMidiStart"),
+    b = $("refMidiEnd"),
+    info = $("midiRangeInfo");
+  let data,
+    version = 0;
+  function selection() {
+    if (!data) throw Error("参考 MIDI を選択してください");
+    const lo = a.valueAsNumber,
+      hi = b.valueAsNumber;
+    if (
+      !Number.isInteger(lo) ||
+      !Number.isInteger(hi) ||
+      lo < 0 ||
+      hi > data.end ||
+      lo >= hi
+    )
+      throw Error("選択範囲を確認してください");
+    const notes = data.tracks[+tracks.value]
+      .filter((n) => n.start < hi && n.start + n.len > lo)
+      .map((n) => {
+        const start = Math.max(n.start, lo);
+        return { ...n, start, len: Math.min(n.start + n.len, hi) - start };
+      });
+    if (!notes.length) throw Error("区間に音符がありません");
+    return { lo, hi, notes };
+  }
+  function report() {
+    stopSample();
+    version++;
+    try {
+      const { notes, lo, hi } = selection(),
+        tm = timeline(data);
+      info.textContent =
+        notes.length +
+        " 音 ／ " +
+        (tm.seconds(hi) - tm.seconds(lo)).toFixed(2) +
+        " 秒 ／ 960 tick = 四分音符";
+    } catch (e) {
+      info.textContent = e.message;
+    }
+  }
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    if (!file) return;
+    const id = ++version;
+    stopSample();
+    data = null;
+    tracks.replaceChildren();
+    try {
+      const response = await fetch("/import", {
+        method: "POST",
+        body: await file.arrayBuffer(),
+      });
+      if (!response.ok) throw Error(await response.text());
+      const next = await response.json();
+      if (id !== version || !picker.isConnected) return;
+      data = next;
+      data.tracks.forEach((notes, i) =>
+        tracks.add(
+          new Option(
+            "トラック " +
+              (i + 1) +
+              " · ch " +
+              (data.channels[i] + 1) +
+              " · " +
+              notes.length +
+              " 音",
+            i,
+          ),
+        ),
+      );
+      a.value = 0;
+      b.value = data.end;
+      report();
+    } catch (e) {
+      info.textContent = e.message;
+    }
+  };
+  a.oninput = b.oninput = tracks.onchange = report;
+  run("stopMidi", () => {
+    version++;
+    stopSample();
+  });
+  run("listenMidi", async () => {
+    const { lo, hi, notes } = selection();
+    stopSample();
+    stop();
+    unlock();
+    const id = ++version,
+      tm = timeline(data);
+    const plan = {
+      ...parse(blank).plan,
+      bpm: data.bpm,
+      tempos: data.tempos,
+      meters: data.meters,
+      beats: data.beats,
+      denominator: data.denominator,
+      end: data.end,
+      notes: notes.map((n) => ({ ...n, voice: 0, track: 0, gain: 1, pan: 0 })),
+    };
+    const stopAt = Math.min(hi, Math.ceil(tm.tick(tm.seconds(lo) + 30)));
+    const audio = await ctx.decodeAudioData(
+      await request("audio/" + lo + "/" + stopAt, plan),
+    );
+    if (version !== id || !picker.isConnected || !$("studio").open) return;
+    audition = ctx.createBufferSource();
+    audition.buffer = audio;
+    audition.connect(outputNode());
+    audition.start();
+  });
+  run("copyMidi", () => {
+    const { lo, notes } = selection(),
+      from = timeline(data),
+      to = timeline(model.plan);
+    const at = Math.max(p.start, Math.floor(tick));
+    if (at >= p.stop)
+      throw Error("選択した配置の中にカーソルを移動してください");
+    const convert = $("refMidiSeconds").checked
+      ? (t) =>
+          Math.round(
+            to.tick(to.seconds(at) + from.seconds(t) - from.seconds(lo)),
+          ) - at
+      : (t) => t - lo;
+    const copies = notes.map((n) => ({
+      pitch: n.pitch,
+      vel: n.vel,
+      start: convert(n.start),
+      len: Math.max(1, convert(n.start + n.len) - convert(n.start)),
+    }));
+    const old = src;
+    pasteNotes(copies, at - p.start + Math.min(...copies.map((n) => n.start)));
+    if (src !== old) {
+      stopSample();
+      finishPanelEdit();
+      msg(notes.length + " 音を追加しました");
+    }
   });
 }
