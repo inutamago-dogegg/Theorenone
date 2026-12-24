@@ -8,10 +8,10 @@ try {
     if ($LASTEXITCODE) { throw "Rust tests failed" }
     cargo clippy --locked -- -D warnings
     if ($LASTEXITCODE) { throw "Clippy failed" }
-    $cases = @("model","editor","control","routing","automation","inserts","palette","preview","regions","functions","recovery","commands","devices","exchange","preferences","overrides","rates","review","variants","selection","time","approval","layout","perf")
+    $cases = @("model","editor","source-tools","control","routing","automation","inserts","palette","preview","regions","functions","recovery","commands","devices","exchange","preferences","overrides","rates","review","variants","selection","time","approval","layout","perf")
     if ($Plugins) { $cases += @("studio","integrity") }
     if ($Fixtures) {
-        $cases += @("fixtures","reference-formats","soundfont","comparison","meters","musicxml","production")
+        $cases += @("fixtures","timbre","reference-formats","soundfont","comparison","meters","musicxml","production")
         if ($Plugins) { $cases += @("instruments","latency") }
     }
     foreach ($case in $cases) {

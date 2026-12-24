@@ -728,6 +728,22 @@
   </dialog>
   <dialog id="editor">
     <h3>楽曲ソース</h3>
+    <details id="sourceExtras">
+      <summary>定義・参照と下書きの操作</summary>
+      <select id="symbols"></select
+      ><button id="jumpDef">定義へ</button
+      ><select id="symbolUses"></select
+      ><button id="findNote">選択音の行へ</button
+      ><button id="selectFromSource">音を選択</button><br /><input
+        id="newSymbol"
+        placeholder="新しい名前"
+      /><button id="renameSymbol">参照も改名</button
+      ><button id="extractDef">共有定義に抽出</button
+      ><button id="expandDef">音符行に展開</button
+      ><button id="formatDraft">字下げを整形</button
+      ><button id="validateDraft">検証のみ</button
+      ><button id="saveDraft">下書き保存</button>
+    </details>
     <textarea spellcheck="false" id="source"></textarea>
     <p id="error"></p>
     <button id="apply" class="hot">検証して反映</button>
@@ -765,4 +781,5 @@
   <script src="/selection.js"></script>
   <script src="/commands.js"></script>
   <script src="/app.js"></script>
+  <script src="/source-tools.js"></script>
 </html>
