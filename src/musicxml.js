@@ -3,15 +3,30 @@ function writeMusicXML(song) {
   const { plan, grid, tracks } = song;
   let xml =
     '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list>';
-  tracks.forEach(
-    (t, i) =>
-      (xml +=
-        '<score-part id="P' +
-        (i + 1) +
-        '"><part-name>' +
-        t.name +
-        "</part-name></score-part>"),
+  const drums = tracks.map((t) =>
+    voices[t.voice] === "Drums" ? new Set() : null,
   );
+  for (const n of plan.notes) drums[n.track]?.add(n.pitch);
+  const drumId = (i, key) => "P" + (i + 1) + "-I" + key;
+  tracks.forEach((t, i) => {
+    xml +=
+      '<score-part id="P' + (i + 1) + '"><part-name>' + t.name + "</part-name>";
+    for (const key of drums[i] ?? [])
+      xml +=
+        '<score-instrument id="' +
+        drumId(i, key) +
+        '"><instrument-name>MIDI ' +
+        key +
+        "</instrument-name></score-instrument>";
+    for (const key of drums[i] ?? [])
+      xml +=
+        '<midi-instrument id="' +
+        drumId(i, key) +
+        '"><midi-channel>10</midi-channel><midi-unpitched>' +
+        (key + 1) +
+        "</midi-unpitched></midi-instrument>";
+    xml += "</score-part>";
+  });
   xml += "</part-list>";
   const count = grid.position(plan.end - 1).bar;
   const signatures = new Map([
@@ -95,21 +110,32 @@ function writeMusicXML(song) {
           n.spelling && n.writtenPitch === n.pitch
             ? n.spelling
             : label(n.pitch);
-        const alter = accidental(name[1]);
+        const [, step, sign, oct] = /^([A-G])([#b]*)(-?\d+)$/.exec(name);
+        const alter = accidental(sign) + (n.cents ?? 0) / 100;
+        const value = drums[i]
+          ? "<unpitched><display-step>" +
+            step +
+            "</display-step><display-octave>" +
+            oct +
+            "</display-octave></unpitched>"
+          : "<pitch><step>" +
+            step +
+            "</step>" +
+            (alter ? "<alter>" + alter + "</alter>" : "") +
+            "<octave>" +
+            oct +
+            "</octave></pitch>";
         xml +=
           '<note dynamics="' +
           (n.vel * 100) / 90 +
-          '"><pitch><step>' +
-          name[0] +
-          "</step>" +
-          (alter ? "<alter>" + alter + "</alter>" : "") +
-          "<octave>" +
-          name.slice(alter ? 2 : 1) +
-          "</octave></pitch><duration>" +
+          '">' +
+          value +
+          "<duration>" +
           (endNote - beginNote) +
           "</duration>";
         if (n.start < begin) xml += '<tie type="stop"/>';
         if (n.start + n.len > stop) xml += '<tie type="start"/>';
+        if (drums[i]) xml += '<instrument id="' + drumId(i, n.pitch) + '"/>';
         xml += "</note>";
         cursor = endNote;
       }
@@ -146,6 +172,14 @@ async function readMusicXML(file) {
       notes = [];
     const id = part.getAttribute("id"),
       info = [...root.querySelectorAll("score-part")].find((x) => x.id === id);
+    const kit = new Map();
+    for (const inst of info?.querySelectorAll("midi-instrument") ?? []) {
+      const midi = Number(get(inst, "midi-unpitched"));
+      if (Number.isInteger(midi) && midi >= 1 && midi <= 128)
+        kit.set(inst.id, midi - 1);
+    }
+    let percussion = false,
+      pitched = false;
     const name = (get(info ?? part, "part-name") || "Part").replace(
       /[^\wぁ-龥ー-]/g,
       "_",
@@ -195,14 +229,31 @@ async function readMusicXML(file) {
           const from = Math.round(last),
             to = Math.round(last + duration);
           if (!el.querySelector("rest")) {
-            const step = get(el, "pitch step"),
-              oct = Number(get(el, "pitch octave"));
-            if (!step || !Number.isInteger(oct))
-              throw Error("音高のないパートには未対応です");
-            const pitch =
-              (oct + 1) * 12 +
-              pitchClass(step) +
-              Number(get(el, "pitch alter") ?? 0);
+            let pitch, cents, spelling;
+            if (el.querySelector("unpitched")) {
+              percussion = true;
+              const id = el.querySelector("instrument")?.id;
+              pitch =
+                kit.get(id) ??
+                (!id && kit.size === 1 ? [...kit.values()][0] : undefined);
+              if (pitch == null)
+                throw Error(
+                  "打楽器のmidi-unpitchedとinstrumentの対応を確認してください",
+                );
+            } else {
+              pitched = true;
+              const step = get(el, "pitch step"),
+                oct = Number(get(el, "pitch octave")),
+                alter = Number(get(el, "pitch alter") ?? 0);
+              if (!step || !Number.isInteger(oct))
+                throw Error("音高を確認してください");
+              const semis = Math.round(alter);
+              pitch = (oct + 1) * 12 + pitchClass(step) + semis;
+              cents = Math.round((alter - semis) * 1e6) / 1e4;
+              if (Math.abs(semis) <= 2)
+                spelling =
+                  step + (semis < 0 ? "b" : "#").repeat(Math.abs(semis)) + oct;
+            }
             if (
               !Number.isInteger(pitch) ||
               pitch < 0 ||
@@ -210,7 +261,9 @@ async function readMusicXML(file) {
               to <= from
             )
               throw Error("音域と音価を確認してください");
-            const key = [pitch, get(el, "voice"), get(el, "staff")].join("/");
+            const key = [pitch, cents, get(el, "voice"), get(el, "staff")].join(
+              "/",
+            );
             let note = tied.get(key);
             if (
               note &&
@@ -223,6 +276,9 @@ async function readMusicXML(file) {
                 start: from,
                 len: to - from,
                 pitch,
+                cents,
+                spelling,
+                writtenPitch: pitch,
                 vel: clamp(
                   Math.round(Number(el.getAttribute("dynamics") ?? 100) * 0.9),
                   1,
@@ -247,7 +303,7 @@ async function readMusicXML(file) {
           : Math.max(high, start + (beats * 3840) / den);
     }
     end = Math.max(end, Math.round(at));
-    parts.push({ name, notes });
+    parts.push({ name, notes, drum: percussion && !pitched });
   }
   if (!end || !parts.length) throw Error("小節がありません");
   const [beats, den] = meters.get(0) ?? [4, 4],
@@ -261,14 +317,21 @@ async function readMusicXML(file) {
   for (const [tick, us] of [...tempo].sort((a, b) => a[0] - b[0]))
     lines.push("tempo_at " + tick + " " + us);
   const used = new Set();
-  for (let { name, notes } of parts) {
+  for (let { name, notes, drum } of parts) {
     while (used.has(name)) name += "_";
     used.add(name);
     lines.push(
-      trackText(name).replace(
-        "bars 4",
-        ["bars " + bars, "span " + end, ...notes.map(noteText)].join("\n    "),
-      ),
+      trackText(name)
+        .replace(
+          'instrument "Keys"',
+          drum ? 'instrument "Drums"' : 'instrument "Keys"',
+        )
+        .replace(
+          "bars 4",
+          ["bars " + bars, "span " + end, ...notes.map(noteText)].join(
+            "\n    ",
+          ),
+        ),
     );
   }
   const text = lines.join("\n");
