@@ -9,9 +9,17 @@ function saveList(k, list) {
   }
 }
 let audition = null;
-function analyzeClip(buffer, start, end) {
+function analyzeClip(buffer, start, end, signal) {
   const worker = new Worker("/analysis.js");
   return new Promise((resolve, reject) => {
+    signal?.addEventListener(
+      "abort",
+      () => {
+        worker.terminate();
+        reject(Error("解析を中止しました"));
+      },
+      { once: true },
+    );
     worker.onmessage = (e) => {
       worker.terminate();
       resolve(e.data);
@@ -99,8 +107,10 @@ function referencePanel() {
     `
  <div class="panel"><input id="refFile" type="file" accept="audio/*"><input id="searchRef" placeholder="素材名・メモを検索"><select id="refList" style="max-width:260px"></select><button id="deleteRef">登録解除</button></div>
  <canvas id="waveform" width="1100" height="110" style="width:100%;background:#383835"></canvas>
- <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><button id="analyze">再解析</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
- <p id="metrics"></p><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
+ <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><button id="analyze">再解析</button><button id="abortAnalysis">解析中止</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
+ <p id="metrics"></p>
+<p>拍の開始秒（区間内） <input id="beatOffset" type="number" step="0.001" min="0" value="0"><button id="tapTempo">タップ BPM</button> <button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></p>
+<small>波形をクリックして拍を合わせます。ドラッグで解析範囲を絞り込めます。</small><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
  <div class="panel">BPM <input id="refTempo" type="number"> 基準 MIDI <input type="number" id="refRoot"> <input id="impression" size="32" placeholder="感じたこと（任意）">
  <button id="saveRef">区間登録</button></div>
  <div class="panel"><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div>
@@ -122,21 +132,97 @@ function referencePanel() {
     audition = null;
   };
   dialog.addEventListener("close", stopSample, { once: true });
-  let corrections = {};
+  let corrections = {},
+    task,
+    taps = [];
+  $("abortAnalysis").onclick = () => task?.abort();
+  dialog.addEventListener("close", () => task?.abort(), { once: true });
+  function paintReference() {
+    if (!analysis) return;
+    const [a, b] = range(),
+      seconds = (b - a) / 44100;
+    g.clearRect(0, 0, 1100, 110);
+    g.fillStyle = "#f16b50";
+    analysis.envelope.forEach((v, i) =>
+      g.fillRect((i * 1100) / 700, 55 - v * 52, 2, Math.max(1, v * 104)),
+    );
+    const bpm = +$("refTempo").value,
+      start = +$("beatOffset").value;
+    if (bpm < 20 || bpm > 500 || start < 0 || !Number.isFinite(bpm)) return;
+    const period = 60 / bpm,
+      skip = Math.max(1, Math.ceil(seconds / period / 220));
+    for (let i = 0; i * period + start < seconds; i += skip) {
+      g.fillStyle = i % 4 === 0 ? "#ffffffcc" : "#ffffff55";
+      g.fillRect((1100 * (start + i * period)) / seconds, 0, 1, 110);
+    }
+  }
+  function setTempo(v) {
+    if (v >= 20 && v <= 500) {
+      $("refTempo").value = Math.round(v * 100) / 100;
+      $("refTempo").oninput();
+    }
+  }
+  click("tapTempo", () => {
+    const now = performance.now();
+    if (now - taps.at(-1) > 3000) taps = [];
+    taps.push(now);
+    if (taps.length > 8) taps.shift();
+    if (taps.length >= 2)
+      setTempo((60000 * (taps.length - 1)) / (now - taps[0]));
+  });
+  click("halfTempo", () => setTempo(+$("refTempo").value / 2));
+  click("twiceTempo", () => setTempo(+$("refTempo").value * 2));
+  let down;
+  canvas.onpointerdown = (e) => {
+    if (!analysis) return;
+    down = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointerup = async (e) => {
+    if (down == null || !analysis) return;
+    const rect = canvas.getBoundingClientRect(),
+      [a, b] = range();
+    const frame = (x) =>
+      Math.round(a + clamp((x - rect.left) / rect.width, 0, 1) * (b - a));
+    const x = frame(down),
+      y = frame(e.clientX),
+      drag = Math.abs(e.clientX - down) > 4;
+    down = null;
+    if (drag && Math.abs(x - y) > 441) {
+      $("refStart").value = Math.min(x, y) / 44100;
+      $("refEnd").value = Math.max(x, y) / 44100;
+      try {
+        await analyze();
+      } catch (err) {
+        notice(err.message);
+      }
+    } else {
+      const bpm = +$("refTempo").value;
+      $("beatOffset").value = (
+        ((x - a) / 44100) %
+        (bpm > 0 ? 60 / bpm : Infinity)
+      ).toFixed(3);
+      $("beatOffset").oninput();
+    }
+  };
   function showCorrection() {
     $("correction").textContent = Object.keys(corrections).length
       ? "手修正中　" +
         Object.keys(corrections)
-          .map((k) => (k === "root" ? "基準音" : "BPM"))
+          .map((k) =>
+            k === "root" ? "基準音" : k === "offset" ? "拍位置" : "BPM",
+          )
           .join("・")
       : "";
   }
   for (const [id, k] of [
+    ["beatOffset", "offset"],
     ["refTempo", "bpm"],
     ["refRoot", "root"],
   ]) {
     $(id).oninput = () => {
       corrections[k] = $(id).value;
+      paintReference();
       showCorrection();
     };
   }
@@ -146,6 +232,8 @@ function referencePanel() {
     showCorrection();
     $("refTempo").value = analysis.bpm ?? "";
     $("refRoot").value = analysis.root ?? "";
+    $("beatOffset").value = analysis.offset;
+    paintReference();
   };
   $("similar").onclick = () => {
     if (!analysis) return notice("先に区間を解析してください");
@@ -319,7 +407,15 @@ function referencePanel() {
       job = ++serial;
     analysis = null;
     notice("区間を解析中…");
-    let data = await analyzeClip(buffer, a, b);
+    task?.abort();
+    task = new AbortController();
+    let data;
+    try {
+      data = await analyzeClip(buffer, a, b, task.signal);
+    } catch (e) {
+      if (serial === job) throw e;
+      return;
+    }
     if (serial !== job || canvas !== $("waveform")) return;
     analysis = data;
     if (saved)
@@ -340,11 +436,13 @@ function referencePanel() {
       (data.width > 0.25
         ? "左右の差が広がりに寄与している可能性があります。モノ比較で確認できます。"
         : "音量や音色の影響も比較してください。");
-    g.clearRect(0, 0, 1100, 110);
-    g.fillStyle = "#f16b50";
-    data.envelope.forEach((v, i) =>
-      g.fillRect((i * 1100) / 700, 55 - v * 52, 2, Math.max(1, v * 104)),
-    );
+    $("beatOffset").value = corrections.offset ?? data.offset;
+    $("metrics").textContent +=
+      "　推定拍位置 " +
+      data.offset +
+      " 秒 ／ 基準音の自己相関 " +
+      data.confidence.toFixed(2);
+    paintReference();
     notice(
       "ローカル推定です。テンポは反復のある音、音程は単音で確認してください",
     );
@@ -421,7 +519,13 @@ function referencePanel() {
       bpm: $("refTempo").value,
       root: $("refRoot").value,
       corrections: { ...corrections },
-      estimated: { root: analysis.root, bpm: analysis.bpm },
+      estimated: {
+        root: analysis.root,
+        bpm: analysis.bpm,
+        offset: analysis.offset,
+        algorithm: analysis.algorithm,
+        confidence: analysis.confidence,
+      },
       rms: analysis.rms,
       width: analysis.width,
     };
