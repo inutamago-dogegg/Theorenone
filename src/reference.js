@@ -108,6 +108,7 @@ function referencePanel() {
  <div class="panel"><input id="refFile" type="file" accept="audio/*"><input id="searchRef" placeholder="素材名・メモを検索"><select id="refList" style="max-width:260px"></select><button id="deleteRef">登録解除</button></div>
  <canvas id="waveform" width="1100" height="110" style="width:100%;background:#383835"></canvas>
  <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><button id="analyze">再解析</button><button id="abortAnalysis">解析中止</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
+<div class="panel">曲の再生位置から最大30秒 <select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select><button id="compareA">A 参考音源</button><button id="compareB">B 制作中</button><span id="matchInfo"></span></div>
  <p id="metrics"></p>
 <p>拍の開始秒（区間内） <input id="beatOffset" type="number" step="0.001" min="0" value="0"><button id="tapTempo">タップ BPM</button> <button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></p>
 <small>波形をクリックして拍を合わせます。ドラッグで解析範囲を絞り込めます。</small><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
@@ -127,7 +128,12 @@ function referencePanel() {
   const dialog = $("studio"),
     canvas = $("waveform"),
     g = canvas.getContext("2d");
+  let comparison,
+    compareTicket = 0;
   const stopSample = () => {
+    compareTicket++;
+    comparison = null;
+    if ($("matchInfo")) $("matchInfo").textContent = "";
     audition?.stop();
     audition = null;
   };
@@ -497,6 +503,7 @@ function referencePanel() {
   };
   for (let id of ["refStart", "refEnd"])
     $(id).onchange = () => {
+      stopSample();
       analysis = null;
       serial++;
       $("metrics").textContent = "区間変更後は再解析してください";
@@ -518,6 +525,97 @@ function referencePanel() {
         mono.connect(outputNode());
       } else audition.connect(outputNode());
       audition.start(0, a / 44100, (b - a) / 44100);
+    });
+
+  $("compareMode").onchange = stopSample;
+  for (const side of ["A", "B"])
+    run("compare" + side, async () => {
+      if (comparison) {
+        comparison(side);
+        return;
+      }
+      const [a, b] = range(),
+        plan = model.plan,
+        tm = timeline(plan),
+        from = Math.floor(tick);
+      const to = Math.min(
+        plan.end,
+        Math.ceil(tm.tick(tm.seconds(from) + Math.min(30, (b - a) / 44100))),
+      );
+      if (to <= from) throw Error("曲の再生位置を確認してください");
+      stopSample();
+      stop();
+      unlock();
+      const ticket = compareTicket,
+        mode = $("compareMode").value;
+      const rendered = await new OfflineAudioContext(
+        2,
+        1,
+        44100,
+      ).decodeAudioData(await request("audio/" + from + "/" + to, plan));
+      const size = Math.min(b - a, rendered.length, 30 * 44100);
+      if (size < 4410) throw Error("比較には0.1秒以上必要です");
+      async function isolate(src, start) {
+        const offline = new OfflineAudioContext(2, size, 44100),
+          source = offline.createBufferSource();
+        source.buffer = src;
+        if (mode === "low" || mode === "high") {
+          const filter = offline.createBiquadFilter();
+          filter.type = mode === "low" ? "lowpass" : "highpass";
+          filter.frequency.value = mode === "low" ? 200 : 2000;
+          source.connect(filter).connect(offline.destination);
+        } else source.connect(offline.destination);
+        source.start(0, start / 44100);
+        const audio = await offline.startRendering(),
+          l = audio.getChannelData(0),
+          r = audio.getChannelData(1);
+        let power = 0;
+        for (let i = 0; i < size; i++) {
+          if (mode === "mid" || mode === "side")
+            l[i] = r[i] = (l[i] + (mode === "mid" ? 1 : -1) * r[i]) / 2;
+          const fade = Math.min(1, i / 220, (size - 1 - i) / 220);
+          l[i] *= fade;
+          r[i] *= fade;
+          power += l[i] ** 2 + r[i] ** 2;
+        }
+        return { audio, rms: Math.sqrt(power / (2 * size)) };
+      }
+      const pair = await Promise.all([
+        isolate(buffer, a),
+        isolate(rendered, 0),
+      ]);
+      if (ticket !== compareTicket || canvas !== $("waveform")) return;
+      const level = Math.min(...pair.map((x) => x.rms));
+      if (level < 1e-6) throw Error("比較区間か選択帯域が無音です");
+      const nodes = pair.map(({ audio, rms }) => {
+        const node = ctx.createBufferSource(),
+          gain = ctx.createGain();
+        node.buffer = audio;
+        node.loop = true;
+        gain.gain.value = 0;
+        node.connect(gain).connect(outputNode());
+        return { node, gain, factor: level / rms };
+      });
+      const when = ctx.currentTime + 0.03;
+      nodes.forEach((x) => x.node.start(when));
+      audition = { stop: () => nodes.forEach((x) => x.node.stop()) };
+      comparison = (choice) => {
+        nodes.forEach(({ gain, factor }, i) =>
+          gain.gain.setTargetAtTime(
+            choice === "AB"[i] ? factor : 0,
+            ctx.currentTime,
+            0.005,
+          ),
+        );
+        $("matchInfo").textContent =
+          choice +
+          " 再生中　" +
+          (size / 44100).toFixed(2) +
+          "秒　RMS一致　補正 A/B " +
+          nodes.map((x) => (20 * Math.log10(x.factor)).toFixed(1)).join(" / ") +
+          " dB";
+      };
+      comparison(side);
     });
   run("saveRef", async () => {
     let [a, b] = range();
