@@ -1,0 +1,57 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+const context=vm.createContext({assert})
+for(let file of ['language','pattern','functions','model'])vm.runInContext(fs.readFileSync('src/'+file+'.js','utf8'),context)
+vm.runInContext(`
+const code=blank.replace('bars 4','bars 4\\n    unit 1/8\\n    R C4(hold=1/4) R |')
+const note=parse(code).plan.notes[0]
+assert.equal(note.start,480)
+assert.equal(note.len,960)
+const test=code.replace('mix 80','follow test\\n  mix 80')+'\\nchords test {\\n  i\\n}'
+const a=parse(test),b=parse('key D\\n'+test)
+assert.equal(a.plan.notes.length,4)
+assert.equal(b.plan.notes[0].pitch-a.plan.notes[0].pitch,2)
+assert.equal(b.plan.notes.at(-1).pitch,a.plan.notes.at(-1).pitch)
+assert.throws(()=>parse(test.replace('follow test','follow missing')))
+assert.throws(()=>parse(code.replace('hold=1/4','hold=1/4,gate=50%')))
+assert.equal(parse(blank.replace('bars 4','bars 4\\n [C4 Eb4 G4]:1/2')).plan.notes.length,3)
+assert.equal(parse(blank.replace('bars 4','bars 4\\n at 2:2:80 C4')).plan.notes[0].start,4880)
+const routed=blank.replace('mix 80','route 3 Other 75\\n  mix 80')+'\\n'+trackText('Other')+'\\nbus 3 40 0'
+const strip=parse(routed).plan.channels[0]
+assert.equal(strip.bus_gain,.4)
+assert.equal(strip.sidechain,1)
+assert.throws(()=>parse(routed.replace('3 Other','3 Track_01')))
+assert.equal(parse(routed.replace('40 0','40 1')).plan.channels[0].bus_gain,0)
+console.log('model OK')
+`,context)
+vm.runInContext(`
+const arranged=code.replace('at bar 1 use part1','at second use part1 fill=loop')+'\\narrangement {\\n section first 4bars\\n section second 8bars\\n marker loop_start at second\\n marker loop_end at second.end\\n region loop {\\n from loop_start\\n to loop_end\\n }\\n}'
+const sections=parse(arranged)
+assert.equal(sections.plan.notes.length,2)
+assert.equal(sections.arrangement.regions[0].start,4*3840)
+assert.equal(parse(arranged.replace('first 4bars','first 8bars')).plan.notes[0].start,8*3840+480)
+assert.equal(parse(arranged.replace('fill=loop','fill=stretch')).plan.notes[0].len,1920)
+assert.throws(()=>parse(arranged.replace('at second use','at missing use')))
+`,context)
+vm.runInContext(`
+const drum=blank.replace('mix 80','apply beat\\n  mix 80')+'\\npattern beat {\\n steps 4\\n kick x...\\n}'
+assert.equal(parse(drum).plan.notes.length,4)
+assert.throws(()=>parse(drum.replace('x...','x..')))
+const patterned=test.replace('follow test','follow test\\n  apply patternA')+'\\npattern patternA {\\n unit 1/1\\n degrees [1]\\n}'
+assert.equal(parse(patterned).plan.notes.length,2)
+`,context)
+vm.runInContext(`
+const template=blank.replace(/clip part1 [{][^}]*[}]/,"clip part1 = identity(C4)")
+const fn="fn identity(x: Pitch) -> Pitch {\\n return x\\n}\\n"
+assert.equal(parse(fn+template).plan.notes.length,1)
+assert.throws(()=>parse(fn.replace("return x","return x + 250ms")+template))
+assert.throws(()=>parse(fn.replace("return x","return identity(x)")+template))
+assert.throws(()=>parse(fn.replace("return x","return globalThis()")+template))
+`,context)
+vm.runInContext(`
+const rests=blank.replace("bars 4","bars 4\\n    tuplet(3:2) { R R R }\\n    fit 1/4 { R*2 R R }")
+assert.equal(parse(rests).tracks[0].clips[0].cursor,1920)
+const varied=parse(code.replace("at bar 1 use part1","at bar 1 use part1 scale=200 transpose=1 velocity=50"))
+assert.equal(varied.plan.notes[0].start,960)
+assert.equal(varied.plan.notes[0].pitch,note.pitch+1)
+assert.equal(varied.plan.notes[0].vel,note.vel/2)
+`,context)

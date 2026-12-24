@@ -1,0 +1,13 @@
+{
+  "name": "theorenone",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "test": "node tests/model.cjs && cargo test",
+    "mcp": "node tools/control.mjs --mcp"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  }
+}

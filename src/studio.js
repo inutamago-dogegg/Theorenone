@@ -1,0 +1,1140 @@
+function panel(title, body) {
+  const d = $("studio");
+  let handle = d.querySelector(".dockHandle");
+  d.innerHTML =
+    '<button style="float:right" onclick="this.closest(\'dialog\').close()">閉じる</button><h2>' +
+    title +
+    "</h2>" +
+    body +
+    '<p id="notice"></p>';
+  if (handle) d.prepend(handle);
+  showPanel(d);
+}
+function notice(s) {
+  if ($("notice")) $("notice").textContent = s;
+  msg(s);
+}
+async function plugin(data) {
+  if (
+    !["list", "diagnose", "unblock"].includes(data.action) &&
+    safeMode !== "normal" &&
+    (safeMode === "all" || safeMode === "source" || String(ti) === safeMode)
+  )
+    throw Error("復旧モード中です。プロジェクト・復旧で通常に戻してください");
+  let res = await fetch("/plugin", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw Error(await res.text());
+  return res.json();
+}
+function wavBytes(frames) {
+  let bytes = new ArrayBuffer(44 + frames * 4),
+    v = new DataView(bytes);
+  function text(i, s) {
+    for (let c of s) v.setUint8(i++, c.charCodeAt(0));
+  }
+  text(0, "RIFF");
+  v.setUint32(4, 36 + frames * 4, true);
+  text(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 2, true);
+  v.setUint32(24, 44100, true);
+  v.setUint32(28, 176400, true);
+  v.setUint16(32, 4, true);
+  v.setUint16(34, 16, true);
+  text(36, "data");
+  v.setUint32(40, 4 * frames, true);
+  return bytes;
+}
+function encode(buffer) {
+  let bytes = wavBytes(buffer.length),
+    out = new Int16Array(bytes, 44);
+  let left = buffer.getChannelData(0),
+    right = buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0);
+  for (let i = 0; i < left.length; i++) {
+    out[2 * i] = clamp(left[i] * 32768, -32768, 32767);
+    out[2 * i + 1] = clamp(right[i] * 32768, -32768, 32767);
+  }
+  return bytes;
+}
+async function storeAudio(buffer) {
+  let res = await fetch("/asset", { method: "POST", body: encode(buffer) });
+  if (!res.ok) throw Error(await res.text());
+  return res.text();
+}
+function regionText(r) {
+  return [
+    "region",
+    r.id,
+    r.start,
+    r.offset,
+    r.length,
+    r.fade_in,
+    r.fade_out,
+    +r.reverse,
+    r.clip_gain ?? 100,
+    r.stretch ?? 100,
+    r.shift ?? 0,
+  ].join(" ");
+}
+function soundPanel() {
+  panel(
+    "音源・素材　/　" + tr.name,
+    `
+ <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
+ <h3>VST3 楽器</h3><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
+ <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><small>フリーズ中は保存音声が固定されます。解除すると編集後の最初の再生時に音声を再計算します。</small>
+ <hr><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
+ <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
+ <div id="regions"></div>`,
+  );
+  const target = tr,
+    base = src,
+    index = ti;
+  const current = () => {
+    if (target !== tr || src !== base || showA)
+      throw Error("編集対象が変わりました。音源画面を開き直してください");
+  };
+  $("vstStatus").textContent = tr.vst
+    ? tr.vst.plugin +
+      (tr.vst.freeze === "-"
+        ? enabledStates.has(stateKey(tr.vst))
+          ? "　自動更新"
+          : "　有効化待ち"
+        : "　保存音声を使用中")
+    : "内蔵音源";
+  $("unfreeze").disabled = !tr.vst;
+  function detach(lines) {
+    if (target.vst) {
+      patch(lines, target.vst.row, "");
+      for (let r of target.regions ?? [])
+        if (r.id === target.vst.freeze) patch(lines, r.row, "");
+    }
+  }
+  instrumentActions(target, detach, current);
+  click("unfreeze", () => {
+    edit(detach);
+    soundPanel();
+  });
+  let fontId;
+  const presetSelect = $("program");
+  const oldFont = target.vst?.plugin.match(/^sf2:(\d+):(\d+)$/);
+  if (oldFont) {
+    fontId = target.vst.state;
+    presetSelect.add(new Option(oldFont[0], oldFont.slice(1).join(":")));
+  }
+  $("fontFile").onchange = async (e) => {
+    try {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 350000000)
+        throw Error("350 MB 以下のSF2を選択してください");
+      notice("SoundFont 読込中…");
+      let r = await fetch("/sf2", { method: "POST", body: file });
+      if (!r.ok) throw Error(await r.text());
+      let { id, presets } = await r.json();
+      fontId = id;
+      presetSelect.replaceChildren();
+      for (let item of presets)
+        presetSelect.add(new Option(item.name, item.bank + ":" + item.program));
+      notice(presets.length + " 音色");
+    } catch (e) {
+      notice(e.message);
+    }
+  };
+  click("renderSF", async () => {
+    try {
+      current();
+      if (!fontId || !presetSelect.value)
+        throw Error("SoundFont とプリセットを選択してください");
+      let [bank, program] = presetSelect.value.split(":").map(Number),
+        tm = timeline(model.plan);
+      let notes = model.plan.notes
+        .filter((n) => n.track === index)
+        .map((n) => [
+          tm.seconds(n.start),
+          tm.seconds(n.start + n.len),
+          n.pitch,
+          n.vel,
+        ]);
+      if (!notes.length) throw Error("音符とミュート・ソロを確認してください");
+      let duration = notes.reduce((d, n) => Math.max(d, n[1]), 0) + 1;
+      let { id } = JSON.parse(
+        new TextDecoder().decode(
+          await request("sf2", { id: fontId, bank, program, notes, duration }),
+        ),
+      );
+      current();
+      edit((l) => {
+        detach(l);
+        l.splice(
+          target.end,
+          0,
+          "  vst sf2:" + bank + ":" + program + " " + fontId + " " + id,
+          "  region " + id + " 0 0 " + Math.round(duration * 44100),
+        );
+      });
+      soundPanel();
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  let select = $("plugins");
+  let available = (tr.regions ?? []).filter((r) => r.id !== tr.vst?.freeze);
+  for (let r of available)
+    $("fxSource").add(new Option(r.id.slice(0, 8), r.id));
+  $("fxRegion").disabled = !available.length;
+  click("fxRegion", async () => {
+    try {
+      current();
+      let r = available[$("fxSource").selectedIndex];
+      let name = select.value;
+      if (!r || !name) throw Error("処理対象とエフェクトを選択してください");
+      notice("プラグイン画面を閉じると元素材を残して処理します");
+      let response = await plugin({
+        action: "effect",
+        plugin: name,
+        source: r.id,
+      });
+      current();
+      edit((lines) => {
+        patch(lines, r.row, regionText({ ...r, id: response.id }));
+        lines.splice(
+          r.row + 1,
+          0,
+          "  // VST3 " +
+            encodeURIComponent(name) +
+            " state=" +
+            response.id +
+            " source=" +
+            r.id,
+        );
+      });
+      soundPanel();
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  plugin({ action: "list" })
+    .then(({ result, blocked = [] }) => {
+      for (let name of result)
+        select.add(
+          new Option(
+            (blocked.includes(name) ? "隔離中　" : "") + name,
+            name,
+            false,
+            name === target.vst?.plugin,
+          ),
+        );
+      const reset = select.parentNode?.querySelector("#retryPlugin");
+      if (!reset) return;
+      select.onchange = () => (reset.hidden = !blocked.includes(select.value));
+      select.onchange();
+      reset.onclick = async () => {
+        try {
+          current();
+          await plugin({ action: "unblock", plugin: select.value });
+          current();
+          soundPanel();
+        } catch (e) {
+          notice(e.message);
+        }
+      };
+      if (target.vst && !oldFont && !result.includes(target.vst.plugin)) {
+        select.selectedIndex = -1;
+        $("vstStatus").textContent +=
+          "　音源が見つかりません。代替音源を選択できます";
+      }
+    })
+    .catch((e) => notice(e.message));
+  for (let [id, action] of Object.entries({
+    loadPreset: "load_preset",
+    savePreset: "save_preset",
+    probe: "probe",
+    editorVst: "editor",
+    freeze: "render",
+  }))
+    click(id, async () => {
+      try {
+        current();
+        let name = select.value;
+        if (!name) throw Error("音源を選んでください");
+        let tm = timeline(model.plan);
+        let notes = model.plan.notes
+          .filter((n) => n.track === index)
+          .map((n) => [
+            tm.seconds(n.start),
+            tm.seconds(n.start + n.len),
+            n.pitch,
+            n.vel,
+          ]);
+        if (action === "render" && !notes.length)
+          throw Error("音符とミュート・ソロを確認してください");
+        let duration = target.places.reduce(
+          (end, p) => Math.max(end, tm.seconds(p.stop)),
+          0,
+        );
+        duration = notes.reduce((d, n) => Math.max(d, n[1]), duration) + 1;
+        notice("VST3 を処理中…");
+        let preset;
+        if (action === "load_preset") {
+          let file = $("preset").files[0];
+          if (!file || file.size > 11000000)
+            throw Error("11 MB 以下のプリセットを指定してください");
+          let bytes = new Uint8Array(await file.arrayBuffer()),
+            parts = [];
+          for (let i = 0; i < bytes.length; i += 24576)
+            parts.push(
+              btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))),
+            );
+          preset = parts.join("");
+        }
+        let { id: key, result } = await plugin({
+          preset,
+          plugin: name,
+          action,
+          state: name === target.vst?.plugin ? target.vst.state : "",
+          duration,
+          notes,
+        });
+        current();
+        if (action === "save_preset") {
+          download(
+            Uint8Array.from(atob(result.preset), (c) => c.charCodeAt(0)),
+            ".vstpreset",
+          );
+          notice("プリセットを保存しました");
+          return;
+        }
+        if (!result.instrument) throw Error("楽器プラグインを選んでください");
+        let frozen = action === "render";
+        enableInstrument({ plugin: name, state: key });
+        edit((lines) => {
+          detach(lines);
+          let text = [
+            "  vst " +
+              encodeURIComponent(name) +
+              " " +
+              key +
+              " " +
+              (frozen ? key : "-"),
+          ];
+          if (frozen)
+            text.push(
+              "  region " + key + " 0 0 " + Math.round(duration * 44100),
+            );
+          lines.splice(target.end, 0, ...text);
+        });
+        soundPanel();
+        notice(
+          result.name +
+            " " +
+            result.version +
+            " ・ " +
+            result.parameters +
+            " parameters ・ " +
+            result.latency +
+            " samples",
+        );
+      } catch (e) {
+        notice(e.message);
+      }
+    });
+  click("insertAudio", async () => {
+    try {
+      current();
+      let f = $("audioFile").files[0];
+      if (!f) return;
+      let at = Math.floor(tick);
+      notice("素材を変換中…");
+      let buf = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+        await f.arrayBuffer(),
+      );
+      if (buf.duration > 900) throw Error("素材は15分以内にしてください");
+      let key = await storeAudio(buf);
+      current();
+      edit((l) =>
+        l.splice(tr.end, 0, "  region " + key + " " + at + " 0 " + buf.length),
+      );
+      soundPanel();
+      notice(f.name + " を配置しました");
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  for (let r of tr.regions ?? []) {
+    let div = document.createElement("p");
+    div.textContent = r.id.slice(0, 8) + "　";
+    let controls = [
+      "start",
+      "offset",
+      "length",
+      "fade_in",
+      "fade_out",
+      "reverse",
+      "clip_gain",
+      "stretch",
+      "shift",
+    ].map((k) => {
+      let input = document.createElement("input");
+      input.type = "number";
+      input.value = +r[k];
+      input.title = k;
+      input.style.width = "100px";
+      div.append(input);
+      return input;
+    });
+    for (let title of ["反映", "削除"]) {
+      let btn = document.createElement("button");
+      btn.textContent = title;
+      btn.onclick = () => {
+        replace(
+          r.row,
+          title === "削除"
+            ? ""
+            : regionText({
+                ...r,
+                start: controls[0].value,
+                offset: controls[1].value,
+                length: controls[2].value,
+                fade_in: controls[3].value,
+                fade_out: controls[4].value,
+                reverse: controls[5].value,
+                clip_gain: controls[6].value,
+                stretch: controls[7].value,
+                shift: controls[8].value,
+              }),
+        );
+        soundPanel();
+      };
+      btn.disabled = tr.vst?.freeze === r.id;
+      div.append(btn);
+    }
+    if (tr.vst?.freeze !== r.id) regionTools(div, r, current);
+    $("regions").append(div);
+  }
+}
+function renderPanel() {
+  const song = model;
+  let plan = model.plan,
+    tm = timeline(plan);
+  let frame = (t) => Math.floor(tm.seconds(t) * 44100 + 1e-6);
+  panel(
+    "区間・ステム書き出し",
+    `
+ <p>ステレオ 44.1 kHz / 16 bit　終端サンプルは含みません。</p>
+ <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップの区間</button>
+ <p>開始 <input style="width:130px" type="number" id="fromFrame"> 終端 <input style="width:130px" type="number" id="toFrame"></p>
+ <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
+ <p><label><input type="checkbox" id="dry">ミキサー FX・バス処理前</label> <label><input type="checkbox" id="tail">曲末の余韻を2秒追加</label></p><select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">設定保存</button><button id="loadOutput">設定読込</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button>
+<p><button id="midi0">MIDI 形式0 ↓</button><button id="musicxml">MusicXML ↓</button>　演奏ノート・拍子・テンポを出力</p><hr><h3>DAWproject 1.0</h3>
+<p>曲全体の演奏ノートとミックス値を保存します。音色と処理結果も残すにはステムを含めます。ミュート・ソロの選択が反映されます。</p>
+<label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
+  );
+  model.tracks.forEach((t, i) => $("stem").add(new Option(t.name, i)));
+  for (let id of new Set(model.tracks.map((t) => t.route?.bus).filter(Boolean)))
+    $("stem").add(new Option("バス " + id, -2 - id));
+  let range = (a, b) => {
+    $("fromFrame").value = frame(a);
+    $("toFrame").value = frame(b);
+  };
+  click("whole", () => range(0, plan.end));
+  click("before", () => range(0, p.start));
+  click("during", () => range(p.start, p.stop));
+  range(p.start, p.stop);
+  const choices = [
+    ...model.arrangement.sections.map((s) => ({
+      name: s.name,
+      start: s.at * model.bar,
+      stop: (s.at + s.bars) * model.bar,
+    })),
+    ...model.arrangement.regions,
+  ];
+  for (let r of choices) $("regionSelect").add(new Option(r.name));
+  $("regionSelect").onchange = () => {
+    let r = choices[$("regionSelect").selectedIndex - 1];
+    if (r) range(r.start, r.stop);
+  };
+
+  const bounds = () => [+$("fromFrame").value, +$("toFrame").value];
+  click("markers", () => {
+    let [start, end] = bounds();
+    download(
+      JSON.stringify(
+        {
+          sampleRate: 44100,
+          bpm: plan.bpm,
+          beat: "1/4",
+          meter: plan.beats + "/" + plan.denominator,
+          ppq: 960,
+          endExclusive: true,
+          markers: model.arrangement.markers.map((m) => ({
+            name: m.name,
+            frame: frame(m.tick),
+          })),
+          start,
+          end,
+          tempos: plan.tempos,
+          clips: model.tracks.flatMap((t) =>
+            t.places.map((q) => ({
+              track: t.name,
+              name: q.name,
+              start: frame(q.start),
+              end: frame(q.stop),
+            })),
+          ),
+        },
+        null,
+        2,
+      ),
+      ".markers.json",
+    );
+  });
+  click("midi0", async () => {
+    try {
+      download(await request("midi0", song.plan), "-smf0.mid");
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  click("musicxml", () => {
+    try {
+      download(writeMusicXML(song), ".musicxml");
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  click("daw", async () => {
+    try {
+      notice("DAWproject を作成中…");
+      download(
+        await exportDAW(model, $("includeAudio").checked),
+        ".dawproject",
+      );
+      notice("書き出しました");
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  const settings = () => ({
+    format: $("format").value,
+    dry: $("dry").checked,
+    tail: $("tail").checked,
+    batch: $("batch").checked,
+  });
+  click("saveOutput", () => {
+    localStorage.exportPreset = JSON.stringify(settings());
+    notice("出力設定を保存しました");
+  });
+  click("loadOutput", () => {
+    if (!localStorage.exportPreset) return notice("保存した設定がありません");
+    const preset = JSON.parse(localStorage.exportPreset);
+    $("format").value = preset.format;
+    for (const k of ["dry", "tail", "batch"]) $(k).checked = !!preset[k];
+  });
+  click("stopOutput", () => {
+    if (lastBounce?.state === "running") lastBounce.cancelled = true;
+  });
+  click("bounce", () => {
+    try {
+      if (song !== model)
+        throw Error("曲が変更されました。書き出し画面を開き直してください");
+      const [from, to] = bounds(),
+        opts = settings();
+      exportAudio(song, {
+        ...opts,
+        from,
+        to,
+        stem: +$("stem").value,
+        formats: opts.batch ? outputFormats : [opts.format],
+      });
+      notice("書き出し中…");
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+}
+function harmonyPanel() {
+  panel(
+    "和声　/　" + tr.name,
+    `
+ <p>調 <select id="tonic"></select>　共有進行 <select id="groups"><option value="">新規</option></select>
+ 名称 <input id="gName" size="12">　配置 <select id="voicing"></select></p>
+ <textarea id="chords" style="height:100px" placeholder="コード名またはローマ数字を入力。小節は | で区切ります。"></textarea>
+ <div id="chordPreview"></div>
+ <p>この進行を参照するトラックに反映します。手入力した音符は固定されます。</p>
+ <button id="follow" class="hot">共有して追従</button> <button id="duplicate">別名で複製して追従</button> <button id="detach">追従解除</button>`,
+  );
+  for (let name of [...names, "Db", "Eb", "Gb", "Ab", "Bb"])
+    $("tonic").add(new Option(name, name, false, name === model.key));
+  for (let name of ["close", "open", "root", "inversion", "drop2", "drop3"])
+    $("voicing").add(new Option(name, name, false, name === tr.voicing));
+  for (let g of model.progressions)
+    $("groups").add(new Option(g.name, g.name, false, g.name === tr.follow));
+  function previewChords() {
+    try {
+      const list = progression(
+        $("chords").value,
+        $("tonic").value,
+        $("voicing").value,
+        model.bar,
+      );
+      $("chordPreview").textContent = list
+        .map((x) => x.symbol + " 〔" + x.pitches.map(label).join(" ") + "〕")
+        .join("　");
+    } catch (e) {
+      $("chordPreview").textContent = e.message;
+    }
+  }
+  function change() {
+    let g = model.progressions.find((x) => x.name === $("groups").value);
+    $("gName").value =
+      g?.name ?? "progression" + (model.progressions.length + 1);
+    $("chords").value = g?.text.trim() ?? "";
+    previewChords();
+  }
+  $("groups").onchange = change;
+  change();
+  for (let id of ["tonic", "voicing", "chords"]) $(id).oninput = previewChords;
+  function write(copy) {
+    let text = $("chords").value.trim().replace(/\s+/g, " "),
+      name = $("gName").value;
+    let g = model.progressions.find((x) => x.name === $("groups").value);
+    if (!/^\w+$/.test(name) || !text)
+      return notice("名称は英数字か _ を使用し、コードを入力してください");
+    if (copy && model.progressions.some((x) => x.name === name))
+      return notice("別の名称を入力してください");
+    if (!copy && g && name !== g.name)
+      return notice("名称を変更する場合は複製を選んでください");
+    let changes = [];
+    if (model.keyRow !== null)
+      changes.push([model.keyRow, 1, "key " + $("tonic").value]);
+    else changes.push([0, 0, "key " + $("tonic").value]);
+    if (g && !copy) {
+      if (text !== g.text.trim())
+        changes.push([g.row + 1, g.end - g.row - 1, "  " + text]);
+    } else
+      changes.push([
+        model.lines.length,
+        0,
+        "chords " + name + " {",
+        "  " + text,
+        "}",
+      ]);
+    for (let [key, v] of [
+      ["follow", name],
+      ["voicing", $("voicing").value],
+    ]) {
+      let row = tr[key + "Row"];
+      changes.push([row ?? tr.end, row == null ? 0 : 1, "  " + key + " " + v]);
+    }
+    if (
+      edit((lines) => {
+        for (let op of changes.sort((a, b) => b[0] - a[0])) lines.splice(...op);
+      })
+    )
+      $("studio").close();
+    else notice($("status").textContent);
+  }
+  click("follow", () => write(false));
+  click("duplicate", () => write(true));
+  $("detach").disabled = !tr.follow;
+  click("detach", () => {
+    replace(tr.followRow, "");
+    $("studio").close();
+  });
+}
+function fxPanel(lane = 0) {
+  if (!Number.isInteger(lane)) lane = 0;
+  let fx = tr.fx ?? { lowpass: 22000, drive: 0, send: 0, delay: 0 };
+  panel(
+    "ミキサー　/　" + tr.name,
+    `
+ <p>トラック → フィルター → ドライブ → 共通の残響・ディレイ → マスター</p>
+ <fieldset><legend>出力経路</legend>
+<select id="busOut"><option value="0">マスター直結</option></select>
+音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
+<p>サイドチェイン <select id="sideKey"><option value="-">なし</option></select>
+減衰 % <input id="duckDepth" type="number" min="0" max="100"></p>
+<p id="routeInfo"></p><button id="routeApply">経路を反映</button></fieldset>
+<div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
+ <p><button id="applyFx" class="hot">設定を反映</button> <button id="removeFx">FX を解除</button></p>
+ <hr><h3>オートメーション</h3><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
+ <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> tick　
+ 値 <input type="number" id="autoValue"> <input type="range" id="autoKnob"><label><input id="writeKnob" type="checkbox">再生中にスライダー操作を記録</label>　
+ <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option></select>
+ <button id="point">追加・更新</button></p><div id="autoList"></div>`,
+  );
+  for (let i = 1; i <= 32; i++) $("busOut").add(new Option("バス " + i, i));
+  model.tracks.forEach((t) => {
+    if (t !== tr) $("sideKey").add(new Option(t.name, t.name));
+  });
+  $("sideKey").value = tr.route?.source ?? "-";
+  $("duckDepth").value = tr.route?.depth ?? 50;
+  $("busOut").value = tr.route?.bus ?? 0;
+  function routeInfo() {
+    let id = +$("busOut").value,
+      b = model.buses.get(id);
+    $("busGain").disabled = $("busMute").disabled = !id;
+    $("busGain").value = b?.gain ?? 100;
+    $("busMute").checked = !!b?.mute;
+    let inputs = model.tracks
+      .filter((t) => (t.route?.bus ?? 0) === id)
+      .map((t) => t.name);
+    $("routeInfo").textContent =
+      (inputs.join(" + ") || "未接続") +
+      " → " +
+      (id ? "バス " + id + " → " : "") +
+      "マスター" +
+      (b?.mute || b?.gain === 0 ? "　バスが無音です" : "");
+  }
+  $("busOut").onchange = routeInfo;
+  routeInfo();
+  click("routeApply", () => {
+    let id = +$("busOut").value,
+      b = model.buses.get(id);
+    let value = ["route", id, $("sideKey").value, $("duckDepth").value].join(
+      " ",
+    );
+    if (
+      edit((lines) => {
+        if (id) {
+          let text = [
+            "bus",
+            id,
+            $("busGain").value,
+            +$("busMute").checked,
+          ].join(" ");
+          if (b) patch(lines, b.row, text);
+          else lines.push(text);
+        }
+        if (tr.route) patch(lines, tr.route.row, value);
+        else lines.splice(tr.end, 0, "  " + value);
+      })
+    )
+      fxPanel();
+  });
+  for (let [k, label] of Object.entries({
+    lowpass: "ローパス Hz",
+    drive: "ドライブ",
+    send: "残響",
+    delay: "ディレイ",
+  })) {
+    let line = document.createElement("p");
+    line.innerHTML =
+      label +
+      ' <input type="range" id="' +
+      k +
+      '" min="' +
+      (k === "lowpass" ? 20 : 0) +
+      '" max="' +
+      (k === "lowpass" ? 22000 : 100) +
+      '" value="' +
+      fx[k] +
+      '"> <output>' +
+      fx[k] +
+      "</output>";
+    $("knobs").append(line);
+    $(k).oninput = (e) =>
+      (e.target.nextSibling.nextSibling.value = e.target.value);
+  }
+  for (let k of ["mono", "invert"]) $(k).checked = !!fx[k];
+  click("applyFx", () => {
+    let text = [
+      "fx",
+      ...["lowpass", "drive", "send", "delay"].map((id) => $(id).value),
+      +$("mono").checked,
+      +$("invert").checked,
+    ].join(" ");
+    if (tr.fx) replace(tr.fx.row, text);
+    else edit((l) => l.splice(tr.end, 0, "  " + text));
+    fxPanel();
+  });
+  $("removeFx").disabled = !tr.fx;
+  click("removeFx", () => {
+    replace(tr.fx.row, "");
+    fxPanel();
+  });
+  $("lane").selectedIndex = lane;
+  $("lane").onchange = () => fxPanel($("lane").selectedIndex);
+  let points = (tr.automation ?? []).filter((x) => x.lane === lane);
+  let scale = lane === 4 ? 1 : 100;
+  let low = lane === 4 ? 20 : 0,
+    high = lane === 4 ? 22000 : lane === 0 ? 200 : 100;
+  for (let id of ["autoValue", "autoKnob"]) {
+    $(id).min = low;
+    $(id).max = high;
+    $(id).value = [100, fx.send, fx.delay, fx.drive, fx.lowpass][lane];
+  }
+  const target = tr;
+  function write(changes) {
+    if (tr !== target)
+      return notice("編集対象が変わりました。ミキサーを開き直してください");
+    const rows = new Map();
+    for (let [at, val] of changes) {
+      if (
+        !Number.isInteger(at) ||
+        at < 0 ||
+        at > 20000000 ||
+        !Number.isInteger(val) ||
+        val < low ||
+        val > high
+      )
+        return notice("制御点の時刻と値を確認してください");
+      let next = points.find((x) => x.tick >= at);
+      let text = [lanes[lane], at, val, $("curve").selectedIndex].join(" ");
+      let row = next?.row ?? tr.end;
+      if (!rows.has(row)) rows.set(row, { insert: [] });
+      if (next?.tick === at) rows.get(row).replace = text;
+      else rows.get(row).insert.push("  " + text);
+    }
+    if (
+      edit((lines) => {
+        for (let [row, op] of [...rows].sort((a, b) => b[0] - a[0])) {
+          if (op.replace) patch(lines, row, op.replace);
+          if (op.insert.length) lines.splice(row, 0, ...op.insert);
+        }
+      })
+    )
+      fxPanel(lane);
+  }
+  let capture = new Map();
+  $("autoValue").oninput = () => ($("autoKnob").value = $("autoValue").value);
+  $("autoKnob").oninput = (e) => {
+    $("autoValue").value = e.target.value;
+    if (playing && $("writeKnob").checked) {
+      let at = Math.floor(tick);
+      capture.set(at, +e.target.value);
+      $("autoTime").value = at;
+    }
+  };
+  $("autoKnob").onchange = () => {
+    if (capture.size) {
+      write([...capture].sort((a, b) => a[0] - b[0]));
+      if ($("writeKnob")) $("writeKnob").checked = true;
+    }
+  };
+  click("point", () =>
+    write([[Number($("autoTime").value), Number($("autoValue").value)]]),
+  );
+  for (let point of points) {
+    let btn = document.createElement("button");
+    btn.textContent =
+      point.tick +
+      " tick　" +
+      Math.round(point.value * scale) +
+      (lane === 4 ? " Hz　" : "%　") +
+      $("curve").options[point.curve].text +
+      " ×";
+    btn.onclick = () => {
+      replace(point.row, "");
+      fxPanel(lane);
+    };
+    $("autoList").append(btn);
+  }
+}
+let meters = [];
+function outputNode() {
+  if (!meters.length) {
+    let splitter = ctx.createChannelSplitter(2),
+      output = ctx.createGain();
+    output.connect(ctx.destination);
+    output.connect(splitter);
+    for (let k = 0; k < 2; k++) {
+      let analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      splitter.connect(analyser, k);
+      meters.push({
+        analyser,
+        buffer: new Float32Array(2048),
+        meter: $("peak" + k),
+      });
+    }
+    outputNode.bus = output;
+  }
+  return outputNode.bus;
+}
+function drawLevels() {
+  for (let { analyser, buffer, meter } of meters) {
+    analyser.getFloatTimeDomainData(buffer);
+    let peak = 0;
+    for (let i = 0; i < buffer.length; i++)
+      peak = Math.max(peak, Math.abs(buffer[i]));
+    let db = 20 * Math.log10(Math.max(0.001, peak));
+    meter.value = db;
+    meter.title = db.toFixed(1) + " dBFS";
+  }
+}
+function arrangementLane(song) {
+  const { arrangement: a, bar } = song;
+  if (!a.sections.length && !song.progressions.length) return "";
+  const paint = (text, start, len) =>
+    '<span style="position:absolute;overflow:hidden;white-space:nowrap;padding:3px 5px;left:' +
+    (275 + start * barWidth) +
+    "px;width:" +
+    len * barWidth +
+    'px;height:23px;border-left:2px solid #ad3a27">' +
+    text +
+    "</span>";
+  let sections = a.sections.map((s) => paint(s.name, s.at, s.bars)).join("");
+  let rows = song.progressions
+    .map(
+      (g) =>
+        '<div style="position:relative;height:23px;background:#e9ddc4"><b style="padding:5px">' +
+        g.name +
+        "</b>" +
+        g.events
+          .map((e) => paint(e.symbol, e.start / bar, e.len / bar))
+          .join("") +
+        "</div>",
+    )
+    .join("");
+  return (
+    '<div style="position:relative;height:23px;background:#bcb7ac"><b style="padding:5px">SECTIONS</b>' +
+    sections +
+    "</div>" +
+    rows
+  );
+}
+function structurePanel() {
+  const a = model.arrangement;
+  panel(
+    "構成と配置　/　" + tr.name,
+    `
+ <p>セクションを並べ替えると、名前で指定した配置が追従します。絶対小節の配置は元の位置を保ちます。</p>
+ <div id="sectionList"></div>
+ <div class="panel"><input id="newName" placeholder="section" size="14"><input type="number" id="newLength" min="1" value="4"> 小節<button id="createSection">末尾に追加</button></div>
+ <hr><div class="panel">選択中の配置　<select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>
+ <div class="panel">マーカー <input id="markerName" size="12"><select id="markerEdge"><option value="">区間頭</option><option value=".end">区間末尾</option></select> <button id="mark">追加</button></div>
+ <p id="marks"></p>`,
+  );
+  let apply = (fn) => {
+    if (edit(fn)) structurePanel();
+    else notice($("status").textContent);
+  };
+  a.sections.forEach((s, i) => {
+    $("anchor").add(new Option(s.name, s.name, false, p.section === s.name));
+    let row = document.createElement("div");
+    row.className = "panel";
+    row.append(s.at + 1 + " 小節目　" + s.name + "　");
+    let length = document.createElement("input");
+    length.type = "number";
+    length.min = 1;
+    length.value = s.bars;
+    row.append(length);
+    for (let op of ["長さを変更", "↑", "↓", "削除"]) {
+      let btn = document.createElement("button");
+      btn.textContent = op;
+      let dest = a.sections[i + (op === "↑" ? -1 : 1)];
+      btn.disabled = (op === "↑" || op === "↓") && !dest;
+      btn.onclick = () =>
+        apply((lines) => {
+          if (op === "削除") lines.splice(s.row, 1);
+          else if (op === "長さを変更")
+            patch(
+              lines,
+              s.row,
+              "section " + s.name + " " + length.value + "bars",
+            );
+          else
+            [lines[s.row], lines[dest.row]] = [lines[dest.row], lines[s.row]];
+        });
+      row.append(btn);
+    }
+    $("sectionList").append(row);
+  });
+  $("fit").value = p.fill ?? "none";
+  $("attach").disabled = $("mark").disabled = !a.sections.length;
+  click("attach", () =>
+    apply((l) =>
+      patch(
+        l,
+        p.row,
+        "at " +
+          $("anchor").value +
+          " use " +
+          c.name +
+          " fill=" +
+          $("fit").value,
+      ),
+    ),
+  );
+  click("createSection", () => {
+    let name = $("newName").value;
+    if (!/^\w+$/.test(name))
+      return notice("名前は英数字と _ を使用してください");
+    let line = "  section " + name + " " + $("newLength").value + "bars";
+    apply((l) => {
+      if (a.end == null) l.push("arrangement {", line, "}");
+      else l.splice(a.end, 0, line);
+    });
+  });
+  click("mark", () => {
+    let name = $("markerName").value;
+    if (!/^\w+$/.test(name))
+      return notice("名前は英数字と _ を使用してください");
+    apply((l) =>
+      l.splice(
+        a.end,
+        0,
+        "  marker " + name + " at " + $("anchor").value + $("markerEdge").value,
+      ),
+    );
+  });
+  for (let m of a.markers) {
+    let b = document.createElement("button");
+    b.textContent = m.name + "　" + (m.tick / model.bar + 1) + " 小節目";
+    b.onclick = () => {
+      seek(m.tick);
+      $("studio").close();
+    };
+    $("marks").append(b);
+  }
+}
+
+function regionTools(div, r, current) {
+  function action(title, fn) {
+    let b = document.createElement("button");
+    b.textContent = title;
+    b.onclick = async () => {
+      try {
+        current();
+        await fn();
+      } catch (e) {
+        notice(e.message);
+      }
+    };
+    div.append(b);
+  }
+  const tm = timeline(model.plan);
+  const sample = (t) => Math.floor(tm.seconds(t) * 44100);
+  const start = sample(r.start),
+    end = start + Math.round((r.length * r.stretch) / 100);
+  action("ピーク正規化", async () => {
+    const pcm = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+      await request("asset/" + r.id, {}),
+    );
+    current();
+    let peak = 0;
+    for (let ch = 0; ch < pcm.numberOfChannels; ch++) {
+      const data = pcm.getChannelData(ch);
+      for (
+        let i = r.offset;
+        i < Math.min(data.length, r.offset + r.length);
+        i++
+      )
+        peak = Math.max(peak, Math.abs(data[i]));
+    }
+    if (!peak) throw Error("無音の範囲です");
+    if (
+      replace(
+        r.row,
+        regionText({
+          ...r,
+          clip_gain: Math.min(10000, Math.floor(89.125 / peak)),
+        }),
+      )
+    )
+      soundPanel();
+  });
+  action("再生位置で分割", () => {
+    const at = Math.floor(tick),
+      cut = Math.round(((sample(at) - start) * 100) / r.stretch);
+    if (cut <= 0 || cut >= r.length)
+      throw Error("素材の内側に再生位置を移動してください");
+    if (sample(at) - start < r.fade_in || end - sample(at) < r.fade_out)
+      throw Error("フェードの外側で分割してください");
+    const left = {
+      ...r,
+      length: cut,
+      offset: r.offset + (r.reverse ? r.length - cut : 0),
+      fade_out: 0,
+    };
+    const right = {
+      ...r,
+      start: at,
+      length: r.length - cut,
+      offset: r.offset + (r.reverse ? 0 : cut),
+      fade_in: 0,
+    };
+    if (
+      edit((lines) => {
+        patch(lines, r.row, regionText(left));
+        lines.splice(r.row + 1, 0, "  " + regionText(right));
+      })
+    )
+      soundPanel();
+  });
+  action("次とクロスフェード", () => {
+    const next = tr.regions
+      .filter((x) => x.start > r.start && x.id !== tr.vst?.freeze)
+      .sort((a, b) => a.start - b.start)[0];
+    const overlap = next ? end - sample(next.start) : 0;
+    if (
+      overlap <= 0 ||
+      overlap > Math.round((next.length * next.stretch) / 100)
+    )
+      throw Error("次の素材の先頭をこの素材の末尾に重ねてください");
+    if (
+      edit((lines) => {
+        patch(lines, r.row, regionText({ ...r, fade_out: overlap }));
+        patch(lines, next.row, regionText({ ...next, fade_in: overlap }));
+      })
+    )
+      soundPanel();
+  });
+}
+
+const placeDefaults = {
+  transpose: 0,
+  scale: 100,
+  velocity: 100,
+  quantize: 0,
+  invert: null,
+  reverse: 0,
+};
+function placeText(place, bar) {
+  const fields = ["at bar", bar, "use", place.name];
+  for (const [k, v] of Object.entries(placeDefaults)) {
+    if (place[k] != null && place[k] !== v) fields.push(k + "=" + place[k]);
+  }
+  return fields.join(" ");
+}
+function transformPanel() {
+  const base = p;
+  panel(
+    "配置の変換",
+    "<p>この配置の演奏に反映します。共有元の音符は保持します。</p><div id='transforms'></div><button id='commitTransform'>反映</button><button id='clearTransform'>元に戻す</button>",
+  );
+  const fields = {};
+  for (const [key, name] of Object.entries({
+    transpose: "移調（半音）",
+    scale: "長さ %",
+    velocity: "強さ %",
+    quantize: "時刻の丸め幅 tick（0 で解除）",
+    invert: "反転の中心 MIDI（空欄で解除）",
+    reverse: "逆順（1 で有効）",
+  })) {
+    const row = document.createElement("p"),
+      field = document.createElement("input");
+    field.type = "number";
+    field.id = "place_" + key;
+    field.value = base[key] ?? placeDefaults[key] ?? "";
+    fields[key] = field;
+    row.append(name, field);
+    $("transforms").append(row);
+  }
+  function apply(reset) {
+    if (p !== base) return notice("配置を選び直してください");
+    let next = { name: p.name };
+    if (!reset)
+      for (let [k, input] of Object.entries(fields)) {
+        if (input.value !== "") next[k] = Number(input.value);
+      }
+    if (replace(p.row, placeText(next, p.bar))) $("studio").close();
+  }
+  click("commitTransform", () => apply(false));
+  click("clearTransform", () => apply(true));
+}

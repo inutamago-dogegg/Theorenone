@@ -1,0 +1,558 @@
+mod soundfont;
+use base64::{Engine, engine::general_purpose::URL_SAFE};
+mod control;
+mod encode;
+mod import;
+mod library;
+mod media;
+mod mixer;
+mod sampler;
+mod warp;
+use midly::{MetaMessage as Meta, MidiMessage as Msg, Smf, TrackEvent, TrackEventKind as Kind};
+use serde::Deserialize;
+use std::io::{Cursor, Read};
+use tiny_http::{Header, Response, Server};
+
+#[derive(Deserialize)]
+struct Note {
+    start: u32,
+    len: u32,
+    pitch: u8,
+    vel: u8,
+    track: u8,
+    voice: u8,
+    gain: f32,
+    pan: f32,
+}
+#[derive(Deserialize)]
+struct Tempo {
+    tick: u32,
+    us: u32,
+}
+fn four() -> u8 {
+    4
+}
+#[derive(Deserialize)]
+struct Plan {
+    #[serde(default)]
+    meters: Vec<(u32, u8, u8)>,
+    #[serde(default)]
+    original: String,
+    #[serde(default)]
+    midi_channels: Vec<u8>,
+    #[serde(default)]
+    zones: Vec<sampler::Zone>,
+    #[serde(default)]
+    channels: Vec<mixer::Channel>,
+    #[serde(default)]
+    regions: Vec<media::Region>,
+    #[serde(default = "four")]
+    denominator: u8,
+    #[serde(default)]
+    tempos: Vec<Tempo>,
+    bpm: u32,
+    beats: u8,
+    end: u32,
+    notes: Vec<Note>,
+}
+impl Plan {
+    fn valid(&self) -> bool {
+        (30..=300).contains(&self.bpm)
+            && (1..=12).contains(&self.beats)
+            && matches!(self.denominator, 2 | 4 | 8 | 16)
+            && self.meters.len() <= 10000
+            && self.meters.iter().all(|(t, n, d)| {
+                *t > 0 && *t <= 20000000 && (1..=12).contains(n) && matches!(d, 2 | 4 | 8 | 16)
+            })
+            && self.meters.windows(2).all(|p| p[0].0 < p[1].0)
+            && self.tempos.len() <= 10000
+            && self
+                .tempos
+                .iter()
+                .all(|t| t.tick <= 20_000_000 && (200000..=2000000).contains(&t.us))
+            && self.tempos.windows(2).all(|t| t[0].tick < t[1].tick)
+            && self.end <= 20_000_000
+            && self.zones.len() <= 512
+            && self.zones.iter().all(sampler::Zone::valid)
+            && self.channels.len() <= 256
+            && self.channels.iter().all(mixer::Channel::valid)
+            && self.regions.len() <= 1024
+            && self.regions.iter().all(media::Region::valid)
+            && self.notes.len() <= 100000
+            && self.notes.iter().all(|n| {
+                n.start <= self.end
+                    && n.len > 0
+                    && n.len <= 20_000_000
+                    && n.vel <= 127
+                    && n.pitch <= 127
+                    && n.pan.abs() <= 1.
+                    && (0.0..=2.0).contains(&n.gain)
+            })
+    }
+    fn midi(&self) -> Result<Vec<u8>, String> {
+        let bytes = URL_SAFE
+            .decode(&self.original)
+            .map_err(|_| "元MIDIの形式が不正です")?;
+        let mut smf = Smf::new(midly::Header::new(
+            midly::Format::Parallel,
+            midly::Timing::Metrical(960.into()),
+        ));
+        fn track(end: u32, mut events: Vec<(u32, Kind<'_>)>) -> Vec<TrackEvent<'_>> {
+            events.push((
+                end.max(events.iter().map(|e| e.0).max().unwrap_or(0)),
+                Kind::Meta(Meta::EndOfTrack),
+            ));
+            events.sort_by_key(|e| e.0);
+            let mut last = 0;
+            events
+                .into_iter()
+                .map(|(t, kind)| {
+                    let delta = (t - last).into();
+                    last = t;
+                    TrackEvent { delta, kind }
+                })
+                .collect()
+        }
+        let mut conductor = vec![(
+            0,
+            Kind::Meta(Meta::TimeSignature(
+                self.beats,
+                self.denominator.ilog2() as u8,
+                24,
+                8,
+            )),
+        )];
+        for &(at, n, d) in &self.meters {
+            conductor.push((
+                at,
+                Kind::Meta(Meta::TimeSignature(n, d.ilog2() as u8, 24, 8)),
+            ));
+        }
+        if self.tempos.first().is_none_or(|t| t.tick != 0) {
+            conductor.push((0, Kind::Meta(Meta::Tempo((60000000 / self.bpm).into()))))
+        }
+        for t in self.tempos.iter().filter(|t| t.tick <= self.end) {
+            conductor.push((t.tick, Kind::Meta(Meta::Tempo(t.us.into()))))
+        }
+
+        let mut controllers: Vec<Vec<(u32, Kind)>> = vec![vec![]; 16];
+        if !bytes.is_empty() {
+            let original = Smf::parse(&bytes).map_err(|_| "元MIDIの読み込みに失敗しました")?;
+            let midly::Timing::Metrical(ppq) = original.header.timing else {
+                return Err("SMPTE".into());
+            };
+            let ppq = ppq.as_int() as u64;
+            if ppq == 0 {
+                return Err("PPQ".into());
+            }
+            for part in original.tracks {
+                let mut ticks = 0u64;
+                for e in part {
+                    ticks += e.delta.as_int() as u64;
+                    let tick = (ticks * 960 + ppq / 2) / ppq;
+                    if tick > 20_000_000 {
+                        return Err("MIDI timing".into());
+                    }
+                    let tick = tick as u32;
+                    match e.kind {
+                        Kind::Meta(Meta::Tempo(_) | Meta::TimeSignature(..) | Meta::EndOfTrack)
+                        | Kind::Midi {
+                            message: Msg::NoteOn { .. } | Msg::NoteOff { .. },
+                            ..
+                        } => {}
+                        Kind::Midi { channel, .. } => {
+                            controllers[channel.as_int() as usize].push((tick, e.kind))
+                        }
+                        _ => conductor.push((tick, e.kind)),
+                    }
+                }
+            }
+        }
+        smf.tracks.push(track(self.end, conductor));
+        for id in 0..=self.notes.iter().map(|n| n.track).max().unwrap_or(0) {
+            let channel = self
+                .midi_channels
+                .get(id as usize)
+                .copied()
+                .unwrap_or(id % 16)
+                % 16;
+            let mut events = std::mem::take(&mut controllers[channel as usize]);
+            for n in self.notes.iter().filter(|n| n.track == id) {
+                let msg = |message| Kind::Midi {
+                    channel: channel.into(),
+                    message,
+                };
+                events.push((
+                    n.start + n.len,
+                    msg(Msg::NoteOff {
+                        key: n.pitch.into(),
+                        vel: 0.into(),
+                    }),
+                ));
+                events.push((
+                    n.start,
+                    msg(Msg::NoteOn {
+                        key: n.pitch.into(),
+                        vel: n.vel.into(),
+                    }),
+                ));
+            }
+            if !events.is_empty() {
+                smf.tracks.push(track(self.end, events))
+            }
+        }
+        for events in controllers.into_iter().filter(|c| !c.is_empty()) {
+            smf.tracks.push(track(self.end, events))
+        }
+        let mut out = vec![];
+        smf.write_std(&mut out).unwrap();
+        Ok(out)
+    }
+    fn single_track(&self) -> Result<Vec<u8>, String> {
+        let bytes = self.midi()?;
+        let input = Smf::parse(&bytes).map_err(|e| e.to_string())?;
+        let mut events = vec![];
+        let mut end = 0;
+        for part in input.tracks {
+            let mut t = 0;
+            for event in part {
+                t += event.delta.as_int();
+                end = end.max(t);
+                if !matches!(event.kind, Kind::Meta(Meta::EndOfTrack)) {
+                    events.push((t, event.kind))
+                }
+            }
+        }
+        events.push((end, Kind::Meta(Meta::EndOfTrack)));
+        events.sort_by_key(|e| e.0);
+        let mut output = Smf::new(midly::Header::new(
+            midly::Format::SingleTrack,
+            input.header.timing,
+        ));
+        let mut previous = 0;
+        output.tracks.push(
+            events
+                .into_iter()
+                .map(|(t, kind)| {
+                    let delta = (t - previous).into();
+                    previous = t;
+                    TrackEvent { delta, kind }
+                })
+                .collect(),
+        );
+        let mut out = vec![];
+        output.write_std(&mut out).map_err(|e| e.to_string())?;
+        Ok(out)
+    }
+    fn wav(&self, from: u32, to: u32) -> Result<Vec<u8>, String> {
+        const RATE: u32 = 44100;
+        let mut points = vec![(0, 0u64, 60000000 / self.bpm)];
+        for t in &self.tempos {
+            let &(at, time, us) = points.last().unwrap();
+            points.push((t.tick, time + (t.tick - at) as u64 * us as u64, t.us));
+        }
+        let sample = |t: u32| {
+            let (at, time, us) = points[points.partition_point(|v| v.0 <= t) - 1];
+            (((time as u128 + (t - at) as u128 * us as u128) * RATE as u128) / 960000000) as usize
+        };
+        let a = sample(from);
+        let b = sample(to);
+        if b <= a || b - a > RATE as usize * 900 {
+            return Err("書き出し範囲は15分以内にしてください".into());
+        }
+        let mut out = Cursor::new(vec![]);
+        let mut writer = hound::WavWriter::new(
+            &mut out,
+            hound::WavSpec {
+                channels: 2,
+                sample_rate: RATE,
+                bits_per_sample: 16,
+                sample_format: hound::SampleFormat::Int,
+            },
+        )
+        .unwrap();
+        let mut mixer = mixer::Mixer::new(&self.channels, sample);
+        let pre = if self.channels.is_empty() {
+            a
+        } else {
+            a.saturating_sub(88200)
+        };
+        let mut streams = self
+            .regions
+            .iter()
+            .map(|r| media::Stream::open(r, sample(r.start), pre))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut active = vec![];
+        let mut bank = sampler::Bank::load(&self.zones)?;
+        let mut sorted = self.notes.iter().collect::<Vec<_>>();
+        sorted.sort_by_key(|n| n.start);
+        let mut notes: Vec<_> = sorted
+            .into_iter()
+            .map(|n| {
+                let omega = std::f64::consts::TAU * 440. * 2f64.powf((n.pitch as f64 - 69.) / 12.)
+                    / RATE as f64;
+                (
+                    sample(n.start),
+                    sample(n.start + n.len),
+                    omega,
+                    n,
+                    bank.trigger(n),
+                )
+            })
+            .collect();
+        notes.sort_by_key(|n| n.0);
+        let mut queue = notes.into_iter().peekable();
+        let mut work = 0;
+        for base in (pre..b).step_by(2048) {
+            let stop = b.min(base + 2048);
+            let mut buf = [[0f32; 2]; 2048];
+            while queue.peek().is_some_and(|n| n.0 < stop) {
+                active.push(queue.next().unwrap())
+            }
+            active.retain(|n| n.1 > base);
+            for &(start, end, w, n, ref voice) in &active {
+                let bus = mixer.channel(n.track);
+                let gain = n.gain * n.vel as f32 / 127. * 0.21;
+                let l = gain * (1. - n.pan).sqrt();
+                let r = gain * (1. + n.pan).sqrt();
+                let range = base.max(start)..stop.min(end);
+                work += range.len();
+                if work > 500_000_000 {
+                    return Err("音数が多すぎます。トラックを分けてください".into());
+                }
+                for i in range {
+                    if let Some(voice) = voice {
+                        let pair = voice.sample(i - start, end - 1 - i);
+                        bus[i - base][0] += l * pair[0] * 4.;
+                        bus[i - base][1] += r * pair[1] * 4.;
+                        continue;
+                    }
+                    let x = (i - start) as f64 * w;
+                    let t = (i - start) as f32 / RATE as f32;
+                    let wave = match n.voice {
+                        1 => x.sin() as f32,
+                        2 => {
+                            ((x.sin() + 0.32 * (3. * x).sin() + 0.16 * (5. * x).sin()) as f32)
+                                * (t * 6.).min(1.)
+                        }
+                        3 => (x.sin() + 0.5 * (2. * x).sin()) as f32,
+                        _ => {
+                            (x.sin() as f32 + 0.38 * (2. * x).sin() as f32 * (-4. * t).exp())
+                                * (-2.3 * t).exp()
+                        }
+                    };
+                    let v = wave * (t * 240.).min(1.) * ((end - i) as f32 / 800.).min(1.);
+                    bus[i - base][0] += l * v;
+                    bus[i - base][1] += r * v;
+                }
+            }
+            for stream in &mut streams {
+                stream.mix(base, &mut mixer.channel(stream.region.track)[..stop - base])?
+            }
+            mixer.process(base, &mut buf[..stop - base]);
+            if stop <= a {
+                continue;
+            }
+            for &v in buf[a.saturating_sub(base)..stop - base].iter().flatten() {
+                writer.write_sample((v.tanh() * 32767.) as i16).unwrap()
+            }
+        }
+        writer.finalize().unwrap();
+        Ok(out.into_inner())
+    }
+}
+
+fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if path == "/sf2" {
+        return std::panic::catch_unwind(|| soundfont::handle(data))
+            .map_err(|_| "SF2 読込でエラーが発生しました")?;
+    }
+    if let Some(fmt) = path.strip_prefix("/encode/") {
+        return encode::convert(fmt, data);
+    }
+    if path.starts_with("/control/") {
+        return control::handle(path, data);
+    }
+    if let Some(id) = path.strip_prefix("/asset/") {
+        return library::read(id);
+    }
+    if matches!(path, "/plugin" | "/asset") {
+        return library::run(path, data);
+    }
+    if path == "/import" {
+        return import::read(data);
+    }
+    let p: Plan = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    if !p.valid() {
+        return Err("演奏データが範囲外です".into());
+    }
+    match path {
+        "/midi" => p.midi(),
+        "/midi0" => p.single_track(),
+        "/wav" => p.wav(0, p.end),
+        _ => {
+            let mut parts = path.split('/');
+            if parts.nth(1) != Some("audio") {
+                return Err("unknown route".into());
+            }
+            let mut tick = || parts.next().and_then(|s| s.parse().ok()).ok_or("tick");
+            p.wav(tick()?, tick()?)
+        }
+    }
+}
+fn html() -> &'static [u8] {
+    static PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let mut text = include_str!("index.html").to_owned();
+        macro_rules! embed {
+            ($name:literal,$file:literal) => {
+                text = text.replace(
+                    concat!("<script src=\"/", $name, ".js\"></script>"),
+                    concat!("<script>\n", include_str!($file), "\n</script>"),
+                );
+            };
+        }
+        embed!("fflate", "vendor/fflate.js");
+        embed!("language", "language.js");
+        embed!("functions", "functions.js");
+        embed!("model", "model.js");
+        embed!("bounce", "bounce.js");
+        embed!("instruments", "instruments.js");
+        embed!("studio", "studio.js");
+        embed!("reference", "reference.js");
+        embed!("recovery", "recovery.js");
+        embed!("project", "project.js");
+        embed!("assistant", "assistant.js");
+        embed!("control", "control.js");
+        embed!("devices", "devices.js");
+        embed!("workspace", "workspace.js");
+        embed!("musicxml", "musicxml.js");
+        embed!("exchange", "exchange.js");
+        embed!("pattern", "pattern.js");
+        embed!("commands", "commands.js");
+        embed!("app", "app.js");
+        text
+    });
+    PAGE.as_bytes()
+}
+fn running(host: &str) -> bool {
+    use std::io::{Read, Write};
+    let Ok(mut connection) = std::net::TcpStream::connect(host) else {
+        return false;
+    };
+    if connection
+        .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+        .is_err()
+        || write!(
+            connection,
+            "GET /health HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+        )
+        .is_err()
+    {
+        return false;
+    }
+    let mut response = String::new();
+    connection.take(2048).read_to_string(&mut response).is_ok()
+        && response.ends_with("\r\n\r\nTheorenone")
+}
+fn main() {
+    let host = "127.0.0.1:17846";
+    let server = match Server::http(host) {
+        Ok(server) => Some(server),
+        Err(_) if !std::env::args().any(|s| s == "--headless") && running(host) => None,
+        Err(e) => {
+            eprintln!("ポート17846を開けません {e}");
+            std::process::exit(1)
+        }
+    };
+    println!("Theorenone   http://{host}");
+    if !std::env::args().any(|s| s == "--headless") {
+        let _ = std::process::Command::new("explorer.exe")
+            .arg(format!("http://{host}"))
+            .spawn();
+    }
+    let Some(server) = server else { return };
+    let server = std::sync::Arc::new(server);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            let server = server.clone();
+            scope.spawn(move || {
+                for mut req in server.incoming_requests() {
+                    if req.headers().iter().any(|h| {
+                        (h.field.equiv("Host") && h.value.as_str() != host)
+                            || (h.field.equiv("Origin")
+                                && h.value.as_str() != format!("http://{host}"))
+                    }) {
+                        let _ = req.respond(Response::empty(403));
+                        continue;
+                    }
+                    let path = req.url().to_owned();
+                    if path.starts_with("/control/")
+                        && (!req
+                            .headers()
+                            .iter()
+                            .any(|h| h.field.equiv("X-Theorenone") && h.value.as_str() == "1")
+                            || req.method() != &tiny_http::Method::Post)
+                    {
+                        let _ = req.respond(Response::empty(403));
+                        continue;
+                    }
+                    let (mime, body) = match path.as_str() {
+                        "/health" => ("text/plain", b"Theorenone".to_vec()),
+                        "/" => ("text/html; charset=utf-8", html().to_vec()),
+                        "/analysis.js" => {
+                            ("text/javascript", include_bytes!("analysis.js").to_vec())
+                        }
+                        _ => {
+                            if (path == "/sf2"
+                                || path.starts_with("/asset")
+                                || path.starts_with("/encode/")
+                                || path == "/plugin")
+                                && (!req.headers().iter().any(|h| {
+                                    h.field.equiv("Origin")
+                                        && h.value.as_str() == format!("http://{host}")
+                                }) || req.method() != &tiny_http::Method::Post)
+                            {
+                                let _ = req.respond(Response::empty(403));
+                                continue;
+                            }
+                            let mut data = vec![];
+                            let limit = if path == "/sf2" {
+                                350000000
+                            } else if path == "/asset" || path.starts_with("/encode/") {
+                                160000000
+                            } else {
+                                16000000
+                            };
+                            if req
+                                .as_reader()
+                                .take(limit + 1)
+                                .read_to_end(&mut data)
+                                .is_err()
+                                || data.len() > limit as usize
+                            {
+                                let _ = req.respond(Response::empty(413));
+                                continue;
+                            }
+                            match api(&path, &data) {
+                                Ok(bytes) => ("application/octet-stream", bytes),
+                                Err(e) => {
+                                    let _ =
+                                        req.respond(Response::from_string(e).with_status_code(400));
+                                    continue;
+                                }
+                            }
+                        }
+                    };
+                    let _ = req.respond(
+                        Response::from_data(body)
+                            .with_header(Header::from_bytes("Content-Type", mime).unwrap())
+                            .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap()),
+                    );
+                }
+            });
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests;

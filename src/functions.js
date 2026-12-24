@@ -1,0 +1,289 @@
+// Score expressions are evaluated in a bounded interpreter. No dynamic JS or host access.
+function scoreFunctions(check) {
+  const defs = new Map(),
+    globals = new Map();
+  let fuel = 100000,
+    depth = 0;
+  function spend() {
+    check(--fuel >= 0, "関数の評価上限です。反復と再帰を確認してください");
+  }
+  function scalar(n, type = "Number") {
+    check(Number.isFinite(n) && Math.abs(n) < 1e12, "計算結果が範囲外です");
+    return { n, type };
+  }
+  function compatible(value, type) {
+    return (
+      !type ||
+      type === value.type ||
+      (type === "Float" && value.type === "Number") ||
+      (type === "Int" &&
+        Number.isInteger(value.n) &&
+        value.type === "Number") ||
+      (type === "Chord" &&
+        Array.isArray(value) &&
+        value.every((x) => x.type === "Pitch")) ||
+      (type === "Clip" && Array.isArray(value))
+    );
+  }
+  const ops = {
+    "==": 1,
+    "!=": 1,
+    "<": 1,
+    ">": 1,
+    ">=": 1,
+    "<=": 1,
+    "+": 2,
+    "-": 2,
+    "*": 3,
+    "/": 3,
+    "%": 3,
+  };
+  function binary(a, op, b) {
+    check(a.type && b.type, "数値または単位付きの値が必要です");
+    const x = a.n,
+      y = b.n;
+    if (ops[op] === 1) {
+      check(a.type === b.type, "比較する単位が違います");
+      return scalar(
+        +{
+          "==": x === y,
+          "!=": x !== y,
+          "<": x < y,
+          ">": x > y,
+          "<=": x <= y,
+          ">=": x >= y,
+        }[op],
+        "Bool",
+      );
+    }
+    if (op === "+" || op === "-") {
+      let type = a.type;
+      if (type === "Pitch" && b.type === "Pitch" && op === "-")
+        type = "Interval";
+      else
+        check(
+          (type === "Pitch" && b.type === "Interval") ||
+            (type === b.type && type !== "Pitch"),
+          "加減算の単位が一致しません",
+        );
+      return scalar(op === "+" ? x + y : x - y, type);
+    }
+    check(
+      b.type === "Number" || (op === "*" && a.type === "Number"),
+      "倍率は数値で指定してください",
+    );
+    return scalar(
+      op === "*" ? x * y : op === "/" ? x / y : x % y,
+      a.type === "Number" ? b.type : a.type,
+    );
+  }
+  function evaluate(code, env = globals) {
+    spend();
+    check(
+      code.length <= 8192 && ++depth <= 48,
+      "式の長さまたは呼び出し階層が上限を超えています",
+    );
+    const tokens =
+      code.match(
+        /[A-G][#b]?-?\d+\b|\d+(?:\.\d+)?(?:st|ms|Hz|dB)?|[A-Za-z_]\w*|==|!=|>=|<=|[^\s]/g,
+      ) ?? [];
+    let i = 0,
+      nesting = 0;
+    function take(c) {
+      if (tokens[i] === c) {
+        i++;
+        return true;
+      }
+      return false;
+    }
+    function need(c) {
+      check(take(c), c + " が必要です");
+    }
+    function args(end) {
+      const values = [],
+        kw = new Map();
+      if (!take(end)) {
+        do {
+          if (tokens[i + 1] === "=") {
+            const name = tokens[i];
+            i += 2;
+            kw.set(name, expr());
+          } else values.push(expr());
+        } while (take(","));
+        need(end);
+      }
+      return [values, kw];
+    }
+    function atom() {
+      if (take("(")) {
+        const v = expr();
+        need(")");
+        return v;
+      }
+      if (take("[")) return args("]")[0];
+      if (take("-")) {
+        let v = expr(4);
+        return scalar(-v.n, v.type);
+      }
+      const token = tokens[i++];
+      check(token, "式が途中です");
+      const pitch = /^([A-G][#b]?)(-?\d+)$/.exec(token);
+      if (pitch)
+        return scalar((+pitch[2] + 1) * 12 + pitchClass(pitch[1]), "Pitch");
+      const number = /^(\d+(?:\.\d+)?)(st|ms|Hz|dB)?$/.exec(token);
+      if (number)
+        return scalar(
+          +number[1],
+          { st: "Interval", ms: "Time", Hz: "Frequency", dB: "Gain" }[
+            number[2]
+          ],
+        );
+      if (take("(")) return call(token, ...args(")"));
+      check(env.has(token), "未定義の変数　" + token);
+      return env.get(token);
+    }
+    function expr(min = 1) {
+      spend();
+      check(++nesting <= 64, "式の入れ子が深すぎます");
+      let x = atom();
+      while (take("[")) {
+        let k = expr();
+        need("]");
+        check(
+          Array.isArray(x) &&
+            Number.isInteger(k.n) &&
+            k.n >= 0 &&
+            k.n < x.length,
+          "リストの範囲外です",
+        );
+        x = x[k.n];
+      }
+      while (Object.hasOwn(ops, tokens[i]) && ops[tokens[i]] >= min) {
+        let op = tokens[i++];
+        x = binary(x, op, expr(ops[op] + 1));
+      }
+      nesting--;
+      return x;
+    }
+    const value = expr();
+    check(i === tokens.length, "式を確認してください　" + code);
+    depth--;
+    return value;
+  }
+  function call(name, args, kw) {
+    if (["min", "max", "clamp", "sin", "cos", "abs", "round"].includes(name)) {
+      check(
+        args.length && args.every((v) => v.type === args[0].type),
+        "引数の単位を確認してください",
+      );
+      const values = args.map((x) => x.n);
+      return scalar(
+        name === "clamp"
+          ? Math.min(values[2], Math.max(values[1], values[0]))
+          : Math[name](...values),
+        args[0].type,
+      );
+    }
+    const def = defs.get(name);
+    check(def, "関数が見つかりません　" + name);
+    const env = new Map(globals);
+    check(
+      args.length + kw.size === def.params.length,
+      "引数の数を確認してください　" + name,
+    );
+    def.params.forEach(([k, type], i) => {
+      const value = args[i] ?? kw.get(k);
+      check(
+        value && compatible(value, type),
+        "引数の型を確認してください　" + k,
+      );
+      env.set(k, value);
+    });
+    function execute(start, end) {
+      for (let i = start; i < end; i++) {
+        spend();
+        const line = def.body[i];
+        if (line.startsWith("return ")) return evaluate(line.slice(7), env);
+        let m = /^(?:let )?(\w+)\s*=\s*(.+)$/.exec(line);
+        if (m) {
+          env.set(m[1], evaluate(m[2], env));
+          continue;
+        }
+        m = /^(if|while) (.+)\s*\{$/.exec(line);
+        check(m, "関数内の文を確認してください　" + line);
+        let close = i + 1,
+          n = 1;
+        for (; close < end; close++) {
+          if (def.body[close].endsWith("{")) n++;
+          if (def.body[close] === "}" && !--n) break;
+        }
+        check(close < end, "関数の閉じ括弧が不足しています");
+        while (evaluate(m[2], env).n) {
+          const v = execute(i + 1, close);
+          if (v) return v;
+          if (m[1] === "if") break;
+        }
+        i = close;
+      }
+    }
+    const result = execute(0, def.body.length);
+    check(
+      result && compatible(result, def.type),
+      "戻り値の型を確認してください　" + name,
+    );
+    return result;
+  }
+  let current = null,
+    braces = 0;
+  function consume(line) {
+    if (current) {
+      if (line.endsWith("{")) braces++;
+      if (line === "}" && --braces === 0) current = null;
+      else current.body.push(line);
+      return true;
+    }
+    let m = /^fn (\w+)\s*\(([^)]*)\)\s*(?:->\s*(\w+)\s*)?\{$/.exec(line);
+    if (m) {
+      check(!defs.has(m[1]), "関数名が重複しています");
+      current = {
+        params: m[2].trim()
+          ? m[2].split(",").map((s) => s.trim().split(/\s*:\s*/))
+          : [],
+        type: m[3],
+        body: [],
+      };
+      defs.set(m[1], current);
+      braces = 1;
+      return true;
+    }
+    m = /^let (\w+)\s*=\s*(.+)$/.exec(line);
+    if (m) {
+      globals.set(m[1], evaluate(m[2]));
+      return true;
+    }
+    return false;
+  }
+  function expand(code) {
+    const result = evaluate(code);
+    const notes = [];
+    function visit(v) {
+      spend();
+      if (Array.isArray(v)) {
+        for (let x of v) visit(x);
+        return;
+      }
+      check(
+        v.type === "Pitch" && Number.isInteger(v.n) && v.n >= 0 && v.n < 128,
+        "クリップの戻り値は音高または音高リストにしてください",
+      );
+      notes.push(v.n);
+    }
+    visit(result);
+    check(
+      notes.length > 0 && notes.length <= 1024,
+      "クリップの音数を確認してください",
+    );
+    return notes;
+  }
+  return { consume, expand, done: () => !current };
+}
