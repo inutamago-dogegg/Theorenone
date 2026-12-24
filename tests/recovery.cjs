@@ -4,6 +4,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  try{
  const p=await browser.newPage();p.setDefaultTimeout(15000)
  await p.goto('http://127.0.0.1:17846')
+ const modules=await p.evaluate(()=>{
+  const lib="clip shared {\n  bars 2\n}"
+  const files=new Map([["project.music",'language 1.0\ntempo 120\nmeter 4/4\nimport "tracks/a.music" as keys\nimport { shared } from "tracks/b.music"\ntrack main {\n  bar 1 use keys.shared // keys.shared\n  bar 3 use shared\n}'],["tracks/a.music",'import { shared } from "../tracks/b.music"'],["tracks/b.music",lib]])
+  const joined=mergeMusic(files)
+  const parsed=parse(joined),split=splitMusic(parsed)
+  files.set("tracks/b.music",'import "a.music" as other')
+  let cycle=false;try{mergeMusic(files)}catch(e){cycle=e.message.includes("循環")}
+  return [parsed.tracks[0].clips.length,joined.includes("use keys__shared // keys.shared"),mergeMusic(split)===joined,split.size,cycle]
+ })
+ assert.deepEqual(modules,[2,true,true,3,true])
  await p.evaluate(()=>localStorage.score="invalid")
  await p.reload()
  await p.click('#recovery')

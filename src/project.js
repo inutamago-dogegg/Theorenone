@@ -100,6 +100,7 @@ async function recoveryPanel() {
     `
  <p><button id="pack" class="hot">音声素材をまとめて保存</button> <button id="checkFiles">依存素材を確認</button></p>
  <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体と状態ファイルはこのPCに残ります。</p>
+ <details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
  <p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
  <button id="rescue" hidden>破損した自動保存のソースを取り出す</button>
@@ -107,6 +108,7 @@ async function recoveryPanel() {
   );
   let song = model;
   recoveryTools(song);
+  modulePanel();
   click("pack", async () => {
     try {
       notice("パッケージを作成中…");
@@ -174,4 +176,200 @@ async function recoveryPanel() {
     }
   };
   db.close();
+}
+
+// Resolve only user-selected files. Importing never fetches remote paths.
+function mergeMusic(files, entry = "project.music") {
+  const stack = [],
+    cache = new Map();
+  let budget = 8000000;
+  function pathFrom(base, rel) {
+    const parts = base.split("/").slice(0, -1);
+    if (!rel.endsWith(".music") || /[:\\]/.test(rel) || rel.startsWith("/"))
+      throw Error("相対 .music パスを指定してください");
+    for (const s of rel.split("/")) {
+      if (!s || s === ".") continue;
+      if (s === "..") {
+        if (!parts.length) throw Error("フォルダ外は参照できません");
+        parts.pop();
+      } else parts.push(s);
+    }
+    return parts.join("/");
+  }
+  function resolve(path) {
+    if (stack.includes(path))
+      throw Error("循環 import　" + [...stack, path].join(" → "));
+    if (cache.has(path)) return cache.get(path);
+    if (!files.has(path)) throw Error("参照先がありません　" + path);
+    if (stack.length >= 32) throw Error("import が深すぎます");
+    stack.push(path);
+    const lines = files
+      .get(path)
+      .replace(/^\uFEFF/, "")
+      .replaceAll("\r\n", "\n")
+      .split("\n");
+    const aliases = new Map(),
+      defs = new Map(),
+      body = [];
+    let block = null,
+      depth = 0,
+      inComment = false;
+    function add(name, text) {
+      if (defs.has(name)) throw Error(path + "　定義が重複しています　" + name);
+      budget -= text.length;
+      if (budget < 0) throw Error("展開後の定義が大きすぎます");
+      defs.set(name, text);
+    }
+    for (let raw of lines) {
+      let code = "",
+        string = false;
+      for (let i = 0; i < raw.length; i++) {
+        const pair = raw.slice(i, i + 2);
+        if (inComment) {
+          if (pair === "*/") {
+            inComment = false;
+            i++;
+          }
+          continue;
+        }
+        if (!string && pair === "//") break;
+        if (!string && pair === "/*") {
+          inComment = true;
+          i++;
+          continue;
+        }
+        if (raw[i] === '"') string = !string;
+        code += raw[i];
+      }
+      code = code.trim();
+      const directive =
+        /^import\s+(?:"([^"]+)"\s+as\s+(\w+)|\{\s*([\w,\s]+)\s*\}\s+from\s+"([^"]+)")$/.exec(
+          code,
+        );
+      if (!depth && directive) {
+        const [, rel, ns, pick, other] = directive;
+        const child = resolve(pathFrom(path, rel ?? other));
+        const keys = ns
+          ? [...child.defs.keys()]
+          : pick.split(",").map((x) => x.trim());
+        if (ns && aliases.has(ns))
+          throw Error("名前空間が重複しています　" + ns);
+        if (ns) aliases.set(ns, new Set(keys));
+        for (const k of keys) {
+          if (!child.defs.has(k)) throw Error("定義がありません　" + k);
+          const name = ns ? ns + "__" + k : k;
+          const text = child.defs
+            .get(k)
+            .replace(
+              /^(\s*(?:clip|chords|pattern)\s+)\w+/,
+              (_, prefix) => prefix + name,
+            );
+          add(name, text);
+          if (path === entry) body.push(text);
+        }
+        continue;
+      }
+      if (path !== entry && !depth) {
+        if (!code || code === "language 1.0") continue;
+        const m = /^(?:clip|chords|pattern)\s+(\w+)\s*\{/.exec(code);
+        if (!m)
+          throw Error(
+            path + "　モジュールでは clip・chords・pattern を定義してください",
+          );
+        block = { name: m[1], lines: [] };
+      }
+      if (block) block.lines.push(raw);
+      const clean = code.replace(/"[^"]*"/g, "");
+      depth +=
+        (clean.match(/\{/g)?.length ?? 0) - (clean.match(/\}/g)?.length ?? 0);
+      if (depth < 0) throw Error(path + "　閉じ括弧が多すぎます");
+      if (!depth && block) {
+        add(block.name, block.lines.join("\n"));
+        block = null;
+      }
+      if (path === entry) {
+        const target = /(?:^|\s)(?:use|apply|follow)\s+(\w+)\.(\w+)/.exec(code);
+        if (target) {
+          if (!aliases.get(target[1])?.has(target[2]))
+            throw Error("参照先を確認してください　" + target[0]);
+          raw = raw.replace(
+            target[1] + "." + target[2],
+            () => target[1] + "__" + target[2],
+          );
+        }
+        body.push(raw);
+      }
+    }
+    if (depth || inComment) throw Error(path + "　閉じていない定義があります");
+    stack.pop();
+    const result = { body, defs };
+    cache.set(path, result);
+    return result;
+  }
+  const merged = resolve(entry).body.join("\n");
+  parse(merged);
+  return merged;
+}
+function splitMusic(song) {
+  const files = new Map(),
+    lines = song.lines.slice(),
+    definitions = new Map();
+  for (const item of [
+    ...song.progressions,
+    ...song.patterns,
+    ...song.tracks.flatMap((t) => t.clips.filter((c) => c.shared)),
+  ]) {
+    if (!/^\w+$/.test(item.name)) continue;
+    definitions.set(item.row, item);
+  }
+  for (const item of [...definitions.values()].sort((a, b) => b.row - a.row)) {
+    const path = "library/part" + item.row + ".music";
+    const body = lines.splice(
+      item.row,
+      item.end - item.row + 1,
+      "import { " + item.name + ' } from "' + path + '"',
+    );
+    files.set(path, body.join("\n"));
+  }
+  files.set("project.music", lines.join("\n"));
+  if (mergeMusic(files) !== song.lines.join("\n"))
+    throw Error("再統合時に差分が生じるため分割を中止しました");
+  return files;
+}
+function modulePanel() {
+  click("splitFiles", () => {
+    try {
+      const zip = {};
+      for (const [path, body] of splitMusic(model))
+        zip[path] = fflate.strToU8(body);
+      download(fflate.zipSync(zip), "-source.zip");
+    } catch (e) {
+      notice(e.message);
+    }
+  });
+  $("musicFolder").onchange = async (e) => {
+    try {
+      const files = new Map();
+      let bytes = 0;
+      const base = revision;
+      for (const f of e.target.files) {
+        if (!f.name.endsWith(".music")) continue;
+        bytes += f.size;
+        if (bytes > 8000000 || files.size >= 1024)
+          throw Error("ソースは8 MB、1024件までです");
+        const name = f.webkitRelativePath.split("/").slice(1).join("/");
+        files.set(name, await f.text());
+      }
+      const source = mergeMusic(files);
+      if (base !== revision || original !== null)
+        throw Error("曲を確認してから再度開いてください");
+      setSong(source, "project");
+      $("studio").close();
+      msg("プロジェクトを統合しました。元のフォルダは変更していません");
+    } catch (e) {
+      notice(e.message);
+    } finally {
+      e.target.value = "";
+    }
+  };
 }
