@@ -368,6 +368,7 @@ fn html() -> &'static [u8] {
         embed!("bounce", "bounce.js");
         embed!("studio", "studio.js");
         embed!("reference", "reference.js");
+        embed!("recovery", "recovery.js");
         embed!("project", "project.js");
         embed!("assistant", "assistant.js");
         embed!("control", "control.js");

@@ -100,9 +100,13 @@ async function recoveryPanel() {
     `
  <p><button id="pack" class="hot">音声素材をまとめて保存</button> <button id="checkFiles">依存素材を確認</button></p>
  <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体と状態ファイルはこのPCに残ります。</p>
- <p id="fileReport"></p><h3>復旧点　・　直近60件</h3><div id="backups"></div>`,
+ <p id="fileReport"></p>
+ <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
+ <button id="rescue" hidden>破損した自動保存のソースを取り出す</button>
+ <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">名前を付けて保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div>`,
   );
   let song = model;
+  recoveryTools(song);
   click("pack", async () => {
     try {
       notice("パッケージを作成中…");
@@ -122,9 +126,35 @@ async function recoveryPanel() {
         issues.push(id);
       }
     }
+    if (!$("fileReport") || model !== song) return;
     $("fileReport").textContent = issues.length
       ? "不足している音声　" + issues.join("、")
       : ids.length + " 件の音声を確認しました";
+    for (let id of issues) relinkButton(song, id);
+    if (song.tracks.some((t) => t.vst)) {
+      let report = $("fileReport");
+      const plugins = await plugin({ action: "list" }).catch(() => null);
+      for (let t of song.tracks.filter((t) => t.vst)) {
+        let name = t.vst.plugin;
+        const info = await plugin({
+          action: "diagnose",
+          state: t.vst.state,
+          bank: name.startsWith("sf2:"),
+        });
+        let status = info.result.exists ? "状態あり" : "状態ファイルなし";
+        if (!name.startsWith("sf2:"))
+          status += !plugins
+            ? " ／ ワーカーなし"
+            : plugins.blocked.includes(name)
+              ? " ／ 隔離中"
+              : plugins.result.includes(name)
+                ? " ／ インストール済み"
+                : " ／ 音源なし";
+        let line = document.createElement("p");
+        line.textContent = t.name + "　" + name + "　" + status;
+        report.append(line);
+      }
+    }
   });
   let db = await historyDB();
   let requestAll = db.transaction("edits").objectStore("edits").getAll();

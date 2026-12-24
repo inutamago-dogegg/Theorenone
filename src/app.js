@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id),
   click = (id, fn) => ($(id).onclick = fn);
 const msg = logStatus;
-let src = localStorage.score || blank,
+let src = restoreScore(),
   model = parse(src),
   ti = 0,
   pi = 0,
@@ -34,6 +34,12 @@ $("title").value = localStorage.title || "Untitled";
 $("title").oninput = () => (localStorage.title = $("title").value);
 function persist() {
   try {
+    if (
+      localStorage.rejectedSource &&
+      localStorage.score === localStorage.rejectedSource &&
+      src === blank
+    )
+      return;
     localStorage.score = original ?? src;
     if (original === null) localStorage.removeItem("pendingComparison");
     else
@@ -144,6 +150,7 @@ function setSong(text, name) {
   }
   stop();
   token = null;
+  safeMode = "normal";
   protection = null;
   lastExplanation = "";
   automatic = false;
@@ -270,6 +277,7 @@ click("apply", () => {
   }
 });
 async function request(path, plan) {
+  if (path === "wav" || path.startsWith("audio/")) plan = safeAudioPlan(plan);
   if (path === "wav" || path.startsWith("audio/"))
     plan = {
       ...plan,
@@ -1044,6 +1052,8 @@ draw();
 $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
 clock();
 initWorkspace();
+if (localStorage.rejectedSource && src === blank)
+  msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
 // Restore only against the exact saved base. Never restore an external session.
 if (localStorage.pendingComparison) {
   try {
