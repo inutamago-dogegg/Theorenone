@@ -74,7 +74,7 @@ function parse(source) {
         a[0] === "cutoff"
           ? num(a[2], 20, 22000)
           : num(a[2], 0, a[0] === "level" ? 200 : 100) / 100,
-      curve: num(a[3], 0, 2),
+      curve: num(a[3], 0, 7),
     });
   }
   function addFx(t, a) {
@@ -117,6 +117,88 @@ function parse(source) {
     } else check(false);
   }
   const outputFx = {};
+
+  const macros = new Map(),
+    modulators = new Map();
+  let modulation;
+  const routesByName = [
+    "channel.gain",
+    "reverb.mix",
+    "delay.mix",
+    "drive.mix",
+    "filter.cutoff",
+  ];
+  function readControl(line) {
+    if (!modulation) {
+      const start = /^(macro|modulator) (\w+) \{$/.exec(line);
+      if (!start) return false;
+      const [, kind, name] = start;
+      const table = kind === "macro" ? macros : modulators;
+      check(!table.has(name), "同名の定義があります");
+      modulation = {
+        name,
+        kind,
+        row,
+        maps: [],
+        steps: [],
+        depth: 1,
+        seed: 0,
+        wave: "sine",
+      };
+      table.set(name, modulation);
+      return true;
+    }
+    const d = modulation;
+    if (line === "}") {
+      check(
+        d.kind === "macro" ? d.maps.length > 0 : d.period > 0,
+        "範囲または周期を確認してください",
+      );
+      d.end = row;
+      modulation = null;
+      return true;
+    }
+    if (d.kind === "macro") {
+      if (line === "range 0..1") return true;
+      const m =
+        /^map ([\w.]+) (-?\d+(?:\.\d+)?)(Hz|%|dB)\.\.(-?\d+(?:\.\d+)?)(Hz|%|dB)$/.exec(
+          line,
+        );
+      check(m && m[3] === m[5], "マクロの単位を確認してください");
+      const lane = routesByName.indexOf(m[1]);
+      check(
+        lane >= 0 && m[3] === (lane === 4 ? "Hz" : lane === 0 ? "dB" : "%"),
+        "マクロの対象または単位が違います",
+      );
+      const min = lane === 4 ? 20 : lane === 0 ? -120 : 0,
+        max = lane === 4 ? 22000 : lane === 0 ? 6 : 100;
+      check(
+        [+m[2], +m[4]].every((v) => v >= min && v <= max),
+        "マクロが範囲外です",
+      );
+      d.maps.push({ lane, from: +m[2], to: +m[4] });
+      return true;
+    }
+    let m;
+    if ((m = /^waveform (sine|triangle|square|saw|random)$/.exec(line)))
+      d.wave = m[1];
+    else if ((m = /^period (\d+\/\d+|\d+bars?)$/.exec(line)))
+      d.period = m[1].includes("/")
+        ? fraction(m[1])
+        : (parseInt(m[1]) * beats * 3840) / denominator;
+    else if ((m = /^depth (\d+)%$/.exec(line)))
+      d.depth = num(m[1], 0, 100) / 100;
+    else if ((m = /^seed (\d+)$/.exec(line))) d.seed = num(m[1], 0, 4294967295);
+    else if ((m = /^(steps|draw) \[([\d ]+)\]$/.exec(line))) {
+      d.wave = m[1];
+      d.steps = m[2]
+        .trim()
+        .split(/\s+/)
+        .map((v) => num(v, 0, 100) / 100);
+      check(d.steps.length <= 256);
+    } else check(false, "周期変調の定義を確認してください");
+    return true;
+  }
   const functions = scoreFunctions(check);
   for (; row < lines.length; row++) {
     let raw = lines[row],
@@ -179,6 +261,8 @@ function parse(source) {
       !inArrangement &&
       !group
     )
+      continue;
+    if (!t && !c && !pattern && !inArrangement && !group && readControl(line))
       continue;
     if (holdBlock) {
       if (line === "}") {
@@ -598,6 +682,16 @@ function parse(source) {
         };
       } else if (lanes.includes(a[0]) && a.length === 4) {
         addPoint(t, a);
+      } else if (a[0] === "modulate" && a.length === 4 && a[2] === "using") {
+        const lane = lanes.indexOf(a[1] === "volume" ? "level" : a[1]);
+        check(
+          lane >= 0 && !(t.modulators ?? []).some((m) => m.lane === lane),
+          "変調対象を確認してください",
+        );
+        (t.modulators ??= []).push({ row, lane, name: a[3] });
+      } else if (a[0] === "macro" && a.length === 3) {
+        check(Number.isFinite(+a[2]) && +a[2] >= 0 && +a[2] <= 1);
+        (t.macros ??= []).push({ row, name: a[1], value: +a[2] });
       } else if (a[0] === "region" && [5, 8, 11].includes(a.length)) {
         check(/^[a-f0-9]{32}$/.test(a[1]));
         (t.regions ??= []).push({
@@ -685,7 +779,8 @@ function parse(source) {
     } else check(false);
   }
   check(
-    functions.done() &&
+    !modulation &&
+      functions.done() &&
       !pattern &&
       !inArrangement &&
       !group &&
@@ -712,6 +807,40 @@ function parse(source) {
   end = grid.at(1 + arrangement.bars);
   for (let g of progressions) g.events = progression(g.text, key, "close", bar);
   tracks.forEach((tr, track) => {
+    for (const item of tr.modulators ?? []) {
+      row = item.row;
+      const def = modulators.get(item.name);
+      check(
+        def && def.period >= 1 && def.period <= 20000000,
+        "変調の定義を確認してください",
+      );
+      item.control = {
+        lane: item.lane,
+        period: def.period,
+        wave: def.wave,
+        steps: def.steps,
+        depth: def.depth,
+        seed: def.seed,
+      };
+    }
+    const assigned = new Set();
+    for (const item of tr.macros ?? []) {
+      row = item.row;
+      const def = macros.get(item.name);
+      check(def, "マクロが見つかりません");
+      for (const { lane, from, to } of def.maps) {
+        check(!assigned.has(lane), "複数のマクロが同じ対象を操作しています");
+        assigned.add(lane);
+        const n = from + (to - from) * item.value;
+        const value =
+          lane === 0
+            ? 10 ** (n / 20)
+            : lane === 4
+              ? from * (to / from) ** item.value
+              : n / 100;
+        (tr.macroPoints ??= []).push({ tick: 0, lane, value, curve: 0 });
+      }
+    }
     for (const send of tr.aux ?? []) {
       row = send.row;
       check(send.bus !== tr.route?.bus, "出力先とセンド先を分けてください");
@@ -904,6 +1033,8 @@ function parse(source) {
   check(end <= 20000000);
   return {
     tracks,
+    macros,
+    modulators,
     tempoPoints,
     grid,
     meterRows,
@@ -937,7 +1068,14 @@ function parse(source) {
         (t.zones ?? []).map((z) => ({ ...z, track })),
       ),
       channels: tracks.flatMap((t, track) =>
-        t.fx || t.tone || t.automation || t.clipPoints || t.route || t.aux
+        t.fx ||
+        t.tone ||
+        t.automation ||
+        t.clipPoints ||
+        t.route ||
+        t.aux ||
+        t.macros ||
+        t.modulators
           ? [
               {
                 track,
@@ -951,7 +1089,16 @@ function parse(source) {
                 ...t.fx,
                 ...t.route,
                 aux: t.aux,
-                automation: t.combined ?? t.automation ?? [],
+                modulators: t.modulators?.map((m) => m.control),
+                automation: [
+                  ...(t.macroPoints ?? []).filter(
+                    (p) =>
+                      !(t.combined ?? t.automation ?? []).some(
+                        (a) => a.lane === p.lane,
+                      ),
+                  ),
+                  ...(t.combined ?? t.automation ?? []),
+                ],
               },
             ]
           : [],
