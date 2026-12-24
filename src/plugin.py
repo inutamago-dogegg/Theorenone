@@ -42,7 +42,7 @@ def apply_effect(plugin, settings):
 
 
 
-def run_buses(plugin, settings):
+def run_buses(plugin, settings, events=None):
     preset = plugin.preset_data
     if preset[:4] != b'VST3':
         raise ValueError('VST3 preset required')
@@ -70,6 +70,13 @@ def run_buses(plugin, settings):
             job = dict(module=str(module), cid=preset[8:40].decode('ascii').upper(), state=str(state),
                        source=asset('source'), key=asset('keyAudio'), out=str(root / (key+'.wav')),
                        input=params.get('input',0), output=params.get('output',0), level=params.get('level',1))
+            if events is not None:
+                changes=params.get("automation",[])
+                controls=plugin.parameters if changes else {}
+                if len(changes)>4096 or any(k not in controls or not 0<=val<=1 or not 0<=t<=36000 for t,k,val in changes):
+                    raise ValueError("Invalid parameter automation")
+                job.update(changes=sorted((round(t*44100),controls[k].name,val) for t,k,val in changes), events=[(round(t*44100), m[0]&15, m[1], m[2]) for m,t in events],
+                           frames=round(params["duration"]*44100), event_bus=params["eventBus"])
             proc = subprocess.run([os.environ['THEORENONE_HOST'], '--vst-bus'], input=json.dumps(job).encode(),
                                   stdout=subprocess.PIPE, timeout=145, creationflags=subprocess.CREATE_NO_WINDOW)
             if proc.returncode:
@@ -149,6 +156,8 @@ def execute():
             events.extend([(bytes([144 | channel, pitch, vel]), start), (bytes([128 | channel, pitch, 0]), end)])
         events.sort(key=lambda pair: (pair[1], pair[0][0]))
         changes = params.get("automation", [])
+        if "eventBus" in params:
+            return run_buses(plugin, settings, events)
         if len(changes) > 4096:
             raise ValueError("Too many automation points")
         if not changes:

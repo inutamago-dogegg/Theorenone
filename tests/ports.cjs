@@ -53,11 +53,24 @@ const { chromium } = require("playwright"),
     await p.click(".busPorts summary");
     await p.locator(".busPorts select").first().selectOption("bus:3");
     await p.locator(".busPorts select").nth(1).selectOption("pre");
-    await p.getByText("配線を反映", { exact: true }).click();
+    await p
+      .locator(".busPorts")
+      .getByText("配線を反映", { exact: true })
+      .click();
     assert.equal(await p.evaluate(() => tr.inserts[0].io.bus), 3);
     await p.getByText("バイパス", { exact: true }).first().click();
     assert.match(await p.evaluate(() => src), /1 bus:3 pre 60 1 1/);
-    console.log("FX port routing OK");
+
+    await p.click("#vstPorts summary");
+    await p.check("#enablePorts");
+    await p.selectOption("#midiPort", "1");
+    await p.selectOption("#audioPort", "2");
+    await p.click("#savePorts");
+    assert.deepEqual(await p.evaluate(() => parse(src).tracks[0].ports), {
+      eventBus: 1,
+      output: 2,
+    });
+    console.log("FX and instrument port routing OK");
   } finally {
     await b.close();
   }

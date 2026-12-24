@@ -3,7 +3,7 @@ const {chromium}=require("playwright"),path=require("node:path"),assert=require(
  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
  try{
  const p=await browser.newPage()
- p.setDefaultTimeout(60000)
+ p.setDefaultTimeout(120000)
  await p.goto("http://127.0.0.1:17846")
  await p.setInputFiles("#file",path.join(process.env.LOCALAPPDATA,"Theorenone","validation","roundtrip.theo"))
  await p.waitForFunction(()=>model.plan.notes.length===2076)
@@ -29,6 +29,9 @@ const info=await plugin({action:'parameters',plugin:v.plugin,state:v.state});
    enableInstrument(v)
    const a=await prepareInstruments(score),b=await prepareInstruments(score)
    const c=await prepareInstruments({...score,notes:excerpt.slice(0,-1)})
+   const routed=await prepareInstruments({...score,instruments:[{...v,eventBus:0,output:0}]})
+   const busPcm=new Int16Array(await request("asset/"+routed.regions[0].id,{}),44)
+   if(!busPcm.some(x=>x!==0)||busPcm.slice(Math.round(timeline(score).seconds(480)*44100)*2+22050).some(x=>x!==0))throw Error("VST3 port automation")
    const wave=await request("asset/"+a.regions[0].id,{})
    const pcm=new Int16Array(wave,44),split=Math.round(timeline(score).seconds(480)*44100)*2;
    function rms(a){return Math.sqrt(a.reduce((sum,n)=>sum+n*n,0)/a.length)}

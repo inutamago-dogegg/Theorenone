@@ -232,6 +232,8 @@ async function renderVoices(plan) {
       v.plugin,
       v.state,
       v.channel ?? 0,
+      v.eventBus,
+      v.output,
       notes,
       automation,
     ]);
@@ -254,6 +256,8 @@ async function renderVoices(plan) {
           const data = await plugin({
             action: "render",
             channel: v.channel ?? 0,
+            eventBus: v.eventBus,
+            output: v.output,
             automation,
             plugin: v.plugin,
             state: v.state,
