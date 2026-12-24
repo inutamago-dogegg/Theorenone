@@ -42,13 +42,18 @@ async function contentId(data) {
     x.toString(16).padStart(2, "0"),
   ).join("");
 }
-function stateRefs(song) {
+function stateRefs(song, includeStates = true, includeBanks = false) {
   return [
     ...song.tracks.flatMap((t) => [t.vst, ...(t.inserts ?? [])]),
     ...Object.values(song.plan.outputFx ?? {}).flat(),
-  ].filter((v) => v && !v.native && !v.plugin.startsWith("sf2:"));
+  ].filter(
+    (v) =>
+      v &&
+      !v.native &&
+      (v.plugin.startsWith("sf2:") ? includeBanks : includeStates),
+  );
 }
-async function pack(song, includeStates = false) {
+async function pack(song, includeStates = false, includeBanks = false) {
   const files = dependencies(song),
     parts = [],
     manifest = { format: 1, source: song.lines.join("\n"), audio: [] };
@@ -61,14 +66,22 @@ async function pack(song, includeStates = false) {
     });
     parts.push(data);
   }
-  if (includeStates) {
+  if (includeStates || includeBanks) {
+    manifest.includeStates = includeStates;
+    manifest.includeBanks = includeBanks;
     manifest.format = 2;
     manifest.states = [];
-    for (const id of new Set(stateRefs(song).map((v) => v.state))) {
-      const data = await request("voice-state/" + id, {});
-      if (data.byteLength > 160000000)
+    for (const [id, bank] of new Map(
+      stateRefs(song, includeStates, includeBanks).map((v) => [
+        v.state,
+        v.plugin.startsWith("sf2:"),
+      ]),
+    )) {
+      const data = await request((bank ? "sf2/" : "voice-state/") + id, {});
+      if (data.byteLength > (bank ? 350000000 : 160000000))
         throw Error("設定ファイルが大きすぎます");
       manifest.states.push({
+        bank,
         id,
         length: data.byteLength,
         sha256: await contentId(data),
@@ -114,7 +127,11 @@ async function unpack(file) {
     size += item.length;
   }
   const states = meta.format === 2 ? meta.states : [],
-    refs = stateRefs(song);
+    refs = stateRefs(
+      song,
+      meta.includeStates !== false,
+      meta.includeBanks === true,
+    );
   if (meta.format === 2) {
     const needed = new Set(refs.map((v) => v.state));
     if (!Array.isArray(states) || states.length !== needed.size)
@@ -122,9 +139,13 @@ async function unpack(file) {
     for (const item of states) {
       if (
         !needed.delete(item.id) ||
+        refs.some(
+          (v) =>
+            v.state === item.id && v.plugin.startsWith("sf2:") !== !!item.bank,
+        ) ||
         !Number.isInteger(item.length) ||
         item.length < 2 ||
-        item.length > 160000000 ||
+        item.length > (item.bank ? 350000000 : 160000000) ||
         !item.sha256
       )
         throw Error("設定情報が不正です");
@@ -162,13 +183,13 @@ async function unpack(file) {
       );
   }
   const remap = new Map();
-  for (const { id, length } of states) {
-    const res = await fetch("/voice-state", {
+  for (const { id, length, bank } of states) {
+    const res = await fetch(bank ? "/sf2" : "/voice-state", {
       method: "POST",
       body: file.slice(offset, offset + length),
     });
     if (!res.ok) throw Error(await res.text());
-    remap.set(id, await res.text());
+    remap.set(id, bank ? (await res.json()).id : await res.text());
     offset += length;
   }
   for (const v of refs)
@@ -185,7 +206,7 @@ async function recoveryPanel() {
     "プロジェクト・復旧",
     `
  <p><button id="pack" class="hot">音声素材をまとめて保存</button> <button id="checkFiles">依存素材を確認</button></p>
- <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
+ <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
  <details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
  <p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
@@ -198,7 +219,10 @@ async function recoveryPanel() {
   click("pack", async () => {
     try {
       notice("パッケージを作成中…");
-      download(await pack(song, $("packStates").checked), ".theopack");
+      download(
+        await pack(song, $("packStates").checked, $("packBanks").checked),
+        ".theopack",
+      );
       notice("保存しました");
     } catch (e) {
       notice(e.message);
