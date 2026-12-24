@@ -349,6 +349,33 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
 }
+fn html() -> &'static [u8] {
+    static PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let mut text = include_str!("index.html").to_owned();
+        macro_rules! embed {
+            ($name:literal,$file:literal) => {
+                text = text.replace(
+                    concat!("<script src=\"/", $name, ".js\"></script>"),
+                    concat!("<script>\n", include_str!($file), "\n</script>"),
+                );
+            };
+        }
+        embed!("fflate", "vendor/fflate.js");
+        embed!("language", "language.js");
+        embed!("model", "model.js");
+        embed!("studio", "studio.js");
+        embed!("reference", "reference.js");
+        embed!("project", "project.js");
+        embed!("assistant", "assistant.js");
+        embed!("control", "control.js");
+        embed!("workspace", "workspace.js");
+        embed!("exchange", "exchange.js");
+        embed!("pattern", "pattern.js");
+        embed!("app", "app.js");
+        text
+    });
+    PAGE.as_bytes()
+}
 fn main() {
     let host = "127.0.0.1:17846";
     let server = Server::http(host).expect("ポート17846を使用中です");
@@ -384,37 +411,10 @@ fn main() {
                         continue;
                     }
                     let (mime, body) = match path.as_str() {
-                        "/" => (
-                            "text/html; charset=utf-8",
-                            include_bytes!("index.html").to_vec(),
-                        ),
-                        "/language.js" => {
-                            ("text/javascript", include_bytes!("language.js").to_vec())
-                        }
-                        "/studio.js" => ("text/javascript", include_bytes!("studio.js").to_vec()),
-                        "/control.js" => ("text/javascript", include_bytes!("control.js").to_vec()),
+                        "/" => ("text/html; charset=utf-8", html().to_vec()),
                         "/analysis.js" => {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
                         }
-                        "/reference.js" => {
-                            ("text/javascript", include_bytes!("reference.js").to_vec())
-                        }
-                        "/workspace.js" => {
-                            ("text/javascript", include_bytes!("workspace.js").to_vec())
-                        }
-                        "/project.js" => ("text/javascript", include_bytes!("project.js").to_vec()),
-                        "/assistant.js" => {
-                            ("text/javascript", include_bytes!("assistant.js").to_vec())
-                        }
-                        "/fflate.js" => (
-                            "text/javascript",
-                            include_bytes!("vendor/fflate.js").to_vec(),
-                        ),
-                        "/exchange.js" => {
-                            ("text/javascript", include_bytes!("exchange.js").to_vec())
-                        }
-                        "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
-                        "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
                         _ => {
                             if (path == "/sf2"
                                 || path.starts_with("/asset")

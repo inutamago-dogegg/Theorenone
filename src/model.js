@@ -20,6 +20,8 @@ function parse(source) {
     keyRow = null,
     progressions = [],
     group = null,
+    patterns = [],
+    pattern = null,
     arrangement = { sections: [], markers: [], regions: [], bars: 0 },
     inArrangement = false,
     row = 0,
@@ -55,6 +57,24 @@ function parse(source) {
     if (!line) continue;
     let a = line.split(/\s+/),
       m;
+    if (pattern) {
+      if (line === "}") {
+        pattern.end = row;
+        pattern = null;
+      } else patternLine(pattern, line, row, check);
+      continue;
+    }
+    if (
+      !group &&
+      !inArrangement &&
+      !t &&
+      (m = /^pattern (\w+) \{$/.exec(line))
+    ) {
+      check(!patterns.some((x) => x.name === m[1]));
+      pattern = { row, name: m[1], lanes: {} };
+      patterns.push(pattern);
+      continue;
+    }
     if (inArrangement) {
       if (line === "}") {
         if (arrangement.current) arrangement.current = null;
@@ -174,6 +194,12 @@ function parse(source) {
           fill: m[5] ?? "none",
           row,
         });
+      } else if ((m = /^apply (\w+)$/.exec(line))) {
+        check(!t.apply);
+        t.apply = m[1];
+        t.applyRow = row;
+      } else if ((m = /^octave (\d)$/.exec(line))) {
+        t.octave = +m[1];
       } else if ((m = /^follow (\w+)$/.exec(line))) {
         check(!t.follow);
         t.follow = m[1];
@@ -282,7 +308,8 @@ function parse(source) {
     } else check(false);
   }
   check(
-    !inArrangement &&
+    !pattern &&
+      !inArrangement &&
       !group &&
       !block &&
       !t &&
@@ -302,29 +329,48 @@ function parse(source) {
   end = arrangement.bars * bar;
   for (let g of progressions) g.events = progression(g.text, key, "close", bar);
   tracks.forEach((tr, track) => {
+    let pattern = patterns.find((x) => x.name === tr.apply);
+    if (tr.apply) check(pattern, "パターンが見つかりません");
+    let emit = (n) => {
+      check(++total <= 100000, "演奏範囲が大きすぎます");
+      end = Math.max(end, n.start + n.len);
+      if (!tr.mute && (!solo || tr.solo))
+        notes.push({
+          ...n,
+          track,
+          voice: tr.voice,
+          gain: tr.gain / 100,
+          pan: tr.pan / 100,
+          frozen: !!tr.vst && tr.vst.freeze !== "-",
+        });
+    };
+    if (pattern?.steps) {
+      let hits = drumNotes(pattern, bar);
+      for (let place of tr.places) {
+        let clip = tr.clips.find((c) => c.name === place.name);
+        check(clip);
+        let local = { ...place, clip };
+        placement(local, arrangement.sections, bar, check);
+        for (let at = local.start; at < local.stop; at += bar)
+          for (let hit of hits) emit({ ...hit, start: at + hit.start });
+      }
+    } else if (pattern) check(tr.follow, "度数には follow が必要です");
     if (tr.follow) {
       row = tr.followRow;
       let g = progressions.find((g) => g.name === tr.follow);
       check(g, "コード進行が見つかりません");
       tr.harmony = progression(g.text, key, tr.voicing ?? "close", bar);
-      for (let event of tr.harmony) {
+      for (let event of tr.harmony)
         end = Math.max(end, event.start + event.len);
-        if (!tr.mute && (!solo || tr.solo))
-          for (let pitch of event.pitches) {
-            check(++total <= 100000);
-            notes.push({
-              start: event.start,
-              len: event.len,
-              pitch,
-              vel: 80,
-              track,
-              voice: tr.voice,
-              gain: tr.gain / 100,
-              pan: tr.pan / 100,
-              frozen: !!tr.vst && tr.vst.freeze !== "-",
-            });
-          }
-      }
+      for (let n of accompaniment(
+        tr.harmony,
+        pattern?.steps ? null : pattern,
+        key,
+        tr.octave ?? 3,
+        timeline({ bpm, tempos }),
+        check,
+      ))
+        emit(n);
     }
     for (let r of tr.regions ?? []) {
       let tm = timeline({ bpm, tempos });
@@ -365,6 +411,7 @@ function parse(source) {
     key,
     keyRow,
     progressions,
+    patterns,
     arrangement,
     lines,
     bar,

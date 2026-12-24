@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const context=vm.createContext({assert})
-for(let file of ['language','model'])vm.runInContext(fs.readFileSync('src/'+file+'.js','utf8'),context)
+for(let file of ['language','pattern','model'])vm.runInContext(fs.readFileSync('src/'+file+'.js','utf8'),context)
 vm.runInContext(`
 const code=blank.replace('bars 4','bars 4\\n    unit 1/8\\n    R C4(hold=1/4) R |')
 const note=parse(code).plan.notes[0]
@@ -25,4 +25,11 @@ assert.equal(sections.arrangement.regions[0].start,4*3840)
 assert.equal(parse(arranged.replace('first 4bars','first 8bars')).plan.notes[0].start,8*3840+480)
 assert.equal(parse(arranged.replace('fill=loop','fill=stretch')).plan.notes[0].len,1920)
 assert.throws(()=>parse(arranged.replace('at second use','at missing use')))
+`,context)
+vm.runInContext(`
+const drum=blank.replace('mix 80','apply beat\\n  mix 80')+'\\npattern beat {\\n steps 4\\n kick x...\\n}'
+assert.equal(parse(drum).plan.notes.length,4)
+assert.throws(()=>parse(drum.replace('x...','x..')))
+const patterned=test.replace('follow test','follow test\\n  apply patternA')+'\\npattern patternA {\\n unit 1/1\\n degrees [1]\\n}'
+assert.equal(parse(patterned).plan.notes.length,2)
 `,context)
