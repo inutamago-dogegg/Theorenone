@@ -492,7 +492,11 @@ function renderPanel() {
 <label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
   );
   model.tracks.forEach((t, i) => $("stem").add(new Option(t.name, i)));
-  for (let id of new Set(model.tracks.map((t) => t.route?.bus).filter(Boolean)))
+  for (let id of new Set(
+    model.tracks
+      .flatMap((t) => [t.route?.bus, ...(t.aux ?? []).map((x) => x.bus)])
+      .filter(Boolean),
+  ))
     $("stem").add(new Option("バス " + id, -2 - id));
   let range = (a, b) => {
     $("fromFrame").value = frame(a);
@@ -767,7 +771,7 @@ function fxPanel(lane = 0, relative = false) {
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
 <p>サイドチェイン <select id="sideKey"><option value="-">なし</option></select>
 減衰 % <input id="duckDepth" type="number" min="0" max="100"></p>
-<p id="routeInfo"></p><button id="routeApply">経路を反映</button></fieldset>
+<p id="routeInfo"></p><details><summary>追加センド ／ リターン</summary>出力先バスの手前から分岐。音源・素材で送信先バスに FX を挿入できます。<p><select id="auxBus"></select>量 % <input type="number" id="auxAmount" min="0" max="100" value="25"><button id="setAux">追加・更新</button></p><div id="auxRows"></div></details><button id="routeApply">経路を反映</button></fieldset>
 <div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
  <p><button id="applyFx" class="hot">設定を反映</button> <button id="removeFx">FX を解除</button></p>
  <hr><h3>オートメーション</h3><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
@@ -799,6 +803,40 @@ function fxPanel(lane = 0, relative = false) {
       "マスター" +
       (b?.mute || b?.gain === 0 ? "　バスが無音です" : "");
   }
+  for (let id = 1; id <= 32; id++) $("auxBus").add(new Option("Bus " + id, id));
+  for (const send of tr.aux ?? []) {
+    const button = document.createElement("button");
+    button.textContent =
+      "→ Bus " +
+      send.bus +
+      " " +
+      send.amount +
+      "%" +
+      (send.gain ? "" : " 無音") +
+      " ×";
+    button.onclick = () => {
+      replace(send.row, "");
+      fxPanel(lane, relative);
+    };
+    $("auxRows").append(button);
+  }
+  click("setAux", () => {
+    const bus = +$("auxBus").value,
+      amount = $("auxAmount").value,
+      old = tr.aux?.find((s) => s.bus === bus);
+    if (!amount || !$("auxAmount").checkValidity())
+      return notice("センド量は0〜100%です");
+    const text = "aux " + bus + " " + amount;
+    if (
+      edit((lines) =>
+        old
+          ? patch(lines, old.row, text)
+          : lines.splice(tr.end, 0, "  " + text),
+      )
+    )
+      fxPanel(lane, relative);
+    else notice($("status").textContent);
+  });
   $("busOut").onchange = routeInfo;
   routeInfo();
   click("routeApply", () => {
