@@ -2,6 +2,7 @@ mod control;
 mod import;
 mod library;
 mod media;
+mod mixer;
 use midly::{MetaMessage as Meta, MidiMessage as Msg, Smf, TrackEvent, TrackEventKind as Kind};
 use serde::Deserialize;
 use std::io::{Cursor, Read};
@@ -29,6 +30,8 @@ fn four() -> u8 {
 #[derive(Deserialize)]
 struct Plan {
     #[serde(default)]
+    channels: Vec<mixer::Channel>,
+    #[serde(default)]
     regions: Vec<media::Region>,
     #[serde(default = "four")]
     denominator: u8,
@@ -51,6 +54,8 @@ impl Plan {
                 .all(|t| t.tick <= 20_000_000 && (200000..=2000000).contains(&t.us))
             && self.tempos.windows(2).all(|t| t[0].tick < t[1].tick)
             && self.end <= 20_000_000
+            && self.channels.len() <= 256
+            && self.channels.iter().all(mixer::Channel::valid)
             && self.regions.len() <= 1024
             && self.regions.iter().all(media::Region::valid)
             && self.notes.len() <= 100000
@@ -155,10 +160,16 @@ impl Plan {
             },
         )
         .unwrap();
+        let mut mixer = mixer::Mixer::new(&self.channels, sample);
+        let pre = if self.channels.is_empty() {
+            a
+        } else {
+            a.saturating_sub(88200)
+        };
         let mut streams = self
             .regions
             .iter()
-            .map(|r| media::Stream::open(r, sample(r.start), a))
+            .map(|r| media::Stream::open(r, sample(r.start), pre))
             .collect::<Result<Vec<_>, _>>()?;
         let mut active = vec![];
         let mut notes: Vec<_> = self
@@ -173,7 +184,7 @@ impl Plan {
         notes.sort_by_key(|n| n.0);
         let mut queue = notes.into_iter().peekable();
         let mut work = 0;
-        for base in (a..b).step_by(2048) {
+        for base in (pre..b).step_by(2048) {
             let stop = b.min(base + 2048);
             let mut buf = [[0f32; 2]; 2048];
             while queue.peek().is_some_and(|n| n.0 < stop) {
@@ -181,6 +192,7 @@ impl Plan {
             }
             active.retain(|n| n.1 > base);
             for &(start, end, w, n) in &active {
+                let bus = mixer.channel(n.track);
                 let gain = n.gain * n.vel as f32 / 127. * 0.21;
                 let l = gain * (1. - n.pan).sqrt();
                 let r = gain * (1. + n.pan).sqrt();
@@ -205,14 +217,18 @@ impl Plan {
                         }
                     };
                     let v = wave * (t * 240.).min(1.) * ((end - i) as f32 / 800.).min(1.);
-                    buf[i - base][0] += l * v;
-                    buf[i - base][1] += r * v;
+                    bus[i - base][0] += l * v;
+                    bus[i - base][1] += r * v;
                 }
             }
             for stream in &mut streams {
-                stream.mix(base, &mut buf[..stop - base])?
+                stream.mix(base, &mut mixer.channel(stream.region.track)[..stop - base])?
             }
-            for &v in buf[..stop - base].iter().flatten() {
+            mixer.process(base, &mut buf[..stop - base]);
+            if stop <= a {
+                continue;
+            }
+            for &v in buf[a.saturating_sub(base)..stop - base].iter().flatten() {
                 writer.write_sample((v.tanh() * 32767.) as i16).unwrap()
             }
         }

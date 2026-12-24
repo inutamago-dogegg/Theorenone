@@ -293,14 +293,19 @@ async function start() {
         await request("audio/" + cursor + "/" + to, {
           ...plan,
           notes: plan.notes.filter(
-            (n) => n.start < to && n.start + n.len > cursor,
+            (n) =>
+              n.start < to &&
+              n.start + n.len >
+                (plan.channels.length
+                  ? speed.tick(Math.max(0, speed.seconds(cursor) - 2))
+                  : cursor),
           ),
         }),
       );
       if (ticket !== generation) return;
       let node = ctx.createBufferSource();
       node.buffer = buffer;
-      node.connect(ctx.destination);
+      node.connect(outputNode());
       if (!when) anchor = when = ctx.currentTime + 0.03;
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
@@ -341,7 +346,7 @@ async function preview(pitch, vel = 96) {
     };
     let node = ctx.createBufferSource();
     node.buffer = await ctx.decodeAudioData(await request("audio/0/720", plan));
-    node.connect(ctx.destination);
+    node.connect(outputNode());
     node.start();
   } catch (e) {
     msg(e.message);
@@ -359,6 +364,7 @@ click("loop", () => {
   refresh();
 });
 function clock() {
+  drawLevels();
   if (playing && anchor != null) {
     let time = speed.seconds(origin) + Math.max(0, ctx.currentTime - anchor);
     if (loop && time >= speed.seconds(p.stop)) {
@@ -548,7 +554,7 @@ function inspect() {
     '"><select id="voice">' +
     voices.map((v) => "<option>" + v + "</option>").join("") +
     "</select></div>" +
-    '<button id="harmony">和声</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
+    '<button id="fx">FX</button><button id="harmony">和声</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
     ["gain", "pan"]
       .map(
         (k, i) =>
@@ -582,6 +588,7 @@ function inspect() {
     "</div>";
   click("sound", soundPanel);
   click("harmony", harmonyPanel);
+  click("fx", fxPanel);
   click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;
   $("voice").onchange = (e) =>
