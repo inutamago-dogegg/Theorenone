@@ -19,6 +19,30 @@ pub fn read(id: &str) -> Result<Vec<u8>, String> {
         .map_err(|_| "ローカル素材が見つかりません。再指定してください".into())
 }
 
+fn state_header(data: &[u8]) -> Result<Vec<u8>, String> {
+    if data.len() > 65536 {
+        return Err("設定情報が長すぎます".into());
+    }
+    let meta: Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    let name = meta["name"].as_str().ok_or("VST3 name")?;
+    let version = meta["version"].as_str().unwrap_or_default();
+    Ok(json!({"name":name,"version":version})
+        .to_string()
+        .into_bytes())
+}
+pub fn export_state(id: &str) -> Result<Vec<u8>, String> {
+    if id.len() != 32 || !id.bytes().all(|v| v.is_ascii_hexdigit()) {
+        return Err("ID".into());
+    }
+    let load = |ext: &str| {
+        fs::read(root().join(format!("{id}.{ext}")))
+            .map_err(|_| "VST3の設定が見つかりません".to_string())
+    };
+    let mut out = state_header(&load("json")?)?;
+    out.push(b'\n');
+    out.extend(load("state")?);
+    Ok(out)
+}
 fn quarantine(dir: &std::path::Path, name: &str) -> PathBuf {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hash = DefaultHasher::new();
@@ -47,6 +71,14 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     let dir = root();
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = uuid::Uuid::new_v4().simple().to_string();
+    if path == "/voice-state" {
+        let split = data.iter().position(|&b| b == b'\n').ok_or("VST3 header")?;
+        let header = state_header(&data[..split])?;
+        fs::write(dir.join(format!("{key}.json")), header).map_err(|e| e.to_string())?;
+        fs::write(dir.join(format!("{key}.state")), &data[split + 1..])
+            .map_err(|e| e.to_string())?;
+        return Ok(key.into_bytes());
+    }
     if path == "/asset" {
         if !data.starts_with(b"RIFF") || data.get(8..12) != Some(b"WAVE") {
             return Err("WAVを指定してください".into());

@@ -42,7 +42,13 @@ async function contentId(data) {
     x.toString(16).padStart(2, "0"),
   ).join("");
 }
-async function pack(song) {
+function stateRefs(song) {
+  return [
+    ...song.tracks.flatMap((t) => [t.vst, ...(t.inserts ?? [])]),
+    ...Object.values(song.plan.outputFx ?? {}).flat(),
+  ].filter((v) => v && !v.native && !v.plugin.startsWith("sf2:"));
+}
+async function pack(song, includeStates = false) {
   const files = dependencies(song),
     parts = [],
     manifest = { format: 1, source: song.lines.join("\n"), audio: [] };
@@ -54,6 +60,21 @@ async function pack(song) {
       sha256: await contentId(data),
     });
     parts.push(data);
+  }
+  if (includeStates) {
+    manifest.format = 2;
+    manifest.states = [];
+    for (const id of new Set(stateRefs(song).map((v) => v.state))) {
+      const data = await request("voice-state/" + id, {});
+      if (data.byteLength > 160000000)
+        throw Error("設定ファイルが大きすぎます");
+      manifest.states.push({
+        id,
+        length: data.byteLength,
+        sha256: await contentId(data),
+      });
+      parts.push(data);
+    }
   }
   manifest.sourceHash = await contentId(
     new TextEncoder().encode(manifest.source),
@@ -72,7 +93,7 @@ async function unpack(file) {
   if (offset > 16000008 || offset > file.size)
     throw Error("ヘッダーが不正です");
   let meta = JSON.parse(await file.slice(8, offset).text());
-  if (meta.format !== 1) throw Error("この版には対応していません");
+  if (![1, 2].includes(meta.format)) throw Error("この版には対応していません");
   if (
     meta.sourceHash != null &&
     meta.sourceHash !== (await contentId(new TextEncoder().encode(meta.source)))
@@ -92,9 +113,27 @@ async function unpack(file) {
       throw Error("素材情報が不正です");
     size += item.length;
   }
+  const states = meta.format === 2 ? meta.states : [],
+    refs = stateRefs(song);
+  if (meta.format === 2) {
+    const needed = new Set(refs.map((v) => v.state));
+    if (!Array.isArray(states) || states.length !== needed.size)
+      throw Error("設定数が一致しません");
+    for (const item of states) {
+      if (
+        !needed.delete(item.id) ||
+        !Number.isInteger(item.length) ||
+        item.length < 2 ||
+        item.length > 160000000 ||
+        !item.sha256
+      )
+        throw Error("設定情報が不正です");
+      size += item.length;
+    }
+  }
   if (size !== file.size) throw Error("素材の長さが一致しません");
   let cursor = offset;
-  for (const item of meta.audio) {
+  for (const item of [...meta.audio, ...states]) {
     if (
       item.sha256 != null &&
       item.sha256 !==
@@ -122,6 +161,23 @@ async function unpack(file) {
         (_, id, tail) => map.get(id) + tail,
       );
   }
+  const remap = new Map();
+  for (const { id, length } of states) {
+    const res = await fetch("/voice-state", {
+      method: "POST",
+      body: file.slice(offset, offset + length),
+    });
+    if (!res.ok) throw Error(await res.text());
+    remap.set(id, await res.text());
+    offset += length;
+  }
+  for (const v of refs)
+    if (remap.has(v.state)) {
+      song.lines[v.row] = song.lines[v.row].replace(
+        /((?:insert|vst)\s+\S+\s+)[a-f0-9]{32}/,
+        (_, prefix) => prefix + remap.get(v.state),
+      );
+    }
   return song.lines.join("\n");
 }
 async function recoveryPanel() {
@@ -129,7 +185,7 @@ async function recoveryPanel() {
     "プロジェクト・復旧",
     `
  <p><button id="pack" class="hot">音声素材をまとめて保存</button> <button id="checkFiles">依存素材を確認</button></p>
- <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体と状態ファイルはこのPCに残ります。</p>
+ <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
  <details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
  <p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
@@ -142,7 +198,7 @@ async function recoveryPanel() {
   click("pack", async () => {
     try {
       notice("パッケージを作成中…");
-      download(await pack(song), ".theopack");
+      download(await pack(song, $("packStates").checked), ".theopack");
       notice("保存しました");
     } catch (e) {
       notice(e.message);

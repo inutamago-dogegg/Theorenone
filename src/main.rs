@@ -412,7 +412,10 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if let Some(id) = path.strip_prefix("/asset/") {
         return library::read(id);
     }
-    if matches!(path, "/plugin" | "/asset") {
+    if let Some(id) = path.strip_prefix("/voice-state/") {
+        return library::export_state(id);
+    }
+    if matches!(path, "/plugin" | "/asset" | "/voice-state") {
         return library::run(path, data);
     }
     if path == "/import" {
