@@ -794,6 +794,59 @@ function fxPanel(lane = 0) {
     $(k).oninput = (e) =>
       (e.target.nextSibling.nextSibling.value = e.target.value);
   }
+  const shape = tr.tone;
+  const fields = [
+    ["低域 dB", -18, 18],
+    ["中域 dB", -18, 18],
+    ["高域 dB", -18, 18],
+    ["しきい値 dB", -60, 0],
+    ["比率 : 1", 1, 20],
+    ["アタック ms", 1, 200],
+    ["リリース ms", 5, 2000],
+    ["補正 dB", -12, 24],
+  ];
+  const values = shape
+    ? [
+        ...shape.eq,
+        shape.threshold,
+        shape.ratio,
+        shape.attack,
+        shape.release,
+        shape.makeup,
+      ]
+    : [0, 0, 0, -18, 1, 10, 120, 0];
+  const panelTone = document.createElement("details");
+  panelTone.innerHTML =
+    "<summary>3帯域 EQ ・ コンプレッサー</summary>" +
+    fields
+      .map(
+        ([label, min, max], i) =>
+          "<label>" +
+          label +
+          ' <input style="width:68px" type="number" min="' +
+          min +
+          '" max="' +
+          max +
+          '" value="' +
+          values[i] +
+          '"></label> ',
+      )
+      .join("") +
+    '<p><button id="toneSave">EQ・圧縮を適用</button> <button id="toneReset">解除</button></p>';
+  $("knobs").append(panelTone);
+  click("toneSave", () => {
+    const text =
+      "tone " +
+      Array.from(panelTone.querySelectorAll("input"), (x) => x.value).join(" ");
+    if (shape) replace(shape.row, text);
+    else edit((l) => l.splice(tr.end, 0, "  " + text));
+    fxPanel();
+  });
+  $("toneReset").disabled = !shape;
+  click("toneReset", () => {
+    if (shape) replace(shape.row, "");
+    fxPanel();
+  });
   for (let k of ["mono", "invert"]) $(k).checked = !!fx[k];
   click("applyFx", () => {
     let text = [
