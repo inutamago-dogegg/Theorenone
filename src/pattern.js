@@ -191,7 +191,7 @@ function stepPanel() {
   $("dropSteps").disabled = !tr.apply;
   click("dropSteps", () => {
     replace(tr.applyRow, "");
-    $("studio").close();
+    finishPanelEdit();
   });
   click("putSteps", () => {
     let i = 1;
@@ -223,7 +223,7 @@ function stepPanel() {
           l.splice(...operation);
       })
     )
-      $("studio").close();
+      finishPanelEdit();
     else notice($("status").textContent);
   });
 }

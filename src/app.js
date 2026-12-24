@@ -667,6 +667,7 @@ function draw(selectionOnly = false) {
   tr = tracks[ti];
   pi = clamp(pi, 0, tr.places.length - 1);
   p = tr.places[pi];
+  syncBoard();
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
   $("tempo").value = plan.bpm;
