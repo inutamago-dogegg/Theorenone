@@ -376,15 +376,43 @@ fn html() -> &'static [u8] {
     });
     PAGE.as_bytes()
 }
+fn running(host: &str) -> bool {
+    use std::io::{Read, Write};
+    let Ok(mut connection) = std::net::TcpStream::connect(host) else {
+        return false;
+    };
+    if connection
+        .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+        .is_err()
+        || write!(
+            connection,
+            "GET /health HTTP/1.0\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+        )
+        .is_err()
+    {
+        return false;
+    }
+    let mut response = String::new();
+    connection.take(2048).read_to_string(&mut response).is_ok()
+        && response.ends_with("\r\n\r\nTheorenone")
+}
 fn main() {
     let host = "127.0.0.1:17846";
-    let server = Server::http(host).expect("ポート17846を使用中です");
+    let server = match Server::http(host) {
+        Ok(server) => Some(server),
+        Err(_) if !std::env::args().any(|s| s == "--headless") && running(host) => None,
+        Err(e) => {
+            eprintln!("ポート17846を開けません {e}");
+            std::process::exit(1)
+        }
+    };
     println!("Theorenone   http://{host}");
     if !std::env::args().any(|s| s == "--headless") {
         let _ = std::process::Command::new("explorer.exe")
             .arg(format!("http://{host}"))
             .spawn();
     }
+    let Some(server) = server else { return };
     let server = std::sync::Arc::new(server);
     std::thread::scope(|scope| {
         for _ in 0..4 {
@@ -411,6 +439,7 @@ fn main() {
                         continue;
                     }
                     let (mime, body) = match path.as_str() {
+                        "/health" => ("text/plain", b"Theorenone".to_vec()),
                         "/" => ("text/html; charset=utf-8", html().to_vec()),
                         "/analysis.js" => {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
