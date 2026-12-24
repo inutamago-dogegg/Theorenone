@@ -312,3 +312,93 @@ function renderPanel() {
     }
   });
 }
+function harmonyPanel() {
+  panel(
+    "和声　/　" + tr.name,
+    `
+ <p>調 <select id="tonic"></select>　共有進行 <select id="groups"><option value="">新規</option></select>
+ 名称 <input id="gName" size="12">　配置 <select id="voicing"></select></p>
+ <textarea id="chords" style="height:100px" placeholder="コード名またはローマ数字を入力。小節は | で区切ります。"></textarea>
+ <div id="chordPreview"></div>
+ <p>この進行を参照するトラックに反映します。手入力した音符は固定されます。</p>
+ <button id="follow" class="hot">共有して追従</button> <button id="duplicate">別名で複製して追従</button> <button id="detach">追従解除</button>`,
+  );
+  for (let name of [...names, "Db", "Eb", "Gb", "Ab", "Bb"])
+    $("tonic").add(new Option(name, name, false, name === model.key));
+  for (let name of ["close", "open", "root", "inversion", "drop2", "drop3"])
+    $("voicing").add(new Option(name, name, false, name === tr.voicing));
+  for (let g of model.progressions)
+    $("groups").add(new Option(g.name, g.name, false, g.name === tr.follow));
+  function previewChords() {
+    try {
+      const list = progression(
+        $("chords").value,
+        $("tonic").value,
+        $("voicing").value,
+        model.bar,
+      );
+      $("chordPreview").textContent = list
+        .map((x) => x.symbol + " 〔" + x.pitches.map(label).join(" ") + "〕")
+        .join("　");
+    } catch (e) {
+      $("chordPreview").textContent = e.message;
+    }
+  }
+  function change() {
+    let g = model.progressions.find((x) => x.name === $("groups").value);
+    $("gName").value =
+      g?.name ?? "progression" + (model.progressions.length + 1);
+    $("chords").value = g?.text.trim() ?? "";
+    previewChords();
+  }
+  $("groups").onchange = change;
+  change();
+  for (let id of ["tonic", "voicing", "chords"]) $(id).oninput = previewChords;
+  function write(copy) {
+    let text = $("chords").value.trim().replace(/\s+/g, " "),
+      name = $("gName").value;
+    let g = model.progressions.find((x) => x.name === $("groups").value);
+    if (!/^\w+$/.test(name) || !text)
+      return notice("名称は英数字か _ を使用し、コードを入力してください");
+    if (copy && model.progressions.some((x) => x.name === name))
+      return notice("別の名称を入力してください");
+    if (!copy && g && name !== g.name)
+      return notice("名称を変更する場合は複製を選んでください");
+    let changes = [];
+    if (model.keyRow !== null)
+      changes.push([model.keyRow, 1, "key " + $("tonic").value]);
+    else changes.push([0, 0, "key " + $("tonic").value]);
+    if (g && !copy) {
+      if (text !== g.text.trim())
+        changes.push([g.row + 1, g.end - g.row - 1, "  " + text]);
+    } else
+      changes.push([
+        model.lines.length,
+        0,
+        "chords " + name + " {",
+        "  " + text,
+        "}",
+      ]);
+    for (let [key, v] of [
+      ["follow", name],
+      ["voicing", $("voicing").value],
+    ]) {
+      let row = tr[key + "Row"];
+      changes.push([row ?? tr.end, row == null ? 0 : 1, "  " + key + " " + v]);
+    }
+    if (
+      edit((lines) => {
+        for (let op of changes.sort((a, b) => b[0] - a[0])) lines.splice(...op);
+      })
+    )
+      $("studio").close();
+    else notice($("status").textContent);
+  }
+  click("follow", () => write(false));
+  click("duplicate", () => write(true));
+  $("detach").disabled = !tr.follow;
+  click("detach", () => {
+    replace(tr.followRow, "");
+    $("studio").close();
+  });
+}

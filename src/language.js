@@ -1,0 +1,232 @@
+function accidental(a) {
+  return a === "#" ? 1 : a === "b" ? -1 : 0;
+}
+function pitchClass(s) {
+  const m = /^([A-G])([#b]?)$/.exec(s);
+  if (!m) throw Error("音名を確認してください　" + s);
+  return names.indexOf(m[1]) + accidental(m[2]);
+}
+function fraction(s) {
+  let m = /^(\d+)\/(\d+)(\.?)$/.exec(s);
+  if (!m || !+m[2]) throw Error("音価を確認してください");
+  return ((3840 * m[1]) / m[2]) * (m[3] ? 1.5 : 1);
+}
+function normalizeChord(s) {
+  return s
+    .replaceAll("♭", "b")
+    .replaceAll("♯", "#")
+    .replaceAll("−", "m")
+    .replace(/Δ7|M7/g, "maj7")
+    .replaceAll("ø7", "m7b5")
+    .replaceAll("°7", "dim7");
+}
+function chord(symbol, key, voicing) {
+  if (symbol === "N.C.") return [];
+  let match =
+    /^([A-G][#b]?|[#b]?(?:VII|III|VI|IV|II|V|I|vii|iii|vi|iv|ii|v|i))([^/]*)(?:\/([A-G][#b]?))?$/.exec(
+      normalizeChord(symbol),
+    );
+  if (!match) throw Error("コードを確認してください　" + symbol);
+  let [, root, type, bass] = match,
+    pc;
+  if (/^[A-G]/.test(root)) pc = pitchClass(root);
+  else {
+    const numeral = root.replace(/^[#b]/, "");
+    const d = ["I", "II", "III", "IV", "V", "VI", "VII"].indexOf(
+      numeral.toUpperCase(),
+    );
+    pc = pitchClass(key) + [0, 2, 4, 5, 7, 9, 11][d] + accidental(root[0]);
+    if (numeral === numeral.toLowerCase() && (!type || /^\d/.test(type)))
+      type = "m" + type;
+  }
+  let intervals = {
+    "": [0, 4, 7],
+    m: [0, 3, 7],
+    7: [0, 4, 7, 10],
+    maj7: [0, 4, 7, 11],
+    m7: [0, 3, 7, 10],
+    m7b5: [0, 3, 6, 10],
+    dim: [0, 3, 6],
+    dim7: [0, 3, 6, 9],
+    aug: [0, 4, 8],
+    sus2: [0, 2, 7],
+    sus4: [0, 5, 7],
+    add9: [0, 4, 7, 14],
+    6: [0, 4, 7, 9],
+    9: [0, 4, 7, 10, 14],
+    11: [0, 4, 7, 10, 14, 17],
+    13: [0, 4, 7, 10, 14, 17, 21],
+    "7(b9,#11)": [0, 4, 7, 10, 13, 18],
+  }[type];
+  if (!Array.isArray(intervals)) throw Error("未対応のコードです　" + symbol);
+  let notes = intervals.map((i) => 48 + ((pc + 12) % 12) + i);
+  if (voicing === "root") return [bass ? 36 + pitchClass(bass) : notes[0]];
+  if (voicing === "open") notes[1] += 12;
+  if (voicing === "inversion") notes[0] += 12;
+  if (voicing === "drop2") notes[notes.length - 2] -= 12;
+  if (voicing === "drop3") notes[notes.length - 3] -= 12;
+  if (bass) notes.unshift(36 + pitchClass(bass));
+  return notes.sort((a, b) => a - b);
+}
+function progression(text, key, voicing, bar) {
+  let groups = text
+    .trim()
+    .replace(/\|\s*$/, "")
+    .split("|");
+  if (!text.includes("|")) groups = text.trim().split(/\s+/);
+  let result = [];
+  groups.forEach((group, i) => {
+    let list = group
+      .trim()
+      .split(/\s+/)
+      .map((x) => {
+        let [symbol, duration, ...extra] = x.split(":");
+        if (extra.length) throw Error("コードの長さを確認してください");
+        return {
+          symbol,
+          len: duration ? fraction(duration) : null,
+          pitches: chord(symbol, key, voicing),
+        };
+      });
+    let remain = bar - list.reduce((s, x) => s + (x.len ?? 0), 0),
+      free = list.filter((n) => n.len === null).length;
+    if (remain < 0 || (free && remain === 0))
+      throw Error(i + 1 + " 小節目のコードが長すぎます");
+    let cursor = i * bar;
+    for (let item of list) {
+      let start = Math.round(cursor);
+      cursor += item.len ?? remain / free;
+      if (Math.round(cursor) <= start)
+        throw Error("コードの長さが不足しています");
+      result.push({ ...item, start, len: Math.round(cursor) - start });
+    }
+  });
+  return result;
+}
+function sequence(c, line, row, bar, check) {
+  c.cursor ??= 0;
+  c.unit ??= 480;
+  c.octave ??= 4;
+  c.velocity ??= 96;
+  c.measure ??= 0;
+  let setting = /^(unit|velocity|octave) (\S+)$/.exec(line);
+  if (setting) {
+    let [, k, value] = setting;
+    let v = k === "unit" ? fraction(value) : Number(value);
+    check(
+      k === "unit"
+        ? v > 0
+        : Number.isInteger(v) &&
+            (k === "velocity" ? v > 0 && v < 128 : v >= -1 && v <= 9),
+    );
+    c[k] = v;
+    return;
+  }
+  let explicit = /^at (\d+\/\d+|\d+:\d+(?::\d+)?|bar \d+) (.+)$/.exec(line);
+  let cursor = c.cursor;
+  if (explicit) {
+    let pos = explicit[1];
+    if (pos.includes("/")) cursor = fraction(pos);
+    else {
+      let [b, beat = 1, tick = 0] = pos
+        .replace("bar ", "")
+        .split(":")
+        .map(Number);
+      cursor = (b - 1) * bar + (beat - 1) * c.beat + tick;
+    }
+    line = explicit[2];
+  }
+  let serial = 0;
+  function add(token, at, duration) {
+    let m =
+      /^([A-G][b#]?|R)(-?\d+)?(?::(\d+\/\d+\.?)|\*(\d+))?(?:\(([^()]+)\))?$/.exec(
+        token,
+      );
+    check(m, "音符または休符を確認してください　" + token);
+    let step = m[3]
+      ? fraction(m[3])
+      : m[4]
+        ? c.unit * Number(m[4])
+        : (duration ?? c.unit);
+    let hold,
+      gate,
+      vel = c.velocity;
+    for (let option of m[5]?.split(",") ?? []) {
+      if (/^vel=[+-]?\d+$/.test(option))
+        vel = (/vel=[+-]/.test(option) ? vel : 0) + Number(option.slice(4));
+      else if (/^hold=/.test(option)) hold = fraction(option.slice(5));
+      else if (/^gate=\d+%$/.test(option))
+        gate = Number(option.slice(5, -1)) / 100;
+      else {
+        vel = { pp: 32, p: 48, mp: 64, mf: 80, f: 100, ff: 116 }[option];
+        check(vel, "強弱指定を確認してください");
+      }
+    }
+    check(!(hold != null && gate != null), "hold と gate は同時に使えません");
+    let len = Math.round(at + (hold ?? step * (gate ?? 1))) - Math.round(at);
+    check(
+      at >= 0 &&
+        step > 0 &&
+        len >= 1 &&
+        len <= 20000000 &&
+        vel >= 1 &&
+        vel <= 127,
+    );
+    if (m[1] !== "R") {
+      let pitch = (Number(m[2] ?? c.octave) + 1) * 12 + pitchClass(m[1]);
+      check(pitch >= 0 && pitch <= 127, "音域外です");
+      c.notes.push({
+        row,
+        key: row + "." + serial++,
+        pitch,
+        start: Math.round(at),
+        len,
+        vel,
+      });
+    }
+    return step;
+  }
+  let pieces = line.match(/\[[^\]]+\](?::\d+\/\d+\.?)?|\||[^\s|]+/g);
+  check(
+    pieces && pieces.join("").replace(/\s/g, "") === line.replace(/\s/g, ""),
+  );
+  for (let piece of pieces) {
+    if (piece === "|") {
+      cursor = ++c.measure * bar;
+      continue;
+    }
+    if (piece.startsWith("[")) {
+      let [inside, suffix] = piece.slice(1).split("]");
+      let duration = suffix ? fraction(suffix.slice(1)) : null;
+      let steps = inside
+        .trim()
+        .split(/\s+/)
+        .map((t) => add(t, cursor, duration));
+      cursor += Math.max(...steps);
+    } else cursor += add(piece, cursor);
+  }
+  if (!explicit) c.cursor = cursor;
+}
+function reviseNote(n, next) {
+  if (!n.key) return replace(n.row, next ? noteText(next) : "");
+  let changes = c.notes
+    .filter((x) => x.row === n.row)
+    .map((x) => (x === n ? next : x))
+    .filter(Boolean);
+  // Preserve the sequential cursor on this line so subsequent notes keep their starts.
+  let commands = changes.map((x) => "    " + noteText(x));
+  let prior = c.sequences[n.row];
+  if (!prior.explicit) {
+    let bars = "| ".repeat(prior.bars);
+    let advance = Math.round(
+      prior.end - (prior.bars ? prior.measure * model.bar : prior.start),
+    );
+    commands.unshift(
+      "    " + bars + (advance > 0 ? "R:" + advance + "/3840" : ""),
+    );
+  }
+  selected = -1;
+  edit((lines) => {
+    patch(lines, n.row, commands.join("\n").trimStart());
+  });
+}

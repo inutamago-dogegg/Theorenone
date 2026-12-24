@@ -532,7 +532,7 @@ function draw() {
   piano(ruler);
 }
 function inspect() {
-  let n = c.notes.find((x) => x.row === selected);
+  let n = c.notes.find((x) => (x.key ?? x.row) === selected);
   $("inspect").innerHTML =
     "<small>TRACK　/　" +
     (ti + 1) +
@@ -541,7 +541,7 @@ function inspect() {
     '"><select id="voice">' +
     voices.map((v) => "<option>" + v + "</option>").join("") +
     "</select></div>" +
-    '<button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
+    '<button id="harmony">和声</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
     ["gain", "pan"]
       .map(
         (k, i) =>
@@ -574,6 +574,7 @@ function inspect() {
       : "ノートを選択して強さを調整") +
     "</div>";
   click("sound", soundPanel);
+  click("harmony", harmonyPanel);
   click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;
   $("voice").onchange = (e) =>
@@ -592,8 +593,7 @@ function inspect() {
     edit((l) => l.splice(tr.row, tr.end - tr.row + 1)),
   );
   if (n) {
-    $("vel").onchange = (e) =>
-      replace(n.row, noteText({ ...n, vel: e.target.value }));
+    $("vel").onchange = (e) => reviseNote(n, { ...n, vel: e.target.value });
     click("del", () => removeNote(n));
   }
 }
@@ -699,7 +699,7 @@ click("plus", () => {
 $("snap").onchange = draw;
 function removeNote(n) {
   selected = -1;
-  replace(n.row, "");
+  reviseNote(n, null);
 }
 function piano(ruler) {
   let g = $("grid"),
@@ -731,9 +731,9 @@ function piano(ruler) {
       .map(
         (n) =>
           '<div class="note ' +
-          (n.row === selected ? "sel" : "") +
+          ((n.key ?? n.row) === selected ? "sel" : "") +
           '" data-row="' +
-          n.row +
+          (n.key ?? n.row) +
           '" style="left:' +
           (54 + n.start * unit) +
           "px;top:" +
@@ -766,9 +766,9 @@ function piano(ruler) {
       if (edit((l) => l.splice(c.end, 0, "    " + noteText(n)))) preview(pitch);
       return;
     }
-    let n = c.notes.find((n) => n.row === +el.dataset.row);
+    let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
-    selected = n.row;
+    selected = n.key ?? n.row;
     g.querySelector(".sel")?.classList.remove("sel");
     el.classList.add("sel");
     inspect();
@@ -797,7 +797,7 @@ function piano(ruler) {
         n.len !== next.len ||
         n.pitch !== next.pitch
       )
-        replace(n.row, noteText(next));
+        reviseNote(n, next);
       preview(next.pitch, next.vel);
     };
     el.onpointercancel = draw;
