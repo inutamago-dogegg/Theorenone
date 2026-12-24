@@ -174,7 +174,7 @@ function referencePanel() {
  <div class="panel"><button id="refGuess">コード推定</button><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div><p id="guessInfo"></p><input id="refHarmony" style="width:70%" placeholder="小節ごとに | で区切る"><button id="bringHarmony">進行だけを追加</button>
  <details id="partTools"><summary>成分分離・単音採譜・区間の変化</summary>
 <p>選択区間の先頭から最大60秒を端末で解析します。周波数・左右差・立ち上がりによる推定で、楽器や声が混ざることがあります。採譜は最も強い音の候補です。</p>
-<select id="partMethod"><option value="parts">周波数変化 v1</option><option value="persistent">持続音と広帯域打音 v1</option></select><button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
+<select id="partMethod"><option value="parts">周波数変化 v1</option><option value="persistent">持続音と広帯域打音 v1</option><option value="onnx">ONNX 波形分離</option></select><span id="modelOptions" hidden><input type="file" accept=".onnx" id="partModel"><label><input type="checkbox" id="gpuParts" checked>DirectML優先</label> 信頼できる44.1kHzステレオモデルのみ使用</span><button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
 <div id="partResults" hidden>
 <select id="partChoice"><option>低域・ベース候補</option><option>打音候補</option><option>中央・声の候補</option><option>その他</option></select>
 <button id="soloPart">単独試聴</button><button id="silencePart">停止</button><button id="savePart">選択成分 WAV</button>
@@ -1005,6 +1005,63 @@ function setupParts(getAudio, range, run, stopSample) {
     choice = $("partChoice"),
     note = $("partNote");
   const edits = new WeakMap();
+  const defaultLabels = Array.from(choice.options, (x) => x.text);
+  const options = $("modelOptions"),
+    picker = $("partModel"),
+    gpu = $("gpuParts");
+  let savedModel;
+  $("partMethod").onchange = () => {
+    options.hidden = $("partMethod").value !== "onnx";
+  };
+  picker.onchange = () => {
+    savedModel = null;
+    reset();
+  };
+  gpu.onchange = reset;
+  async function separate(buffer, a, end, file, signal) {
+    if (!file || file.size > 256000000)
+      throw Error("256MB以内のONNXモデルを選択してください");
+    const id = crypto.randomUUID().replaceAll("-", ""),
+      frames = end - a;
+    const body = new Blob([
+      new Uint32Array([file.size, frames, +gpu.checked]),
+      file,
+      buffer.getChannelData(0).subarray(a, end),
+      buffer
+        .getChannelData(Math.min(1, buffer.numberOfChannels - 1))
+        .subarray(a, end),
+    ]);
+    signal.addEventListener(
+      "abort",
+      () => fetch("/separate/stop/" + id, { method: "POST" }).catch(() => {}),
+      { once: true },
+    );
+    const res = await fetch("/separate/start/" + id, {
+      method: "POST",
+      body,
+      signal,
+    });
+    if (!res.ok) throw Error(await res.text());
+    const bytes = await res.arrayBuffer(),
+      offset = 4 + new DataView(bytes).getUint32(0, true);
+    const info = JSON.parse(new TextDecoder().decode(bytes.slice(4, offset)));
+    if (savedModel && info.sha !== savedModel.sha)
+      throw Error(
+        "登録したモデルと異なります。新しいモデルを選び直してください",
+      );
+    const values = new Float32Array(bytes.slice(offset));
+    if (values.length !== info.labels.length * 2 * frames)
+      throw Error("ONNX出力サイズが不正です");
+    return {
+      modelInfo: { ...info, name: file.name },
+      parts: info.labels.map((_, i) =>
+        [0, 1].map((ch) => {
+          const start = (i * 2 + ch) * frames;
+          return values.subarray(start, start + frames);
+        }),
+      ),
+    };
+  }
   const fields = ["start", "end", "pitch", "vel"].map((key, i) => {
     const input = document.createElement("input");
     input.type = "number";
@@ -1099,6 +1156,8 @@ function setupParts(getAudio, range, run, stopSample) {
     if (
       !cache ||
       cache.method !== method ||
+      (method === "onnx" &&
+        (cache.file !== picker.files[0] || cache.gpu !== gpu.checked)) ||
       cache.buffer !== buffer ||
       cache.a !== a ||
       cache.b !== b
@@ -1109,13 +1168,23 @@ function setupParts(getAudio, range, run, stopSample) {
         end,
         controller.signal,
         null,
-        method,
+        method === "onnx" ? "parts" : method,
       );
+      if (ticket !== job) return;
+      if (method === "onnx") {
+        status.textContent = "ONNXモデルで分離中…";
+        Object.assign(
+          result,
+          await separate(buffer, a, end, picker.files[0], controller.signal),
+        );
+      }
       if (ticket !== job || !box.isConnected || buffer !== getAudio()) return;
       const changes = edits.get(buffer) ?? new Map();
       edits.set(buffer, changes);
       cache = {
         method,
+        file: picker.files[0],
+        gpu: gpu.checked,
         ...result,
         a,
         b,
@@ -1126,8 +1195,19 @@ function setupParts(getAudio, range, run, stopSample) {
         ),
       };
     }
+    choice.replaceChildren(
+      ...(cache.modelInfo?.labels ?? defaultLabels).map((x) => new Option(x)),
+    );
     box.hidden = false;
     status.textContent =
+      (cache.modelInfo
+        ? [
+            cache.modelInfo.name,
+            "v" + cache.modelInfo.version,
+            cache.modelInfo.provider,
+            cache.modelInfo.sha.slice(0, 10),
+          ].join(" ") + " · "
+        : "") +
       $("partMethod").selectedOptions[0].textContent +
       " · " +
       ((end - a) / 44100).toFixed(2) +
@@ -1276,6 +1356,10 @@ function setupParts(getAudio, range, run, stopSample) {
       return {
         version: 1,
         method: $("partMethod").value,
+        model:
+          cache?.method === "onnx" && cache.a === a && cache.b === b
+            ? cache.modelInfo
+            : undefined,
         corrections: [...(edits.get(buffer) ?? [])].filter(([k]) =>
           k.startsWith(prefix),
         ),
@@ -1284,8 +1368,17 @@ function setupParts(getAudio, range, run, stopSample) {
     restore(buffer, saved) {
       reset();
       cache = null;
-      $("partMethod").value =
-        saved?.method === "persistent" ? "persistent" : "parts";
+      $("partMethod").value = ["persistent", "onnx"].includes(saved?.method)
+        ? saved.method
+        : "parts";
+      savedModel = saved?.model;
+      options.hidden = $("partMethod").value !== "onnx";
+      if (savedModel)
+        status.textContent =
+          "再解析用モデル " +
+          savedModel.name +
+          " " +
+          savedModel.sha.slice(0, 10);
       if (saved?.version === 1) edits.set(buffer, new Map(saved.corrections));
     },
   };

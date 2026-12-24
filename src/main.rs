@@ -1,4 +1,5 @@
 mod performance;
+mod separate;
 mod soundfont;
 use base64::{Engine, engine::general_purpose::URL_SAFE};
 mod control;
@@ -559,6 +560,9 @@ impl Plan {
 }
 
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if let Some(action) = path.strip_prefix("/separate/") {
+        return separate::handle(action, data);
+    }
     if path.starts_with("/native/") {
         return native::handle(path, data);
     }
@@ -734,7 +738,8 @@ fn main() {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
                         }
                         _ => {
-                            if (path.starts_with("/native/")
+                            if (path.starts_with("/separate/")
+                                || path.starts_with("/native/")
                                 || path.starts_with("/sf2")
                                 || path.starts_with("/voice-state")
                                 || path.starts_with("/asset")
@@ -749,7 +754,10 @@ fn main() {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path == "/native/open" || path == "/sf2" {
+                            let limit = if path.starts_with("/separate/start/")
+                                || path == "/native/open"
+                                || path == "/sf2"
+                            {
                                 350000000
                             } else if matches!(path.as_str(), "/asset" | "/voice-state")
                                 || path.starts_with("/encode/")
