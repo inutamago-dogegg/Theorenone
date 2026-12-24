@@ -1759,6 +1759,11 @@ const placeDefaults = {
   scale: 100,
   velocity: 100,
   quantize: 0,
+  swing: 50,
+  timing: 0,
+  strength: 0,
+  duration: 0,
+  seed: 42,
   invert: null,
   reverse: 0,
 };
@@ -1782,6 +1787,11 @@ function transformPanel() {
     scale: "長さ %",
     velocity: "強さ %",
     quantize: "時刻の丸め幅 tick（0 で解除）",
+    swing: "八分スウィング %（50で均等）",
+    timing: "発音の揺れ ±ms",
+    strength: "強さの揺れ ±",
+    duration: "長さの揺れ ±%",
+    seed: "揺れのシード",
     invert: "反転の中心 MIDI（空欄で解除）",
     reverse: "逆順（1 で有効）",
   })) {

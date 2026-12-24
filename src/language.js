@@ -369,7 +369,14 @@ function placement(p, sections, bar, check, grid) {
       "反復回数が多すぎます",
     );
 }
+
 function* placedNotes(p, bar, check) {
+  // Stable v1 stream, also used when seeking or rendering individual stems.
+  let state = (p.seed ?? 42) >>> 0;
+  function jitter(amount) {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return Math.round((state / 2147483648 - 1) * amount);
+  }
   let span = p.clip.span ?? p.clip.bars * bar;
   for (let n of p.clip.notes) check(n.start < span, "開始がクリップ外です");
   for (let at = p.start; at < p.stop; at += span) {
@@ -377,6 +384,17 @@ function* placedNotes(p, bar, check) {
       let local = p.reverse ? Math.max(0, span - n.start - n.len) : n.start;
       if (p.quantize)
         local = Math.min(span - 1, Math.round(local / p.quantize) * p.quantize);
+
+      if (p.swing && p.swing !== 50) {
+        const part = local % 960,
+          mid = p.swing * 9.6;
+        local =
+          local -
+          part +
+          (part < 480
+            ? (part * mid) / 480
+            : mid + ((part - 480) * (960 - mid)) / 480);
+      }
       let start = at + Math.round(local * p.factor);
       if (start >= p.stop) continue;
       let end = at + Math.round((local + n.len) * p.factor);
@@ -389,7 +407,28 @@ function* placedNotes(p, bar, check) {
         1,
         Math.min(127, Math.round((n.vel * (p.velocity ?? 100)) / 100)),
       );
-      yield { ...n, start, pitch, vel, len: Math.max(1, end - start) };
+
+      const adjusted = {
+        ...n,
+        start,
+        pitch,
+        vel,
+        len: Math.max(1, end - start),
+      };
+      if (p.timing || p.strength || p.duration) {
+        adjusted.offsetMs = (n.offsetMs ?? 0) + jitter(p.timing ?? 0);
+        adjusted.vel = Math.min(
+          127,
+          Math.max(1, vel + jitter(p.strength ?? 0)),
+        );
+        adjusted.len = Math.max(
+          1,
+          Math.round((adjusted.len * (100 + jitter(p.duration ?? 0))) / 100),
+        );
+        if (p.fill === "trim" || p.fill === "loop")
+          adjusted.len = Math.min(adjusted.len, p.stop - start);
+      }
+      yield adjusted;
     }
     if (p.fill !== "loop") break;
   }
