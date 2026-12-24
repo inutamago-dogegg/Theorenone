@@ -430,20 +430,24 @@ async function start() {
         continue;
       }
       let to = Math.min(hi, Math.round(speed.tick(speed.seconds(cursor) + 2)));
-      let buffer = await ctx.decodeAudioData(
-        await request("audio/" + cursor + "/" + to, {
-          ...prepared,
-          notes: prepared.notes.filter(
-            (n) =>
-              n.start < to &&
-              (plan.zones.length > 0 ||
-                n.start + n.len >
-                  (plan.channels.length
-                    ? speed.tick(Math.max(0, speed.seconds(cursor) - 2))
-                    : cursor)),
-          ),
-        }),
+      const packet = await request("audio/" + cursor + "/" + to + "/levels", {
+        ...prepared,
+        notes: prepared.notes.filter(
+          (n) =>
+            n.start < to &&
+            (plan.zones.length > 0 ||
+              n.start + n.len >
+                (plan.channels.length
+                  ? speed.tick(Math.max(0, speed.seconds(cursor) - 2))
+                  : cursor)),
+        ),
+      });
+      if (ticket !== generation) return;
+      const offset = 4 + new DataView(packet).getUint32(0, true);
+      const peaks = JSON.parse(
+        new TextDecoder().decode(new Uint8Array(packet, 4, offset - 4)),
       );
+      const buffer = await ctx.decodeAudioData(packet.slice(offset));
       if (ticket !== generation) return;
       let node = ctx.createBufferSource();
       node.buffer = buffer;
@@ -451,6 +455,7 @@ async function start() {
       if (!when) anchor = when = ctx.currentTime + 0.03;
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
+      node.meterData = { when, peaks };
       node.start(when);
       when += buffer.duration;
       cursor = to;
@@ -522,6 +527,7 @@ click("loop", () => {
 });
 function clock() {
   drawLevels();
+  drawStripPeaks();
   if (playing && anchor != null) {
     let time = speed.seconds(origin) + Math.max(0, ctx.currentTime - anchor);
     if (loop && time >= speed.seconds(p.stop)) {

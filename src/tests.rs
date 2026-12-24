@@ -134,3 +134,23 @@ fn both_midi_formats_keep_meter_changes() {
     let bytes = p.single_track().unwrap();
     assert_eq!(Smf::parse(&bytes).unwrap().tracks.len(), 1);
 }
+
+#[test]
+fn level_packet_preserves_pcm_and_pan() {
+    let p = fixture();
+    let packet = p.render_pcm(0, 3840, true).unwrap();
+    let len = u32::from_le_bytes(packet[..4].try_into().unwrap()) as usize;
+    let points: serde_json::Value = serde_json::from_slice(&packet[4..4 + len]).unwrap();
+    assert_eq!(&packet[4 + len..], p.wav(0, 3840).unwrap().as_slice());
+    let frames = points.as_array().unwrap();
+    assert!(
+        frames
+            .iter()
+            .any(|f| f[1][0][1][0].as_f64().unwrap_or(0.) > 0.01)
+    );
+    assert!(
+        frames
+            .iter()
+            .all(|f| f[1][0][1][1].as_f64().unwrap_or(0.) < 0.001)
+    );
+}

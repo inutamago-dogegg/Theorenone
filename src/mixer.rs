@@ -86,6 +86,8 @@ impl Strip<'_> {
 }
 pub struct Mixer<'a> {
     pub tracks: Vec<Vec<Frame>>,
+    pub peaks: Vec<(u8, Frame)>,
+    pub measure_from: Option<usize>,
     strips: Vec<Strip<'a>>,
     room: Vec<Frame>,
     echo: Vec<Frame>,
@@ -93,6 +95,8 @@ pub struct Mixer<'a> {
 impl<'a> Mixer<'a> {
     pub fn new(settings: &'a [Channel], sample: impl Fn(u32) -> usize) -> Self {
         Self {
+            peaks: vec![],
+            measure_from: None,
             tracks: (0..256).map(|_| vec![]).collect(),
             strips: settings
                 .iter()
@@ -198,6 +202,20 @@ impl<'a> Mixer<'a> {
                         wet[j][k] += *x * send;
                         echo[j][k] += *x * delay;
                     }
+                }
+            }
+            if let Some(start) = self.measure_from {
+                let mut peak = [0f32; 2];
+                for v in frames
+                    .iter()
+                    .take(out.len())
+                    .skip(start.saturating_sub(base))
+                {
+                    peak[0] = peak[0].max(v[0].abs());
+                    peak[1] = peak[1].max(v[1].abs());
+                }
+                if peak != [0.; 2] {
+                    self.peaks.push((i as u8, peak));
                 }
             }
             for (sum, x) in out.iter_mut().zip(frames.iter_mut()) {
