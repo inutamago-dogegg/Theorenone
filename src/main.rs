@@ -3,6 +3,7 @@ mod import;
 mod library;
 mod media;
 mod mixer;
+mod sampler;
 use midly::{MetaMessage as Meta, MidiMessage as Msg, Smf, TrackEvent, TrackEventKind as Kind};
 use serde::Deserialize;
 use std::io::{Cursor, Read};
@@ -30,6 +31,8 @@ fn four() -> u8 {
 #[derive(Deserialize)]
 struct Plan {
     #[serde(default)]
+    zones: Vec<sampler::Zone>,
+    #[serde(default)]
     channels: Vec<mixer::Channel>,
     #[serde(default)]
     regions: Vec<media::Region>,
@@ -54,6 +57,8 @@ impl Plan {
                 .all(|t| t.tick <= 20_000_000 && (200000..=2000000).contains(&t.us))
             && self.tempos.windows(2).all(|t| t[0].tick < t[1].tick)
             && self.end <= 20_000_000
+            && self.zones.len() <= 512
+            && self.zones.iter().all(sampler::Zone::valid)
             && self.channels.len() <= 256
             && self.channels.iter().all(mixer::Channel::valid)
             && self.regions.len() <= 1024
@@ -172,13 +177,21 @@ impl Plan {
             .map(|r| media::Stream::open(r, sample(r.start), pre))
             .collect::<Result<Vec<_>, _>>()?;
         let mut active = vec![];
-        let mut notes: Vec<_> = self
-            .notes
-            .iter()
+        let mut bank = sampler::Bank::load(&self.zones)?;
+        let mut sorted = self.notes.iter().collect::<Vec<_>>();
+        sorted.sort_by_key(|n| n.start);
+        let mut notes: Vec<_> = sorted
+            .into_iter()
             .map(|n| {
                 let omega = std::f64::consts::TAU * 440. * 2f64.powf((n.pitch as f64 - 69.) / 12.)
                     / RATE as f64;
-                (sample(n.start), sample(n.start + n.len), omega, n)
+                (
+                    sample(n.start),
+                    sample(n.start + n.len),
+                    omega,
+                    n,
+                    bank.trigger(n),
+                )
             })
             .collect();
         notes.sort_by_key(|n| n.0);
@@ -191,7 +204,7 @@ impl Plan {
                 active.push(queue.next().unwrap())
             }
             active.retain(|n| n.1 > base);
-            for &(start, end, w, n) in &active {
+            for &(start, end, w, n, ref voice) in &active {
                 let bus = mixer.channel(n.track);
                 let gain = n.gain * n.vel as f32 / 127. * 0.21;
                 let l = gain * (1. - n.pan).sqrt();
@@ -202,6 +215,12 @@ impl Plan {
                     return Err("音数が多すぎます。トラックを分けてください".into());
                 }
                 for i in range {
+                    if let Some(voice) = voice {
+                        let pair = voice.sample(i - start, end - 1 - i);
+                        bus[i - base][0] += l * pair[0] * 4.;
+                        bus[i - base][1] += r * pair[1] * 4.;
+                        continue;
+                    }
                     let x = (i - start) as f64 * w;
                     let t = (i - start) as f32 / RATE as f32;
                     let wave = match n.voice {
@@ -311,6 +330,12 @@ fn main() {
                         }
                         "/studio.js" => ("text/javascript", include_bytes!("studio.js").to_vec()),
                         "/control.js" => ("text/javascript", include_bytes!("control.js").to_vec()),
+                        "/analysis.js" => {
+                            ("text/javascript", include_bytes!("analysis.js").to_vec())
+                        }
+                        "/reference.js" => {
+                            ("text/javascript", include_bytes!("reference.js").to_vec())
+                        }
                         "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
                         "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
                         _ => {
