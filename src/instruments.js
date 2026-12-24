@@ -8,6 +8,19 @@ function stateKey(v) {
 function enableInstrument(v) {
   enabledStates.add(stateKey(v));
 }
+function auxChannel(c, id) {
+  const route = c.aux?.find((s) => s.bus === id);
+  if (!route) return { ...c, aux: undefined };
+  return {
+    ...c,
+    bus: id,
+    aux: undefined,
+    bus_gain: route.gain,
+    send: 0,
+    delay: 0,
+    automation: c.automation.filter((x) => x.lane !== 1 && x.lane !== 2),
+  };
+}
 const preOutputMeters = new WeakMap();
 async function prepareInstruments(plan) {
   const prepared = await renderVoices(plan);
@@ -19,29 +32,44 @@ async function prepareInstruments(plan) {
   const active = Object.entries(mixed.outputFx ?? {})
     .map(([id, list]) => [+id, list.filter((x) => !x.bypass)])
     .filter(([, c]) => c.length);
-  if (!active.length) return mixed;
+  const sends = mixed.channels.filter((c) => c.aux?.some((s) => s.gain > 0));
+  if (!active.length && !sends.length) return mixed;
   let input = {
     ...mixed,
     original: "",
     outputFx: {},
     notes: mixed.notes.filter((n) => !n.frozen),
   };
-  const metered = input;
+  const metered = {
+    ...input,
+    channels: input.channels.map((c) => ({ ...c, aux: undefined })),
+  };
   const groups = new Map(active);
   const master = groups.get(0);
   groups.delete(0);
+  for (const c of sends)
+    for (const { bus, gain } of c.aux)
+      if (gain && !groups.has(bus)) groups.set(bus, []);
   if (groups.size) {
-    const byTrack = new Map(input.channels.map((c) => [c.track, c.bus]));
+    const byTrack = new Map(input.channels.map((c) => [c.track, c]));
     const members = new Map();
     for (const { track } of [...input.notes, ...input.regions]) {
-      const bus = byTrack.get(track),
+      const channel = byTrack.get(track),
+        bus = channel?.bus,
         key = groups.has(bus) ? bus : 0;
       if (!members.has(key)) members.set(key, new Set());
       members.get(key).add(track);
+      for (const send of channel?.aux ?? [])
+        if (send.gain) {
+          if (!members.has(send.bus)) members.set(send.bus, new Set());
+          members.get(send.bus).add(track);
+        }
     }
     const regions = [];
     for (const [id, set] of members) {
-      const channels = input.channels.filter((c) => set.has(c.track));
+      const channels = input.channels
+        .filter((c) => set.has(c.track))
+        .map((c) => auxChannel(c, id));
       const keys = new Set(
         channels
           .map((c) => c.sidechain)

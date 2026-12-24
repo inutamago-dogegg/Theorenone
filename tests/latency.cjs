@@ -23,6 +23,12 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
  const direct=peak(new Int16Array(await request("strip",await prepareInstruments({...busPlan,channels:[]})),44))
  if(await prepareInstruments(routed)!==routed)throw Error("double render")
  if(Math.abs(both-peak(source)*.251)>3||Math.abs(direct-peak(source)*.501)>3)throw Error(JSON.stringify({both,direct,before:peak(source)}))
+ const auxPlan=parse(blank.replace("mix 80","aux 3 50\n  mix 80")+"\noutput_fx 3 processor gain -6 0").plan
+ const sends=await prepareInstruments({...plan,channels:auxPlan.channels,outputFx:auxPlan.outputFx})
+ const summed=peak(new Int16Array(await request("strip",sends),44))
+ if(sends.regions.length!==2||Math.abs(summed-peak(source)*1.2506)>4)throw Error("send level "+summed)
+ const quiet=await prepareInstruments({...plan,channels:parse(blank.replace("mix 80","aux 3 50\n  mix 80")+"\nbus 3 100 1").plan.channels})
+ if(quiet.regions.length)throw Error("muted send")
  return [source.length,neutral.length,peak(source),neutral.reduce((a,x,i)=>Math.max(a,Math.abs(x-source[i])),0),peak(compressed)]
  })
  console.log(result)

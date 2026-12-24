@@ -28,7 +28,11 @@ function exportAudio(song, options) {
   if (
     !Number.isInteger(id) ||
     id >= song.tracks.length ||
-    (id < -2 && !song.tracks.some((t) => t.route?.bus === -2 - id))
+    (id < -2 &&
+      !song.tracks.some(
+        (t) =>
+          t.route?.bus === -2 - id || t.aux?.some((s) => s.bus === -2 - id),
+      ))
   )
     throw Error("トラックまたはバスを確認してください");
   if (
@@ -83,7 +87,9 @@ function exportAudio(song, options) {
       let pick = (n) =>
         i === -1 ||
         n.track === i ||
-        (i < -2 && song.tracks[n.track].route?.bus === -2 - i);
+        (i < -2 &&
+          (song.tracks[n.track].route?.bus === -2 - i ||
+            song.tracks[n.track].aux?.some((s) => s.bus === -2 - i)));
       // Keep external sidechain keys audible to detectors only.
       const keys = new Set(
         plan.channels
@@ -93,7 +99,9 @@ function exportAudio(song, options) {
       );
       if (dry) keys.clear();
       const needed = (n) => pick(n) || keys.has(n.track);
-      let channels = plan.channels.slice();
+      let channels = plan.channels.map((c) =>
+        i === -1 ? c : auxChannel(c, i < -2 ? -2 - i : 0),
+      );
       for (let track of keys)
         if (!pick({ track })) {
           channels = channels.filter((c) => c.track !== track);

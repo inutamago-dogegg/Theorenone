@@ -538,6 +538,10 @@ function parse(source) {
         check(t.channelRow == null);
         t.channelRow = row;
         t.midiChannel = num(a[1], 1, 16) - 1;
+      } else if (a[0] === "aux" && a.length === 3) {
+        const bus = num(a[1], 1, 32);
+        check(!t.aux?.some((v) => v.bus === bus), "センド先が重複しています");
+        (t.aux ??= []).push({ bus, row, amount: num(a[2], 0, 100) });
       } else if (a[0] === "route" && a.length === 4) {
         check(!t.route);
         t.route = {
@@ -684,6 +688,12 @@ function parse(source) {
   end = grid.at(1 + arrangement.bars);
   for (let g of progressions) g.events = progression(g.text, key, "close", bar);
   tracks.forEach((tr, track) => {
+    for (const send of tr.aux ?? []) {
+      row = send.row;
+      check(send.bus !== tr.route?.bus, "出力先とセンド先を分けてください");
+      const dest = buses.get(send.bus);
+      send.gain = dest?.mute ? 0 : (send.amount * (dest?.gain ?? 100)) / 10000;
+    }
     if (tr.route) {
       let r = tr.route;
       if (r.source !== "-") {
@@ -859,7 +869,7 @@ function parse(source) {
         (t.zones ?? []).map((z) => ({ ...z, track })),
       ),
       channels: tracks.flatMap((t, track) =>
-        t.fx || t.tone || t.automation || t.clipPoints || t.route
+        t.fx || t.tone || t.automation || t.clipPoints || t.route || t.aux
           ? [
               {
                 track,
@@ -872,6 +882,7 @@ function parse(source) {
                 tone: t.tone,
                 ...t.fx,
                 ...t.route,
+                aux: t.aux,
                 automation: t.combined ?? t.automation ?? [],
               },
             ]
