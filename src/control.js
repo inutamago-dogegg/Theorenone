@@ -8,6 +8,9 @@ const methods = [
   "inspect",
   "export",
   "export_status",
+  "freeze",
+  "unfreeze",
+  "freeze_status",
   "export_cancel",
   "validate",
   "propose",
@@ -60,6 +63,8 @@ function operate(data) {
       selection: { track: tr.name, clip: c.name },
       notes: model.plan.notes.length,
     };
+  if (method === "freeze_status")
+    return freezeJob ? { ...freezeJob } : { state: "idle" };
   if (method === "export_status") return lastBounce ?? { state: "idle" };
   if (base !== revision)
     throw Error("基準版が変わりました。inspect を再実行してください");
@@ -86,6 +91,7 @@ function operate(data) {
   }
   if (original !== null || document.querySelector("dialog[open]:not(.docked)"))
     throw Error("編集または比較中です");
+  if (method === "freeze" || method === "unfreeze") return changeFreeze(data);
   if (method === "undo" || method === "redo") {
     if (!automatic)
       throw Error("承認ありでは画面の履歴ボタンを使用してください");
@@ -480,4 +486,99 @@ function scopePanel() {
     };
     $("changes").before(filter);
   }
+}
+
+let freezeJob = null;
+function changeFreeze({ method, track, base, preview }) {
+  if (freezeJob?.state === "running") throw Error("フリーズ処理中です");
+  const i = model.tracks.findIndex((t) => t.name === track),
+    t = model.tracks[i],
+    v = t?.vst;
+  if (!v) throw Error("VST3 または SoundFont のトラック名を指定してください");
+  if (
+    editScope &&
+    (track !== editScope.track || editScope.field || editScope.clip)
+  )
+    throw Error("許可範囲外です");
+  const session = token,
+    epoch = approvalEpoch,
+    mode = automatic,
+    source = src;
+  function proposal(frozen, region) {
+    if (
+      base !== revision ||
+      original !== null ||
+      src !== source ||
+      token !== session
+    )
+      throw Error("処理中に対象が変わりました。再取得してください");
+    const lines = model.lines.slice();
+    patch(
+      lines,
+      v.row,
+      ["vst", encodeURIComponent(v.plugin), v.state, frozen].join(" "),
+    );
+    const first = {
+      line: v.row + 1,
+      before: [model.lines[v.row]],
+      after: [lines[v.row]],
+      group: "render",
+      purpose: method,
+    };
+    const changes = [first];
+    if (region)
+      first.after.push("  region " + region.id + " 0 0 " + region.length);
+    else
+      for (const r of t.regions ?? [])
+        if (r.id === v.freeze)
+          changes.push({
+            line: r.row + 1,
+            before: [lines[r.row]],
+            after: [],
+            purpose: "保存音声を解除",
+            group: "render",
+          });
+    return operate({
+      method: "propose",
+      changes,
+      base,
+      preview: preview === true || !mode || epoch !== approvalEpoch,
+    });
+  }
+  if (method === "unfreeze") {
+    if (v.freeze === "-") throw Error("すでに解除されています");
+    return proposal("-", null);
+  }
+  if (
+    v.freeze !== "-" ||
+    !enabledStates.has(stateKey(v)) ||
+    safeMode !== "normal"
+  )
+    throw Error("フリーズ解除と音源の有効化を確認してください");
+  const plan = model.plan,
+    notes = plan.notes.filter((n) => n.track === i);
+  if (!notes.length)
+    throw Error("演奏対象がありません。ミュートとソロを確認してください");
+  const job = (freezeJob = {
+    id: crypto.randomUUID(),
+    state: "running",
+    track,
+  });
+  renderVoices({
+    ...plan,
+    regions: [],
+    notes,
+    instruments: plan.instruments.map((x, k) => (k === i ? x : null)),
+  })
+    .then((out) => {
+      const region = out.regions[0];
+      if (!region) throw Error("処理結果がありません");
+      const result = proposal(region.id, region);
+      Object.assign(job, result, { state: "done" });
+    })
+    .catch((e) => {
+      job.state = "failed";
+      job.error = e.message;
+    });
+  return { ...job };
 }
