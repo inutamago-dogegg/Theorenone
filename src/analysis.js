@@ -59,7 +59,16 @@ self.onmessage = ({ data: { left, right } }) => {
       root = Math.round(69 + 12 * Math.log2(44100 / lag / 440));
     }
   }
+  let offset = 0;
+  if (bpm) {
+    const period = Math.round(6000 / bpm),
+      weights = new Float64Array(period);
+    for (let i = 0; i < blocks; i++) weights[i % period] += flux[i];
+    offset = weights.indexOf(Math.max(...weights)) / 100;
+  }
   self.postMessage({
+    offset,
+    algorithm: "flux-autocorrelation/1",
     bpm,
     root,
     confidence,
