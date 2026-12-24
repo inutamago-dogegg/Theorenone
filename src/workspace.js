@@ -622,13 +622,57 @@ function boardTools(grid, tile, label, contents) {
   };
   label.prepend(pop, max);
 }
+
+function finishPanelEdit() {
+  if (!$("studio").classList.contains("board")) $("studio").close();
+}
+function syncBoard() {
+  const grid = $("studio")?.querySelector(".boardGrid");
+  if (!grid || !$("studio").open || grid.choice === p) return;
+  grid.choice = p;
+  const selector = $("boardTrack");
+  selector.replaceChildren();
+  model.tracks.forEach((t, i) =>
+    t.places.forEach((place, j) =>
+      selector.add(
+        new Option(t.name + " · " + place.name + " / " + (j + 1), i + "," + j),
+      ),
+    ),
+  );
+  selector.value = ti + "," + pi;
+  selector.onchange = () => select(...selector.value.split(",").map(Number));
+  queueMicrotask(() => {
+    if (!grid.isConnected || !$("studio").open) return;
+    for (const [i, open] of [
+      harmonyPanel,
+      structurePanel,
+      fxPanel,
+      soundPanel,
+      samplerPanel,
+      null,
+      stepPanel,
+      transformPanel,
+      metaPanel,
+      renderPanel,
+      controlPanel,
+      diagnostics,
+      recoveryPanel,
+    ].entries()) {
+      const tile = $("tile-" + boardCommands[i]);
+      if (open && tile?.choice !== p) open();
+    }
+  });
+}
 function allPanels() {
   const d = $("studio");
   d.replaceChildren();
   d.classList.add("board");
   const grid = document.createElement("div");
   grid.className = "boardGrid";
-  d.append(grid);
+  const selector = document.createElement("select");
+  selector.id = "boardTrack";
+  selector.setAttribute("aria-label", "編集するトラックと配置");
+  d.append(selector, grid);
   d.addEventListener(
     "close",
     () => {
@@ -636,6 +680,7 @@ function allPanels() {
       for (const { d: part } of [...panelWindows.values()])
         if (part.classList.contains("tileBody")) collectPanel(part);
       grid.remove();
+      selector.remove();
     },
     { once: true },
   );
@@ -656,6 +701,7 @@ function allPanels() {
     recoveryPanel,
   ])
     open();
+  syncBoard();
   const order = JSON.parse(localStorage.boardOrder || "[]");
   for (const name of order) {
     const tile = [...grid.children].find((t) => t.dataset.name === name);
@@ -667,6 +713,7 @@ function workspace(name) {
   if ($("studio").classList.contains("board")) {
     $("studio").classList.remove("board");
     $("studio").querySelector(".boardGrid")?.remove();
+    $("boardTrack")?.remove();
   }
   for (let d of document.querySelectorAll("dialog[open]")) {
     d.close();

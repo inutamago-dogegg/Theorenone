@@ -629,7 +629,7 @@ function metaPanel() {
       role: $("metaRole").value,
       memo: $("metaMemo").value,
     };
-    if (edit((l) => writeMetadata(l, target, value))) $("studio").close();
+    if (edit((l) => writeMetadata(l, target, value))) finishPanelEdit();
   });
   $("clearMeta").disabled = target.metaRow == null;
   click("clearMeta", () => {

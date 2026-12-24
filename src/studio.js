@@ -27,6 +27,7 @@ function panel(title, body) {
       contents = document.createElement("div");
     label.textContent = title;
     contents.innerHTML = body;
+    contents.choice = p;
     boardTools(grid, tile, label, contents);
     tile.replaceChildren(label, contents);
     return;
@@ -910,7 +911,7 @@ function harmonyPanel() {
         }
       })
     )
-      $("studio").close();
+      finishPanelEdit();
     else notice($("status").textContent);
   }
   click("follow", () => write(false));
@@ -918,7 +919,7 @@ function harmonyPanel() {
   $("detach").disabled = !tr.follow;
   click("detach", () => {
     replace(tr.followRow, "");
-    $("studio").close();
+    finishPanelEdit();
   });
 }
 
@@ -1493,7 +1494,7 @@ function structurePanel() {
     b.textContent = m.name + "　" + model.grid.number(m.tick) + " 小節目";
     b.onclick = () => {
       seek(m.tick);
-      $("studio").close();
+      finishPanelEdit();
     };
     $("marks").append(b);
   }
@@ -1782,7 +1783,7 @@ function transformPanel() {
       for (let [k, input] of Object.entries(fields)) {
         if (input.value !== "") next[k] = Number(input.value);
       }
-    if (replace(p.row, placeText(next, p.bar))) $("studio").close();
+    if (replace(p.row, placeText(next, p.bar))) finishPanelEdit();
   }
   click("commitTransform", () => apply(false));
   click("clearTransform", () => apply(true));

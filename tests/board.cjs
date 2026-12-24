@@ -46,6 +46,10 @@ const { chromium } = require("playwright"),
     assert.equal(await p.locator(".boardGrid>details:nth-child(2)").getAttribute("data-name"),"ミキサー")
     await p.evaluate(()=>revealTile("和声"))
     assert.equal(await p.locator(".boardGrid>details[open]").count(),13);
+    await p.evaluate(()=>update(blank+"\n"+trackText("Another")));
+    await p.selectOption("#boardTrack","1,0")
+    await p.waitForFunction(()=>$("tile-和声").previousElementSibling.textContent.includes("Another"))
+    assert.equal(await p.evaluate(()=>tr.name),"Another")
     console.log("panel grid OK");
   } finally {
     await b.close();

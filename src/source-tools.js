@@ -220,16 +220,20 @@ function sourceTools() {
         show(e);
       }
   };
+  $("editor").addEventListener("close", () => clearTimeout(timer));
   source.addEventListener("input", () => {
     clearTimeout(timer);
+    const draft = source.value;
     timer = setTimeout(() => {
-      if (!$("editor").open) return;
+      if (!$("editor").open || source.value !== draft) return;
       try {
         parse(source.value);
         error.textContent =
           source.value === src ? "" : "編集中の変更はまだ鳴っていません";
       } catch (e) {
-        error.textContent = e.message + "　最後の正常な版を再生します";
+        error.textContent =
+          e.message +
+          "　編集中の変更はまだ鳴っていません。最後の正常な版を再生します";
       }
     }, 300);
   });
@@ -248,7 +252,9 @@ function followSourceFile() {
     session = null;
     button.textContent = "外部ファイルを監視";
   }
-  editor.addEventListener("close", end);
+  editor.addEventListener("close", () => {
+    if (!editor.open) end();
+  });
   button.hidden = typeof window.showOpenFilePicker !== "function";
   button.onclick = async () => {
     if (session) {
