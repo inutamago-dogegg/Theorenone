@@ -221,6 +221,14 @@ function sequence(c, line, row, bar, check) {
       cursor = ++c.measure * bar;
       continue;
     }
+    const call = /^chord\((.+)\)(?::(\d+\/\d+\.?))?$/.exec(piece);
+    if (call) {
+      const duration = call[2] ? fraction(call[2]) : c.unit;
+      for (const pitch of chord(call[1], c.key ?? "C", "close"))
+        add(label(pitch), cursor, duration);
+      cursor += duration;
+      continue;
+    }
     if (piece.startsWith("[")) {
       let [inside, suffix] = piece.slice(1).split("]");
       let duration = suffix ? fraction(suffix.slice(1)) : null;
@@ -530,4 +538,73 @@ function writeOverrides(items, transform, additions = []) {
   const next = { ...p, overrides: [...map].map(([k, v]) => k + "=" + v) };
   selected = -1;
   return replace(p.row, placeText(next, p.bar));
+}
+
+function absolutePitch(name) {
+  const m = /^([A-G][#b]?)(-?\d+)$/.exec(name);
+  if (!m) throw Error("音名とオクターブを確認してください　" + name);
+  const pitch = pitchClass(m[1]) + 12 * (+m[2] + 1);
+  if (pitch < 0 || pitch > 127) throw Error("音域外です");
+  return pitch;
+}
+function chordDisplay(event, key, mode) {
+  if (!event.pitches.length) return "N.C.";
+  if (mode === "tones") return event.pitches.map(label).join(" ");
+  const symbol = normalizeChord(event.symbol);
+  const [, root, rest] =
+    /^([A-G][#b]?|[#b]?(?:VII|III|VI|IV|II|V|I|vii|iii|vi|iv|ii|v|i))(.*)$/.exec(
+      symbol,
+    );
+  const pc = chord(symbol.split("/")[0], key, "root")[0] % 12;
+  const delta = (pc - pitchClass(key) + 12) % 12;
+  const minor =
+    (rest.startsWith("m") && !rest.startsWith("maj")) ||
+    /^[#b]?[iv]+$/.test(root);
+  let suffix = minor ? rest.replace(/^m(?!aj)/, "") : rest;
+
+  if (mode === "symbol") {
+    const name = /^[A-G]/.test(root)
+      ? root
+      : "C Db D Eb E F Gb G Ab A Bb B".split(" ")[pc];
+    return name + (minor ? "m" : "") + suffix;
+  }
+  if (mode === "number")
+    return (
+      ["1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"][delta] +
+      (minor ? "m" : "") +
+      suffix
+    );
+  const roman = [
+    "I",
+    "bII",
+    "II",
+    "bIII",
+    "III",
+    "IV",
+    "#IV",
+    "V",
+    "bVI",
+    "VI",
+    "bVII",
+    "VII",
+  ][delta];
+  return (minor ? roman.toLowerCase() : roman) + suffix;
+}
+function voiceEvents(t, bar, check) {
+  for (let event of t.harmony) {
+    const override = t.manual?.get(1 + Math.floor(event.start / bar));
+    if (override) event.pitches = override.slice();
+    if (!t.range) continue;
+    const [low, high] = t.range;
+    event.pitches = event.pitches
+      .map((n) => {
+        if (!override) {
+          while (n < low) n += 12;
+          while (n > high) n -= 12;
+        }
+        check(n >= low && n <= high, "伴奏を指定音域に収められません");
+        return n;
+      })
+      .sort((a, b) => a - b);
+  }
 }

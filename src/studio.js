@@ -580,7 +580,8 @@ function harmonyPanel() {
  <p>調 <select id="tonic"></select>　共有進行 <select id="groups"><option value="">新規</option></select>
  名称 <input id="gName" size="12">　配置 <select id="voicing"></select></p>
  <textarea id="chords" style="height:100px" placeholder="コード名またはローマ数字を入力。小節は | で区切ります。"></textarea>
- <div id="chordPreview"></div>
+ <p>表示 <select id="chordView"><option value="symbol">コード名</option><option value="roman">ローマ数字</option><option value="number">度数</option><option value="tones">構成音</option></select>
+ 音域 <input id="chordRange" placeholder="C3..C6" size="10"></p><div id="chordPreview"></div><small id="chordUsers"></small>
  <p>この進行を参照するトラックに反映します。手入力した音符は固定されます。</p>
  <button id="follow" class="hot">共有して追従</button> <button id="duplicate">別名で複製して追従</button> <button id="detach">追従解除</button>`,
   );
@@ -590,6 +591,7 @@ function harmonyPanel() {
     $("voicing").add(new Option(name, name, false, name === tr.voicing));
   for (let g of model.progressions)
     $("groups").add(new Option(g.name, g.name, false, g.name === tr.follow));
+  $("chordRange").value = tr.range?.map(label).join("..") ?? "";
   function previewChords() {
     try {
       const list = progression(
@@ -599,7 +601,7 @@ function harmonyPanel() {
         model.bar,
       );
       $("chordPreview").textContent = list
-        .map((x) => x.symbol + " 〔" + x.pitches.map(label).join(" ") + "〕")
+        .map((x) => chordDisplay(x, $("tonic").value, $("chordView").value))
         .join("　");
     } catch (e) {
       $("chordPreview").textContent = e.message;
@@ -610,11 +612,19 @@ function harmonyPanel() {
     $("gName").value =
       g?.name ?? "progression" + (model.progressions.length + 1);
     $("chords").value = g?.text.trim() ?? "";
+    $("chordUsers").textContent = g
+      ? "追従先　" +
+        model.tracks
+          .filter((t) => t.follow === g.name)
+          .map((t) => t.name)
+          .join("、")
+      : "";
     previewChords();
   }
   $("groups").onchange = change;
   change();
-  for (let id of ["tonic", "voicing", "chords"]) $(id).oninput = previewChords;
+  for (let id of ["tonic", "voicing", "chords", "chordView"])
+    $(id).oninput = previewChords;
   function write(copy) {
     let text = $("chords").value.trim().replace(/\s+/g, " "),
       name = $("gName").value;
@@ -626,6 +636,13 @@ function harmonyPanel() {
     if (!copy && g && name !== g.name)
       return notice("名称を変更する場合は複製を選んでください");
     let changes = [];
+    const range = $("chordRange").value.trim();
+    if (range || tr.rangeRow != null)
+      changes.push([
+        tr.rangeRow ?? tr.end,
+        tr.rangeRow == null ? 0 : 1,
+        ...(range ? ["  range " + range] : []),
+      ]);
     if (model.keyRow !== null)
       changes.push([model.keyRow, 1, "key " + $("tonic").value]);
     else changes.push([0, 0, "key " + $("tonic").value]);
