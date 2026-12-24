@@ -560,7 +560,8 @@ fn main() {
                         }
                         _ => {
                             if (path.starts_with("/native/")
-                                || path == "/sf2"
+                                || path.starts_with("/sf2")
+                                || path.starts_with("/voice-state")
                                 || path.starts_with("/asset")
                                 || path.starts_with("/encode/")
                                 || path == "/plugin")
@@ -575,7 +576,9 @@ fn main() {
                             let mut data = vec![];
                             let limit = if path == "/native/open" || path == "/sf2" {
                                 350000000
-                            } else if path == "/asset" || path.starts_with("/encode/") {
+                            } else if matches!(path.as_str(), "/asset" | "/voice-state")
+                                || path.starts_with("/encode/")
+                            {
                                 160000000
                             } else {
                                 16000000
