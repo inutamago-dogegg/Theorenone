@@ -80,9 +80,19 @@ function exportAudio(song, options) {
     let used = 0;
     const intros = [],
       seams = [];
-    const plan = { ...song.plan };
+    let plan = { ...song.plan };
     const stop = b + (tail ? 2 * rate : 0);
     if (tail) plan.end = Math.ceil(tm.tick(stop / rate)) + 1;
+    // Resolve sidechain sends before stem isolation removes the source tracks.
+    if (
+      !dry &&
+      [...plan.inserts.flat(), ...Object.values(plan.outputFx).flat()].some(
+        (v) => v.io?.input && !v.bypass,
+      )
+    ) {
+      const routes = await prepareKeys(await renderVoices(safeAudioPlan(plan)));
+      plan = { ...plan, inserts: routes.inserts, outputFx: routes.outputFx };
+    }
     for (const i of stems) {
       let pick = (n) =>
         i === -1 ||

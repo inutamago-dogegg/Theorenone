@@ -128,6 +128,10 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         || args["action"] == "effect";
     let python = worker_python()?;
     let mut child = Command::new(python)
+        .env(
+            "THEORENONE_HOST",
+            std::env::current_exe().map_err(|e| e.to_string())?,
+        )
         .args(["-I", "-X", "utf8", "-c", include_str!("plugin.py")])
         .arg(&dir)
         .arg(&key)
