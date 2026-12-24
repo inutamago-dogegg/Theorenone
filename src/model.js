@@ -13,8 +13,10 @@ function parse(source) {
     buses = new Map(),
     t,
     c,
-    bpm,
-    beats,
+    bpm = 120,
+    beats = 4,
+    hasTempo = false,
+    hasMeter = false,
     denominator = 4,
     tempos = [],
     meters = [],
@@ -119,32 +121,55 @@ function parse(source) {
     }
     if (line === "}") {
       if (c) {
+        if (c.voiceState) {
+          c.extent = Math.max(c.extent ?? 0, c.voiceState.cursor ?? 0);
+          c.voiceState = null;
+          continue;
+        }
         if (c.inNotes) {
           c.inNotes = false;
           continue;
         }
         c.end = row;
-        if (!c.bars && c.origin) {
+        if (!c.bars) {
           c.bars = Math.max(
             1,
             Math.ceil(
-              Math.max(0, ...c.notes.map((n) => n.start + n.len)) /
+              Math.max(
+                c.extent ?? 0,
+                c.cursor ?? 0,
+                ...c.notes.map((n) => n.start + n.len),
+              ) /
                 ((beats * 3840) / denominator),
             ),
           );
         }
-        check(c.bars, "bars が必要です");
+        check(c.bars <= 1024, "長さは1024小節以内です");
         c = null;
       } else {
+        if (t && t.clips.length === 1 && !t.places.length)
+          t.places.push({ bar: 1, name: t.clips[0].name, row, implicit: true });
+        if (t && t.mix == null)
+          Object.assign(t, { gain: 80, pan: 0, mute: 0, solo: 0 });
         check(
-          t && t.clips.length && t.places.length && t.mix && t.voice != null,
+          t && t.clips.length && t.places.length && t.voice != null,
           "トラックの構成を確認してください",
         );
         t.end = row;
         t = null;
       }
     } else if (c) {
-      if ((m = /^origin \{ (.+) \}$/.exec(line))) {
+      if ((m = /^voice (\w+) \{$/.exec(line))) {
+        check(!c.voiceState, "声部を入れ子にできません");
+        c.voiceState = {
+          name: m[1],
+          notes: c.notes,
+          beat: c.beat,
+          unit: c.unit,
+          octave: c.octave,
+          velocity: c.velocity,
+        };
+      } else if ((m = /^origin \{ (.+) \}$/.exec(line))) {
         check(!c.origin);
         c.origin = m[1];
         c.originRow = row;
@@ -165,14 +190,15 @@ function parse(source) {
           );
         if (!m) {
           check(beats, "先に meter を指定してください");
-          let start = c.cursor ?? 0,
-            measure = c.measure ?? 0;
-          sequence(c, line, row, (beats * 3840) / denominator, check);
+          const part = c.voiceState ?? c;
+          let start = part.cursor ?? 0,
+            measure = part.measure ?? 0;
+          sequence(part, line, row, (beats * 3840) / denominator, check);
           c.sequences[row] = {
             start,
-            end: c.cursor,
-            bars: c.measure - measure,
-            measure: c.measure,
+            end: part.cursor,
+            bars: part.measure - measure,
+            measure: part.measure,
             explicit: line.startsWith("at "),
           };
           continue;
@@ -366,7 +392,8 @@ function parse(source) {
           state: a[2],
           freeze: a[3],
         };
-      } else if ((m = /^instrument "(\w+)"$/.exec(line))) {
+      } else if ((m = /^instrument "([\w -]+)"$/.exec(line))) {
+        if (m[1] === "Grand Piano") m[1] = "Keys";
         check(t.voice == null && voices.includes(m[1]));
         t.voice = voices.indexOf(m[1]);
         t.instrument = row;
@@ -375,7 +402,8 @@ function parse(source) {
       check(!original);
       original = a[1];
     } else if (a[0] === "tempo" && a.length === 2) {
-      check(!bpm);
+      check(!hasTempo);
+      hasTempo = true;
       bpm = num(a[1], 30, 300);
     } else if ((m = /^meter_at (\d+) (\d+)\/(2|4|8|16)$/.exec(line))) {
       let tick = num(m[1], 1, 20000000);
@@ -394,7 +422,8 @@ function parse(source) {
       tempos.push({ tick, us: num(m[2], 200000, 2000000), row, shape: m[3] });
     } else if ((m = /^meter (\d+)\/(2|4|8|16)$/.exec(line))) {
       denominator = Number(m[2]);
-      check(!beats);
+      check(!hasMeter);
+      hasMeter = true;
       beats = num(m[1], 1, 12);
     } else if ((m = /^bus (\d+) (\d+) ([01])$/.exec(line))) {
       let id = num(m[1], 1, 32);
@@ -590,6 +619,10 @@ function noteText(n) {
   );
 }
 function patch(lines, row, value) {
+  if (row === -1) {
+    lines.unshift(value);
+    return;
+  }
   let s = lines[row],
     match = s.match(/^(\s*)(.*?)(\s*(?:\/\/|\/\*).*)?$/);
   lines[row] = match[1] + value + (match[3] || "");

@@ -82,7 +82,12 @@ function edit(fn) {
   fn(lines);
   return update(lines.join("\n"));
 }
-const replace = (row, s) => edit((lines) => patch(lines, row, s));
+const replace = (row, s) =>
+  edit((lines) => {
+    if (p?.implicit && row === p.row && s.startsWith("at "))
+      lines.splice(row, 0, "  " + s);
+    else patch(lines, row, s);
+  });
 click("undo", () => {
   if (past.length && !showA) {
     future.push(src);
@@ -496,7 +501,9 @@ function clock() {
 }
 function mix(t, values) {
   let v = { ...t, ...values };
-  replace(t.mix, ["mix", v.gain, v.pan, v.mute, v.solo].join(" "));
+  const text = ["mix", v.gain, v.pan, v.mute, v.solo].join(" ");
+  if (t.mix == null) edit((lines) => lines.splice(t.end, 0, "  " + text));
+  else replace(t.mix, text);
 }
 function select(i, j) {
   noteGroup.clear();
@@ -835,6 +842,7 @@ for (let id of ["add", "copy", "link"])
             "clip " + name + (c.generated ? " = " + c.generated : " {"),
           );
         }
+        if (p.implicit) copy.unshift("  at bar 1 use " + c.name);
         lines.splice(tr.end, 0, ...copy, "  at bar " + at + " use " + name);
       })
     )
