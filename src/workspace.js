@@ -513,6 +513,7 @@ function showPanel(d) {
 }
 function saveLayout() {
   localStorage.layout = JSON.stringify({
+    boardOrder: JSON.parse(localStorage.boardOrder || "[]"),
     boardHidden: JSON.parse(localStorage.boardHidden || "[]"),
     dockMode: document.body.dataset.dockMode || "stack",
     floating: Object.fromEntries(
@@ -529,6 +530,98 @@ function saveLayout() {
   });
 }
 
+const boardCommands = [
+  "和声",
+  "構成と配置",
+  "ミキサー",
+  "音源・素材",
+  "サンプラー",
+  "ライブラリ",
+  "ステップ入力",
+  "配置の変換",
+  "トラック情報",
+  "区間・ステム書き出し",
+  "AI 操作・外部連携",
+  "コンソール",
+  "プロジェクト・復旧",
+];
+function revealTile(name) {
+  if (!$("studio").open || !$("studio").classList.contains("board"))
+    workspace("All");
+  const d = $("studio");
+  collectPanel(d);
+  const tile = [...d.querySelector(".boardGrid").children].find(
+    (t) => t.dataset.name === name,
+  );
+  if (!tile) return;
+  const content = $("tile-" + name);
+  if (content) collectPanel(content);
+  d.querySelector(".maxTile")?.classList.remove("maxTile");
+  tile.open = true;
+  tile.firstElementChild.focus();
+  tile.scrollIntoView({ block: "nearest" });
+}
+function boardTools(grid, tile, label, contents) {
+  const name = tile.dataset.name;
+  const old = $("tile-" + name);
+  if (old) collectPanel(old);
+  contents.id = "tile-" + name;
+  contents.className = "tileBody";
+  label.draggable = true;
+  label.tabIndex = 0;
+  label.ondragstart = (e) => {
+    grid.dragTile = tile;
+    e.dataTransfer.setData("text/plain", name);
+  };
+  tile.ondragover = (e) => {
+    if (grid.dragTile) {
+      e.preventDefault();
+      tile.classList.add("dropTile");
+    }
+  };
+  tile.ondragleave = () => tile.classList.remove("dropTile");
+  label.ondragend = () => {
+    grid.dragTile = null;
+    grid
+      .querySelectorAll(".dropTile")
+      .forEach((t) => t.classList.remove("dropTile"));
+  };
+  tile.ondrop = (e) => {
+    if (!grid.dragTile) return;
+    e.preventDefault();
+    tile.classList.remove("dropTile");
+    const from = grid.dragTile;
+    if (from !== tile) {
+      if (from.compareDocumentPosition(tile) & Node.DOCUMENT_POSITION_FOLLOWING)
+        tile.after(from);
+      else tile.before(from);
+      localStorage.boardOrder = JSON.stringify(
+        [...grid.children].map((t) => t.dataset.name),
+      );
+      saveLayout();
+    }
+    grid.dragTile = null;
+  };
+  const pop = document.createElement("button"),
+    max = document.createElement("button");
+  pop.textContent = "別窓";
+  max.textContent = "拡大";
+  pop.className = "popTile";
+  max.className = "zoomTile";
+  pop.onclick = (e) => {
+    e.preventDefault();
+    tile.open = true;
+    separatePanel(contents, pop);
+  };
+  max.onclick = (e) => {
+    e.preventDefault();
+    tile.open = true;
+    tile.classList.toggle("maxTile");
+    max.textContent = tile.classList.contains("maxTile") ? "戻す" : "拡大";
+    tile.scrollIntoView({ block: "nearest" });
+  };
+  label.prepend(pop, max);
+}
 function allPanels() {
   const d = $("studio");
   d.replaceChildren();
@@ -540,6 +633,8 @@ function allPanels() {
     "close",
     () => {
       if (!d.open) d.classList.remove("board");
+      for (const { d: part } of [...panelWindows.values()])
+        if (part.classList.contains("tileBody")) collectPanel(part);
       grid.remove();
     },
     { once: true },
@@ -561,6 +656,11 @@ function allPanels() {
     recoveryPanel,
   ])
     open();
+  const order = JSON.parse(localStorage.boardOrder || "[]");
+  for (const name of order) {
+    const tile = [...grid.children].find((t) => t.dataset.name === name);
+    if (tile) grid.append(tile);
+  }
 }
 function workspace(name) {
   collectPanels();
@@ -722,6 +822,8 @@ function openSplit() {
   saveLayout();
 }
 function restoreLayout(layout) {
+  if (Array.isArray(layout.boardOrder))
+    localStorage.boardOrder = JSON.stringify(layout.boardOrder);
   if (Array.isArray(layout.boardHidden))
     localStorage.boardHidden = JSON.stringify(layout.boardHidden);
   document.body.dataset.dockMode = layout.dockMode || "stack";

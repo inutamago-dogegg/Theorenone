@@ -26,6 +26,7 @@ function panel(title, body) {
       contents = document.createElement("div");
     label.textContent = title;
     contents.innerHTML = body;
+    boardTools(grid, tile, label, contents);
     tile.replaceChildren(label, contents);
     return;
   }

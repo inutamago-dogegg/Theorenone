@@ -25,6 +25,15 @@ const { chromium } = require("playwright"),
       [],
     );
     await p.click(".boardGrid>details:first-child>summary");
+
+    await p.click(".boardGrid>details:nth-child(2) .zoomTile");
+    assert.equal(await p.locator(".boardGrid>details:visible").count(),1)
+    await p.click(".maxTile .zoomTile");
+    const [popup]=await Promise.all([p.waitForEvent("popup"),p.click(".boardGrid>details:nth-child(2) .popTile")]);
+    assert(await popup.locator(".tileBody").isVisible());
+    await p.click(".boardGrid>details:nth-child(2) .popTile");
+    await p.dragAndDrop(".boardGrid>details:nth-child(2)>summary",".boardGrid>details:nth-child(3)>summary");
+    assert.equal(await p.locator(".boardGrid>details:nth-child(2)").getAttribute("data-name"),"ミキサー")
     await p.click("#dualCode");
     assert(await p.isVisible("#editor"));
     await p.selectOption("#workspace", "Arrange");
@@ -33,6 +42,10 @@ const { chromium } = require("playwright"),
     await p.waitForSelector(".boardGrid");
     assert.equal(await p.locator(".boardGrid>details[open]").count(), 12);
     assert.deepEqual(errors, []);
+
+    assert.equal(await p.locator(".boardGrid>details:nth-child(2)").getAttribute("data-name"),"ミキサー")
+    await p.evaluate(()=>revealTile("和声"))
+    assert.equal(await p.locator(".boardGrid>details[open]").count(),13);
     console.log("panel grid OK");
   } finally {
     await b.close();

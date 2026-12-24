@@ -53,9 +53,15 @@ function commandPalette() {
       run: () => b.click(),
       disabled: b.disabled,
     }));
+  for (const name of boardCommands)
+    actions.push({
+      id: "panel." + name,
+      title: "パネル " + name,
+      run: () => revealTile(name),
+    });
   for (const option of $("workspace").options)
     actions.push({
-      title: "画面 " + option.value,
+      title: "画面 " + option.textContent,
       id: "workspace." + option.value,
       run: () => workspace(option.value),
     });
