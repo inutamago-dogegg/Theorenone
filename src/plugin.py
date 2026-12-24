@@ -70,6 +70,13 @@ def run_buses(plugin, settings, events=None):
             job = dict(module=str(module), cid=preset[8:40].decode('ascii').upper(), state=str(state),
                        source=asset('source'), key=asset('keyAudio'), out=str(root / (key+'.wav')),
                        input=params.get('input',0), output=params.get('output',0), level=params.get('level',1))
+            returns = {}
+            for index in params.get("returns", []):
+                if not isinstance(index,int) or index<0 or index>=64 or index in returns:
+                    raise ValueError("Invalid return bus")
+                returns[index]=os.urandom(16).hex()
+            job["returns"]=[(bus,str(root/(asset_id+".wav"))) for bus,asset_id in returns.items()]
+            settings["returns"]=returns
             if events is not None:
                 changes=params.get("automation",[])
                 controls=plugin.parameters if changes else {}
@@ -153,16 +160,19 @@ def execute():
         tuned = False
         for note in params["notes"]:
             start, end, pitch, vel, *extra = note
+            ch = extra[1] if len(extra)>1 else channel
+            if not isinstance(ch,int) or not 0<=ch<16:
+                raise ValueError("Invalid note channel")
             tuning = extra[0] if extra else 0
-            if len(extra)>1 or not -2400 <= tuning <= 2400:
+            if len(extra)>2 or not -2400 <= tuning <= 2400:
                 raise ValueError("Invalid VST3 note tuning")
             tuned |= tuning != 0
             if not (0 <= start < end <= duration and 0 <= pitch <= 127 and 1 <= vel <= 127):
                 raise ValueError("Invalid note")
-            events.extend([(bytes([144 | channel, pitch, vel]), start, tuning), (bytes([128 | channel, pitch, 0]), end, tuning)])
+            events.extend([(bytes([144 | ch, pitch, vel]), start, tuning), (bytes([128 | ch, pitch, 0]), end, tuning)])
         events.sort(key=lambda pair: (pair[1], pair[0][0]))
         changes = params.get("automation", [])
-        if "eventBus" in params or tuned:
+        if "eventBus" in params or tuned or params.get("returns"):
             return run_buses(plugin, settings, events)
         events = [(msg, at) for msg, at, _ in events]
         if len(changes) > 4096:
