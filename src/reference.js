@@ -65,8 +65,8 @@ function samplerPanel() {
   panel(
     "サンプラー　/　" + tr.name,
     `
- <p>ライブラリで素材を選び、「鍵盤に割当」で追加します。同じ範囲を重ねると発音ごとに交替します。</p>
- <button id="chooseSample">ライブラリを開く</button>
+
+ <button id="chooseSample" title="素材を選び「鍵盤に割当」で追加">素材を選ぶ</button>
  <div id="mapping"></div>`,
   );
   click("chooseSample", () => referencePanel());
