@@ -155,3 +155,9 @@ assert.equal(parse(blank.replace("bars 4","bars 4\\n "+noteText(item))).plan.not
 }
 }
 `,context)
+vm.runInContext(`
+for(const [unit,seconds] of [["1/8",4.23529],["1/4",2.11765],["1/4.",1.41176]]){
+const tune=parse(blank.replace("tempo 120","tempo 85 "+unit).replace("meter 4/4","meter 6/8"))
+assert(Math.abs(timeline(tune.plan).seconds(tune.bar)-seconds)<.0001)
+}
+`,context)

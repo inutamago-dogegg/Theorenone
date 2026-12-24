@@ -720,7 +720,8 @@ function draw(selectionOnly = false) {
   syncBoard();
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
-  $("tempo").value = plan.bpm;
+  $("tempo").value = model.displayBpm;
+  $("beatUnit").value = model.beatUnit;
   $("meter").value = plan.beats;
   $("den").value = plan.denominator;
   $("tempoMap").textContent =
@@ -1156,12 +1157,32 @@ $("meter").onchange = $("den").onchange = () =>
     model.lines.findIndex((l) => l.trim().startsWith("meter ")),
     "meter " + $("meter").value + "/" + $("den").value,
   );
+
+function tempoText(value, unit) {
+  return "tempo " + value + (unit === "1/4" ? "" : " " + unit);
+}
+function convertBeat(value, from, to) {
+  return Math.round(((value * fraction(from)) / fraction(to)) * 1e8) / 1e8;
+}
+$("beatUnit").onchange = () => {
+  const unit = $("beatUnit").value;
+  if ($("keepTempo").value === "speed")
+    $("tempo").value = convertBeat(model.displayBpm, model.beatUnit, unit);
+  $("tempo").onchange();
+};
+let priorUnit = "1/4";
+$("mapUnit").onchange = () => {
+  const unit = $("mapUnit").value;
+  if ($("keepTempo").value === "speed")
+    $("newBpm").value = convertBeat(+$("newBpm").value, priorUnit, unit);
+  priorUnit = unit;
+};
 $("tempo").onchange = () =>
   edit((lines) => {
     patch(
       lines,
       model.lines.findIndex((l) => l.trim().startsWith("tempo ")),
-      "tempo " + $("tempo").value,
+      tempoText($("tempo").value, $("beatUnit").value),
     );
     if (model.tempoPoints[0]?.tick === 0)
       patch(lines, model.tempoPoints[0].row, "");
@@ -1182,7 +1203,9 @@ function showPoints() {
     btn.textContent =
       model.grid.number(t.tick).toFixed(2) +
       " 小節　" +
-      (60000000 / t.us).toFixed(2) +
+      t.unit +
+      " · " +
+      convertBeat(60000000 / t.us, "1/4", t.unit).toFixed(2) +
       " BPM　" +
       (t.shape ?? "") +
       " ×";
@@ -1195,7 +1218,8 @@ function showPoints() {
 }
 click("tempoMap", () => {
   $("atBar").value = Math.floor(model.grid.number(tick));
-  $("newBpm").value = model.plan.bpm;
+  priorUnit = $("mapUnit").value = model.beatUnit;
+  $("newBpm").value = model.displayBpm;
   showPoints();
   $("map").showModal();
 });
@@ -1217,7 +1241,7 @@ click("setMeter", () => {
 });
 click("setTempo", () => {
   let at = model.grid.at(Number($("atBar").value)),
-    bpm = Number($("newBpm").value);
+    bpm = convertBeat(Number($("newBpm").value), $("mapUnit").value, "1/4");
   if (!Number.isInteger(at) || at < 0 || bpm < 30 || bpm > 300) return;
   let point = model.tempoPoints.find((t) => t.tick >= at);
   let text =
@@ -1225,13 +1249,14 @@ click("setTempo", () => {
     at +
     " " +
     Math.round(60000000 / bpm) +
-    ($("tempoShape").value ? " " + $("tempoShape").value : "");
+    ($("tempoShape").value ? " " + $("tempoShape").value : "") +
+    ($("mapUnit").value === "1/4" ? "" : " " + $("mapUnit").value);
   edit((lines) => {
     if (at === 0)
       patch(
         lines,
         lines.findIndex((l) => l.trim().startsWith("tempo ")),
-        "tempo " + Math.round(bpm),
+        tempoText($("newBpm").value, $("mapUnit").value),
       );
     if (point?.tick === at) patch(lines, point.row, text);
     else

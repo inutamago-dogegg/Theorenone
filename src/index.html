@@ -914,12 +914,17 @@
     ><button id="metronome" title="再生時のみ拍を鳴らす">拍</button
     ><button id="loop">⟳ 区間</button><output id="pos">001.01.000</output
     ><small>BPM</small
-    ><input id="tempo" type="number" min="30" max="300" /><input
-      id="meter"
-      type="number"
-      min="1"
-      max="12"
-    />/
+    ><input id="tempo" type="number" min="15" max="600" step="any" /><select
+      id="beatUnit"
+      title="テンポの基準音価"
+    >
+      <option value="1/8">♪</option>
+      <option value="1/4" selected>♩</option>
+      <option value="1/4.">♩.</option></select
+    ><select id="keepTempo" title="基準音価の変更時に維持">
+      <option value="speed">速さ維持</option>
+      <option value="number">数値維持</option></select
+    ><input id="meter" type="number" min="1" max="12" />/
     <select id="den">
       <option>2</option>
       <option>4</option>
@@ -1003,7 +1008,11 @@
         <option value="linear">直線</option>
         <option value="curve">曲線</option>
       </select>
-      <input type="number" id="newBpm" min="30" max="300" /><button
+      <select id="mapUnit">
+        <option value="1/8">八分</option>
+        <option value="1/4" selected>四分</option>
+        <option value="1/4.">付点四分</option></select
+      ><input type="number" id="newBpm" min="15" max="600" step="any" /><button
         id="setTempo"
       >
         追加・変更
