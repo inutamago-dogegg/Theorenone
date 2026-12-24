@@ -276,7 +276,8 @@ function arrange(song, bar, check) {
   }
 }
 function placement(p, sections, bar, check) {
-  let span = p.clip.bars * bar;
+  let span = p.clip.span ?? p.clip.bars * bar;
+  check(span <= p.clip.bars * bar, "span がクリップの長さを超えています");
   let s = p.section && sections.find((s) => s.name === p.section);
   if (p.section) {
     check(s, "セクションが見つかりません　" + p.section);
@@ -301,7 +302,7 @@ function placement(p, sections, bar, check) {
     );
 }
 function* placedNotes(p, bar, check) {
-  let span = p.clip.bars * bar;
+  let span = p.clip.span ?? p.clip.bars * bar;
   for (let n of p.clip.notes) check(n.start < span, "開始がクリップ外です");
   for (let at = p.start; at < p.stop; at += span) {
     for (let n of p.clip.notes) {

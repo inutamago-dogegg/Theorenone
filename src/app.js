@@ -187,6 +187,8 @@ $("file").onchange = async (e) => {
         "bars 4",
         "bars " +
           bars +
+          "\n    span " +
+          end +
           "\n" +
           notes.map((n) => "    " + noteText(n)).join("\n"),
       );
@@ -710,7 +712,11 @@ function inspect() {
   }
   $("bar").onchange = (e) =>
     replace(p.row, "at bar " + e.target.value + " use " + c.name);
-  $("bars").onchange = (e) => replace(c.size, "bars " + e.target.value);
+  $("bars").onchange = (e) =>
+    edit((lines) => {
+      patch(lines, c.size, "bars " + e.target.value);
+      if (c.span) patch(lines, c.spanRow, "");
+    });
   $("deleteTrack").disabled = model.tracks.length === 1;
   click("deleteTrack", () =>
     edit((l) => l.splice(tr.row, tr.end - tr.row + 1)),
@@ -893,7 +899,13 @@ function piano(ruler) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
       let n = { start: Math.floor(x / unit / s) * s, pitch, len: s, vel: 96 };
       selected = c.end;
-      if (edit((l) => l.splice(c.end, 0, "    " + noteText(n)))) preview(pitch);
+      if (
+        edit((l) => {
+          if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
+          l.splice(c.end, 0, "    " + noteText(n));
+        })
+      )
+        preview(pitch);
       return;
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
