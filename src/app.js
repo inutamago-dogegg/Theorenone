@@ -111,6 +111,7 @@ function finish(adopt) {
 }
 click("accept", () => finish(true));
 click("cancel", () => finish(false));
+click("library", referencePanel);
 click("control", controlPanel);
 function setSong(text, name) {
   try {
@@ -295,10 +296,11 @@ async function start() {
           notes: plan.notes.filter(
             (n) =>
               n.start < to &&
-              n.start + n.len >
-                (plan.channels.length
-                  ? speed.tick(Math.max(0, speed.seconds(cursor) - 2))
-                  : cursor),
+              (plan.zones.length > 0 ||
+                n.start + n.len >
+                  (plan.channels.length
+                    ? speed.tick(Math.max(0, speed.seconds(cursor) - 2))
+                    : cursor)),
           ),
         }),
       );
@@ -329,6 +331,8 @@ async function preview(pitch, vel = 96) {
   try {
     let plan = {
       bpm: 120,
+      zones: model.plan.zones.filter((z) => z.track === ti),
+      channels: model.plan.channels.filter((z) => z.track === ti),
       beats: 4,
       end: 720,
       notes: [
@@ -337,7 +341,7 @@ async function preview(pitch, vel = 96) {
           len: 720,
           pitch,
           vel,
-          track: 0,
+          track: ti,
           gain: tr.gain / 100,
           pan: tr.pan / 100,
           voice: tr.voice,

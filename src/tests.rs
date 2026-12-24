@@ -1,6 +1,7 @@
 use super::*;
 fn fixture() -> Plan {
     Plan {
+        zones: vec![],
         channels: vec![],
         regions: vec![],
         bpm: 120,

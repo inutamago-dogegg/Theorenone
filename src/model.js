@@ -155,6 +155,24 @@ function parse(source) {
         t.pan = num(a[2], -100, 100);
         t.mute = num(a[3], 0, 1);
         t.solo = num(a[4], 0, 1);
+      } else if (a[0] === "sample" && a.length === 12) {
+        check(/^[a-f0-9]{32}$/.test(a[1]));
+        let z = {
+          row,
+          id: a[1],
+          root: num(a[2], 0, 127),
+          low: num(a[3], 0, 127),
+          high: num(a[4], 0, 127),
+          min: num(a[5], 1, 127),
+          max: num(a[6], 1, 127),
+          offset: num(a[7], 0, 39690000),
+          length: num(a[8], 1, 5292000),
+          attack: num(a[9], 0, 60000),
+          release: num(a[10], 0, 60000),
+          repeat: !!num(a[11], 0, 1),
+        };
+        check(z.high >= z.low && z.max >= z.min);
+        (t.zones ??= []).push(z);
       } else if (a[0] === "fx" && a.length === 7) {
         check(!t.fx);
         t.fx = {
@@ -309,6 +327,9 @@ function parse(source) {
     lines,
     bar,
     plan: {
+      zones: tracks.flatMap((t, track) =>
+        (t.zones ?? []).map((z) => ({ ...z, track })),
+      ),
       channels: tracks.flatMap((t, track) =>
         t.fx || t.automation
           ? [
