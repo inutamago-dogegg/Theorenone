@@ -328,6 +328,26 @@ impl Plan {
             })
             .collect();
         notes.sort_by_key(|n| n.0);
+        let mut sounding: Vec<std::collections::VecDeque<usize>> = (0..256)
+            .map(|_| std::collections::VecDeque::new())
+            .collect();
+        for idx in 0..notes.len() {
+            let (start, end, _, note, ref mut voice) = notes[idx];
+            let Some(voice) = voice else { continue };
+            voice.gate = end - start;
+            let limit = voice.polyphony();
+            let release = voice.release_frames();
+            notes[idx].1 += release;
+            let queue = &mut sounding[note.track as usize];
+            if limit != 0 {
+                queue.retain(|&i| notes[i].1 > start);
+                while queue.len() >= limit {
+                    let old = queue.pop_front().unwrap();
+                    notes[old].1 = start;
+                }
+            }
+            queue.push_back(idx);
+        }
         let mut queue = notes.into_iter().peekable();
         let mut work = 0;
         for base in (pre..b).step_by(2048) {

@@ -620,7 +620,7 @@ function parse(source) {
         t.pan = num(a[2], -100, 100);
         t.mute = num(a[3], 0, 1);
         t.solo = num(a[4], 0, 1);
-      } else if (a[0] === "sample" && a.length === 12) {
+      } else if (a[0] === "sample" && [12, 19].includes(a.length)) {
         check(/^[a-f0-9]{32}$/.test(a[1]));
         let z = {
           row,
@@ -635,7 +635,18 @@ function parse(source) {
           attack: num(a[9], 0, 60000),
           release: num(a[10], 0, 60000),
           repeat: !!num(a[11], 0, 1),
+          decay: num(a[12] ?? 0, 0, 60000),
+          sustain: num(a[13] ?? 100, 0, 100),
+          reverse: !!num(a[14] ?? 0, 0, 1),
+          transpose: num(a[15] ?? 0, -48, 48),
+          loop_start: num(a[16] ?? 0, 0, 5292000),
+          loop_end: num(a[17] ?? 0, 0, 5292000),
+          voices: num(a[18] ?? 0, 0, 128),
         };
+        check(
+          z.loop_start < (z.loop_end || z.length) && z.loop_end <= z.length,
+          "サンプルのループ区間を確認してください",
+        );
         check(z.high >= z.low && z.max >= z.min);
         (t.zones ??= []).push(z);
       } else if (a[0] === "vst_ports" && a.length === 3) {
