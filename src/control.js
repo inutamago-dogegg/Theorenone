@@ -100,10 +100,27 @@ function operate(data) {
   if (!["propose", "validate"].includes(method))
     throw Error("許可されていない操作です");
   const next = compileChanges(src, changes);
+  const others = data.alternatives ?? [];
+  if (!Array.isArray(others) || others.length > 7)
+    throw Error("追加候補は7件までです");
+  const options = others.length
+    ? [
+        { name: String(data.name ?? "案 1"), changes },
+        ...others.map((v, i) => {
+          compileChanges(src, v.changes);
+          return {
+            name: String(v.name ?? "案 " + (i + 2)).slice(0, 100),
+            changes: v.changes,
+          };
+        }),
+      ]
+    : null;
   if (method === "validate") return { valid: true, notes: next.count };
-  if (!automatic || data.preview === true) {
+  if (options || !automatic || data.preview === true) {
     $("compare").click();
     review = {
+      options,
+      choice: 0,
       changes,
       scope: editScope,
       protection,
@@ -216,7 +233,7 @@ function controlPanel() {
       };
       summary.append(
         input,
-        (change.group ? "[" + change.group + "] " : "") +
+        (change.group ? "[" + change.group + " 一括] " : "") +
           (change.before.length ? (change.after.length ? "↔ " : "− ") : "＋ ") +
           String(change.purpose ?? "変更") +
           "　行 " +
