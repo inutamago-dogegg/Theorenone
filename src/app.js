@@ -789,7 +789,7 @@ function inspect() {
     (ti + 1) +
     '</small><div class="panel"><input size="12" id="rename" value="' +
     tr.name +
-    '"><select id="voice">' +
+    '"><select id="voice" title="内蔵合成音源">' +
     voices.map((v) => "<option>" + v + "</option>").join("") +
     "</select></div>" +
     '<button id="fx">FX</button><button id="harmony">和声</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +

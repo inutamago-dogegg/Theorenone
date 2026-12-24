@@ -7,6 +7,7 @@ mod library;
 mod media;
 mod mixer;
 mod sampler;
+mod synth;
 mod warp;
 use midly::{MetaMessage as Meta, MidiMessage as Msg, Smf, TrackEvent, TrackEventKind as Kind};
 use serde::Deserialize;
@@ -345,6 +346,7 @@ impl Plan {
                             ((x.sin() + 0.32 * (3. * x).sin() + 0.16 * (5. * x).sin()) as f32)
                                 * (t * 6.).min(1.)
                         }
+                        4..=12 => synth::sample(n.voice, n.pitch, i - start, w),
                         3 => (x.sin() + 0.5 * (2. * x).sin()) as f32,
                         _ => {
                             (x.sin() as f32 + 0.38 * (2. * x).sin() as f32 * (-4. * t).exp())

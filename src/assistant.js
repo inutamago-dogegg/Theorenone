@@ -235,7 +235,10 @@ function directArrangement(track, place, prompt) {
     if (before[0] !== after[0])
       changes.push({ line: row + 1, before, after, purpose });
   }
-  const voice = /音色(?:を|は)?\s*(Keys|Bass|Pad|Sine)/i.exec(prompt);
+  const voice = new RegExp(
+    "音色(?:を|は)?\\s*(" + voices.join("|") + ")",
+    "i",
+  ).exec(prompt);
   if (voice) {
     if (track.vst || track.zones?.length)
       throw Error("外部音源・サンプラーの設定を先に確認してください");
