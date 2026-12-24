@@ -263,7 +263,7 @@ async function processInserts(plan) {
     const notes = plan.notes.filter((n) => onTrack(n) && !n.frozen),
       regions = plan.regions.filter(onTrack);
     if (!notes.length && !regions.length) continue;
-    if (chain.some((v) => !enabledStates.has(stateKey(v))))
+    if (chain.some((v) => !v.native && !enabledStates.has(stateKey(v))))
       throw Error(
         "音源・素材からトラック " +
           (track + 1) +
@@ -289,12 +289,21 @@ async function processInserts(plan) {
         if (!res.ok) throw Error(await res.text());
         let id = await res.text();
         for (const v of chain) {
-          const step = await plugin({
-            action: "insert",
-            plugin: v.plugin,
-            state: v.state,
-            source: id,
-          });
+          const step = await plugin(
+            v.native
+              ? {
+                  action: "processor",
+                  kind: v.plugin,
+                  value: v.state,
+                  source: id,
+                }
+              : {
+                  action: "insert",
+                  plugin: v.plugin,
+                  state: v.state,
+                  source: id,
+                },
+          );
           if (step.result.frames !== frames)
             throw Error("FX 処理前後の長さが異なります");
           insertLatencies.set(v.state, step.result.latency);
@@ -330,7 +339,12 @@ function insertPanel(target, current, select) {
   const rows = target.inserts ?? [],
     holder = $("insertList");
   const line = (v) =>
-    ["insert", encodeURIComponent(v.plugin), v.state, +v.bypass].join(" ");
+    [
+      v.native ? "processor" : "insert",
+      encodeURIComponent(v.plugin),
+      v.state,
+      +v.bypass,
+    ].join(" ");
   async function configure(v) {
     try {
       current();
@@ -357,6 +371,29 @@ function insertPanel(target, current, select) {
       notice(e.message);
     }
   }
+  const builtin = document.createElement("div");
+  builtin.innerHTML =
+    '<select><option value="limiter">リミッター 上限</option><option value="gain">ゲイン</option></select> <input type="number" min="-48" max="0" value="-1" style="width:68px"> dB <button>挿入</button>';
+  holder.before(builtin);
+  const [kind, value, add] = builtin.children;
+  kind.onchange = () => (value.max = kind.value === "gain" ? 18 : 0);
+  add.onclick = () => {
+    try {
+      current();
+      if (!value.value || !value.checkValidity())
+        throw Error("dB値を確認してください");
+      edit((l) =>
+        l.splice(
+          target.end,
+          0,
+          "  processor " + kind.value + " " + value.value + " 0",
+        ),
+      );
+      soundPanel();
+    } catch (e) {
+      notice(e.message);
+    }
+  };
   click("addInsert", () => configure(null));
   $("enableInserts").disabled = !rows.length;
   click("enableInserts", () => {
@@ -378,7 +415,7 @@ function insertPanel(target, current, select) {
       "　" +
       v.plugin +
       "　" +
-      (enabledStates.has(stateKey(v)) ? "" : "未有効　") +
+      (v.native || enabledStates.has(stateKey(v)) ? "" : "未有効　") +
       (delay == null ? "" : "報告値 " + delay + " samples　");
     function btn(text, fn, disabled = false) {
       const b = document.createElement("button");
@@ -394,7 +431,21 @@ function insertPanel(target, current, select) {
       };
       el.append(b);
     }
-    btn("設定", () => configure(v));
+    if (v.native) {
+      const db = document.createElement("input");
+      db.type = "number";
+      db.min = -48;
+      db.max = v.plugin === "gain" ? 18 : 0;
+      db.value = v.state;
+      db.style.width = "65px";
+      el.append(db, " dB ");
+      btn("反映", () => {
+        if (!db.value || !db.checkValidity())
+          throw Error("dB値を確認してください");
+        replace(v.row, line({ ...v, state: +db.value }));
+        soundPanel();
+      });
+    } else btn("設定", () => configure(v));
     btn(v.bypass ? "復帰" : "バイパス", () => {
       replace(v.row, line({ ...v, bypass: !v.bypass }));
       soundPanel();

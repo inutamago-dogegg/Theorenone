@@ -64,3 +64,7 @@ tests/approval.cjs では数値指定による配置変更とミックス変更�
 - tests/meters.cjs は検証曲を消音したブラウザーで再生し、メーターの変動と停止を検査。Rust側でハードパンとメーター付き音声のバイト一致も確認する。
 - tests/rates.cjs は44.1、48、88.2、96 kHzで曲頭107フレームのイントロと1秒の区間をZIPに書き出し、ミックスとレイヤーの長さ、MIDIヘッダー、ループ情報を検査する。無音データでの長さ確認であり、聴感は対象外。
 - tests/instruments.cjs はVitalのvolumeを480ティックで0にし、切り替え前に信号があり、切り替え後の測定区間が無音であることを検査する。
+
+## Insert latency
+
+`node tests/latency.cjs` runs the Pedalboard gain and 5 ms lookahead limiter on fixture audio. 188461 stereo frames retained, unity peak error 1 PCM unit, +18 dB into a -30 dBFS limit peaked at 1036. Pedalboard compensates reported latency. Incorrect third-party reports and external VST3 effects remain unverified.

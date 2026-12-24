@@ -548,6 +548,17 @@ function parse(source) {
           stretch: num(a[9] ?? 100, 25, 400),
           shift: num(a[10] ?? 0, -24, 24),
         });
+      } else if (a[0] === "processor" && a.length === 4) {
+        check(
+          ["limiter", "gain"].includes(a[1]) && (t.inserts?.length ?? 0) < 16,
+        );
+        (t.inserts ??= []).push({
+          native: true,
+          plugin: a[1],
+          state: num(a[2], -48, a[1] === "gain" ? 18 : 0),
+          bypass: !!num(a[3], 0, 1),
+          row,
+        });
       } else if (a[0] === "insert" && a.length === 4) {
         const plugin = decodeURIComponent(a[1]);
         check(

@@ -12,7 +12,7 @@ try {
     if ($Plugins) { $cases += @("studio","integrity") }
     if ($Fixtures) {
         $cases += @("fixtures","meters","musicxml","production")
-        if ($Plugins) { $cases += "instruments" }
+        if ($Plugins) { $cases += @("instruments","latency") }
     }
     foreach ($case in $cases) {
         Write-Host "Running $case"
