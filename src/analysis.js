@@ -1,5 +1,9 @@
 // Background feature extraction. Input PCM remains on this machine.
-self.onmessage = ({ data: { left, right } }) => {
+self.onmessage = ({ data: { left, right, harmony } }) => {
+  if (harmony) {
+    self.postMessage(estimateHarmony(left, right, harmony));
+    return;
+  }
   const hop = 441,
     blocks = Math.ceil(left.length / hop),
     energy = new Float32Array(blocks);
@@ -79,3 +83,70 @@ self.onmessage = ({ data: { left, right } }) => {
     envelope: Array.from(envelope),
   });
 };
+
+// Downsampled, windowed Goertzel measurements aggregated into pitch classes.
+function estimateHarmony(left, right, { bar, offset }) {
+  const names = "C C# D D# E F F# G G# A A# B".split(" ");
+  const bins = Array.from(
+    { length: 48 },
+    (_, i) =>
+      2 * Math.cos((2 * Math.PI * 440 * 2 ** ((i + 36 - 69) / 12)) / 11025),
+  );
+  const groups = [];
+  for (let pos = offset; pos < left.length && groups.length < 256; pos += bar) {
+    const width = Math.min(left.length - pos, bar),
+      n = Math.min(4096, Math.floor(width / 4)),
+      power = new Float64Array(12);
+    if (n < 512) break;
+    const data = new Float64Array(n);
+    for (const center of [0.2, 0.5, 0.8]) {
+      let start = Math.floor(pos + center * (width - n * 4));
+      for (let j = 0; j < n; j++) {
+        const k = start + 4 * j;
+        data[j] =
+          ((left[k] +
+            left[k + 1] +
+            left[k + 2] +
+            left[k + 3] +
+            right[k] +
+            right[k + 1] +
+            right[k + 2] +
+            right[k + 3]) *
+            (1 - Math.cos((2 * Math.PI * j) / n))) /
+          16;
+      }
+      for (let i = 0; i < bins.length; i++) {
+        let a = 0,
+          b = 0;
+        const coeff = bins[i];
+        for (let j = 0; j < n; j++) {
+          let v = data[j] + coeff * a - b;
+          b = a;
+          a = v;
+        }
+        power[i % 12] += Math.sqrt(Math.max(0, a * a + b * b - coeff * a * b));
+      }
+    }
+    let best = 0,
+      second = 0,
+      symbol = "N.C.";
+    const sum = power.reduce((a, b) => a + b, 0);
+    for (let k = 0; k < 12; k++)
+      for (const third of [3, 4]) {
+        const score =
+          (power[k] + power[(k + third) % 12] + power[(k + 7) % 12]) /
+          (sum + 1e-9);
+        if (score > best) {
+          second = best;
+          best = score;
+          symbol = names[k] + (third === 3 ? "m" : "");
+        } else second = Math.max(second, score);
+      }
+    groups.push({
+      start: Math.floor(pos),
+      symbol: sum < 0.01 || best < 0.36 ? "N.C." : symbol,
+      margin: best - second,
+    });
+  }
+  return groups;
+}
