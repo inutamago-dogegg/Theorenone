@@ -13,7 +13,14 @@ const {chromium}=require("playwright"),path=require("node:path"),assert=require(
    const excerpt=events.filter(n=>n.start<first+1920).map(n=>({...n,start:n.start-first,track:0}))
    const loaded=await plugin({plugin:"Vital.vst3",action:"probe"})
    const v={state:loaded.id,plugin:"Vital.vst3",freeze:"-"}
-   const info=await plugin({action:'parameters',plugin:v.plugin,state:v.state});
+   const test=blank.replace('mix 80','vst Vital.vst3 '+v.state+' -\n  mix 80')
+const packed=await pack(parse(test),true)
+const restored=parse(await unpack(packed)).tracks[0].vst
+if(restored.state===v.state||enabledStates.has(stateKey(restored)))throw Error("import must isolate state")
+const original=await request("voice-state/"+v.state,{})
+if(await contentId(original)!==await contentId(await request("voice-state/"+restored.state,{})))throw Error("state mismatch")
+v.state=restored.state
+const info=await plugin({action:'parameters',plugin:v.plugin,state:v.state});
    const param=info.result.controls.find(item=>item.key==='volume')??info.result.controls[0];
    v.parameters=[{id:v.plugin,param:param.key,tick:480,value:0}];
    const score={...model.plan,notes:excerpt,instruments:[v]}
