@@ -1,4 +1,4 @@
-const $ = (id) => document.getElementById(id),
+const $ = (id) => document.getElementById(id) ?? detachedElement(id),
   click = (id, fn) => ($(id).onclick = fn);
 const msg = logStatus;
 let onlyHere = false;

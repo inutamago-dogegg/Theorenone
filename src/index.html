@@ -731,6 +731,15 @@
       display: block;
       margin: 12px 0;
     }
+    body.withDock:not(:has(dialog.docked[open])) > section,
+    body.withDock:not(:has(dialog.docked[open])) .tools {
+      margin-inline: 0;
+    }
+    .splitDock:not(:has(#editor[open])) #studio.docked,
+    .splitDock:not(:has(#studio[open])) #editor.docked {
+      top: 108px;
+      bottom: 30px;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>
@@ -875,6 +884,8 @@
     <p>選択すると画面全体でプレビューします。</p>
     <button id="applyTheme" class="hot">適用</button
     ><button id="cancelTheme">キャンセル</button
+    ><button id="recoverPanels">別窓を回収</button
+    ><button id="resetLayout">配置を初期化</button
     ><button id="resetTheme">既定に戻す</button>
   </dialog>
   <dialog id="editor">
