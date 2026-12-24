@@ -2,7 +2,7 @@ use std::{
     collections::HashMap,
     fs,
     io::{Read, Write},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{
         Arc, LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -37,7 +37,7 @@ pub fn handle(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     result
 }
 fn run(data: &[u8], dest: &std::path::Path, cancelled: &AtomicBool) -> Result<Vec<u8>, String> {
-    let mut child = Command::new(crate::library::worker_python()?)
+    let mut child = crate::worker_command(crate::library::worker_python()?)
         .args(["-I", "-X", "utf8", "-c", include_str!("separate.py")])
         .arg(dest)
         .stdin(Stdio::piped())

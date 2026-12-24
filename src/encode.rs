@@ -1,7 +1,4 @@
-use std::{
-    io::Write,
-    process::{Command, Stdio},
-};
+use std::{io::Write, process::Stdio};
 pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
     if pcm.get(..4) != Some(b"RIFF") || pcm.get(8..12) != Some(b"WAVE") {
         return Err("WAV の形式ではありません".into());
@@ -14,7 +11,7 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
         "aac" | "m4a" => "aac",
         _ => return Err("未対応の形式です".into()),
     };
-    let mut child = Command::new("ffmpeg.exe")
+    let mut child = crate::worker_command("ffmpeg.exe")
         .args([
             "-v",
             "error",

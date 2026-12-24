@@ -1,5 +1,5 @@
 use crate::{library, media::Region};
-use std::{fs, path::PathBuf, process::Command};
+use std::{fs, path::PathBuf};
 
 // Assets are immutable. Keep the original ID in the score and in portable packages.
 pub fn prepare(r: &Region) -> Result<(PathBuf, u32, u32), String> {
@@ -27,7 +27,7 @@ pub fn prepare(r: &Region) -> Result<(PathBuf, u32, u32), String> {
             length,
             length
         );
-        let result = Command::new("ffmpeg.exe")
+        let result = crate::worker_command("ffmpeg.exe")
             .args([
                 "-nostdin",
                 "-v",
