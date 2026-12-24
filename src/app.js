@@ -123,6 +123,7 @@ click("accept", () => finish(true));
 click("cancel", () => finish(false));
 click("recovery", recoveryPanel);
 click("library", referencePanel);
+click("structure", structurePanel);
 click("control", controlPanel);
 function setSong(text, name) {
   try {
@@ -408,7 +409,12 @@ function clock() {
   if (playing) {
     for (let [id, x, offset] of [
       ["timeline", 275 + (tick / model.bar) * 90, 275],
-      ["roll", 54 + ((tick - p.start) / 960) * zoom, 54],
+      [
+        "roll",
+        54 +
+          ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom,
+        54,
+      ],
     ]) {
       let el = $(id);
       if (
@@ -426,7 +432,10 @@ function clock() {
     "." +
     pad(tick % (3840 / model.plan.denominator), 3);
   $("songHead").style.left = 275 + (tick / model.bar) * 90 + "px";
-  $("partHead").style.left = 54 + ((tick - p.start) / 960) * zoom + "px";
+  $("partHead").style.left =
+    54 +
+    ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom +
+    "px";
   $("partHead").hidden = tick < p.start || tick >= p.stop;
   requestAnimationFrame(clock);
 }
@@ -494,6 +503,7 @@ function draw() {
     "</div>";
   arr.innerHTML =
     ruler(bars, 275, 90, 1) +
+    arrangementLane(model) +
     tracks
       .map(
         (t, i) =>
@@ -518,7 +528,7 @@ function draw() {
                 '" style="left:' +
                 (275 + (q.start / bar) * 90) +
                 "px;width:" +
-                (q.clip.bars * 90 - 2) +
+                Math.max(2, ((q.stop - q.start) / bar) * 90 - 2) +
                 'px">' +
                 q.name +
                 q.clip.notes
@@ -603,7 +613,7 @@ function inspect() {
       )
       .join("") +
     '<hr><small>CLIP</small><div class="panel">開始<input type="number" id="bar" value="' +
-    p.bar +
+    Math.floor(p.bar) +
     '">長さ<input type="number" id="bars" value="' +
     c.bars +
     '">小節</div>' +
@@ -648,7 +658,7 @@ function unique() {
 for (let id of ["add", "copy", "link"])
   click(id, () => {
     let name = id === "link" ? c.name : unique(),
-      at = Math.max(...tr.places.map((q) => q.bar + q.clip.bars)),
+      at = Math.max(...tr.places.map((q) => Math.ceil(q.stop / model.bar) + 1)),
       j = tr.places.length;
     if (
       edit((lines) => {
@@ -798,7 +808,10 @@ function piano(ruler) {
       s = step(),
       max = c.bars * model.bar;
     if (e.target.closest(".ruler"))
-      return seek(p.start + clamp(Math.round(x / unit / s) * s, 0, max));
+      return seek(
+        p.start +
+          Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
+      );
     if (e.target.closest(".key")) return preview(pitch);
     if (showA) return;
     let el = e.target.closest(".note");

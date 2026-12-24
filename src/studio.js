@@ -255,7 +255,7 @@ function renderPanel() {
  <p>ステレオ 44.1 kHz / 16 bit　終端サンプルは含みません。</p>
  <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップの区間</button>
  <p>開始 <input style="width:130px" type="number" id="fromFrame"> 終端 <input style="width:130px" type="number" id="toFrame"></p>
- <select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
+ <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
  <button id="bounce" class="hot">WAV ↓</button> <button id="markers">マーカー JSON ↓</button>`,
   );
   model.tracks.forEach((t, i) => $("stem").add(new Option(t.name, i)));
@@ -267,6 +267,20 @@ function renderPanel() {
   click("before", () => range(0, p.start));
   click("during", () => range(p.start, p.stop));
   range(p.start, p.stop);
+  const choices = [
+    ...model.arrangement.sections.map((s) => ({
+      name: s.name,
+      start: s.at * model.bar,
+      stop: (s.at + s.bars) * model.bar,
+    })),
+    ...model.arrangement.regions,
+  ];
+  for (let r of choices) $("regionSelect").add(new Option(r.name));
+  $("regionSelect").onchange = () => {
+    let r = choices[$("regionSelect").selectedIndex - 1];
+    if (r) range(r.start, r.stop);
+  };
+
   const bounds = () => [+$("fromFrame").value, +$("toFrame").value];
   click("markers", () => {
     let [start, end] = bounds();
@@ -274,6 +288,10 @@ function renderPanel() {
       JSON.stringify(
         {
           sampleRate: 44100,
+          markers: model.arrangement.markers.map((m) => ({
+            name: m.name,
+            frame: frame(m.tick),
+          })),
           start,
           end,
           tempos: plan.tempos,
@@ -548,5 +566,131 @@ function drawLevels() {
     let db = 20 * Math.log10(Math.max(0.001, peak));
     meter.value = db;
     meter.title = db.toFixed(1) + " dBFS";
+  }
+}
+function arrangementLane(song) {
+  const { arrangement: a, bar } = song;
+  if (!a.sections.length && !song.progressions.length) return "";
+  const paint = (text, start, len) =>
+    '<span style="position:absolute;overflow:hidden;white-space:nowrap;padding:3px 5px;left:' +
+    (275 + start * 90) +
+    "px;width:" +
+    len * 90 +
+    'px;height:23px;border-left:2px solid #ad3a27">' +
+    text +
+    "</span>";
+  let sections = a.sections.map((s) => paint(s.name, s.at, s.bars)).join("");
+  let rows = song.progressions
+    .map(
+      (g) =>
+        '<div style="position:relative;height:23px;background:#e9ddc4"><b style="padding:5px">' +
+        g.name +
+        "</b>" +
+        g.events
+          .map((e) => paint(e.symbol, e.start / bar, e.len / bar))
+          .join("") +
+        "</div>",
+    )
+    .join("");
+  return (
+    '<div style="position:relative;height:23px;background:#bcb7ac"><b style="padding:5px">SECTIONS</b>' +
+    sections +
+    "</div>" +
+    rows
+  );
+}
+function structurePanel() {
+  const a = model.arrangement;
+  panel(
+    "構成と配置　/　" + tr.name,
+    `
+ <p>セクションを並べ替えると、名前で指定した配置が追従します。絶対小節の配置は元の位置を保ちます。</p>
+ <div id="sectionList"></div>
+ <div class="panel"><input id="newName" placeholder="section" size="14"><input type="number" id="newLength" min="1" value="4"> 小節<button id="createSection">末尾に追加</button></div>
+ <hr><div class="panel">選択中の配置　<select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>
+ <div class="panel">マーカー <input id="markerName" size="12"><select id="markerEdge"><option value="">区間頭</option><option value=".end">区間末尾</option></select> <button id="mark">追加</button></div>
+ <p id="marks"></p>`,
+  );
+  let apply = (fn) => {
+    if (edit(fn)) structurePanel();
+    else notice($("status").textContent);
+  };
+  a.sections.forEach((s, i) => {
+    $("anchor").add(new Option(s.name, s.name, false, p.section === s.name));
+    let row = document.createElement("div");
+    row.className = "panel";
+    row.append(s.at + 1 + " 小節目　" + s.name + "　");
+    let length = document.createElement("input");
+    length.type = "number";
+    length.min = 1;
+    length.value = s.bars;
+    row.append(length);
+    for (let op of ["長さを変更", "↑", "↓", "削除"]) {
+      let btn = document.createElement("button");
+      btn.textContent = op;
+      let dest = a.sections[i + (op === "↑" ? -1 : 1)];
+      btn.disabled = (op === "↑" || op === "↓") && !dest;
+      btn.onclick = () =>
+        apply((lines) => {
+          if (op === "削除") lines.splice(s.row, 1);
+          else if (op === "長さを変更")
+            patch(
+              lines,
+              s.row,
+              "section " + s.name + " " + length.value + "bars",
+            );
+          else
+            [lines[s.row], lines[dest.row]] = [lines[dest.row], lines[s.row]];
+        });
+      row.append(btn);
+    }
+    $("sectionList").append(row);
+  });
+  $("fit").value = p.fill ?? "none";
+  $("attach").disabled = $("mark").disabled = !a.sections.length;
+  click("attach", () =>
+    apply((l) =>
+      patch(
+        l,
+        p.row,
+        "at " +
+          $("anchor").value +
+          " use " +
+          c.name +
+          " fill=" +
+          $("fit").value,
+      ),
+    ),
+  );
+  click("createSection", () => {
+    let name = $("newName").value;
+    if (!/^\w+$/.test(name))
+      return notice("名前は英数字と _ を使用してください");
+    let line = "  section " + name + " " + $("newLength").value + "bars";
+    apply((l) => {
+      if (a.end == null) l.push("arrangement {", line, "}");
+      else l.splice(a.end, 0, line);
+    });
+  });
+  click("mark", () => {
+    let name = $("markerName").value;
+    if (!/^\w+$/.test(name))
+      return notice("名前は英数字と _ を使用してください");
+    apply((l) =>
+      l.splice(
+        a.end,
+        0,
+        "  marker " + name + " at " + $("anchor").value + $("markerEdge").value,
+      ),
+    );
+  });
+  for (let m of a.markers) {
+    let b = document.createElement("button");
+    b.textContent = m.name + "　" + (m.tick / model.bar + 1) + " 小節目";
+    b.onclick = () => {
+      seek(m.tick);
+      $("studio").close();
+    };
+    $("marks").append(b);
   }
 }
