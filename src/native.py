@@ -19,13 +19,22 @@ def devices(sd):
     return result
 
 
+def available_plugins(pb):
+    found = {Path(p).name: p for p in pb.VST3Plugin.installed_plugins}
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        folder = Path(local) / "Programs" / "Common" / "VST3"
+        for path in sorted(folder.glob("*.vst3")):
+            found.setdefault(path.name, str(path))
+    return found
+
 def instrument(config):
     import pedalboard as pb
     state=config["state"]
     if not re.fullmatch("[0-9a-f]{32}",state):
         raise ValueError("Invalid instrument state")
     path=Path(sys.argv[1])/state
-    files={Path(p).name:p for p in pb.VST3Plugin.installed_plugins}
+    files=available_plugins(pb)
     inst=pb.load_plugin(files[config["plugin"]])
     if not inst.is_instrument or json.loads(path.with_suffix(".json").read_text(encoding="utf8"))["name"]!=inst.name:
         raise ValueError("Instrument mismatch")

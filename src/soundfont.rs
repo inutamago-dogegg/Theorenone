@@ -18,6 +18,36 @@ struct Job {
     notes: Vec<Note>,
 }
 pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    if bytes == br#"{"catalog":true}"# {
+        let root = library::root();
+        std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+        let mut banks = Vec::new();
+        for entry in std::fs::read_dir(&root)
+            .map_err(|e| e.to_string())?
+            .flatten()
+        {
+            let file = entry.file_name();
+            let Some(id) = file.to_str().and_then(|s| s.strip_suffix(".bank.json")) else {
+                continue;
+            };
+            if id.len() != 32
+                || !id.bytes().all(|b| b.is_ascii_hexdigit())
+                || !root.join(format!("{id}.sf2")).is_file()
+            {
+                continue;
+            }
+            let Ok(data) = std::fs::read(entry.path()) else {
+                continue;
+            };
+            if let Ok(bank) = serde_json::from_slice::<serde_json::Value>(&data)
+                && bank["id"] == id
+                && bank["presets"].is_array()
+            {
+                banks.push(bank)
+            }
+        }
+        return serde_json::to_vec(&banks).map_err(|e| e.to_string());
+    }
     if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"sfbk") {
         let sf = SoundFont::new(&mut Cursor::new(bytes)).map_err(|e| e.to_string())?;
         let presets:Vec<_>=sf.get_presets().iter().map(|p|json!({"name":p.get_name(),"bank":p.get_bank_number(),"program":p.get_patch_number()})).collect();
@@ -25,7 +55,12 @@ pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
         std::fs::create_dir_all(library::root()).map_err(|e| e.to_string())?;
         std::fs::write(library::root().join(format!("{id}.sf2")), bytes)
             .map_err(|e| e.to_string())?;
-        return Ok(json!({"id":id,"presets":presets}).to_string().into_bytes());
+        let info = json!({"id":id,"name":sf.get_info().get_bank_name(),"presets":presets})
+            .to_string()
+            .into_bytes();
+        std::fs::write(library::root().join(format!("{id}.bank.json")), &info)
+            .map_err(|e| e.to_string())?;
+        return Ok(info);
     }
     let job: Job =
         serde_json::from_slice(bytes).map_err(|_| "SF2 ファイルまたは設定を確認してください")?;
