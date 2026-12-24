@@ -611,8 +611,16 @@ function parse(source) {
             (place.overrides ??= []).push(token.slice(9));
             continue;
           }
+          if (/^groove=-?\d{1,3}(,-?\d{1,3}){0,95}$/.test(token)) {
+            check(!place.groove);
+            place.groove = token
+              .slice(7)
+              .split(",")
+              .map((x) => num(x, -120, 120));
+            continue;
+          }
           const pair =
-            /^(transpose|velocity|scale|quantize|invert|reverse|swing|timing|strength|duration|seed)=(-?\d+)$/.exec(
+            /^(blend|transpose|velocity|scale|quantize|invert|reverse|swing|timing|strength|duration|seed)=(-?\d+)$/.exec(
               token,
             );
           check(pair, "配置の設定を確認してください　" + token);
@@ -623,6 +631,7 @@ function parse(source) {
             velocity: [1, 400],
             scale: [1, 800],
             quantize: [0, 3840],
+            blend: [0, 100],
             swing: [25, 75],
             timing: [0, 500],
             strength: [0, 126],
