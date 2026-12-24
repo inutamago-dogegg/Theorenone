@@ -162,7 +162,7 @@ click("library", referencePanel);
 click("steps", stepPanel);
 click("structure", structurePanel);
 click("control", controlPanel);
-function setSong(text, name) {
+function setSong(text, name, mixAudio = null) {
   if (original !== null)
     return msg("比較案を採用または取り消してから別の曲を開いてください");
   try {
@@ -172,6 +172,7 @@ function setSong(text, name) {
     return;
   }
   stop();
+  packageAudio = mixAudio;
   token = null;
   enabledStates.clear();
   onlyHere = false;
@@ -252,7 +253,14 @@ async function openProjectFile(f) {
       );
       return;
     }
-    if (/\.theopack$/i.test(f.name)) return setSong(await unpack(f), name);
+    if (/\.theopack$/i.test(f.name)) {
+      const archive = {};
+      const score = await unpack(f, archive);
+      setSong(score, name, archive.audio);
+      if (archive.audio && original === null)
+        msg("プロジェクト・復旧から同梱ミックスを試聴できます");
+      return;
+    }
     if (!/\.midi?$/i.test(f.name)) return setSong(await f.text(), name);
     let res = await fetch("/import", {
       method: "POST",
@@ -905,6 +913,37 @@ function inspect() {
         });
       };
       local.after(promote);
+      const orphans = c.notes.filter((n) => n.orphaned);
+      if (orphans.length) {
+        const warning = document.createElement("div"),
+          detach = document.createElement("button");
+        warning.id = "lostLinks";
+        warning.textContent =
+          "共有元の音符が見つかりません。個別の音符として保持中　" +
+          orphans
+            .slice(0, 8)
+            .map((n) => label(n.pitch) + " @" + n.start)
+            .join("、") +
+          "（" +
+          orphans.length +
+          "音）";
+        detach.textContent = "この配置に固定";
+        detach.title = "共有元に同じ音が戻っても、この音は独立したままにします";
+        detach.onclick = () => {
+          const lost = new Set(orphans.map((n) => n.localKey)),
+            taken = new Set(p.overrides.map((v) => v.split("=")[0]));
+          let counter = 0;
+          const overrides = p.overrides.map((v) => {
+            const [id, body] = v.split("=");
+            if (!lost.has(id)) return v;
+            while (taken.has("extra" + counter)) counter++;
+            return "extra" + counter++ + "=" + body;
+          });
+          replace(p.row, placeText({ ...p, overrides }, p.bar));
+        };
+        warning.append(detach);
+        promote.after(warning);
+      }
     }
   }
   click("metaEdit", metaPanel);

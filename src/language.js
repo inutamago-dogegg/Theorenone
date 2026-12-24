@@ -513,6 +513,7 @@ function localNotes(place, check) {
       row: place.row,
       localKey: id,
       overridden: true,
+      orphaned: !map.has(id) && !id.startsWith("extra"),
     });
   }
   return { ...original, notes: [...map.values()] };
