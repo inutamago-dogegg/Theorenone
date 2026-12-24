@@ -1,3 +1,4 @@
+let approvalEpoch = 0;
 let revision = crypto.randomUUID(),
   token = null,
   automatic = false,
@@ -144,8 +145,11 @@ function controlPanel() {
     : "承認あり → 承認なし";
   click("mode", () => {
     automatic = !automatic;
+    approvalEpoch++;
     controlLabel();
-    controlPanel();
+    $("mode").textContent = automatic
+      ? "承認なし → 承認あり"
+      : "承認あり → 承認なし";
   });
   $("bridge").textContent = token ? "切断" : "CLI / MCP を接続";
   $("token").textContent = token ?? "";
