@@ -277,7 +277,7 @@ function parse(source) {
               : num(a[2], 0, a[0] === "level" ? 200 : 100) / 100,
           curve: num(a[3], 0, 2),
         });
-      } else if (a[0] === "region" && [5, 8].includes(a.length)) {
+      } else if (a[0] === "region" && [5, 8, 11].includes(a.length)) {
         check(/^[a-f0-9]{32}$/.test(a[1]));
         (t.regions ??= []).push({
           row,
@@ -288,6 +288,9 @@ function parse(source) {
           fade_in: num(a[5] ?? 0, 0, 39690000),
           fade_out: num(a[6] ?? 0, 0, 39690000),
           reverse: !!num(a[7] ?? 0, 0, 1),
+          clip_gain: num(a[8] ?? 100, 0, 10000),
+          stretch: num(a[9] ?? 100, 25, 400),
+          shift: num(a[10] ?? 0, -24, 24),
         });
       } else if (a[0] === "vst" && a.length === 4) {
         check(!t.vst && /^[a-f0-9]{32}$/.test(a[2]));
@@ -410,7 +413,12 @@ function parse(source) {
       let tm = timeline({ bpm, tempos });
       end = Math.max(
         end,
-        Math.ceil(tm.tick(tm.seconds(r.start) + r.length / 44100)),
+        Math.ceil(
+          tm.tick(
+            tm.seconds(r.start) +
+              Math.round((r.length * r.stretch) / 100) / 44100,
+          ),
+        ),
       );
       if (!tr.mute && (!solo || tr.solo))
         regions.push({ ...r, track, gain: tr.gain / 100, pan: tr.pan / 100 });

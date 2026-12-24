@@ -68,6 +68,9 @@ function regionText(r) {
     r.fade_in,
     r.fade_out,
     +r.reverse,
+    r.clip_gain ?? 100,
+    r.stretch ?? 100,
+    r.shift ?? 0,
   ].join(" ");
 }
 function soundPanel() {
@@ -78,7 +81,7 @@ function soundPanel() {
  <h3>VST3 楽器</h3><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="unfreeze">内蔵音源に戻す</button>
  <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><small>レンダー中は保存した音声を再生します。音符やテンポの変更後は再レンダーしてください。</small>
  <hr><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
- <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）</p>
+ <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
  <div id="regions"></div>`,
   );
   const target = tr,
@@ -359,6 +362,9 @@ function soundPanel() {
       "fade_in",
       "fade_out",
       "reverse",
+      "clip_gain",
+      "stretch",
+      "shift",
     ].map((k) => {
       let input = document.createElement("input");
       input.type = "number";
@@ -384,6 +390,9 @@ function soundPanel() {
                 fade_in: controls[3].value,
                 fade_out: controls[4].value,
                 reverse: controls[5].value,
+                clip_gain: controls[6].value,
+                stretch: controls[7].value,
+                shift: controls[8].value,
               }),
         );
         soundPanel();
@@ -391,6 +400,7 @@ function soundPanel() {
       btn.disabled = tr.vst?.freeze === r.id;
       div.append(btn);
     }
+    if (tr.vst?.freeze !== r.id) regionTools(div, r, current);
     $("regions").append(div);
   }
 }
@@ -1000,4 +1010,97 @@ function structurePanel() {
     };
     $("marks").append(b);
   }
+}
+
+function regionTools(div, r, current) {
+  function action(title, fn) {
+    let b = document.createElement("button");
+    b.textContent = title;
+    b.onclick = async () => {
+      try {
+        current();
+        await fn();
+      } catch (e) {
+        notice(e.message);
+      }
+    };
+    div.append(b);
+  }
+  const tm = timeline(model.plan);
+  const sample = (t) => Math.floor(tm.seconds(t) * 44100);
+  const start = sample(r.start),
+    end = start + Math.round((r.length * r.stretch) / 100);
+  action("ピーク正規化", async () => {
+    const pcm = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+      await request("asset/" + r.id, {}),
+    );
+    current();
+    let peak = 0;
+    for (let ch = 0; ch < pcm.numberOfChannels; ch++) {
+      const data = pcm.getChannelData(ch);
+      for (
+        let i = r.offset;
+        i < Math.min(data.length, r.offset + r.length);
+        i++
+      )
+        peak = Math.max(peak, Math.abs(data[i]));
+    }
+    if (!peak) throw Error("無音の範囲です");
+    if (
+      replace(
+        r.row,
+        regionText({
+          ...r,
+          clip_gain: Math.min(10000, Math.floor(89.125 / peak)),
+        }),
+      )
+    )
+      soundPanel();
+  });
+  action("再生位置で分割", () => {
+    const at = Math.floor(tick),
+      cut = Math.round(((sample(at) - start) * 100) / r.stretch);
+    if (cut <= 0 || cut >= r.length)
+      throw Error("素材の内側に再生位置を移動してください");
+    if (sample(at) - start < r.fade_in || end - sample(at) < r.fade_out)
+      throw Error("フェードの外側で分割してください");
+    const left = {
+      ...r,
+      length: cut,
+      offset: r.offset + (r.reverse ? r.length - cut : 0),
+      fade_out: 0,
+    };
+    const right = {
+      ...r,
+      start: at,
+      length: r.length - cut,
+      offset: r.offset + (r.reverse ? 0 : cut),
+      fade_in: 0,
+    };
+    if (
+      edit((lines) => {
+        patch(lines, r.row, regionText(left));
+        lines.splice(r.row + 1, 0, "  " + regionText(right));
+      })
+    )
+      soundPanel();
+  });
+  action("次とクロスフェード", () => {
+    const next = tr.regions
+      .filter((x) => x.start > r.start && x.id !== tr.vst?.freeze)
+      .sort((a, b) => a.start - b.start)[0];
+    const overlap = next ? end - sample(next.start) : 0;
+    if (
+      overlap <= 0 ||
+      overlap > Math.round((next.length * next.stretch) / 100)
+    )
+      throw Error("次の素材の先頭をこの素材の末尾に重ねてください");
+    if (
+      edit((lines) => {
+        patch(lines, r.row, regionText({ ...r, fade_out: overlap }));
+        patch(lines, next.row, regionText({ ...next, fade_in: overlap }));
+      })
+    )
+      soundPanel();
+  });
 }

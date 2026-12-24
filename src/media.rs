@@ -1,10 +1,18 @@
-use super::library;
+fn hundred() -> u16 {
+    100
+}
 use serde::Deserialize;
 use std::{fs::File, io::BufReader};
 
 #[derive(Deserialize)]
 pub struct Region {
     pub id: String,
+    #[serde(default = "hundred")]
+    pub stretch: u16,
+    #[serde(default)]
+    pub shift: i8,
+    #[serde(default = "hundred")]
+    clip_gain: u16,
     #[serde(default)]
     fade_in: u32,
     #[serde(default)]
@@ -20,7 +28,12 @@ pub struct Region {
 }
 impl Region {
     pub fn valid(&self) -> bool {
-        self.length <= 39690000
+        self.length > 0
+            && self.length <= 39690000
+            && (25..=400).contains(&self.stretch)
+            && self.shift.abs_diff(0) <= 24
+            && self.clip_gain <= 10000
+            && self.length as u64 * self.stretch as u64 <= 3969000000
             && self.offset <= 39690000
             && self.start <= 20000000
             && self.pan.abs() <= 1.
@@ -31,14 +44,15 @@ impl Region {
 }
 pub struct Stream<'a> {
     file: hound::WavReader<BufReader<File>>,
+    source_offset: u32,
     start: usize,
     end: usize,
     pub region: &'a Region,
 }
 impl<'a> Stream<'a> {
     pub fn open(region: &'a Region, start: usize, from: usize) -> Result<Self, String> {
-        let mut file = hound::WavReader::open(library::root().join(format!("{}.wav", region.id)))
-            .map_err(|_| {
+        let (path, source_offset, length) = crate::warp::prepare(region)?;
+        let mut file = hound::WavReader::open(path).map_err(|_| {
             format!(
                 "Track {} 素材を再指定してください",
                 region.track as usize + 1
@@ -48,16 +62,14 @@ impl<'a> Stream<'a> {
         if spec.sample_rate != 44100 || spec.channels != 2 || spec.bits_per_sample != 16 {
             return Err("素材形式を確認してください".into());
         }
-        let offset = region.offset as usize + from.saturating_sub(start);
-        let end = start
-            + region
-                .length
-                .min(file.duration().saturating_sub(region.offset)) as usize;
+        let offset = source_offset as usize + from.saturating_sub(start);
+        let end = start + length.min(file.duration().saturating_sub(source_offset)) as usize;
         if end > from {
             file.seek(offset as u32).map_err(|e| e.to_string())?
         }
         Ok(Self {
             file,
+            source_offset,
             start,
             end,
             region,
@@ -71,7 +83,7 @@ impl<'a> Stream<'a> {
         }
         if self.region.reverse {
             self.file
-                .seek(self.region.offset + (self.end - to) as u32)
+                .seek(self.source_offset + (self.end - to) as u32)
                 .map_err(|e| e.to_string())?
         }
         let mut input = self.file.samples::<i16>();
@@ -101,7 +113,11 @@ impl<'a> Stream<'a> {
                     .next()
                     .ok_or("素材が途中で切れています")?
                     .map_err(|e| e.to_string())?;
-                *value += sample as f32 / 32768. * fade * self.region.gain * (1. + pan).sqrt();
+                *value += sample as f32 / 32768.
+                    * fade
+                    * (self.region.clip_gain as f32 / 100.)
+                    * self.region.gain
+                    * (1. + pan).sqrt();
             }
         }
         Ok(())
