@@ -433,14 +433,16 @@ async function start() {
   let cursor = origin,
     when;
   try {
-    const prepared = await prepareInstruments(plan);
+    const prepared = await prepareInstruments(safeAudioPlan(plan));
+    const strips = preOutputMeters.get(prepared);
     while (playing && ticket === generation) {
       if (when > ctx.currentTime + 1) {
         await new Promise((r) => setTimeout(r, 60));
         continue;
       }
       let to = Math.min(hi, Math.round(speed.tick(speed.seconds(cursor) + 2)));
-      const packet = await request("audio/" + cursor + "/" + to + "/levels", {
+      const path = "audio/" + cursor + "/" + to;
+      const audioJob = request(path + (strips ? "" : "/levels"), {
         ...prepared,
         notes: prepared.notes.filter(
           (n) =>
@@ -452,12 +454,17 @@ async function start() {
                   : cursor)),
         ),
       });
+      const [packet, audio] = await Promise.all(
+        strips
+          ? [request(path + "/levels", strips), audioJob]
+          : [audioJob, null],
+      );
       if (ticket !== generation) return;
       const offset = 4 + new DataView(packet).getUint32(0, true);
       const peaks = JSON.parse(
         new TextDecoder().decode(new Uint8Array(packet, 4, offset - 4)),
       );
-      const buffer = await ctx.decodeAudioData(packet.slice(offset));
+      const buffer = await ctx.decodeAudioData(audio ?? packet.slice(offset));
       if (ticket !== generation) return;
       let node = ctx.createBufferSource();
       node.buffer = buffer;

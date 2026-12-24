@@ -8,6 +8,7 @@ function stateKey(v) {
 function enableInstrument(v) {
   enabledStates.add(stateKey(v));
 }
+const preOutputMeters = new WeakMap();
 async function prepareInstruments(plan) {
   const prepared = await renderVoices(plan);
 
@@ -25,6 +26,7 @@ async function prepareInstruments(plan) {
     outputFx: {},
     notes: mixed.notes.filter((n) => !n.frozen),
   };
+  const metered = input;
   const groups = new Map(active);
   const master = groups.get(0);
   groups.delete(0);
@@ -82,6 +84,7 @@ async function prepareInstruments(plan) {
       zones: [],
       regions: [await renderFx(input, master, 0)],
     };
+  preOutputMeters.set(input, metered);
   return input;
 }
 async function renderVoices(plan) {
