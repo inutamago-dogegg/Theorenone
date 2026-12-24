@@ -45,3 +45,8 @@ changes は元の版を基準とする1〜500件の配列。各要素は1始ま�
 
 `inspect.scope.noteField` は velocity、pitch、length、start のいずれかです。時刻範囲は `range` の tick で、開始を含み終了を含みません。独立した音符行の指定項目に限って更新できます。共有配置も検査します。
 
+
+### 外部音源のフリーズ
+
+`freeze` と `unfreeze` は `base` に inspect で取得した revision、`track` に対象のトラック名を指定します。`preview: true` で比較を要求できます。freeze はすでに有効化された外部音源を対象にジョブを開始します。`freeze_status` で直近の id、state、完了後の pending、失敗時の error を読み取れます。処理中に基準版やセッションが変われば破棄します。処理中に承認設定が変われば比較案に留めます。unfreeze は元の設定を維持して保存音声を外します。新しいセッションでの外部音源の有効化は画面で行います。
+

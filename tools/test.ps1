@@ -8,7 +8,7 @@ try {
     if ($LASTEXITCODE) { throw "Rust tests failed" }
     cargo clippy --locked -- -D warnings
     if ($LASTEXITCODE) { throw "Clippy failed" }
-    $cases = @("model","editor","chord-edit","source-tools","control","routing","automation","inserts","insert-ui","palette","preview","monitor","regions","functions","recovery","commands","devices","exchange","preferences","overrides","rates","review","variants","selection","time","approval","layout","dock-modes","popout","themes","perf")
+    $cases = @("model","editor","chord-edit","source-tools","control","freeze","routing","automation","inserts","insert-ui","palette","preview","monitor","regions","functions","recovery","commands","devices","exchange","preferences","overrides","rates","review","variants","selection","time","approval","layout","dock-modes","popout","themes","perf")
     if ($Plugins) { $cases += @("studio","integrity") }
     if ($Fixtures) {
         $cases += @("fixtures","sampler-play","timbre","reference-formats","soundfont","comparison","meters","musicxml","production")
