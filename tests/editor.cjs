@@ -36,10 +36,14 @@ const { chromium } = require("playwright"),
       [0, 240],
       [15360, 720],
     ]);
+    await page.reload();
+    assert.equal(await page.evaluate(()=>showA && !automatic && !connected),true);
     await click("a");
     assert.equal((await state())[1][1], 240);
     await click("b");
+    assert.equal((await state())[1][1],720);
     await click("accept");
+    assert.equal(await page.evaluate(()=>localStorage.pendingComparison),undefined);
     await click("undo");
     assert.equal((await state())[1][1], 240);
     await click("redo");

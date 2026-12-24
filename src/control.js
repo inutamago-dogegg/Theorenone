@@ -170,6 +170,7 @@ function controlPanel() {
           update(next);
           review.active = active;
           review.expected = next;
+          persist();
         } catch (e) {
           input.checked = !input.checked;
           notice(e.message);
