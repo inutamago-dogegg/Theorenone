@@ -32,6 +32,9 @@ function parse(source) {
     bpm = 120,
     beats = 4,
     hasTempo = false,
+    beatUnit = "1/4",
+    displayBpm = 120,
+    initialUs = null,
     hasMeter = false,
     denominator = 4,
     tempos = [],
@@ -780,10 +783,23 @@ function parse(source) {
     } else if (a[0] === "midi_original" && a.length === 2) {
       check(!original);
       original = a[1];
-    } else if (a[0] === "tempo" && a.length === 2) {
+    } else if (a[0] === "tempo" && [2, 3].includes(a.length)) {
       check(!hasTempo);
       hasTempo = true;
-      bpm = num(a[1], 30, 300);
+
+      beatUnit = a[2] ?? "1/4";
+      check(
+        ["1/4", "1/8", "1/4."].includes(beatUnit),
+        "基準音価を確認してください",
+      );
+      displayBpm = Number(a[1]);
+      const quarter = (displayBpm * fraction(beatUnit)) / 960;
+      check(
+        Number.isFinite(quarter) && quarter >= 30 && quarter <= 300,
+        "四分音符換算で30〜300 BPMです",
+      );
+      bpm = Math.round(quarter);
+      if (quarter !== bpm) initialUs = Math.round(60000000 / quarter);
     } else if ((m = /^meter_at (\d+) (\d+)\/(2|4|8|16)$/.exec(line))) {
       let tick = num(m[1], 1, 20000000);
       check(
@@ -792,13 +808,24 @@ function parse(source) {
       );
       meterRows.push(row);
       meters.push([tick, num(m[2], 1, 12), Number(m[3])]);
-    } else if ((m = /^tempo_at (\d+) (\d+)(?: (linear|curve))?$/.exec(line))) {
+    } else if (
+      (m =
+        /^tempo_at (\d+) (\d+)(?: (linear|curve))?(?: (1\/4\.?|1\/8))?$/.exec(
+          line,
+        ))
+    ) {
       let tick = num(m[1], 0, 20000000);
       check(
         !tempos.length || tick > tempos.at(-1).tick,
         "テンポを時刻順に並べてください",
       );
-      tempos.push({ tick, us: num(m[2], 200000, 2000000), row, shape: m[3] });
+      tempos.push({
+        tick,
+        us: num(m[2], 200000, 2000000),
+        row,
+        shape: m[3],
+        unit: m[4] ?? "1/4",
+      });
     } else if ((m = /^meter (\d+)\/(2|4|8|16)$/.exec(line))) {
       denominator = Number(m[2]);
       check(!hasMeter);
@@ -841,7 +868,13 @@ function parse(source) {
     total = 0;
   const tempoPoints = tempos,
     grid = meterGrid(beats, denominator, meters);
-  tempos = renderTempoPoints(bpm, tempoPoints, check);
+  tempos = renderTempoPoints(
+    bpm,
+    initialUs && tempoPoints[0]?.tick !== 0
+      ? [{ tick: 0, us: initialUs }, ...tempoPoints]
+      : tempoPoints,
+    check,
+  );
   arrange(arrangement, bar, check, grid);
   end = grid.at(1 + arrangement.bars);
   for (let g of progressions) g.events = progression(g.text, key, "close", bar);
@@ -1079,6 +1112,8 @@ function parse(source) {
     tracks,
     tuning,
     tuningRow,
+    beatUnit,
+    displayBpm,
     controlRow,
     controllerRows,
     macros,
