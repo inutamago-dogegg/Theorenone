@@ -24,6 +24,8 @@ const voices = [
 function parse(source) {
   let lines = source.split("\n"),
     tracks = [],
+    globalClips = new Map(),
+    holdBlock = null,
     buses = new Map(),
     t,
     c,
@@ -76,7 +78,58 @@ function parse(source) {
     }
     let line = str.trim();
     if (!line) continue;
-    if (!t && !group && !pattern && !inArrangement && functions.consume(line))
+    if (holdBlock) {
+      if (line === "}") {
+        holdBlock.blockEnd = row;
+        holdBlock = null;
+      } else {
+        const h = /^override at (\d+):(\d+) \{ hold (\d+\/\d+\.?) \}$/.exec(
+          line,
+        );
+        check(h, "override at 小節:拍 { hold 音価 } を確認してください");
+        const at = (num(h[1], 1, 1024) - 1) * beats + num(h[2], 1, beats) - 1;
+        const len = fraction(h[3]);
+        check(Number.isInteger(len) && len > 0);
+        (holdBlock.holds ??= []).push({ at: (at * 3840) / denominator, len });
+      }
+      continue;
+    }
+    if (!t && !c && !group && !pattern && !inArrangement) {
+      const head = /^clip ([\wぁ-龥ー-]+) \{$/.exec(line);
+      if (head) {
+        check(!globalClips.has(head[1]), "共有クリップ名が重複しています");
+        c = {
+          name: head[1],
+          row,
+          notes: [],
+          sequences: {},
+          beat: 3840 / denominator,
+          shared: true,
+        };
+        globalClips.set(c.name, c);
+        continue;
+      }
+      const inline = /^chords (\w+) \{ (.+) \}$/.exec(line);
+      if (inline) {
+        check(!progressions.some((x) => x.name === inline[1]));
+        progressions.push({
+          name: inline[1],
+          row,
+          end: row,
+          inline: true,
+          text: inline[2],
+        });
+        continue;
+      }
+    }
+    if (
+      !t &&
+      !c &&
+      !group &&
+      !pattern &&
+      !inArrangement &&
+      functions.consume(line)
+    )
       continue;
     let a = line.split(/\s+/),
       m;
@@ -178,6 +231,15 @@ function parse(source) {
         check(c.bars <= 1024, "長さは1024小節以内です");
         c = null;
       } else {
+        if (t) {
+          for (const p of t.places)
+            if (
+              globalClips.has(p.name) &&
+              !t.clips.some((x) => x.name === p.name)
+            )
+              t.clips.push(globalClips.get(p.name));
+          t.voice ??= 0;
+        }
         if (t && t.clips.length === 1 && !t.places.length)
           t.places.push({ bar: 1, name: t.clips[0].name, row, implicit: true });
         if (t && t.mix == null)
@@ -288,6 +350,11 @@ function parse(source) {
         t.clips.push(c);
       } else if ((m = /^(?:at )?bar (\d+) use (\S+)(.*)$/.exec(line))) {
         let place = { bar: num(m[1], 1, 10000), name: m[2], row };
+        if (m[3].trim() === "{") {
+          t.places.push(place);
+          holdBlock = place;
+          continue;
+        }
         for (let token of m[3].trim().split(/\s+/).filter(Boolean)) {
           if (
             /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+)$/.test(
@@ -517,6 +584,8 @@ function parse(source) {
       !inArrangement &&
       !group &&
       !block &&
+      !holdBlock &&
+      !c &&
       !t &&
       tracks.length &&
       tracks.length <= 256 &&
@@ -611,6 +680,22 @@ function parse(source) {
       row = p.row;
       p.clip = tr.clips.find((x) => x.name === p.name);
       check(p.clip, "参照先がありません");
+      if (p.holds) {
+        for (const h of p.holds) {
+          const matches = p.clip.notes.filter((n) => n.start === h.at);
+          check(matches.length > 0, "指定した拍に音符がありません");
+          const ord = new Map();
+          for (const n of matches) {
+            const i = ord.get(n.pitch) ?? 0;
+            ord.set(n.pitch, i + 1);
+            (p.overrides ??= []).push(
+              [n.start, n.pitch, i].join(":") +
+                "=" +
+                [n.start, n.pitch, h.len, n.vel].join(":"),
+            );
+          }
+        }
+      }
       if (p.overrides) p.clip = localNotes(p, check);
       placement(p, arrangement.sections, bar, check, grid);
       end = Math.max(end, p.stop);
@@ -705,6 +790,17 @@ function patch(lines, row, value) {
   if (row === -1) {
     lines.unshift(value);
     return;
+  }
+  if (/^(?:at )?bar \d+ use \S+ \{/.test(lines[row]?.trim())) {
+    for (let i = row + 1; i < lines.length; i++) {
+      const part = lines[i].trim();
+      if (/^override at /.test(part))
+        lines[i] = lines[i].replace(/override at [^}]+}/, "");
+      if (part.startsWith("}")) {
+        lines[i] = lines[i].replace("}", "");
+        break;
+      }
+    }
   }
   let s = lines[row],
     match = s.match(/^(\s*)(.*?)(\s*(?:\/\/|\/\*).*)?$/);

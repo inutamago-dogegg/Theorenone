@@ -899,7 +899,11 @@ function inspect() {
   click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;
   $("voice").onchange = (e) =>
-    replace(tr.instrument, 'instrument "' + e.target.value + '"');
+    tr.instrument == null
+      ? edit((lines) =>
+          lines.splice(tr.end, 0, '  instrument "' + e.target.value + '"'),
+        )
+      : replace(tr.instrument, 'instrument "' + e.target.value + '"');
   $("rename").onchange = (e) =>
     edit((lines) => {
       patch(lines, tr.row, "track " + e.target.value + " {");
@@ -979,7 +983,9 @@ click("unlink", () => {
     });
   } else edit((lines) => fork(lines, p, unique()));
 });
-click("remove", () => edit((l) => l.splice(p.row, 1)));
+click("remove", () =>
+  edit((l) => l.splice(p.row, (p.blockEnd ?? p.row) - p.row + 1)),
+);
 
 $("meter").onchange = $("den").onchange = () =>
   replace(
