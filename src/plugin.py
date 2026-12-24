@@ -19,7 +19,8 @@ def available_plugins(pb):
     if local:
         folder = Path(local) / "Programs" / "Common" / "VST3"
         for path in sorted(folder.glob("*.vst3")):
-            found.setdefault(path.name, str(path))
+            module = path / "Contents" / "x86_64-win" / path.name
+            found.setdefault(path.name, str(module if module.is_file() else path))
     return found
 
 files = available_plugins(pb)

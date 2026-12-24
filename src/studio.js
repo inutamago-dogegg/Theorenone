@@ -184,6 +184,12 @@ async function insertAudioFiles(files) {
   if (!edit((l) => l.splice(target.end, 0, ...rows)))
     throw Error($("status").textContent);
 }
+async function soundBanks() {
+  const response = await request("sf2", { catalog: true });
+  return JSON.parse(new TextDecoder().decode(response))
+    .filter((b) => b.presets.length)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
 function soundPanel() {
   panel(
     "音源・素材　/　" + tr.name,
@@ -197,7 +203,7 @@ function soundPanel() {
  <input id="indexTags" maxlength="240" placeholder="タグ・評価"><button id="indexSave">タグ保存</button>
  <button id="indexListen">素材試聴</button><button id="indexUse">選択</button><button id="chainRemove">チェーン登録解除</button></details>
  <details id="voicePalette"><summary>音色の登録とフレーズ比較</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><small>試聴は30秒まで。音声ファイルとオートメーションは登録対象外。</small></details>
- <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
+ <h3>SoundFont 2</h3><select id="bankLibrary" aria-label="登録音源"><option value="">登録音源</option></select><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
  <p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
 <p>tick <input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
@@ -446,6 +452,33 @@ function soundPanel() {
     fontId = target.vst.state;
     presetSelect.add(new Option(oldFont[0], oldFont.slice(1).join(":")));
   }
+  const library = $("bankLibrary");
+  function chooseBank(bank) {
+    fontId = bank.id;
+    presetSelect.replaceChildren();
+    for (const item of bank.presets)
+      presetSelect.add(new Option(item.name, item.bank + ":" + item.program));
+    if (oldFont && target.vst.state === bank.id)
+      presetSelect.value = oldFont.slice(1).join(":");
+    library.value = fontId;
+  }
+  function addBank(bank) {
+    library.add(new Option(bank.name || bank.id, bank.id));
+    library.lastElementChild.bank = bank;
+  }
+  library.onchange = () => {
+    const bank = library.selectedOptions[0]?.bank;
+    if (bank) chooseBank(bank);
+  };
+  soundBanks()
+    .then((banks) => {
+      if (library !== $("bankLibrary")) return;
+      for (const bank of banks) {
+        addBank(bank);
+        if (bank.id === fontId) chooseBank(bank);
+      }
+    })
+    .catch((e) => notice(e.message));
   $("fontFile").onchange = async (e) => {
     try {
       const file = e.target.files[0];
@@ -455,12 +488,11 @@ function soundPanel() {
       notice("SoundFont 読込中…");
       let r = await fetch("/sf2", { method: "POST", body: file });
       if (!r.ok) throw Error(await r.text());
-      let { id, presets } = await r.json();
-      fontId = id;
-      presetSelect.replaceChildren();
-      for (let item of presets)
-        presetSelect.add(new Option(item.name, item.bank + ":" + item.program));
-      notice(presets.length + " 音色");
+      const bank = await r.json();
+      if (library !== $("bankLibrary")) return;
+      addBank(bank);
+      chooseBank(bank);
+      notice(bank.presets.length + " 音色");
     } catch (e) {
       notice(e.message);
     }

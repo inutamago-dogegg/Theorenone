@@ -1098,6 +1098,33 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("fx", fxPanel);
   click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;
+  if (tr.vst) {
+    const bank = tr.vst.plugin.match(/^sf2:(\d+):(\d+)$/),
+      stateId = tr.vst.state,
+      picker = $("voice");
+    picker.add(
+      new Option(
+        bank ? "SF2 " + bank[1] + "/" + bank[2] : tr.vst.plugin,
+        "external",
+        true,
+        true,
+      ),
+    );
+    picker.disabled = true;
+    picker.title = "音源パネルで音色を変更";
+    if (bank)
+      soundBanks()
+        .then((banks) => {
+          const preset = banks
+            .find((b) => b.id === stateId)
+            ?.presets.find(
+              (p) => p.bank === +bank[1] && p.program === +bank[2],
+            );
+          if (preset && picker.isConnected)
+            picker.selectedOptions[0].text = preset.name;
+        })
+        .catch(() => {});
+  }
   $("voice").onchange = (e) =>
     tr.instrument == null
       ? edit((lines) =>
