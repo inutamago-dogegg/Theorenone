@@ -56,6 +56,7 @@ function update(next, record = true) {
     if (past.length > 100) past.shift();
     future = [];
   }
+  if (original === null && src !== next) revision = crypto.randomUUID();
   src = next;
   model = parsed;
   tick = Math.min(tick, model.plan.end);
@@ -102,6 +103,7 @@ function finish(adopt) {
   let chosen = adopt ? src : original;
   src = original;
   original = null;
+  review = null;
   showA = false;
   [past, future] = historyA;
   update(chosen);
@@ -109,6 +111,7 @@ function finish(adopt) {
 }
 click("accept", () => finish(true));
 click("cancel", () => finish(false));
+click("control", controlPanel);
 function setSong(text, name) {
   try {
     parse(text);
@@ -117,6 +120,10 @@ function setSong(text, name) {
     return;
   }
   stop();
+  token = null;
+  automatic = false;
+  controlLabel();
+  revision = crypto.randomUUID();
   ti = pi = tick = 0;
   selected = -1;
   update(text);
