@@ -216,10 +216,10 @@ $("file").onchange = async (e) => {
     msg(err.message);
   }
 };
-function download(data, ext) {
+function download(data, ext, title = $("title").value) {
   let a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([data]));
-  a.download = ($("title").value || "Untitled") + ext;
+  a.download = (title || "Untitled") + ext;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

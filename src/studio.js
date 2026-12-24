@@ -405,6 +405,7 @@ function soundPanel() {
   }
 }
 function renderPanel() {
+  const song = model;
   let plan = model.plan,
     tm = timeline(plan);
   let frame = (t) => Math.floor(tm.seconds(t) * 44100 + 1e-6);
@@ -415,7 +416,7 @@ function renderPanel() {
  <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップの区間</button>
  <p>開始 <input style="width:130px" type="number" id="fromFrame"> 終端 <input style="width:130px" type="number" id="toFrame"></p>
  <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
- <select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option></select> <button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button>
+ <p><label><input type="checkbox" id="dry">ミキサー FX・バス処理前</label> <label><input type="checkbox" id="tail">曲末の余韻を2秒追加</label></p><select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">設定保存</button><button id="loadOutput">設定読込</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button>
 <hr><h3>DAWproject 1.0</h3>
 <p>曲全体の演奏ノートとミックス値を保存します。音色と処理結果も残すにはステムを含めます。ミュート・ソロの選択が反映されます。</p>
 <label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
@@ -491,84 +492,39 @@ function renderPanel() {
       notice(e.message);
     }
   });
-  click("bounce", async () => {
+  const settings = () => ({
+    format: $("format").value,
+    dry: $("dry").checked,
+    tail: $("tail").checked,
+    batch: $("batch").checked,
+  });
+  click("saveOutput", () => {
+    localStorage.exportPreset = JSON.stringify(settings());
+    notice("出力設定を保存しました");
+  });
+  click("loadOutput", () => {
+    if (!localStorage.exportPreset) return notice("保存した設定がありません");
+    const preset = JSON.parse(localStorage.exportPreset);
+    $("format").value = preset.format;
+    for (const k of ["dry", "tail", "batch"]) $(k).checked = !!preset[k];
+  });
+  click("stopOutput", () => {
+    if (lastBounce?.state === "running") lastBounce.cancelled = true;
+  });
+  click("bounce", () => {
     try {
-      let [a, b] = bounds();
-      if (!(
-        Number.isInteger(a) &&
-        Number.isInteger(b) &&
-        a >= 0 &&
-        b > a &&
-        b <= frame(plan.end)
-      ))
-        throw Error("サンプル範囲を確認してください");
-      let id = +$("stem").value;
-      for (let i of id === -2 ? model.tracks.map((_, i) => i) : [id]) {
-        notice("書き出し中…");
-        let pick = (n) =>
-          i === -1 ||
-          n.track === i ||
-          (i < -2 && model.tracks[n.track].route?.bus === -2 - i);
-        // Keep external sidechain keys audible to detectors only.
-        const keys = new Set(
-          plan.channels
-            .filter(pick)
-            .map((c) => c.sidechain)
-            .filter((x) => x != null),
-        );
-        const needed = (n) => pick(n) || keys.has(n.track);
-        let channels = plan.channels.slice();
-        for (let track of keys)
-          if (!pick({ track })) {
-            channels = channels.filter((c) => c.track !== track);
-            channels.push({
-              track,
-              lowpass: 22000,
-              drive: 0,
-              send: 0,
-              delay: 0,
-              mono: false,
-              invert: false,
-              bus_gain: 0,
-              automation: [],
-            });
-          }
-        let wav = await request("wav", {
-          ...plan,
-          channels,
-          notes: plan.notes.filter(needed),
-          regions: plan.regions.filter(needed),
-        });
-        let cut = wavBytes(b - a);
-        new Uint8Array(cut, 44).set(
-          new Uint8Array(wav, 44 + a * 4, (b - a) * 4),
-        );
-        let format = $("format").value;
-        if (format !== "wav") {
-          let r = await fetch("/encode/" + format, {
-            method: "POST",
-            body: cut,
-          });
-          if (!r.ok) throw Error(await r.text());
-          cut = await r.arrayBuffer();
-        }
-        download(
-          cut,
-          "-" +
-            (i === -1
-              ? "mix"
-              : i < -2
-                ? "bus" + (-2 - i)
-                : model.tracks[i].name) +
-            "-" +
-            a +
-            "-" +
-            b +
-            "." +
-            format,
-        );
-      }
-      notice(b - a + " サンプルを書き出しました");
+      if (song !== model)
+        throw Error("曲が変更されました。書き出し画面を開き直してください");
+      const [from, to] = bounds(),
+        opts = settings();
+      exportAudio(song, {
+        ...opts,
+        from,
+        to,
+        stem: +$("stem").value,
+        formats: opts.batch ? outputFormats : [opts.format],
+      });
+      notice("書き出し中…");
     } catch (e) {
       notice(e.message);
     }

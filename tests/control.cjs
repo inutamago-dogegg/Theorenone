@@ -16,6 +16,11 @@ const run=async data=>{
  return res.json()
 }
 let {revision:base}=await run({method:'inspect'})
+assert((await run({method:"export",base,formats:["bad"]})).error)
+const [zip,job]=await Promise.all([p.waitForEvent("download"),run({method:"export",base,formats:["wav","flac"],to:4410})])
+assert.equal(job.total,2)
+assert.match(zip.suggestedFilename(),/zip$/)
+assert.equal((await run({method:"export_status"})).state,"done")
 let edit={method:'propose',base,changes:[{line:1,before:['tempo 120'],after:['tempo 95'],purpose:'tempo'},{line:2,before:['meter 4/4'],after:['meter 3/4'],purpose:'meter'}]}
 assert((await run({...edit,base:'old'})).error)
 assert((await run({method:'approve',base})).error)

@@ -5,6 +5,9 @@ let revision = crypto.randomUUID(),
   connected = false;
 const methods = [
   "inspect",
+  "export",
+  "export_status",
+  "export_cancel",
   "validate",
   "propose",
   "compare",
@@ -54,8 +57,18 @@ function operate(data) {
       selection: { track: tr.name, clip: c.name },
       notes: model.plan.notes.length,
     };
+  if (method === "export_status") return lastBounce ?? { state: "idle" };
   if (base !== revision)
     throw Error("基準版が変わりました。inspect を再実行してください");
+  if (method === "export_cancel") {
+    if (lastBounce?.state === "running" && lastBounce.id === data.id)
+      lastBounce.cancelled = true;
+    return { cancelled: !!lastBounce?.cancelled };
+  }
+  if (method === "export") {
+    if (original !== null) throw Error("比較を終了してから書き出してください");
+    return exportAudio(model, data);
+  }
   if (method === "compare") {
     if (!review || !["A", "B"].includes(data.side))
       throw Error("比較対象がありません");
