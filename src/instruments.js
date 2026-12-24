@@ -230,7 +230,7 @@ function instrumentActions(target, detach, current) {
         edit((lines) => {
           detach(lines);
           lines.splice(
-            prefix ? l.length : target.end,
+            target.end,
             0,
             "  vst " + encodeURIComponent(v.plugin) + " " + v.state + " -",
           );
@@ -521,7 +521,7 @@ function insertPanel(target, current, select) {
         throw Error("dB値を確認してください");
       edit((l) =>
         l.splice(
-          target.end,
+          prefix ? l.length : target.end,
           0,
           "  " + prefix + "processor " + kind.value + " " + value.value + " 0",
         ),
