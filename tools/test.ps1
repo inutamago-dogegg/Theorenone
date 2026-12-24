@@ -1,0 +1,25 @@
+param([switch]$Fixtures,[switch]$Plugins)
+$ErrorActionPreference = "Stop"
+Push-Location (Join-Path $PSScriptRoot "..")
+try {
+    New-Item -ItemType Directory -Force -Path "$env:TEMP/theotest" | Out-Null
+    if (-not $env:NODE_PATH) { $env:NODE_PATH="$env:TEMP/theotest/node_modules" }
+    cargo test --locked
+    if ($LASTEXITCODE) { throw "Rust tests failed" }
+    cargo clippy --locked -- -D warnings
+    if ($LASTEXITCODE) { throw "Clippy failed" }
+    $cases = @("model","editor","control","routing","regions","functions","recovery","commands","devices","exchange","preferences","overrides","rates","review","selection","time","approval","perf")
+    if ($Plugins) { $cases += "studio" }
+    if ($Fixtures) {
+        $cases += @("fixtures","musicxml","production")
+        if ($Plugins) { $cases += "instruments" }
+    }
+    foreach ($case in $cases) {
+        Write-Host "Running $case"
+        node "tests/$case.cjs"
+        if ($LASTEXITCODE) { throw "$case failed" }
+    }
+    Write-Host "Passed $($cases.Count) suites"
+} finally {
+    Pop-Location
+}
