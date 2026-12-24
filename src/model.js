@@ -48,8 +48,8 @@ function parse(source) {
     inArrangement = false,
     row = 0,
     block = false;
-  function check(ok, msg = "記法を確認してください") {
-    if (!ok) throw Error(row + 1 + " 行目　" + msg);
+  function check(ok, msg = "記法を確認してください", diagnosticRow = row) {
+    if (!ok) throw Error(diagnosticRow + 1 + " 行目　" + msg);
   }
   function num(s, min, max) {
     let n = Number(s);
@@ -155,6 +155,14 @@ function parse(source) {
         if (j < 0) break;
         block = false;
         i = j + 2;
+      } else if (raw[i] === '"') {
+        str += raw[i++];
+        while (i < raw.length) {
+          const ch = raw[i++];
+          str += ch;
+          if (ch === '"') break;
+          if (ch === "\\" && i < raw.length) str += raw[i++];
+        }
       } else if (raw.startsWith("//", i)) break;
       else if (raw.startsWith("/*", i)) {
         block = true;
@@ -222,7 +230,7 @@ function parse(source) {
       !group &&
       !pattern &&
       !inArrangement &&
-      functions.consume(line)
+      functions.consume(line, row)
     )
       continue;
     let a = line.split(/\s+/),
