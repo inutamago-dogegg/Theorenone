@@ -214,6 +214,8 @@ click("apply", () => {
   }
 });
 async function request(path, plan) {
+  if (path === "wav" || path.startsWith("audio/"))
+    plan = { ...plan, notes: plan.notes.filter((n) => !n.frozen) };
   let res = await fetch("/" + path, {
     method: "POST",
     body: JSON.stringify(plan),
@@ -539,6 +541,7 @@ function inspect() {
     '"><select id="voice">' +
     voices.map((v) => "<option>" + v + "</option>").join("") +
     "</select></div>" +
+    '<button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
     ["gain", "pan"]
       .map(
         (k, i) =>
@@ -570,6 +573,8 @@ function inspect() {
         '"><button id="del">削除</button>'
       : "ノートを選択して強さを調整") +
     "</div>";
+  click("sound", soundPanel);
+  click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;
   $("voice").onchange = (e) =>
     replace(tr.instrument, 'instrument "' + e.target.value + '"');

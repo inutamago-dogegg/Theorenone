@@ -104,6 +104,23 @@ function parse(source) {
         t.pan = num(a[2], -100, 100);
         t.mute = num(a[3], 0, 1);
         t.solo = num(a[4], 0, 1);
+      } else if (a[0] === "region" && a.length === 5) {
+        check(/^[a-f0-9]{32}$/.test(a[1]));
+        (t.regions ??= []).push({
+          row,
+          id: a[1],
+          start: num(a[2], 0, 20000000),
+          offset: num(a[3], 0, 39690000),
+          length: num(a[4], 1, 39690000),
+        });
+      } else if (a[0] === "vst" && a.length === 4) {
+        check(!t.vst && /^[a-f0-9]{32}$/.test(a[2]));
+        t.vst = {
+          row,
+          plugin: decodeURIComponent(a[1]),
+          state: a[2],
+          freeze: a[3],
+        };
       } else if ((m = /^instrument "(\w+)"$/.exec(line))) {
         check(t.voice == null && voices.includes(m[1]));
         t.voice = voices.indexOf(m[1]);
@@ -135,10 +152,20 @@ function parse(source) {
   );
   let bar = (beats * 3840) / denominator,
     notes = [],
+    regions = [],
     end = 0,
     solo = tracks.some((x) => x.solo),
     total = 0;
   tracks.forEach((tr, track) => {
+    for (let r of tr.regions ?? []) {
+      let tm = timeline({ bpm, tempos });
+      end = Math.max(
+        end,
+        Math.ceil(tm.tick(tm.seconds(r.start) + r.length / 44100)),
+      );
+      if (!tr.mute && (!solo || tr.solo))
+        regions.push({ ...r, track, gain: tr.gain / 100, pan: tr.pan / 100 });
+    }
     for (let p of tr.places) {
       row = p.row;
       p.clip = tr.clips.find((x) => x.name === p.name);
@@ -157,6 +184,7 @@ function parse(source) {
             ...n,
             start,
             track,
+            frozen: !!tr.vst && tr.vst.freeze !== "-",
             voice: tr.voice,
             gain: tr.gain / 100,
             pan: tr.pan / 100,
@@ -169,7 +197,7 @@ function parse(source) {
     tracks,
     lines,
     bar,
-    plan: { bpm, beats, denominator, tempos, notes, end },
+    plan: { bpm, beats, denominator, tempos, regions, notes, end },
   };
 }
 function noteText(n) {

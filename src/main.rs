@@ -1,4 +1,6 @@
 mod import;
+mod library;
+mod media;
 use midly::{MetaMessage as Meta, MidiMessage as Msg, Smf, TrackEvent, TrackEventKind as Kind};
 use serde::Deserialize;
 use std::io::{Cursor, Read};
@@ -25,6 +27,8 @@ fn four() -> u8 {
 }
 #[derive(Deserialize)]
 struct Plan {
+    #[serde(default)]
+    regions: Vec<media::Region>,
     #[serde(default = "four")]
     denominator: u8,
     #[serde(default)]
@@ -46,6 +50,8 @@ impl Plan {
                 .all(|t| t.tick <= 20_000_000 && (200000..=2000000).contains(&t.us))
             && self.tempos.windows(2).all(|t| t[0].tick < t[1].tick)
             && self.end <= 20_000_000
+            && self.regions.len() <= 1024
+            && self.regions.iter().all(media::Region::valid)
             && self.notes.len() <= 100000
             && self.notes.iter().all(|n| {
                 n.start <= self.end
@@ -148,6 +154,11 @@ impl Plan {
             },
         )
         .unwrap();
+        let mut streams = self
+            .regions
+            .iter()
+            .map(|r| media::Stream::open(r, sample(r.start), a))
+            .collect::<Result<Vec<_>, _>>()?;
         let mut active = vec![];
         let mut notes: Vec<_> = self
             .notes
@@ -197,6 +208,9 @@ impl Plan {
                     buf[i - base][1] += r * v;
                 }
             }
+            for stream in &mut streams {
+                stream.mix(base, &mut buf[..stop - base])?
+            }
             for &v in buf[..stop - base].iter().flatten() {
                 writer.write_sample((v.tanh() * 32767.) as i16).unwrap()
             }
@@ -207,6 +221,12 @@ impl Plan {
 }
 
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if let Some(id) = path.strip_prefix("/asset/") {
+        return library::read(id);
+    }
+    if matches!(path, "/plugin" | "/asset") {
+        return library::run(path, data);
+    }
     if path == "/import" {
         return import::read(data);
     }
@@ -236,40 +256,74 @@ fn main() {
             .arg(format!("http://{host}"))
             .spawn();
     }
-    for mut req in server.incoming_requests() {
-        if req.headers().iter().any(|h| {
-            (h.field.equiv("Host") && h.value.as_str() != host)
-                || (h.field.equiv("Origin") && h.value.as_str() != format!("http://{host}"))
-        }) {
-            let _ = req.respond(Response::empty(403));
-            continue;
-        }
-        let path = req.url().to_owned();
-        let (mime, body) = match path.as_str() {
-            "/" => (
-                "text/html; charset=utf-8",
-                include_bytes!("index.html").to_vec(),
-            ),
-            "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
-            "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
-            _ => {
-                let mut data = vec![];
-                let _ = req.as_reader().take(16000000).read_to_end(&mut data);
-                match api(&path, &data) {
-                    Ok(bytes) => ("application/octet-stream", bytes),
-                    Err(e) => {
-                        let _ = req.respond(Response::from_string(e).with_status_code(400));
+    let server = std::sync::Arc::new(server);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            let server = server.clone();
+            scope.spawn(move || {
+                for mut req in server.incoming_requests() {
+                    if req.headers().iter().any(|h| {
+                        (h.field.equiv("Host") && h.value.as_str() != host)
+                            || (h.field.equiv("Origin")
+                                && h.value.as_str() != format!("http://{host}"))
+                    }) {
+                        let _ = req.respond(Response::empty(403));
                         continue;
                     }
+                    let path = req.url().to_owned();
+                    let (mime, body) = match path.as_str() {
+                        "/" => (
+                            "text/html; charset=utf-8",
+                            include_bytes!("index.html").to_vec(),
+                        ),
+                        "/studio.js" => ("text/javascript", include_bytes!("studio.js").to_vec()),
+                        "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
+                        "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
+                        _ => {
+                            if (path.starts_with("/asset") || path == "/plugin")
+                                && (!req.headers().iter().any(|h| {
+                                    h.field.equiv("Origin")
+                                        && h.value.as_str() == format!("http://{host}")
+                                }) || req.method() != &tiny_http::Method::Post)
+                            {
+                                let _ = req.respond(Response::empty(403));
+                                continue;
+                            }
+                            let mut data = vec![];
+                            let limit = if path == "/asset" {
+                                160000000
+                            } else {
+                                16000000
+                            };
+                            if req
+                                .as_reader()
+                                .take(limit + 1)
+                                .read_to_end(&mut data)
+                                .is_err()
+                                || data.len() > limit as usize
+                            {
+                                let _ = req.respond(Response::empty(413));
+                                continue;
+                            }
+                            match api(&path, &data) {
+                                Ok(bytes) => ("application/octet-stream", bytes),
+                                Err(e) => {
+                                    let _ =
+                                        req.respond(Response::from_string(e).with_status_code(400));
+                                    continue;
+                                }
+                            }
+                        }
+                    };
+                    let _ = req.respond(
+                        Response::from_data(body)
+                            .with_header(Header::from_bytes("Content-Type", mime).unwrap())
+                            .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap()),
+                    );
                 }
-            }
-        };
-        let _ = req.respond(
-            Response::from_data(body)
-                .with_header(Header::from_bytes("Content-Type", mime).unwrap())
-                .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap()),
-        );
-    }
+            });
+        }
+    });
 }
 
 #[cfg(test)]
