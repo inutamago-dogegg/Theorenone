@@ -342,6 +342,9 @@ function modulePanel() {
       const zip = {};
       for (const [path, body] of splitMusic(model))
         zip[path] = fflate.strToU8(body);
+      zip["project.meta.toml"] = fflate.strToU8(
+        projectMetadata(model, $("title").value),
+      );
       download(fflate.zipSync(zip), "-source.zip");
     } catch (e) {
       notice(e.message);
@@ -353,17 +356,21 @@ function modulePanel() {
       let bytes = 0;
       const base = revision;
       for (const f of e.target.files) {
-        if (!f.name.endsWith(".music")) continue;
+        if (!f.name.endsWith(".music") && f.name !== "project.meta.toml")
+          continue;
         bytes += f.size;
         if (bytes > 8000000 || files.size >= 1024)
           throw Error("ソースは8 MB、1024件までです");
         const name = f.webkitRelativePath.split("/").slice(1).join("/");
         files.set(name, await f.text());
       }
-      const source = mergeMusic(files);
+      const [source, title] = mergeMetadata(
+        mergeMusic(files),
+        files.get("project.meta.toml"),
+      );
       if (base !== revision || original !== null)
         throw Error("曲を確認してから再度開いてください");
-      setSong(source, "project");
+      setSong(source, title);
       $("studio").close();
       msg("プロジェクトを統合しました。元のフォルダは変更していません");
     } catch (e) {
@@ -372,4 +379,81 @@ function modulePanel() {
       e.target.value = "";
     }
   };
+}
+
+function writeMetadata(lines, track, value) {
+  const row = "  // @track-meta " + JSON.stringify(value);
+  if (track.metaRow == null) lines.splice(track.end, 0, row);
+  else lines[track.metaRow] = row;
+}
+function metaPanel() {
+  const target = tr;
+  panel(
+    "トラック情報　／　" + target.name,
+    '<p>表示名 <input id="metaName" maxlength="80"> 色 <input type="color" id="metaColor"></p><p>役割 <input id="metaRole" maxlength="160"></p><label>制作メモ<textarea id="metaMemo" maxlength="4096" style="height:130px"></textarea></label><p><button id="saveMeta">適用</button> <button id="clearMeta">初期状態に戻す</button></p>',
+  );
+  $("metaName").value = target.meta?.display_name ?? "";
+  $("metaRole").value = target.meta?.role ?? "";
+  $("metaColor").value = color(ti);
+  $("metaMemo").value = target.meta?.memo ?? "";
+  click("saveMeta", () => {
+    if (target !== tr) return notice("トラック情報を開き直してください");
+    const value = {
+      display_name: $("metaName").value,
+      color: $("metaColor").value,
+      role: $("metaRole").value,
+      memo: $("metaMemo").value,
+    };
+    if (edit((l) => writeMetadata(l, target, value))) $("studio").close();
+  });
+  $("clearMeta").disabled = target.metaRow == null;
+  click("clearMeta", () => {
+    if (target === tr && edit((l) => l.splice(target.metaRow, 1)))
+      $("studio").close();
+  });
+}
+function projectMetadata(song, title) {
+  const lines = ["[project]", "title = " + JSON.stringify(title)];
+  for (const t of song.tracks)
+    if (t.meta) {
+      lines.push("", "[tracks." + JSON.stringify(t.name) + "]");
+      for (const [k, v] of Object.entries(t.meta))
+        lines.push(k + " = " + JSON.stringify(v));
+    }
+  return lines.join("\n") + "\n";
+}
+function mergeMetadata(source, toml) {
+  if (!toml) return [source, "project"];
+  const model = parse(source),
+    values = new Map();
+  let section,
+    title = "project";
+  for (const raw of toml.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    if (line === "[project]") {
+      section = null;
+      continue;
+    }
+    const track = /^\[tracks\.("[^"]+"|[\w-]+)\]$/.exec(line);
+    if (track) {
+      const name = track[1].replaceAll('"', "");
+      section = model.tracks.find((t) => t.name === name);
+      if (!section) throw Error("該当するトラックがありません　" + name);
+      values.set(section, { ...section.meta });
+      continue;
+    }
+    const m =
+      /^(title|display_name|color|role|memo)\s*=\s*("(?:[^"\\]|\\.)*")\s*(?:#.*)?$/.exec(
+        line,
+      );
+    if (!m) throw Error("未対応の project.meta.toml 行　" + line);
+    if (!section && m[1] === "title") title = JSON.parse(m[2]);
+    else if (section && m[1] !== "title")
+      values.get(section)[m[1]] = JSON.parse(m[2]);
+    else throw Error("メタデータの見出しを確認してください");
+  }
+  for (const [track, value] of [...values].sort(([a], [b]) => b.row - a.row))
+    writeMetadata(model.lines, track, value);
+  return [model.lines.join("\n"), title];
 }

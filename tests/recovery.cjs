@@ -4,6 +4,18 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  try{
  const p=await browser.newPage();p.setDefaultTimeout(15000)
  await p.goto('http://127.0.0.1:17846')
+ await p.click('#metaEdit')
+ await p.fill('#metaName','表示 <test>')
+ await p.fill('#metaRole','主旋律')
+ await p.fill('#metaMemo','first\nsecond')
+ await p.click('#saveMeta')
+ assert.equal(await p.locator('.lane .row b').first().textContent(),'表示 <test>')
+ assert.deepEqual(await p.evaluate(()=>{
+  const [text,title]=mergeMetadata(src,projectMetadata(model,'題名'))
+  return [text===src,title,parse(text).tracks[0].meta.memo]
+ }),[true,'題名','first\nsecond'])
+ await p.click('#undo')
+ assert.equal(await p.evaluate(()=>!!tr.meta),false)
  const modules=await p.evaluate(()=>{
   const lib="clip shared {\n  bars 2\n}"
   const files=new Map([["project.music",'language 1.0\ntempo 120\nmeter 4/4\nimport "tracks/a.music" as keys\nimport { shared } from "tracks/b.music"\ntrack main {\n  bar 1 use keys.shared // keys.shared\n  bar 3 use shared\n}'],["tracks/a.music",'import { shared } from "../tracks/b.music"'],["tracks/b.music",lib]])
