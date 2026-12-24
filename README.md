@@ -102,3 +102,16 @@ node tests/exchange.cjs
 ブラウザー試験にはサーバーと Edge が必要です。studio.cjs は VST3 ワーカーとインストール済みプラグインを前提とします。
 
 [受け入れ例と実装の対応](tests/ACCEPTANCE.md) ／ [試験データ、出典、確認範囲](tests/VALIDATION.md) ／ [実装要件と引き継ぎ](Theorenone-Implementation-Kit/README.md)
+
+### 制作中の比較
+
+- 「音源・素材」の「音色の登録とフレーズ比較」で、現在の配置を A、候補を B で試聴できます。採用時だけ曲に反映します。登録はこの PC の素材・プラグイン状態を参照します。
+- ライブラリの A/B は参考区間と曲の再生位置をそろえて最大30秒反復します。小さい方の RMS に合わせて減衰します。知覚上の音量を測る LUFS とは異なります。
+- 参考区間の解析では、音量変化と高域の変化の推定結果を並べて保存できます。手修正は推定値と別に残ります。
+
+### 挿入 FX と生成クリップ
+
+音源・素材の挿入先でトラック、Bus 1〜32、Master を選びます。各列は最大16段です。トラック内には `processor gain -3 0`、トップレベルには `output_fx 0 processor limiter -1 0` の形で記録します。出力先 0 は Master、最後の 1 はバイパスです。処理には Python の Pedalboard が必要です。各段の受け渡しは 44.1 kHz、ステレオ、16 bit PCM です。入力が飽和しないように前段を調整してください。バスやマスターに挿入すると事前に合成するため、再生時の個別メーターは合成後の代表トラックに集約されます。
+
+生成関数では `event(pitch, ticks, velocity)`、`rest(ticks)`、`sequence(list)`、`parallel(list)` で長さと重なりを制御します。四分音符は960 tickです。構造体と列挙型は `struct Item { label: String, value: Pitch }`、`enum Mode { Fixed, Free }` のように一行で宣言します。リストには `map(items, |x| x.value)` のように一引数のラムダ式を渡せます。
+
