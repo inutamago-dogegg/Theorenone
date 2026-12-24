@@ -5,6 +5,7 @@ const trackText = (name) =>
   name +
   ' {\n  instrument "Keys"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}';
 const blank = "tempo 120\nmeter 4/4\n" + trackText("Track_01");
+const lanes = ["level", "room_send", "echo_send", "saturation", "cutoff"];
 const voices = ["Keys", "Sine", "Pad", "Bass"];
 function parse(source) {
   let lines = source.split("\n"),
@@ -259,16 +260,21 @@ function parse(source) {
           mono: !!num(a[5], 0, 1),
           invert: !!num(a[6], 0, 1),
         };
-      } else if (a[0] === "level" && a.length === 4) {
+      } else if (lanes.includes(a[0]) && a.length === 4) {
         let tick = num(a[1], 0, 20000000);
         check(
-          !t.automation || t.automation.at(-1).tick < tick,
+          (t.lastPoint?.[a[0]] ?? -1) < tick,
           "制御点は時刻順に指定してください",
         );
+        (t.lastPoint ??= {})[a[0]] = tick;
         (t.automation ??= []).push({
           row,
           tick,
-          value: num(a[2], 0, 200) / 100,
+          lane: lanes.indexOf(a[0]),
+          value:
+            a[0] === "cutoff"
+              ? num(a[2], 20, 22000)
+              : num(a[2], 0, a[0] === "level" ? 200 : 100) / 100,
           curve: num(a[3], 0, 2),
         });
       } else if (a[0] === "region" && [5, 8].includes(a.length)) {
