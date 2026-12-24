@@ -321,7 +321,16 @@ let ctx,
   origin,
   speed;
 function unlock() {
-  ctx ??= new AudioContext();
+  if (!ctx) {
+    try {
+      ctx = new AudioContext({
+        sampleRate: Number(localStorage.playRate) || 48000,
+        latencyHint: "interactive",
+      });
+    } catch {
+      ctx = new AudioContext();
+    }
+  }
   ctx.resume();
 }
 function stop() {

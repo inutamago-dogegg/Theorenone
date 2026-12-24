@@ -3,14 +3,19 @@ let lastBounce = null;
 function exportAudio(song, options) {
   if (lastBounce?.state === "running") throw Error("書き出し中です");
   const {
+    rate = 44100,
     stem: id = -1,
     formats = ["wav"],
     dry = false,
     tail = false,
     from: a = 0,
   } = options;
+  if (![44100, 48000, 88200, 96000].includes(rate))
+    throw Error("サンプルレートを確認してください");
+  if (rate > 48000 && formats?.includes?.("mp3"))
+    throw Error("MP3 は48 kHz以下を指定してください");
   const tm = timeline(song.plan);
-  const full = Math.floor(tm.seconds(song.plan.end) * 44100 + 1e-6);
+  const full = Math.floor(tm.seconds(song.plan.end) * rate + 1e-6);
   const b = options.to ?? full;
   if (
     !Number.isInteger(a) ||
@@ -50,8 +55,8 @@ function exportAudio(song, options) {
     const zip = {};
     let used = 0;
     const plan = { ...song.plan };
-    const stop = b + (tail ? 88200 : 0);
-    if (tail) plan.end = Math.ceil(tm.tick(stop / 44100)) + 1;
+    const stop = b + (tail ? 2 * rate : 0);
+    if (tail) plan.end = Math.ceil(tm.tick(stop / rate)) + 1;
     for (const i of stems) {
       let pick = (n) =>
         i === -1 ||
@@ -89,10 +94,7 @@ function exportAudio(song, options) {
         regions: plan.regions.filter(needed),
       });
 
-      let pcm = wavBytes(stop - a);
-      new Uint8Array(pcm, 44).set(
-        new Uint8Array(wav, 44 + a * 4, (stop - a) * 4),
-      );
+      const pcm = await outputRange(wav, a, stop, rate);
       for (const format of unique) {
         if (job.cancelled) return;
         let cut = pcm;
@@ -147,4 +149,28 @@ function exportAudio(song, options) {
       }
     });
   return { ...job };
+}
+
+async function outputRange(wav, start, stop, rate) {
+  const bytes = wavBytes(stop - start, rate);
+  if (rate === 44100) {
+    new Uint8Array(bytes, 44).set(
+      new Uint8Array(wav, 44 + start * 4, (stop - start) * 4),
+    );
+  } else {
+    // Convert from the project origin so independently rendered layers share sample phase.
+    const ctx = new OfflineAudioContext(2, 1, rate);
+    const audio = await ctx.decodeAudioData(wav);
+    const out = new Int16Array(bytes, 44);
+    for (let channel = 0; channel < 2; channel++) {
+      const data = audio.getChannelData(channel);
+      for (let i = start; i < Math.min(stop, data.length); i++)
+        out[2 * (i - start) + channel] = clamp(
+          Math.round(data[i] * 32768),
+          -32768,
+          32767,
+        );
+    }
+  }
+  return bytes;
 }
