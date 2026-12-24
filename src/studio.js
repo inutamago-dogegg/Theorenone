@@ -169,7 +169,7 @@ function soundPanel() {
 <p>tick <input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
 番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
-<p>CC 7 音量、10 定位、11 表情、64 ペダル。ベンドは中央8192、内蔵音源は±2半音。圧力とプログラム変更はMIDI出力で使用します。</p>
+<p>CC 7 音量、10 定位、11 表情、64 ペダル。ベンドは中央8192、初期±2半音（RPN 0で変更）。CC1はビブラート、圧力は強さに反映。</p><p><label><input id="followProgram" type="checkbox">このトラックの内蔵音色をプログラム変更の楽器群に合わせる</label></p>
 <button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
 <h3>VST3 楽器</h3>
 <details id="sharedVoice"><summary>曲内で音色定義を共有</summary>
@@ -2119,6 +2119,18 @@ function modulationPanel(lane) {
 }
 
 function midiControlEditor() {
+  const target = tr;
+  $("followProgram").checked = target.programRow != null;
+  $("followProgram").onchange = () => {
+    if (tr !== target) return notice("トラックを選び直してください");
+    if (
+      edit((lines) => {
+        if (target.programRow != null) patch(lines, target.programRow, "");
+        else lines.splice(target.end, 0, "  follow_program");
+      })
+    )
+      soundPanel();
+  };
   const song = model;
   if (
     song.plan.original &&

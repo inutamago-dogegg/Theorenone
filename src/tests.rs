@@ -258,3 +258,30 @@ fn mpe_independent_tuning_and_capacity() {
     assert!(p.export_midi(true).is_err());
     assert!(p.midi().is_ok());
 }
+
+#[test]
+fn pressure_vibrato_and_bend_range_seek() {
+    let mut p = fixture();
+    p.controls = Some(vec![
+        (0, 0, 0, 101, 0),
+        (0, 0, 0, 100, 0),
+        (0, 0, 0, 6, 24),
+        (240, 0, 1, 0, 12288),
+    ]);
+    let states = performance::channels(&p, |x| x as usize);
+    let last = states[0].last().unwrap();
+    assert_eq!(last.position(250) - last.position(240), 20.);
+    let plain = p.wav(0, 960).unwrap();
+    p.controls.as_mut().unwrap().extend([(400, 0, 2, 61, 127)]);
+    assert_eq!(plain, p.wav(0, 960).unwrap());
+    p.controls.as_mut().unwrap().extend([
+        (400, 0, 2, 60, 127),
+        (480, 0, 3, 0, 96),
+        (540, 0, 0, 1, 100),
+        (800, 0, 0, 120, 0),
+    ]);
+    let changed = p.wav(0, 960).unwrap();
+    assert_ne!(plain, changed);
+    assert!(changed.ends_with(&p.wav(620, 960).unwrap()[44..]));
+    assert!(p.wav(801, 960).unwrap()[44..].iter().all(|x| *x == 0));
+}

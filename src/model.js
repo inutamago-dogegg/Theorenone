@@ -798,6 +798,9 @@ function parse(source) {
         check(t.portRow == null);
         t.portRow = row;
         t.ports = { eventBus: num(a[1], 0, 63), output: num(a[2], 0, 63) };
+      } else if (line === "follow_program") {
+        check(t.programRow == null);
+        t.programRow = row;
       } else if (a[0] === "midi_channel" && a.length === 2) {
         check(t.channelRow == null);
         t.channelRow = row;
@@ -1291,6 +1294,28 @@ function parse(source) {
       }
       track.combined = combined;
     }
+  if (tracks.some((t) => t.programRow != null)) {
+    const programs = Array.from({ length: 16 }, () => []);
+    for (const {
+      event: [tick, ch, kind, , value],
+    } of controllerRows)
+      if (kind === 4) programs[ch].push([tick, value]);
+    for (const list of programs) list.sort((a, b) => a[0] - b[0]);
+    const families = [0, 8, 2, 7, 3, 4, 4, 5, 6, 6, 1, 2, 2, 9, 11, 12];
+    for (const n of notes) {
+      const track = tracks[n.track];
+      if (track.programRow == null) continue;
+      const list = programs[track.midiChannel ?? n.track % 16];
+      let lo = 0,
+        hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid][0] <= n.start) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo) n.voice = families[list[lo - 1][1] >> 3];
+    }
+  }
   for (const n of notes) {
     check(Math.abs(n.cents ?? 0) <= 1200, "微調整は±1200セント以内です");
     if (tuning !== 440 || n.cents)

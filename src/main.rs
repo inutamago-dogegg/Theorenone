@@ -421,6 +421,18 @@ impl Plan {
             .map(|r| media::Stream::open(r, sample(r.start), pre))
             .collect::<Result<Vec<_>, _>>()?;
         let controls = performance::channels(self, sample);
+        let mut pressure = std::collections::HashMap::new();
+        for &(tick, ch, kind, key, value) in self.controls.iter().flatten() {
+            if kind == 2 {
+                pressure
+                    .entry((ch, key))
+                    .or_insert_with(Vec::new)
+                    .push((sample(tick), value as f32 / 127.));
+            }
+        }
+        for events in pressure.values_mut() {
+            events.sort_by_key(|x| x.0);
+        }
         let mut active = vec![];
         let mut bank = sampler::Bank::load(&self.zones)?;
         let mut sorted = self.notes.iter().collect::<Vec<_>>();
@@ -475,12 +487,18 @@ impl Plan {
                 let bus = mixer.channel(n.track);
                 let gain = n.gain * n.vel as f32 / 127. * 0.21;
 
-                let cc = &controls[self
+                let channel = self
                     .midi_channels
                     .get(n.track as usize)
                     .copied()
                     .unwrap_or(n.track % 16) as usize
-                    % 16];
+                    % 16;
+                let cc = &controls[channel];
+                let keys = pressure
+                    .get(&(channel as u8, n.pitch))
+                    .map(Vec::as_slice)
+                    .unwrap_or_default();
+                let mut key_idx = keys.partition_point(|x| x.0 <= base.max(start));
                 let origin = cc[cc.partition_point(|x| x.at <= start) - 1].position(start);
                 let mut index = cc.partition_point(|x| x.at <= base.max(start)) - 1;
                 let range = base.max(start)..stop.min(end);
@@ -493,6 +511,17 @@ impl Plan {
                         index += 1
                     }
                     let state = cc[index];
+                    if state.silence.is_some_and(|at| at > start) {
+                        break;
+                    }
+                    while key_idx < keys.len() && keys[key_idx].0 <= i {
+                        key_idx += 1;
+                    }
+                    let gain = if key_idx > 0 && keys[key_idx - 1].0 >= start.max(state.reset) {
+                        gain * (1. + 0.25 * keys[key_idx - 1].1)
+                    } else {
+                        gain
+                    };
                     let pan = (n.pan + state.pan).clamp(-1., 1.);
                     let l = gain * state.gain * (1. - pan).sqrt();
                     let r = gain * state.gain * (1. + pan).sqrt();
