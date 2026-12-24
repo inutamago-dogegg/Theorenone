@@ -164,6 +164,34 @@ function sourceTools() {
     lines.splice(s.owner.row, 0, ...body);
     write(lines);
   });
+  command("simplifyDraft", ({ lines, tracks, plan }) => {
+    const rows = new Set(
+      tracks.flatMap((t) =>
+        t.clips.flatMap((c) => Object.keys(c.sequences ?? {})),
+      ),
+    );
+    for (const row of rows) {
+      const line = lines[row],
+        pos = line.indexOf("//"),
+        end = pos < 0 ? line.length : pos;
+      lines[row] =
+        line
+          .slice(0, end)
+          .replace(/([:= ])(\d+)\/(\d+)/g, (token, p, a, b) => {
+            let x = Number(a),
+              y = Number(b);
+            if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y))
+              return token;
+            while (y) [x, y] = [y, x % y];
+            return x > 1 ? p + a / x + "/" + b / x : token;
+          })
+          .replace(/([A-GR][b#]?-?\d*)\*1(?=[\s(\]]|$)/g, "$1") +
+        line.slice(end);
+    }
+    if (JSON.stringify(parse(lines.join("\n")).plan) !== JSON.stringify(plan))
+      throw Error("演奏内容が変わるため簡略化を中止しました");
+    write(lines);
+  });
   command("formatDraft", ({ lines }) => {
     let depth = 0,
       comment = false;
