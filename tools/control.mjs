@@ -11,7 +11,7 @@ async function call(data){
  if(result.error)throw Error(result.error)
  return result
 }
-const change=z.object({line:z.number().int().positive(),before:z.array(z.string()),after:z.array(z.string()),purpose:z.string()})
+const change=z.object({line:z.number().int().positive(),before:z.array(z.string()),after:z.array(z.string()),purpose:z.string(),group:z.string().optional()})
 if(process.argv[2]==='--mcp'){
  const server=new McpServer({name:'theorenone',version:'0.1.0'})
  const base=z.string(),changes=z.array(change)
