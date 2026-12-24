@@ -1,9 +1,11 @@
 // Background feature extraction. Input PCM remains on this machine.
-self.onmessage = ({ data: { left, right, harmony } }) => {
+self.onmessage = ({ data: { left, right, harmony, method } }) => {
   if (harmony) {
     self.postMessage(estimateHarmony(left, right, harmony));
     return;
   }
+  const transient = method === "transient";
+  let previous = 0;
   const hop = 441,
     blocks = Math.ceil(left.length / hop),
     energy = new Float32Array(blocks);
@@ -23,7 +25,10 @@ self.onmessage = ({ data: { left, right, harmony } }) => {
     if (i && l >= 0 !== left[i - 1] >= 0) changes++;
     let k = Math.floor((i * 700) / left.length);
     envelope[k] = Math.max(envelope[k], Math.abs(l), Math.abs(r));
-    energy[Math.floor(i / hop)] += sum * sum;
+    energy[Math.floor(i / hop)] += transient
+      ? (sum - previous) ** 2
+      : sum * sum;
+    previous = sum;
   }
   let flux = new Float32Array(blocks);
   for (let j = 1; j < blocks; j++) {
@@ -72,7 +77,7 @@ self.onmessage = ({ data: { left, right, harmony } }) => {
   }
   self.postMessage({
     offset,
-    algorithm: "flux-autocorrelation/1",
+    algorithm: transient ? "differenced-flux/1" : "flux-autocorrelation/1",
     bpm,
     root,
     confidence,
