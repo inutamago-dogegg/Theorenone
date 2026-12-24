@@ -372,6 +372,24 @@ function placement(p, sections, bar, check, grid) {
     );
 }
 
+function captureGroove(clip, bar) {
+  const cells = Array.from(
+    {
+      length: Math.max(
+        1,
+        Math.min(96, Math.ceil((clip.span ?? clip.bars * bar) / 240)),
+      ),
+    },
+    () => [0, 0],
+  );
+  for (const n of clip.notes) {
+    const slot = Math.round(n.start / 240);
+    const cell = cells[slot % cells.length];
+    cell[0] += n.start - slot * 240;
+    cell[1]++;
+  }
+  return cells.map(([sum, count]) => (count ? Math.round(sum / count) : 0));
+}
 function* placedNotes(p, bar, check) {
   // Stable v1 stream, also used when seeking or rendering individual stems.
   let state = (p.seed ?? 42) >>> 0;
@@ -387,6 +405,16 @@ function* placedNotes(p, bar, check) {
       if (p.quantize)
         local = Math.min(span - 1, Math.round(local / p.quantize) * p.quantize);
 
+      if (p.groove) {
+        const offset = p.groove[Math.round(local / 240) % p.groove.length];
+        local = Math.max(
+          0,
+          Math.min(
+            span - 1,
+            local + Math.round((offset * (p.blend ?? 70)) / 100),
+          ),
+        );
+      }
       if (p.swing && p.swing !== 50) {
         const part = local % 960,
           mid = p.swing * 9.6;

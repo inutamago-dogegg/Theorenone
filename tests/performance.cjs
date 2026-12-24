@@ -51,6 +51,21 @@ const { chromium } = require("playwright"),
       }),
       [14, 84, 22],
     );
+    assert.equal(
+      await p.evaluate(() => {
+        const data = captureGroove(
+          { bars: 1, notes: [{ start: 510 }, { start: 530 }] },
+          3840,
+        );
+        const text = placeText({ name: "part1", groove: data }, 1);
+        return parse(
+          blank
+            .replace("bars 4", "bars 4\n R C4")
+            .replace("at bar 1 use part1", text),
+        ).plan.notes[0].start;
+      }),
+      508,
+    );
     console.log("performance timing and tempo units OK");
   } finally {
     await b.close();

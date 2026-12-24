@@ -1793,6 +1793,7 @@ const placeDefaults = {
   scale: 100,
   velocity: 100,
   quantize: 0,
+  blend: 70,
   swing: 50,
   timing: 0,
   strength: 0,
@@ -1806,6 +1807,7 @@ function placeText(place, bar) {
   for (const [k, v] of Object.entries(placeDefaults)) {
     if (place[k] != null && place[k] !== v) fields.push(k + "=" + place[k]);
   }
+  if (place.groove) fields.push("groove=" + place.groove.join(","));
   for (let change of place.overrides ?? []) fields.push("override=" + change);
   return fields.join(" ");
 }
@@ -1815,12 +1817,24 @@ function transformPanel() {
     "配置の変換",
     "<p>この配置の演奏に反映します。共有元の音符は保持します。</p><div id='transforms'></div><button id='commitTransform'>反映</button><button id='clearTransform'>元に戻す</button>",
   );
+  const capture = document.createElement("select"),
+    sources = [base.groove, null];
+  capture.add(new Option("現在のグルーヴを保持", "0"));
+  capture.add(new Option("グルーヴを解除", "1"));
+  for (const track of model.tracks)
+    for (const clip of track.clips) {
+      if (!clip.notes.length) continue;
+      capture.add(new Option(track.name + " / " + clip.name, sources.length));
+      sources.push(clip);
+    }
+  $("transforms").append("16分音符のずれを抽出（最大96拍点） ", capture);
   const fields = {};
   for (const [key, name] of Object.entries({
     transpose: "移調（半音）",
     scale: "長さ %",
     velocity: "強さ %",
     quantize: "時刻の丸め幅 tick（0 で解除）",
+    blend: "グルーヴ適用率 %",
     swing: "八分スウィング %（50で均等）",
     timing: "発音の揺れ ±ms",
     strength: "強さの揺れ ±",
@@ -1845,6 +1859,11 @@ function transformPanel() {
       for (let [k, input] of Object.entries(fields)) {
         if (input.value !== "") next[k] = Number(input.value);
       }
+    if (!reset)
+      next.groove =
+        capture.selectedIndex < 2
+          ? sources[capture.selectedIndex]
+          : captureGroove(sources[capture.selectedIndex], model.bar);
     if (replace(p.row, placeText(next, p.bar))) finishPanelEdit();
   }
   click("commitTransform", () => apply(false));
