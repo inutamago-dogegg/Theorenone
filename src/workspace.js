@@ -10,11 +10,13 @@ function logStatus(message) {
 function diagnostics() {
   panel(
     "コンソール",
-    '<button id="reconnect">既定の音声出力に再接続</button><div id="routingIssues"></div><div id="logEntries"></div>',
+    '<button id="reconnect">既定の音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><div id="routingIssues"></div><div id="logEntries"></div>',
   );
+  devicePanel();
   click("reconnect", async () => {
     const resume = playing,
       old = ctx;
+    releaseKeys();
     stop();
     meters = [];
     ctx = null;

@@ -390,7 +390,8 @@ async function start() {
     }
   }
 }
-async function preview(pitch, vel = 96) {
+async function preview(pitch, vel = 96, live = null) {
+  let length = live ? 7680 : 720;
   unlock();
   try {
     let plan = {
@@ -398,11 +399,11 @@ async function preview(pitch, vel = 96) {
       zones: model.plan.zones.filter((z) => z.track === ti),
       channels: model.plan.channels.filter((z) => z.track === ti),
       beats: 4,
-      end: 720,
+      end: length,
       notes: [
         {
           start: 0,
-          len: 720,
+          len: length,
           pitch,
           vel,
           track: ti,
@@ -413,8 +414,20 @@ async function preview(pitch, vel = 96) {
       ],
     };
     let node = ctx.createBufferSource();
-    node.buffer = await ctx.decodeAudioData(await request("audio/0/720", plan));
-    node.connect(outputNode());
+    node.buffer = await ctx.decodeAudioData(
+      await request("audio/0/" + length, plan),
+    );
+    if (live) {
+      const { pending, key } = live;
+      if (liveKeys.get(key) !== pending) return;
+      pending.node = node;
+      pending.level = ctx.createGain();
+      node.connect(pending.level);
+      pending.level.connect(outputNode());
+      node.onended = () => {
+        if (liveKeys.get(key) === pending) liveKeys.delete(key);
+      };
+    } else node.connect(outputNode());
     node.start();
   } catch (e) {
     msg(e.message);
