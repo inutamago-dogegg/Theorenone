@@ -212,7 +212,7 @@ function diagnostics() {
       btn.onclick = () => {
         select(cost.i, 0);
         fxDestination = cost.dest;
-        soundPage="1";
+        soundPage = "1";
         soundPanel();
       };
       box.append(document.createElement("br"), btn);
@@ -238,7 +238,7 @@ function diagnostics() {
       link.onclick = () => {
         select(i, 0);
         fxDestination = destination;
-        soundPage="1";
+        soundPage = "1";
         soundPanel();
         for (const info of document.querySelectorAll(".latencyInfo"))
           info.open = true;
@@ -883,7 +883,7 @@ function workspace(name) {
       (!localStorage.dockPosition && name === "AI"),
   );
   dockSize(name);
-  if(name==="Sound")soundPage="0";
+  if (name === "Sound") soundPage = "0";
   markView(name);
   if (baseView() === "Mix") mixView();
   let open = {

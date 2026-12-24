@@ -147,8 +147,70 @@ function controlPanel() {
   panel(
     "AI 操作・外部連携",
     `
-<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>編集範囲と保護</summary></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続キーで曲の読み取りと編集提案ができます。切断すると無効になります。</p></details><details><summary>操作 JSON</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`,
+<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>編集範囲と保護</summary></details><details id="handoff"><summary>ChatGPT に渡す内容</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続中は編集範囲にかかわらず曲全体のソースを読み取れます。切断するとキーは無効になります。</p></details><details><summary>操作 JSON</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`,
   );
+  const level = $("shareLevel"),
+    preview = $("contextPreview"),
+    copy = $("copyContext");
+  function context() {
+    const side = original === null ? "" : showA ? " (A)" : " (B)";
+    const title = "Theorenone" + side + " · " + model.displayBpm + " BPM";
+    if (level.value === "clip")
+      return (
+        title +
+        "\nトラック " +
+        (ti + 1) +
+        " · 配置 " +
+        (pi + 1) +
+        " · " +
+        p.clip.notes.length +
+        " 音"
+      );
+    if (level.value === "track")
+      return (
+        title +
+        "\nトラック " +
+        (ti + 1) +
+        " · 音量 " +
+        tr.gain +
+        "% · パン " +
+        tr.pan +
+        " · " +
+        (tr.vst
+          ? tr.vst.plugin.startsWith("sf2:")
+            ? "SoundFont 2"
+            : "VST3"
+          : "内蔵音源")
+      );
+    return (
+      title +
+      "\n" +
+      model.tracks.length +
+      " トラック · " +
+      model.plan.notes.length +
+      " 音"
+    );
+  }
+  function refresh() {
+    preview.value = context();
+    copy.textContent = "コピー";
+  }
+  level.onchange = refresh;
+  $("handoff").ontoggle = refresh;
+  copy.onclick = async () => {
+    if (context() !== preview.value) {
+      refresh();
+      copy.textContent = "更新済み · コピー";
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(preview.value);
+      copy.textContent = "コピー済み";
+    } catch {
+      preview.select();
+      copy.textContent = "Ctrl+C でコピー";
+    }
+  };
   assistantUI();
   scopePanel();
   proposalSummary();
