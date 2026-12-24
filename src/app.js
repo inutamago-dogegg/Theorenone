@@ -712,7 +712,18 @@ function inspect() {
   $("voice").onchange = (e) =>
     replace(tr.instrument, 'instrument "' + e.target.value + '"');
   $("rename").onchange = (e) =>
-    replace(tr.row, "track " + e.target.value + " {");
+    edit((lines) => {
+      patch(lines, tr.row, "track " + e.target.value + " {");
+      for (let other of model.tracks) {
+        let r = other.route;
+        if (r?.source === tr.name)
+          patch(
+            lines,
+            r.row,
+            ["route", r.bus, e.target.value, r.depth].join(" "),
+          );
+      }
+    });
   for (let k of ["gain", "pan"]) {
     $(k).oninput = (e) => (e.target.nextSibling.value = e.target.value);
     $(k).onchange = (e) => mix(tr, { [k]: Number(e.target.value) });
@@ -952,22 +963,20 @@ function piano(ruler) {
     el.onpointercancel = draw;
   };
 }
+click("commands", commandPalette);
 document.onkeydown = (e) => {
+  if (e.isComposing || e.defaultPrevented || e.target.isContentEditable) return;
   if (
     document.querySelector("dialog[open]:not(.docked)") ||
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
   )
     return;
-  let id =
-    e.code === "Space"
-      ? "play"
-      : e.ctrlKey
-        ? { KeyZ: e.shiftKey ? "redo" : "undo", KeyY: "redo", KeyS: "save" }[
-            e.code
-          ]
-        : e.code === "Delete"
-          ? "del"
-          : null;
+  let id = shortcutTarget(e);
+  if (id?.startsWith("workspace.")) {
+    e.preventDefault();
+    workspace(id.slice(10));
+    return;
+  }
   if (id && $(id)) {
     e.preventDefault();
     $(id).click();
