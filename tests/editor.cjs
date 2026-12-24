@@ -17,9 +17,23 @@ const { chromium } = require("playwright"),
       state = () =>
         page.evaluate(() => model.plan.notes.map((n) => [n.start, n.len]));
 
+    assert.equal(await page.isVisible("#comparison"),false);
+    assert.match(await page.textContent("#emptyPlayback"),/無音/);
+    await click("compare");
+    assert.match(await page.textContent("#compareState"),/比較中.*B/);
+    await page.evaluate(()=>update(src.replace("tempo 120","tempo 96").replace("bars 4","bars 24")));
+    assert.match(await page.textContent("#b"),/96 BPM.*60秒/);
+    await click("a");
+    assert.equal(await page.getAttribute("#a","aria-pressed"),"true");
+    assert.equal(await page.evaluate(()=>operate({method:"inspect"}).playback.side),"A");
+    await click("play");
+    assert.match(await page.textContent("#compareState"),/A を再生中/);
+    await click("stop");await click("home");await click("cancel");
+    assert.equal(await page.isVisible("#comparison"),false);
     let r = await page.locator("#roll").boundingBox();
     await page.mouse.click(r.x + 62, r.y + r.height / 2);
     assert.equal((await state()).length, 1);
+    assert.equal(await page.textContent("#emptyPlayback"),"");
     await click("link");
     assert.deepEqual(await state(), [
       [0, 240],

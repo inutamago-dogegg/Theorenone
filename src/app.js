@@ -123,6 +123,13 @@ click("redo", () => {
 });
 click("compare", () => {
   original = src;
+  const info = playbackInfo();
+  $("a").textContent =
+    "A　変更前　" +
+    info.bpm +
+    " BPM · " +
+    Number(info.seconds.toFixed(2)) +
+    "秒";
   historyA = [past, future];
   past = [];
   future = [];
@@ -158,6 +165,7 @@ function finish(adopt) {
   showA = false;
   [past, future] = historyA;
   update(chosen);
+  if ($("studio").open && $("changes")) controlPanel();
   msg(adopt ? "B を採用しました" : "A に戻しました");
 }
 click("accept", () => finish(true));
@@ -475,6 +483,7 @@ $("metronome").onclick = () => {
   metronome = !metronome;
   localStorage.setItem("metronome", metronome ? "on" : "off");
   displayClick();
+  displayPlayback();
   refresh();
 };
 function scheduleClicks(from, to, when) {
@@ -489,6 +498,50 @@ function scheduleClicks(from, to, when) {
     source.start(when + speed.seconds(at) - speed.seconds(from));
   }
 }
+function playbackInfo() {
+  const plan = model.plan;
+  return {
+    side: original === null ? null : showA ? "A" : "B",
+    playing,
+    loop,
+    metronome,
+    bpm: model.displayBpm,
+    seconds: timeline(plan).seconds(plan.end),
+    regions: plan.regions.length,
+    empty:
+      !plan.notes.length &&
+      !plan.regions.length &&
+      !model.tracks.some((t) => t.vst?.freeze && t.vst.freeze !== "-"),
+  };
+}
+function displayPlayback() {
+  const state = playbackInfo(),
+    active = !!state.side;
+  document.body.classList.toggle("comparing", active);
+  $("comparison").setAttribute("aria-hidden", String(!active));
+  $("compareState").textContent = active
+    ? "比較中　" + state.side + (playing ? " を再生中" : " を選択")
+    : "";
+  $("play").title =
+    (playing ? "停止" : "再生") + (active ? " ・ " + state.side : "");
+  $("emptyPlayback").textContent = state.empty
+    ? metronome
+      ? "メトロノームのみ"
+      : "無音 · 音符・音声なし"
+    : "";
+  $("emptyPlayback").title = "拍を確認するにはメトロノームをオン";
+  $("loop").setAttribute("aria-pressed", String(loop));
+  for (const id of ["a", "b"]) {
+    const selected = state.side === id.toUpperCase();
+    $(id).setAttribute("aria-pressed", String(selected));
+    if (selected) {
+      const info =
+        state.bpm + " BPM · " + Number(state.seconds.toFixed(2)) + "秒";
+      $(id).textContent =
+        (id === "a" ? "A　変更前" : "B　変更後") + "　" + info;
+    }
+  }
+}
 function stop() {
   stopFxCompare();
   for (const click of clickNodes) click.stop();
@@ -500,6 +553,7 @@ function stop() {
   nodes = [];
   $("play").classList.remove("on");
   $("play").textContent = "▶";
+  displayPlayback();
 }
 function refresh() {
   if (playing) start();
@@ -514,6 +568,7 @@ async function start() {
   playing = true;
   $("play").classList.add("on");
   $("play").textContent = "Ⅱ";
+  displayPlayback();
   const ticket = generation,
     plan = model.plan,
     lo = loop ? p.start : 0,
@@ -639,6 +694,7 @@ click("home", () => seek(loop ? p.start : 0));
 click("loop", () => {
   loop = !loop;
   $("loop").classList.toggle("on", loop);
+  displayPlayback();
   refresh();
 });
 function clock() {
@@ -737,8 +793,7 @@ function draw(selectionOnly = false) {
   $("compare").hidden = original !== null;
   for (let id of ["compare", "fresh", "open"])
     $(id).disabled = original !== null;
-  $("a").classList.toggle("on", showA);
-  $("b").classList.toggle("on", original !== null && !showA);
+  displayPlayback();
   for (let id of [
     "add",
     "copy",
@@ -1511,6 +1566,7 @@ if (localStorage.pendingComparison) {
       protection = review?.protection ?? null;
       update(pending.candidate);
       compare(true);
+      if ($("studio").open && $("changes")) controlPanel();
       msg("比較中の案を復旧しました。A が確定版、B が未採用の案です");
     }
   } catch {

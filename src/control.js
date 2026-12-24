@@ -58,6 +58,7 @@ function operate(data) {
       approval: !automatic,
       scope: editScope,
       comparing: original !== null,
+      playback: playbackInfo(),
       source: original ?? src,
       position: Math.floor(tick),
       selection: { track: tr.name, clip: c.name },
@@ -134,7 +135,7 @@ function operate(data) {
       expected: next.result,
     };
     update(next.result);
-    msg("提案を比較中です。AI 操作から変更単位を選べます");
+    msg("AI編集で変更項目を選べます");
     return { pending: true, revision };
   }
   lastAutomatic = { before: src, after: next.result };
