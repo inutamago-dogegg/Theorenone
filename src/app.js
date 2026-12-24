@@ -616,10 +616,7 @@ function draw(selectionOnly = false) {
             box.onpointermove = null;
             box.style.transform = "";
             if (delta !== 0)
-              replace(
-                q.row,
-                "at bar " + (Math.floor(q.bar) + delta) + " use " + q.name,
-              );
+              replace(q.row, placeText(q, Math.floor(q.bar) + delta));
             select(i, j);
           };
         };
@@ -701,7 +698,7 @@ function inspect() {
       : c.origin
         ? '<small>同期解除</small> <button id="resync">再同期を比較</button> <button id="independent">由来を外す</button>'
         : "") +
-    '<button id="deleteTrack">トラック削除</button><hr><small>NOTE</small><div class="panel">' +
+    '<button id="transform">配置の変換</button><button id="deleteTrack">トラック削除</button><hr><small>NOTE</small><div class="panel">' +
     (n
       ? label(n.pitch) +
         '　強さ<input type="number" id="vel" value="' +
@@ -726,6 +723,8 @@ function inspect() {
       update(next);
     });
   }
+  $("transform").disabled = !!p.section;
+  click("transform", transformPanel);
   click("sound", soundPanel);
   click("harmony", harmonyPanel);
   click("fx", fxPanel);
@@ -750,8 +749,7 @@ function inspect() {
     $(k).oninput = (e) => (e.target.nextSibling.value = e.target.value);
     $(k).onchange = (e) => mix(tr, { [k]: Number(e.target.value) });
   }
-  $("bar").onchange = (e) =>
-    replace(p.row, "at bar " + e.target.value + " use " + c.name);
+  $("bar").onchange = (e) => replace(p.row, placeText(p, e.target.value));
   $("bars").onchange = (e) =>
     edit((lines) => {
       if (c.generated) return detachClip(lines, c.notes, e.target.value);
