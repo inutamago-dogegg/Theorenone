@@ -163,10 +163,10 @@ function finish(adopt) {
 click("accept", () => finish(true));
 click("cancel", () => finish(false));
 click("recovery", recoveryPanel);
-click("library", referencePanel);
+
 click("steps", stepPanel);
 click("structure", structurePanel);
-click("control", controlPanel);
+
 function setSong(text, name, mixAudio = null) {
   if (original !== null)
     return msg("比較案を採用または取り消してから別の曲を開いてください");
@@ -366,7 +366,7 @@ function download(data, ext, title = $("title").value) {
 }
 click("save", () => download(model.lines.join("\n"), ".theo"));
 let draftBase;
-click("code", () => {
+function openSource() {
   draftBase = localStorage.base ?? src;
   $("source").value = localStorage.draft ?? src;
   $("error").textContent =
@@ -374,7 +374,7 @@ click("code", () => {
       ? ""
       : "下書き後に曲が変更されています。再読込してください";
   showPanel($("editor"));
-});
+}
 $("source").oninput = () => {
   try {
     localStorage.base = draftBase;
@@ -729,7 +729,8 @@ function draw(selectionOnly = false) {
   $("undo").disabled = !past.length || showA;
   $("redo").disabled = !future.length || showA;
   for (let id of ["a", "b", "accept", "cancel"])
-    $(id).disabled = original === null;
+    $(id).hidden = $(id).disabled = original === null;
+  $("compare").hidden = original !== null;
   for (let id of ["compare", "fresh", "open"])
     $(id).disabled = original !== null;
   $("a").classList.toggle("on", showA);

@@ -3,6 +3,9 @@ function panel(title, body) {
   stopPalette();
   const d = $("studio");
 
+  const caption = title
+    .replace("AI 操作・外部連携", "AI編集")
+    .replace(/^和声/, "コード進行");
   const grid = d.querySelector(".boardGrid");
   if (grid && d.open) {
     const name = title.split(/　[／/]/)[0];
@@ -13,6 +16,10 @@ function panel(title, body) {
       tile.open = !JSON.parse(localStorage.boardHidden || "[]").includes(name);
       tile.ontoggle = () => {
         if (tile.isConnected) {
+          if (!tile.open && tile.classList.contains("maxTile")) {
+            tile.classList.remove("maxTile");
+            tile.querySelector(".zoomTile").textContent = "拡大";
+          }
           localStorage.boardHidden = JSON.stringify(
             [...grid.children]
               .filter((x) => !x.open)
@@ -25,7 +32,7 @@ function panel(title, body) {
     }
     const label = document.createElement("summary"),
       contents = document.createElement("div");
-    label.textContent = title;
+    label.textContent = caption;
     contents.innerHTML = body;
     contents.choice = p;
     boardTools(grid, tile, label, contents);
@@ -36,7 +43,7 @@ function panel(title, body) {
   let handle = d.querySelector(".dockHandle");
   d.innerHTML =
     '<button style="float:right" onclick="this.closest(\'dialog\').close()">閉じる</button><h2>' +
-    title +
+    caption +
     "</h2>" +
     body +
     '<p id="notice"></p>';
