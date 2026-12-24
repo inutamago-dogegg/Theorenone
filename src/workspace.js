@@ -170,6 +170,24 @@ function mixView() {
     rack.append(strip);
   });
 }
+function floatPanel(d, rect) {
+  d.classList.toggle("floating", !!rect);
+  const button = d.querySelector(".floatToggle");
+  if (button) button.textContent = rect ? "固定" : "浮動";
+  if (!rect) {
+    for (const key of ["left", "top", "width", "height"])
+      d.style.removeProperty(key);
+    return;
+  }
+  const width = clamp(rect.width, 260, innerWidth),
+    height = clamp(rect.height, 160, innerHeight);
+  Object.assign(d.style, {
+    left: clamp(rect.left, 0, innerWidth - width) + "px",
+    top: clamp(rect.top, 0, innerHeight - height) + "px",
+    width: width + "px",
+    height: height + "px",
+  });
+}
 function showPanel(d) {
   if (d.open) return;
   if (!docking) {
@@ -195,16 +213,62 @@ function showPanel(d) {
     };
     bar.append(btn);
   }
+  const float = document.createElement("button");
+  float.className = "floatToggle";
+  float.textContent = "浮動";
+  float.onclick = () => {
+    const r = d.getBoundingClientRect();
+    d.classList.remove("wide");
+    floatPanel(
+      d,
+      d.classList.contains("floating")
+        ? null
+        : {
+            left: innerWidth / 5,
+            top: innerHeight / 6,
+            width: r.width,
+            height: Math.min(r.height, innerHeight * 0.7),
+          },
+    );
+    saveLayout();
+  };
+  bar.append(float);
+  d.onpointerdown = () => {
+    if (d.classList.contains("floating")) {
+      document
+        .querySelectorAll(".floating")
+        .forEach((el) => (el.style.zIndex = "20"));
+      d.style.zIndex = "21";
+    }
+  };
+  d.onpointerup = () => {
+    if (d.classList.contains("floating")) saveLayout();
+  };
   side.onclick = () => {
+    floatPanel(d, null);
     document.body.classList.toggle("leftDock");
     saveLayout();
   };
-  max.onclick = () => d.classList.toggle("wide");
+  max.onclick = () => {
+    floatPanel(d, null);
+    d.classList.toggle("wide");
+    saveLayout();
+  };
   hide.onclick = () => d.close();
   bar.onpointerdown = (e) => {
     if (e.target !== bar) return;
     bar.setPointerCapture(e.pointerId);
+    const rect = d.getBoundingClientRect();
     bar.onpointermove = (ev) => {
+      if (d.classList.contains("floating")) {
+        floatPanel(d, {
+          left: rect.left + ev.clientX - e.clientX,
+          top: rect.top + ev.clientY - e.clientY,
+          width: rect.width,
+          height: rect.height,
+        });
+        return;
+      }
       if (d.id === "editor" && document.body.classList.contains("splitDock")) {
         document.body.style.setProperty(
           "--splitAt",
@@ -235,6 +299,9 @@ function showPanel(d) {
       if ($("dualCode")) $("dualCode").textContent = "＋ Code";
       saveLayout();
     }
+    floatPanel(d, null);
+    d.style.removeProperty("z-index");
+    d.onpointerup = d.onpointerdown = null;
     bar.remove();
     d.classList.remove("wide", "docked");
     if (!document.querySelector("dialog.docked[open]")) {
@@ -247,6 +314,12 @@ function showPanel(d) {
 }
 function saveLayout() {
   localStorage.layout = JSON.stringify({
+    floating: Object.fromEntries(
+      Array.from(document.querySelectorAll("dialog.floating[open]"), (d) => [
+        d.id,
+        d.getBoundingClientRect().toJSON(),
+      ]),
+    ),
     name: $("workspace").value,
     split: document.body.classList.contains("splitDock"),
     at: document.body.style.getPropertyValue("--splitAt"),
@@ -280,6 +353,10 @@ function workspace(name) {
   saveLayout();
 }
 function initWorkspace() {
+  window.addEventListener("resize", () => {
+    for (const d of document.querySelectorAll("dialog.floating[open]"))
+      floatPanel(d, d.getBoundingClientRect());
+  });
   click("console", diagnostics);
   navigator.mediaDevices?.addEventListener("devicechange", checkSpeakers);
   $("workspace").onchange = (e) => workspace(e.target.value);
@@ -356,6 +433,9 @@ function restoreLayout(layout) {
   document.body.style.setProperty("--splitAt", layout.at || "55vh");
   if (layout.name) workspace(layout.name);
   if (layout.split) openSplit();
+  for (const d of document.querySelectorAll("dialog.docked[open]"))
+    if (layout.floating?.[d.id]) floatPanel(d, layout.floating[d.id]);
+  saveLayout();
 }
 function layoutOptions() {
   const box = $("layoutOptions");

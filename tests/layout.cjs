@@ -19,6 +19,17 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
    assert.deepEqual(view,[width,width,true,true,name,2])
   }
  }
+ await p.selectOption("#workspace","Sound")
+ await p.click("#dualCode")
+ await p.click("#studio .floatToggle")
+ await p.waitForSelector("#studio.floating")
+ const before=await p.locator("#studio").boundingBox()
+ await p.reload()
+ await p.waitForSelector("#studio.floating")
+ const after=await p.locator("#studio").boundingBox()
+ assert(Math.abs(after.x-before.x)<2&&Math.abs(after.y-before.y)<2)
+ await p.click("#studio .floatToggle")
+ assert.equal(await p.locator("dialog.floating").count(),0)
  assert.deepEqual(errors,[])
  console.log("high DPI workspace layouts OK")
  }finally{await browser.close()}
