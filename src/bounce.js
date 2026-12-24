@@ -47,7 +47,16 @@ function exportAudio(song, options) {
     completed: 0,
   };
   lastBounce = job;
-  const stems = id === -2 ? song.tracks.map((_, i) => i) : [id];
+  const game = options.game === true;
+  if (
+    game &&
+    (tail || dry || id !== -1 || formats.length !== 1 || formats[0] !== "wav")
+  )
+    throw Error("ゲーム用ZIPは余韻なしの通常WAV専用です");
+  const stems = id === -2 || game ? song.tracks.map((_, i) => i) : [id];
+  if (game) stems.unshift(-1);
+  if (game && stems.length * (44 + 4 * (b - a)) > 400000000)
+    throw Error("ゲーム用ZIPが400 MBを超えます。範囲を減らしてください");
   const unique = [...new Set(formats)];
   const title = $("title").value || "Untitled";
   job.total = stems.length * unique.length;
@@ -107,6 +116,7 @@ function exportAudio(song, options) {
           cut = await response.arrayBuffer();
         }
         const name =
+          (game && i >= 0 ? "layer-" + (i + 1) + "-" : "") +
           (i === -1 ? "mix" : i < -2 ? "bus" + (-2 - i) : song.tracks[i].name) +
           "-" +
           a +
@@ -125,8 +135,49 @@ function exportAudio(song, options) {
       }
     }
     if (job.cancelled) return;
+    if (game) {
+      const midi = await request("midi", song.plan);
+      if (job.cancelled) return;
+      zip["full-song.mid"] = new Uint8Array(midi);
+      const frame = (t) => Math.floor(tm.seconds(t) * rate + 1e-6);
+      zip["loop.json"] = fflate.strToU8(
+        JSON.stringify(
+          {
+            sampleRate: rate,
+            endExclusive: true,
+            start: 0,
+            end: b - a,
+            sourceStart: a,
+            sourceEnd: b,
+            mix: job.files[0],
+            layers: song.tracks.map((t, i) => ({
+              track: t.name,
+              file: job.files[i + 1],
+            })),
+            markers: song.arrangement.markers
+              .map((m) => ({ name: m.name, frame: frame(m.tick) - a }))
+              .filter((m) => m.frame >= 0 && m.frame <= b - a),
+            midi: "full-song.mid",
+            midiScope: "full-song",
+            ppq: 960,
+            tempos: plan.tempos,
+            meters: plan.meters,
+          },
+          null,
+          2,
+        ),
+      );
+      if (used + midi.byteLength + zip["loop.json"].length > 400000000)
+        throw Error("400 MBを超えます。範囲を減らしてください");
+      job.files.push("full-song.mid", "loop.json");
+    }
     if (job.total === 1) download(zip[job.files[0]], "-" + job.files[0], title);
-    else download(fflate.zipSync(zip, { level: 0 }), "-stems.zip", title);
+    else
+      download(
+        fflate.zipSync(zip, { level: 0 }),
+        game ? "-game.zip" : "-stems.zip",
+        title,
+      );
     job.state = "done";
     notice(
       stop -
