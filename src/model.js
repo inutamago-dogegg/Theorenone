@@ -525,6 +525,7 @@ function parse(source) {
     bar,
     plan: {
       original,
+      freezes: tracks.map((t) => t.vst?.freeze ?? null),
       midi_channels: tracks.map((t, i) => t.midiChannel ?? i % 16),
       zones: tracks.flatMap((t, track) =>
         (t.zones ?? []).map((z) => ({ ...z, track })),

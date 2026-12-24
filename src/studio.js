@@ -15,6 +15,12 @@ function notice(s) {
   msg(s);
 }
 async function plugin(data) {
+  if (
+    !["list", "diagnose", "unblock"].includes(data.action) &&
+    safeMode !== "normal" &&
+    (safeMode === "all" || safeMode === "source" || String(ti) === safeMode)
+  )
+    throw Error("復旧モード中です。プロジェクト・復旧で通常に戻してください");
   let res = await fetch("/plugin", {
     method: "POST",
     body: JSON.stringify(data),

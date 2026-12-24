@@ -56,6 +56,19 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     }
     let args: Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
 
+    if args["action"] == "diagnose" {
+        let id = args["state"].as_str().ok_or("ID")?;
+        if id.len() != 32 || !id.bytes().all(|x| x.is_ascii_hexdigit()) {
+            return Err("ID".into());
+        }
+        let bank = args["bank"] == true;
+        let exists = if bank {
+            dir.join(format!("{id}.sf2")).is_file()
+        } else {
+            dir.join(format!("{id}.state")).is_file() && dir.join(format!("{id}.json")).is_file()
+        };
+        return Ok(json!({"result":{"exists":exists}}).to_string().into_bytes());
+    }
     let marker = check_plugin(&dir, &args)?;
     if args["action"] == "unblock" {
         return Ok(b"{}".to_vec());
