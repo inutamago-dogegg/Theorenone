@@ -232,6 +232,22 @@ window.addEventListener("drop", async (e) => {
   )
     return msg("プロジェクトは1件ずつ、音声はまとめてドロップできます");
   try {
+    if (files.length === 1) {
+      const d = document.createElement("dialog");
+      d.innerHTML =
+        "<h2>音声の使い方</h2><form method='dialog'><button value='place'>現在位置に配置</button> <button value='library'>参考曲を登録</button> <button value='pitch'>MIDI変換</button> <button value='chords'>コード取得</button> <button value='parts'>成分分離</button> <button value='detail'>詳細解析</button> <button value=''>取消</button></form>";
+      document.body.append(d);
+      d.showModal();
+      await new Promise((resolve) => (d.onclose = resolve));
+      const action = d.returnValue;
+      d.remove();
+      if (!action) return;
+      if (action !== "place") {
+        referencePanel();
+        await $("refFile").openAudio(files[0], action);
+        return;
+      }
+    }
     await insertAudioFiles(files);
     soundPanel();
     notice(files.length + " 件を現在位置に配置しました");
