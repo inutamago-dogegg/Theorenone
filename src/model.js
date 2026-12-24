@@ -13,6 +13,8 @@ function parse(source) {
     c,
     bpm,
     beats,
+    denominator = 4,
+    tempos = [],
     row = 0,
     block = false;
   function check(ok, msg = "記法を確認してください") {
@@ -110,7 +112,15 @@ function parse(source) {
     } else if (a[0] === "tempo" && a.length === 2) {
       check(!bpm);
       bpm = num(a[1], 30, 300);
-    } else if ((m = /^meter (\d+)\/4$/.exec(line))) {
+    } else if ((m = /^tempo_at (\d+) (\d+)$/.exec(line))) {
+      let tick = num(m[1], 0, 20000000);
+      check(
+        !tempos.length || tick > tempos.at(-1).tick,
+        "テンポを時刻順に並べてください",
+      );
+      tempos.push({ tick, us: num(m[2], 200000, 2000000), row });
+    } else if ((m = /^meter (\d+)\/(2|4|8|16)$/.exec(line))) {
+      denominator = Number(m[2]);
       check(!beats);
       beats = num(m[1], 1, 12);
     } else if ((m = /^track ([\wぁ-龥ー-]+) \{$/.exec(line))) {
@@ -123,7 +133,7 @@ function parse(source) {
     !block && !t && tracks.length && tracks.length <= 256 && beats && bpm,
     "閉じ括弧、テンポ、拍子、トラックを確認してください",
   );
-  let bar = beats * 960,
+  let bar = (beats * 3840) / denominator,
     notes = [],
     end = 0,
     solo = tracks.some((x) => x.solo),
@@ -155,7 +165,12 @@ function parse(source) {
     }
   });
   check(end <= 20000000);
-  return { tracks, lines, bar, plan: { bpm, beats, notes, end } };
+  return {
+    tracks,
+    lines,
+    bar,
+    plan: { bpm, beats, denominator, tempos, notes, end },
+  };
 }
 function noteText(n) {
   return (
@@ -181,4 +196,25 @@ function fork(lines, p, name) {
   patch(copy, 0, "clip " + name + " {");
   patch(lines, p.row, "at bar " + p.bar + " use " + name);
   lines.splice(p.row, 0, ...copy);
+}
+
+function timeline(plan) {
+  let points = [{ tick: 0, seconds: 0, us: Math.floor(60000000 / plan.bpm) }];
+  for (let t of plan.tempos) {
+    let last = points.at(-1);
+    points.push({
+      ...t,
+      seconds: last.seconds + ((t.tick - last.tick) * last.us) / 960000000,
+    });
+  }
+  return {
+    seconds(tick) {
+      let t = points.findLast((t) => t.tick <= tick);
+      return t.seconds + ((tick - t.tick) * t.us) / 960000000;
+    },
+    tick(seconds) {
+      let t = points.findLast((t) => t.seconds <= seconds);
+      return t.tick + ((seconds - t.seconds) * 960000000) / t.us;
+    },
+  };
 }
