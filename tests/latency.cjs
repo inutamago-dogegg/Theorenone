@@ -16,6 +16,13 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
  const neutral=await test([["limiter",-1]])
  const compressed=await test([["gain",18],["limiter",-30]])
  const peak=data=>data.reduce((a,n)=>Math.max(a,Math.abs(n)),0)
+ const outputFx=parse(blank+"\noutput_fx 3 processor gain -6 0\noutput_fx 0 processor gain -6 0").plan.outputFx
+ const busPlan={...plan,outputFx,channels:[{track:0,bus:3,lowpass:22000,drive:0,send:0,delay:0,mono:false,invert:false,bus_gain:1,automation:[]}]}
+ const routed=await prepareInstruments(busPlan)
+ const both=peak(new Int16Array(await request("strip",routed),44))
+ const direct=peak(new Int16Array(await request("strip",await prepareInstruments({...busPlan,channels:[]})),44))
+ if(await prepareInstruments(routed)!==routed)throw Error("double render")
+ if(Math.abs(both-peak(source)*.251)>3||Math.abs(direct-peak(source)*.501)>3)throw Error(JSON.stringify({both,direct,before:peak(source)}))
  return [source.length,neutral.length,peak(source),neutral.reduce((a,x,i)=>Math.max(a,Math.abs(x-source[i])),0),peak(compressed)]
  })
  console.log(result)

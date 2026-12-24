@@ -118,6 +118,12 @@ function exportAudio(song, options) {
       let wav = await request("audio/0/" + renderEnd, {
         ...plan,
         channels: dry ? [] : channels,
+        outputFx:
+          dry || i >= 0
+            ? {}
+            : i === -1
+              ? plan.outputFx
+              : { [-2 - i]: plan.outputFx?.[-2 - i] ?? [] },
         inserts: dry ? [] : plan.inserts,
         notes: plan.notes.filter(needed),
         zones: (plan.zones ?? []).filter(needed),
