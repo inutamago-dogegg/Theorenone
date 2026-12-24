@@ -116,10 +116,10 @@
     }
     #pos {
       font: 21px Consolas;
-      background: #252625;
-      color: #ff7657;
+      background: #172635;
+      color: #8af1db;
       padding: 6px 14px;
-      border-radius: 4px;
+      border-radius: 2px;
     }
     section {
       display: grid;
@@ -1037,6 +1037,39 @@
     summary {
       cursor: pointer;
     }
+    :root #studio.reviewWide.docked:not(.board) {
+      inset: 2vh 2vw;
+      width: 96vw;
+      height: 96vh;
+    }
+    #studio.reviewWide #changes {
+      max-width: none !important;
+    }
+    #studio textarea::placeholder {
+      color: #aebcc9;
+    }
+    #studio .tileBody > p:first-child {
+      margin-top: 0;
+    }
+    #studio .tileBody :is(input, select, textarea) {
+      max-width: 100%;
+    }
+    #studio .tileBody {
+      line-break: strict;
+    }
+    #studio .tileBody :is(label, button) {
+      white-space: nowrap;
+    }
+    #studio #chords {
+      height: 72px;
+    }
+    #studio .dockHandle button:nth-child(5) {
+      margin-left: auto;
+      order: 5;
+    }
+    #studio .dockHandle button.dockPosition {
+      min-width: 32px;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>
@@ -1089,7 +1122,7 @@
       <option>16</option></select
     ><button id="tempoMap">テンポ変化</button>
     <div class="spacer"></div>
-    <button id="compare">A/B 比較</button><button id="a">A 原案</button
+    <button id="compare">A/B 比較</button><button id="a">A 変更前</button
     ><button id="b">B 変更後</button><button id="accept">採用</button
     ><button id="cancel">破棄</button>
   </nav>

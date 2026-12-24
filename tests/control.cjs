@@ -7,7 +7,7 @@ p.setDefaultTimeout(20000)
 p.on('pageerror',e=>console.error(e))
 await p.goto('http://127.0.0.1:17846')
 let click=id=>p.click('#'+id)
-await click('control');await click('bridge')
+await click('control');await p.click('#external summary');await click('bridge')
 let token=await p.textContent('#token')
 await p.keyboard.press('Escape')
 const run=async data=>{

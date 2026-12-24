@@ -146,10 +146,7 @@ function controlPanel() {
   panel(
     "AI 操作・外部連携",
     `
- <p>承認ありでは候補を B に表示します。承認なしでは有効な編集を直ちに反映します。</p>
- <button id="mode"></button> <button id="bridge"></button> <code id="token"></code>
- <p>接続キーを持つローカルツールは楽曲ソースを読み、変更を提案できます。切断・再読込で無効になります。</p>
- <div id="changes"></div><details><summary>操作 JSON</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`,
+<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>編集範囲と保護</summary></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続キーで曲の読み取りと編集提案ができます。切断すると無効になります。</p></details><details><summary>操作 JSON</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`,
   );
   assistantUI();
   scopePanel();
@@ -162,17 +159,20 @@ function controlPanel() {
     protection = protection ? null : { name: tr.name };
     controlPanel();
   };
-  $("mode").after(lock);
-  $("mode").textContent = automatic
-    ? "承認なし → 承認あり"
-    : "承認あり → 承認なし";
+  $("scopeOptions").append(lock);
+  $("external").open = !!token;
+  function showMode() {
+    $("mode").textContent = automatic ? "自動反映 オン" : "自動反映 オフ";
+    $("mode").setAttribute("aria-pressed", String(automatic));
+    $("execute").textContent = automatic ? "すぐ反映" : "変更を確認";
+    $("suggest").hidden = !automatic;
+  }
+  showMode();
   click("mode", () => {
     automatic = !automatic;
     approvalEpoch++;
     controlLabel();
-    $("mode").textContent = automatic
-      ? "承認なし → 承認あり"
-      : "承認あり → 承認なし";
+    showMode();
   });
   $("bridge").textContent = token ? "切断" : "CLI / MCP を接続";
   $("token").textContent = token ?? "";
@@ -254,7 +254,7 @@ function controlPanel() {
     });
 }
 function controlLabel() {
-  $("control").textContent = automatic ? "AI 承認なし" : "AI 承認あり";
+  $("control").textContent = automatic ? "AI編集・自動" : "AI編集";
   $("control").classList.toggle("hot", automatic);
 }
 async function poll() {
@@ -424,12 +424,12 @@ function scopePanel() {
     revision = crypto.randomUUID();
     controlPanel();
   };
-  $("bridge").before(select);
+  $("aiOptions").prepend(select);
   if (!p.overrides && !c.generated) {
     const controls = document.createElement("div");
     controls.innerHTML =
-      '<label>小節 <input id="scopeStart" type="number" min="1" max="100000" style="width:65px"></label> 〜 <input id="scopeEnd" type="number" min="1" max="100000" style="width:65px"><select id="scopeField"><option value="velocity">強さだけ</option><option value="pitch">音高だけ</option><option value="length">長さだけ</option><option value="start">開始位置だけ</option></select><button id="scopeApply">このクリップに制限</button><small>独立した音符行が対象。区間外の共有配置に影響する変更は拒否します。</small>';
-    select.after(controls);
+      '<label>小節 <input id="scopeStart" type="number" min="1" max="100000" style="width:65px"></label> 〜 <input id="scopeEnd" type="number" min="1" max="100000" style="width:65px"><select id="scopeField"><option value="velocity">強さだけ</option><option value="pitch">音高だけ</option><option value="length">長さだけ</option><option value="start">開始位置だけ</option></select><button id="scopeApply">このクリップに制限</button>';
+    $("scopeOptions").append(controls);
     const start = $("scopeStart"),
       end = $("scopeEnd"),
       field = $("scopeField");

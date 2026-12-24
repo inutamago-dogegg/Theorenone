@@ -5,6 +5,7 @@ function panel(title, body) {
 
   const caption = title
     .replace("AI 操作・外部連携", "AI編集")
+    .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
     .replace(/^和声/, "コード進行");
   const grid = d.querySelector(".boardGrid");
   if (grid && d.open) {
@@ -1000,12 +1001,12 @@ function harmonyPanel() {
     "和声　/　" + tr.name,
     `
  <p>調 <select id="tonic"></select>　共有進行 <select id="groups"><option value="">新規</option></select>
- 名称 <input id="gName" size="12">　配置 <select id="voicing"></select></p>
- <textarea id="chords" style="height:100px" placeholder="コード名またはローマ数字を入力。小節は | で区切ります。"></textarea>
- <p><select id="chordIndex"></select><input id="singleChord" size="10"><button id="swapChord">このコードを置換</button></p><p>表示 <select id="chordView"><option value="symbol">コード名</option><option value="roman">ローマ数字</option><option value="number">度数</option><option value="tones">構成音</option></select>
+ 名称 <input id="gName" size="12">　ボイシング <select id="voicing"></select></p>
+ <textarea id="chords" placeholder="コード名・ローマ数字（小節の区切りは | ）"></textarea>
+ <p><select id="chordIndex"></select><input id="singleChord" size="10"><button id="swapChord">置換</button></p><p>表示 <select id="chordView"><option value="symbol">コード名</option><option value="roman">ローマ数字</option><option value="number">度数</option><option value="tones">構成音</option></select>
  音域 <input id="chordRange" placeholder="C3..C6" size="10"></p><div id="chordPreview"></div><small id="chordUsers"></small>
- <p>この進行を参照するトラックに反映します。手入力した音符は固定されます。</p>
- <button id="follow" class="hot">共有して追従</button> <button id="duplicate">別名で複製して追従</button> <button id="detach">追従解除</button>`,
+ <p>共有先も更新します。手入力の音符は保持します。</p>
+ <button id="follow" class="hot">進行を適用</button> <button id="duplicate">複製して適用</button> <button id="detach">リンク解除</button>`,
   );
   for (let name of [...names, "Db", "Eb", "Gb", "Ab", "Bb"])
     $("tonic").add(new Option(name, name, false, name === model.key));
@@ -1215,8 +1216,8 @@ function fxPanel(lane = 0, relative = false) {
   panel(
     "ミキサー　/　" + tr.name,
     `
- <p>トラック → フィルター → ドライブ → 共通の残響・ディレイ → マスター</p>
- <div id="effectAB"><button id="beforeEffect">A 処理前</button> <button id="afterEffect">B 処理後</button> <button id="stopEffect">試聴停止</button><p>選択した配置を先頭から最大30秒、曲全体の中で比較します。Aではこのトラックの挿入FX・音量制御点・変調・センドを含む処理を外します。バスとマスターは共通です。</p></div>
+
+ <div id="effectAB"><button id="beforeEffect" title="トラックの処理を外して最大30秒試聴。バスとマスターは共通">A 処理前</button> <button id="afterEffect">B 処理後</button> <button id="stopEffect">試聴停止</button></div>
  <fieldset><legend>出力経路</legend>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
@@ -1630,7 +1631,7 @@ function structurePanel() {
   panel(
     "構成と配置　/　" + tr.name,
     `
- <p>セクションを並べ替えると、名前で指定した配置が追従します。絶対小節の配置は元の位置を保ちます。</p>
+
  <div id="sectionList"></div>
  <div class="panel"><input id="newName" placeholder="section" size="14"><input type="number" id="newLength" min="1" value="4"> 小節<button id="createSection">末尾に追加</button></div>
  <hr><div class="panel">選択中の配置　<select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>

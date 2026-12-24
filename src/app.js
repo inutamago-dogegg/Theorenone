@@ -704,6 +704,10 @@ function select(i, j) {
   selected = -1;
   $("roll").scrollLeft = 0;
   draw(true);
+  if ($("studio").open && $("studio").classList.contains("docked"))
+    ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
+      $("workspace").value
+    ]?.();
   seek(p.start);
   $("timeline").scrollLeft = Math.max(
     0,
@@ -717,9 +721,9 @@ function draw(selectionOnly = false) {
   tr = tracks[ti];
   pi = clamp(pi, 0, tr.places.length - 1);
   p = tr.places[pi];
-  syncBoard();
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
+  syncBoard();
   $("tempo").value = model.displayBpm;
   $("beatUnit").value = model.beatUnit;
   $("meter").value = plan.beats;
@@ -922,7 +926,7 @@ function inspect() {
     '"><select id="voice" title="内蔵合成音源">' +
     voices.map((v) => "<option>" + v + "</option>").join("") +
     "</select></div>" +
-    '<button id="metaEdit">曲中の役割・色</button><button id="fx">FX</button><button id="harmony">和声</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
+    '<button id="metaEdit">役割・色</button><button id="fx">FX</button><button id="harmony">コード進行</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
     ["gain", "pan"]
       .map(
         (k, i) =>
@@ -1049,8 +1053,8 @@ function inspect() {
     }
   }
   click("metaEdit", metaPanel);
-  click("sound", soundPanel);
-  click("harmony", harmonyPanel);
+  click("sound", () => workspace("Sound"));
+  click("harmony", () => workspace("Compose"));
   click("fx", fxPanel);
   click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;

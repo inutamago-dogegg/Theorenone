@@ -493,6 +493,14 @@ function showPanel(d) {
   d.onclose = () => {
     if (d.open) return;
     d.onclose = null;
+    if (d.classList.contains("board")) {
+      for (const { d: part } of [...panelWindows.values()])
+        if (part.classList.contains("tileBody")) collectPanel(part);
+      d.classList.remove("board");
+      d.querySelector(".boardGrid")?.remove();
+      $("boardTrack")?.remove();
+      $("resetBoard")?.remove();
+    }
     collectPanel(d);
     if (document.body.classList.contains("splitDock")) {
       document.body.classList.remove("splitDock");
@@ -504,7 +512,7 @@ function showPanel(d) {
     d.style.removeProperty("z-index");
     d.onpointerup = d.onpointerdown = null;
     bar.remove();
-    d.classList.remove("wide", "docked");
+    d.classList.remove("wide", "docked", "reviewWide");
     if (!document.querySelector("dialog.docked[open]")) {
       document.body.classList.remove("withDock");
       markView(baseView());
@@ -687,19 +695,7 @@ function allPanels() {
     d.scrollTop = 0;
   };
   d.append(selector, reset, grid);
-  d.addEventListener(
-    "close",
-    () => {
-      if (!grid.isConnected) return;
-      reset.remove();
-      if (!d.open) d.classList.remove("board");
-      for (const { d: part } of [...panelWindows.values()])
-        if (part.classList.contains("tileBody")) collectPanel(part);
-      grid.remove();
-      selector.remove();
-    },
-    { once: true },
-  );
+  reset.id = "resetBoard";
   showPanel(d);
   d.scrollTop = 0;
   for (const open of [
@@ -741,11 +737,6 @@ function baseView() {
 }
 function workspace(name) {
   collectPanels();
-  if ($("studio").classList.contains("board")) {
-    $("studio").classList.remove("board");
-    $("studio").querySelector(".boardGrid")?.remove();
-    $("boardTrack")?.remove();
-  }
   for (let d of document.querySelectorAll("dialog[open]")) {
     d.close();
     d.onclose?.();

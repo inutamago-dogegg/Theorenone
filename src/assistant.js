@@ -113,13 +113,33 @@ function mixProposal(t, values, reason) {
   );
   return changes;
 }
+let requestDraft = "";
 function assistantUI() {
   const box = document.createElement("div");
   box.innerHTML =
-    "<h3>編集の相談　/　" +
-    tr.name +
-    '</h3><p>数値指定では選択した配置の移調、強さ、開始小節、内蔵音色とミックスを変更できます。進行名・パターン名・ボイシングも指定できます。</p><select id="engine"><option>数値指定（モデルなし）</option><option>ローカルモデル</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文、ミキサー数値と候補名をローカルの互換 API に送信します。</small></div><p><input id="prompt" style="width:65%" placeholder="音量を70、残響を20"></p><button id="explain">説明のみ</button> <button id="suggest">比較する</button> <button id="execute">現在の承認設定で実行</button><p id="answer"></p>';
+    '<b id="requestTrack"></b>　<select aria-label="入力方式" id="engine"><option>数値指定</option><option>ローカルAI</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文、ミキサー数値と候補名をローカルの互換 API に送信します。</small></div><div class="requestLine"><input id="prompt" aria-label="編集内容" placeholder="音量を70、残響を20"><button class="hot" id="execute"></button></div><div class="examples"><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></div><p id="answer"></p>';
   $("changes").before(box);
+  $("requestTrack").textContent =
+    (tr.meta?.display_name || tr.name) + " / " + p.name;
+  $("aiOptions").insertAdjacentHTML(
+    "beforeend",
+    ' <button id="explain">内容を見る</button> <button id="suggest">比較する</button>',
+  );
+  const field = $("prompt");
+  field.value = requestDraft;
+  field.oninput = () => (requestDraft = field.value);
+  field.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      $("execute").click();
+    }
+  };
+  for (const example of box.querySelectorAll(".examples button"))
+    example.onclick = () => {
+      field.value = requestDraft = example.textContent;
+      field.focus();
+      field.select();
+    };
   $("engine").onchange = () =>
     ($("modelSettings").hidden = !$("engine").selectedIndex);
   $("answer").textContent = lastExplanation;
@@ -150,8 +170,7 @@ function assistantUI() {
             )
           : {
               values: directMix(prompt),
-              explanation:
-                "指定された数値だけを変更します。音声の分析は行っていません。",
+              explanation: "",
             };
         if (
           base !== revision ||
@@ -200,10 +219,13 @@ function assistantUI() {
           !mode ||
           !automatic ||
           /比較|試聴/.test(prompt);
-        if (!d.classList.contains("docked")) d.close();
+        requestDraft = "";
+        lastExplanation = "";
         operate({ method: "propose", changes, base, preview, alternatives });
-        if (d.open) controlPanel();
+        if (d.classList.contains("board")) controlPanel();
+        else d.close();
       } catch (e) {
+        if ($("answer")) $("answer").textContent = e.message;
         notice(e.message);
       } finally {
         button.disabled = false;
