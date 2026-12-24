@@ -1,10 +1,151 @@
 // Score expressions are evaluated in a bounded interpreter. No dynamic JS or host access.
-function scoreFunctions(check) {
+function scoreFunctions(validate) {
+  let diagnosticRow;
+  function check(ok, msg) {
+    validate(ok, msg, diagnosticRow);
+  }
   const records = new Map(),
     defs = new Map(),
     globals = new Map();
   let fuel = 100000,
     depth = 0;
+
+  let checking = false;
+  const unknown = { type: "?" };
+  function abstract(type) {
+    if (!type) return unknown;
+    if (type === "List" || type === "Chord")
+      return [type === "Chord" ? abstract("Pitch") : unknown];
+    return { type: ["Int", "Float"].includes(type) ? "Number" : type, n: 1 };
+  }
+  function staticCall(name, args, kw) {
+    const def = defs.get(name),
+      fields = records.get(name);
+    if (def || fields) {
+      const params = def?.params ?? fields;
+      check(
+        args.length + kw.size === params.length,
+        "引数の数を確認してください　" + name,
+      );
+      params.forEach(([k, type], i) => {
+        const value = args[i] ?? kw.get(k);
+        check(
+          value && compatible(value, type),
+          "引数の型を確認してください　" + k,
+        );
+      });
+      return abstract(def ? def.type : name);
+    }
+    if (["sequence", "parallel", "event", "rest"].includes(name)) {
+      const value = args[0];
+      if (name === "event")
+        check(
+          value && (compatible(value, "Pitch") || compatible(value, "Chord")),
+          "event の音高を確認してください",
+        );
+      if (name === "rest")
+        check(
+          value && compatible(value, "Int"),
+          "休符の時間単位を確認してください",
+        );
+      if (name === "event")
+        for (const x of [...args.slice(1), ...kw.values()])
+          check(compatible(x, "Int"), "音価と強さには整数を指定してください");
+      return abstract("Clip");
+    }
+    if (name === "range") return [abstract("Number")];
+    if (name === "map" || name === "filter") return [unknown];
+    if (["random", "length"].includes(name)) return abstract("Number");
+    check(
+      ["min", "max", "clamp", "sin", "cos", "abs", "round"].includes(name),
+      "関数が見つかりません　" + name,
+    );
+    const known = args.filter((v) => v !== unknown);
+    check(
+      known.every((v) => v.type === known[0].type),
+      "引数の単位を確認してください",
+    );
+    return known[0] ?? unknown;
+  }
+  function verify() {
+    if (current) return false;
+    checking = true;
+    try {
+      for (const [name, def] of defs) {
+        if (def.checked) continue;
+        const env = new Map(globals);
+        const valid = (t) =>
+          !t ||
+          [
+            "Bool",
+            "String",
+            "Pitch",
+            "Number",
+            "Int",
+            "Float",
+            "List",
+            "Chord",
+            "Function",
+            "Clip",
+            "Interval",
+            "Time",
+            "Gain",
+            "Frequency",
+          ].includes(t) ||
+          records.has(t) ||
+          globals.get(t)?.type === "Enum";
+        check(
+          valid(def.type) &&
+            def.params.every(
+              ([k, t, ...extra]) => k && !extra.length && valid(t),
+            ) &&
+            new Set(def.params.map((x) => x[0])).size === def.params.length,
+          "関数の引数または戻り値の型を確認してください　" + name,
+        );
+        for (const [k, type] of def.params) env.set(k, abstract(type));
+        let returned = false;
+        diagnosticRow = def.row;
+        for (const [idx, line] of def.body.entries()) {
+          diagnosticRow = def.rows[idx];
+          if (line === "}") continue;
+          if (line.startsWith("return ")) {
+            returned = true;
+            check(
+              compatible(evaluate(line.slice(7), env), def.type),
+              "戻り値の型を確認してください　" + name,
+            );
+            continue;
+          }
+          const assign = /^(?:let )?(\w+)\s*=\s*(.+)$/.exec(line);
+          if (assign) {
+            env.set(assign[1], evaluate(assign[2], env));
+            continue;
+          }
+          const each = /^for (\w+) in (.+)\s*\{$/.exec(line);
+          if (each) {
+            const list = evaluate(each[2], env);
+            check(
+              Array.isArray(list) || list === unknown,
+              "for にはリストが必要です",
+            );
+            env.set(each[1], list[0] ?? unknown);
+            continue;
+          }
+          const condition = /^(?:if|while) (.+)\s*\{$/.exec(line);
+          check(
+            condition && compatible(evaluate(condition[1], env), "Bool"),
+            "条件には真偽値が必要です",
+          );
+        }
+        check(returned, "戻り値がありません　" + name);
+        def.checked = true;
+      }
+      return true;
+    } finally {
+      checking = false;
+      diagnosticRow = undefined;
+    }
+  }
   function spend() {
     check(--fuel >= 0, "関数の評価上限です。反復と再帰を確認してください");
   }
@@ -13,6 +154,14 @@ function scoreFunctions(check) {
     return { n, type };
   }
   function compatible(value, type) {
+    if (
+      checking &&
+      (value === unknown ||
+        (type === "Chord" &&
+          Array.isArray(value) &&
+          value.every((x) => x === unknown || x.type === "Pitch")))
+    )
+      return true;
     return (
       !type ||
       (type === "List" && Array.isArray(value)) ||
@@ -41,6 +190,7 @@ function scoreFunctions(check) {
     "%": 3,
   };
   function binary(a, op, b) {
+    if (checking && (a === unknown || b === unknown)) return unknown;
     if (op === "+" && Array.isArray(a) && Array.isArray(b)) {
       check(a.length + b.length <= 4096, "リストが長すぎます");
       fuel -= a.length + b.length;
@@ -48,8 +198,8 @@ function scoreFunctions(check) {
       return a.concat(b);
     }
     check(a.type && b.type, "数値または単位付きの値が必要です");
-    const x = a.n,
-      y = b.n;
+    const x = checking ? 1 : a.n,
+      y = checking ? 1 : b.n;
     if (ops[op] === 1) {
       check(a.type === b.type, "比較する単位が違います");
       return scalar(
@@ -115,6 +265,7 @@ function scoreFunctions(check) {
           if (tokens[i + 1] === "=") {
             const name = tokens[i];
             i += 2;
+            check(!kw.has(name), "名前付き引数が重複しています　" + name);
             kw.set(name, expr());
           } else values.push(expr());
         } while (take(","));
@@ -154,7 +305,7 @@ function scoreFunctions(check) {
       if (take("[")) return args("]")[0];
       if (take("-")) {
         let v = expr(4);
-        return scalar(-v.n, v.type);
+        return checking ? v : scalar(-v.n, v.type);
       }
       const token = tokens[i++];
       check(token, "式が途中です");
@@ -175,6 +326,10 @@ function scoreFunctions(check) {
         return scalar(Number(token === "true"), "Bool");
       if (take("(")) {
         const [a, k] = args(")");
+        if (checking)
+          return env.get(token)?.type === "Function"
+            ? unknown
+            : staticCall(token, a, k);
         return env.get(token)?.type === "Function"
           ? invoke(env.get(token), a, k)
           : call(token, a, k);
@@ -190,6 +345,13 @@ function scoreFunctions(check) {
       while (tokens[i] === "[" || tokens[i] === ".") {
         if (take(".")) {
           const key = tokens[i++];
+          if (checking && x === unknown) continue;
+          if (checking && records.has(x.type)) {
+            const field = records.get(x.type).find(([k]) => k === key);
+            check(field, "フィールドがありません　" + key);
+            x = abstract(field[1]);
+            continue;
+          }
           check(x.fields?.has(key), "フィールドがありません　" + key);
           x = x.fields.get(key);
           continue;
@@ -197,6 +359,11 @@ function scoreFunctions(check) {
         need("[");
         let k = expr();
         need("]");
+        if (checking) {
+          check(Array.isArray(x) || x === unknown, "リストが必要です");
+          x = x[0] ?? unknown;
+          continue;
+        }
         check(
           Array.isArray(x) &&
             Number.isInteger(k.n) &&
@@ -423,11 +590,14 @@ function scoreFunctions(check) {
   }
   let current = null,
     braces = 0;
-  function consume(line) {
+  function consume(line, row) {
     if (current) {
       if (line.endsWith("{")) braces++;
       if (line === "}" && --braces === 0) current = null;
-      else current.body.push(line);
+      else {
+        current.body.push(line);
+        current.rows.push(row);
+      }
       return true;
     }
     const decl = /^(struct|enum) (\w+)\s*\{([^}]+)\}$/.exec(line);
@@ -470,13 +640,18 @@ function scoreFunctions(check) {
     }
     let m = /^fn (\w+)\s*\(([^)]*)\)\s*(?:->\s*(\w+)\s*)?\{$/.exec(line);
     if (m) {
-      check(!defs.has(m[1]), "関数名が重複しています");
+      check(
+        !defs.has(m[1]) && !globals.has(m[1]) && !records.has(m[1]),
+        "関数名が重複しています",
+      );
       current = {
         params: m[2].trim()
           ? m[2].split(",").map((s) => s.trim().split(/\s*:\s*/))
           : [],
         type: m[3],
         body: [],
+        row,
+        rows: [],
       };
       defs.set(m[1], current);
       braces = 1;
@@ -484,12 +659,18 @@ function scoreFunctions(check) {
     }
     m = /^let (\w+)\s*=\s*(.+)$/.exec(line);
     if (m) {
+      verify();
+      check(
+        !globals.has(m[1]) && !defs.has(m[1]) && !records.has(m[1]),
+        "定義が重複しています　" + m[1],
+      );
       globals.set(m[1], evaluate(m[2]));
       return true;
     }
     return false;
   }
   function expand(code) {
+    verify();
     const result = evaluate(code);
     const notes = [];
     let duration = 0;
@@ -527,5 +708,5 @@ function scoreFunctions(check) {
     );
     return { notes, duration };
   }
-  return { consume, expand, done: () => !current };
+  return { consume, expand, done: verify };
 }

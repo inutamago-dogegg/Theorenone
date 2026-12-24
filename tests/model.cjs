@@ -133,3 +133,13 @@ assert.equal(parse(blank.replace('bars 4','bars 4\\n    '+noteText(n))).plan.not
 assert.throws(()=>parse(shifted.replace('-12ms','-2001ms')))
 }
 `,context)
+
+vm.runInContext(`
+{
+const bad=['fn unused(t: Time) -> Time {','if false {','return t + 1Hz','}','return t','}'].join('\\n')+'\\n'
+assert.throws(()=>parse(bad+blank),/3 行目.*単位/)
+assert.doesNotThrow(()=>parse(bad.replace('1Hz','1ms')+blank))
+assert.doesNotThrow(()=>parse('let label = "https://example.invalid/path/*" // metadata\\n'+blank))
+assert.throws(()=>parse('fn recurse(x: Int) -> Int {\\n return recurse(x)\\n}\\nlet t = recurse(1)\\n'+blank),/上限/)
+}
+`,context)
