@@ -6,9 +6,18 @@ pub struct Point {
     value: f32,
     curve: u8,
 }
+fn unity() -> f32 {
+    1.
+}
 #[derive(Deserialize)]
 pub struct Channel {
     track: u8,
+    #[serde(default = "unity")]
+    bus_gain: f32,
+    #[serde(default)]
+    depth: u8,
+    #[serde(default)]
+    sidechain: Option<u8>,
     lowpass: u16,
     drive: u8,
     send: u8,
@@ -19,7 +28,10 @@ pub struct Channel {
 }
 impl Channel {
     pub fn valid(&self) -> bool {
-        self.lowpass >= 20
+        (0.0..=2.0).contains(&self.bus_gain)
+            && self.depth <= 100
+            && self.sidechain != Some(self.track)
+            && self.lowpass >= 20
             && self.lowpass <= 22000
             && self.drive <= 100
             && self.send <= 100
@@ -35,6 +47,8 @@ impl Channel {
 struct Strip<'a> {
     config: &'a Channel,
     filter: Frame,
+    envelope: f32,
+    duck: Vec<f32>,
     control: Vec<(usize, f32, u8)>,
 }
 impl Strip<'_> {
@@ -67,6 +81,12 @@ impl<'a> Mixer<'a> {
                 .map(|config| Strip {
                     config,
                     filter: [0.; 2],
+                    envelope: 0.,
+                    duck: if config.sidechain.is_some() {
+                        vec![1.; 2048]
+                    } else {
+                        vec![]
+                    },
                     control: config
                         .automation
                         .iter()
@@ -86,6 +106,22 @@ impl<'a> Mixer<'a> {
         frames
     }
     pub fn process(&mut self, base: usize, out: &mut [Frame]) {
+        // Capture all keys before any strip is processed or cleared.
+        for strip in &mut self.strips {
+            if let Some(key) = strip.config.sidechain {
+                let source = &self.tracks[key as usize];
+                for (j, gain) in strip.duck.iter_mut().take(out.len()).enumerate() {
+                    let peak = source.get(j).map_or(0., |p| p[0].abs().max(p[1].abs()));
+                    let coeff = if peak > strip.envelope {
+                        0.005
+                    } else {
+                        0.00025
+                    };
+                    strip.envelope += (peak - strip.envelope) * coeff;
+                    *gain = 1. - (strip.envelope * 4.).min(1.) * strip.config.depth as f32 / 100.;
+                }
+            }
+        }
         let mut wet = [[0.; 2]; 2048];
         let mut echo = [[0.; 2]; 2048];
         for (i, frames) in self
@@ -116,6 +152,7 @@ impl<'a> Mixer<'a> {
                         if c.drive != 0 {
                             *x = (*x * (1. + c.drive as f32 / 20.)).tanh()
                         }
+                        *x *= c.bus_gain * strip.duck.get(j).copied().unwrap_or(1.);
                         wet[j][k] += *x * c.send as f32 / 100.;
                         echo[j][k] += *x * c.delay as f32 / 100.;
                     }
@@ -152,5 +189,23 @@ impl<'a> Mixer<'a> {
                     + self.echo[(at + 11025) % 44100][1 - k] * 0.125;
             }
         }
+    }
+}
+
+#[test]
+fn muted_key_controls_bus_independently_of_strip_order() {
+    for key in [0, 1] {
+        let target = 1 - key;
+        let config:Vec<Channel>=serde_json::from_value(serde_json::json!([
+ {"track":key,"bus_gain":0,"lowpass":22000,"send":0,"delay":0,"drive":0,"invert":false,"mono":false,"automation":[]},
+ {"track":target,"bus_gain":0.5,"sidechain":key,"depth":75,"lowpass":22000,"send":0,"delay":0,"drive":0,"invert":false,"mono":false,"automation":[]}
+ ])).unwrap();
+        let mut mixer = Mixer::new(&config, |_| 0);
+        mixer.channel(key).fill([1., 1.]);
+        mixer.channel(target).fill([0.5, 0.5]);
+        let mut out = [[0.; 2]; 1024];
+        mixer.process(0, &mut out);
+        assert!(out[0][0] > 0.23 && out[0][0] < 0.25);
+        assert_eq!(out[1023], [0.0625; 2]);
     }
 }

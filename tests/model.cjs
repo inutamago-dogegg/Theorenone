@@ -15,6 +15,12 @@ assert.throws(()=>parse(test.replace('follow test','follow missing')))
 assert.throws(()=>parse(code.replace('hold=1/4','hold=1/4,gate=50%')))
 assert.equal(parse(blank.replace('bars 4','bars 4\\n [C4 Eb4 G4]:1/2')).plan.notes.length,3)
 assert.equal(parse(blank.replace('bars 4','bars 4\\n at 2:2:80 C4')).plan.notes[0].start,4880)
+const routed=blank.replace('mix 80','route 3 Other 75\\n  mix 80')+'\\n'+trackText('Other')+'\\nbus 3 40 0'
+const strip=parse(routed).plan.channels[0]
+assert.equal(strip.bus_gain,.4)
+assert.equal(strip.sidechain,1)
+assert.throws(()=>parse(routed.replace('3 Other','3 Track_01')))
+assert.equal(parse(routed.replace('40 0','40 1')).plan.channels[0].bus_gain,0)
 console.log('model OK')
 `,context)
 vm.runInContext(`
