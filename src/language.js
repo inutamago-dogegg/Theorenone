@@ -174,11 +174,15 @@ function sequence(c, line, row, bar, check) {
         : (duration ?? c.unit);
     let hold,
       gate,
+      offsetMs = 0,
       vel = c.velocity;
     for (let option of m[5]?.split(",") ?? []) {
       if (/^vel=[+-]?\d+$/.test(option))
         vel = (/vel=[+-]/.test(option) ? vel : 0) + Number(option.slice(4));
-      else if (/^hold=/.test(option)) hold = fraction(option.slice(5));
+      else if (/^offset=[+-]?\d+ms$/.test(option)) {
+        offsetMs = Number(option.slice(7, -2));
+        check(Math.abs(offsetMs) <= 2000, "発音ずれは±2000ms以内です");
+      } else if (/^hold=/.test(option)) hold = fraction(option.slice(5));
       else if (/^gate=\d+%$/.test(option))
         gate = Number(option.slice(5, -1)) / 100;
       else {
@@ -204,6 +208,7 @@ function sequence(c, line, row, bar, check) {
         key: row + "." + serial++,
         spelling: m[1] + (m[2] ?? c.octave),
         writtenPitch: pitch,
+        offsetMs,
         pitch,
         start: Math.round(at),
         len,
@@ -491,7 +496,8 @@ function localNotes(place, check) {
       map.delete(id);
       continue;
     }
-    const [start, pitch, len, vel] = value.split(":").map(Number);
+    const [start, pitch, len, vel, offsetMs = map.get(id)?.offsetMs ?? 0] =
+      value.split(":").map(Number);
     check(
       start >= 0 &&
         start < 20000000 &&
@@ -509,6 +515,7 @@ function localNotes(place, check) {
       pitch,
       len,
       vel,
+      offsetMs,
       key: "override." + id,
       row: place.row,
       localKey: id,
@@ -539,7 +546,8 @@ function isolatedText(clip, name) {
 }
 function writeOverrides(items, transform, additions = []) {
   const map = new Map((p.overrides ?? []).map((x) => x.split("=")));
-  const encode = (n) => (n ? [n.start, n.pitch, n.len, n.vel].join(":") : "-");
+  const encode = (n) =>
+    n ? [n.start, n.pitch, n.len, n.vel, n.offsetMs ?? 0].join(":") : "-";
   for (const note of items) map.set(note.localKey, encode(transform(note)));
   let serial = 0;
   for (const n of additions) {

@@ -229,7 +229,13 @@ function protect(base, result) {
       p.invert,
       p.velocity,
       p.quantize,
-      p.clip.notes.map((n) => [n.start, n.pitch, n.len, n.vel]),
+      p.clip.notes.map((n) => [
+        n.start,
+        n.pitch,
+        n.len,
+        n.vel,
+        n.offsetMs ?? 0,
+      ]),
     ]);
     return JSON.stringify([
       notes,

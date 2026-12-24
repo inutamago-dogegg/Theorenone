@@ -121,3 +121,15 @@ assert.throws(()=>f.expand('item.constructor'))
 assert.throws(()=>f.expand('Item(3,C4,Mode.Free).value'))
 }
 `,context)
+vm.runInContext(`
+{
+const shifted=blank.replace('bars 4','bars 4\\n    tuplet(3:2) { R R R }\\n    tuplet(5:4) { R R R R R }\\n    C4(offset=-12ms)')
+const score=parse('meter_at 3840 6/8\\ntempo_at 1920 1000000\\n'+shifted)
+const n=score.tracks[0].clips[0].notes[0]
+assert.equal(n.start,2880)
+assert.equal(score.plan.notes[0].start,2868)
+assert.equal(parse(score.lines.join('\\n')).plan.notes[0].start,2868)
+assert.equal(parse(blank.replace('bars 4','bars 4\\n    '+noteText(n))).plan.notes[0].start,2857)
+assert.throws(()=>parse(shifted.replace('-12ms','-2001ms')))
+}
+`,context)

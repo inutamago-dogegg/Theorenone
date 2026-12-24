@@ -858,6 +858,8 @@ function inspect() {
       ? label(n.pitch) +
         '　強さ<input type="number" id="vel" value="' +
         n.vel +
+        '"> ずれ ms<input id="noteOffset" type="number" min="-2000" max="2000" value="' +
+        (n.offsetMs ?? 0) +
         '"><button id="del">削除</button>'
       : "ノートを選択して強さを調整") +
     "</div>";
@@ -988,6 +990,11 @@ function inspect() {
     edit((l) => l.splice(tr.row, tr.end - tr.row + 1)),
   );
   if (n) {
+    $("noteOffset").onchange = (e) => {
+      if (!e.target.value || !e.target.checkValidity())
+        return msg("ずれは±2000ms以内の整数です");
+      reviseNote(n, { ...n, offsetMs: +e.target.value });
+    };
     $("vel").onchange = (e) => reviseNote(n, { ...n, vel: e.target.value });
     click("del", () =>
       noteGroup.size > 1
