@@ -100,7 +100,7 @@ function referencePanel() {
  <div class="panel"><input id="refFile" type="file" accept="audio/*"><input id="searchRef" placeholder="素材名・メモを検索"><select id="refList" style="max-width:260px"></select><button id="deleteRef">登録解除</button></div>
  <canvas id="waveform" width="1100" height="110" style="width:100%;background:#383835"></canvas>
  <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><button id="analyze">再解析</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
- <p id="metrics"></p>
+ <p id="metrics"></p><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
  <div class="panel">BPM <input id="refTempo" type="number"> 基準 MIDI <input type="number" id="refRoot"> <input id="impression" size="32" placeholder="感じたこと（任意）">
  <button id="saveRef">区間登録</button></div>
  <div class="panel"><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div>
@@ -121,10 +121,48 @@ function referencePanel() {
     audition = null;
   };
   dialog.addEventListener("close", stopSample, { once: true });
-  function list() {
+  let corrections = {};
+  function showCorrection() {
+    $("correction").textContent = Object.keys(corrections).length
+      ? "手修正中　" +
+        Object.keys(corrections)
+          .map((k) => (k === "root" ? "基準音" : "BPM"))
+          .join("・")
+      : "";
+  }
+  for (const [id, k] of [
+    ["refTempo", "bpm"],
+    ["refRoot", "root"],
+  ]) {
+    $(id).oninput = () => {
+      corrections[k] = $(id).value;
+      showCorrection();
+    };
+  }
+  $("resetEstimate").onclick = () => {
+    if (!analysis) return;
+    corrections = {};
+    showCorrection();
+    $("refTempo").value = analysis.bpm ?? "";
+    $("refRoot").value = analysis.root ?? "";
+  };
+  $("similar").onclick = () => {
+    if (!analysis) return notice("先に区間を解析してください");
+    const bpm = Number($("refTempo").value);
+    const distance = (r) =>
+      Math.abs(Math.log((r.rms + 1e-6) / (analysis.rms + 1e-6))) +
+      Math.abs(r.width - analysis.width) * 2 +
+      (bpm > 0 && r.bpm > 0 ? Math.abs(Math.log(r.bpm / bpm)) * 3 : 0);
+    list(distance);
+    notice("音量・左右の差・判明したテンポが近い順です");
+  };
+  function list(distance) {
     let query = $("searchRef").value.toLowerCase();
     $("refList").replaceChildren(new Option("登録区間を選択", ""));
-    for (let ref of getList("references").filter((r) =>
+    let refs = getList("references");
+    if (typeof distance === "function")
+      refs.sort((a, b) => distance(a) - distance(b));
+    for (let ref of refs.filter((r) =>
       (r.name + " " + r.impression).toLowerCase().includes(query),
     ))
       $("refList").add(new Option(ref.name + "　" + ref.impression, ref.uuid));
@@ -202,8 +240,11 @@ function referencePanel() {
     let data = await analyzeClip(buffer, a, b);
     if (serial !== job || canvas !== $("waveform")) return;
     analysis = data;
-    $("refTempo").value = saved?.bpm ?? data.bpm ?? "";
-    $("refRoot").value = saved?.root ?? data.root ?? "";
+    if (saved)
+      corrections = saved.corrections ?? { bpm: saved.bpm, root: saved.root };
+    showCorrection();
+    $("refTempo").value = corrections.bpm ?? data.bpm ?? "";
+    $("refRoot").value = corrections.root ?? data.root ?? "";
     $("metrics").textContent =
       "区間 RMS " +
       (20 * Math.log10(data.rms || 1e-6)).toFixed(1) +
@@ -233,6 +274,7 @@ function referencePanel() {
     );
     if (audio.duration > 900) throw Error("15分を超える素材には未対応です");
     if (canvas !== $("waveform")) return;
+    corrections = {};
     buffer = audio;
     key = ref?.key;
     fileName = name;
@@ -296,6 +338,8 @@ function referencePanel() {
       impression: $("impression").value,
       bpm: $("refTempo").value,
       root: $("refRoot").value,
+      corrections: { ...corrections },
+      estimated: { root: analysis.root, bpm: analysis.bpm },
       rms: analysis.rms,
       width: analysis.width,
     };
