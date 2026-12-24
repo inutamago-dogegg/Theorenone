@@ -17,6 +17,7 @@ fn fixture() -> Plan {
             start: 240,
             len: 720,
             pitch: 60,
+            detune: 0.,
             vel: 80,
             track: 0,
             voice: 0,
