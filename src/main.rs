@@ -401,6 +401,13 @@ fn main() {
                         "/assistant.js" => {
                             ("text/javascript", include_bytes!("assistant.js").to_vec())
                         }
+                        "/fflate.js" => (
+                            "text/javascript",
+                            include_bytes!("vendor/fflate.js").to_vec(),
+                        ),
+                        "/exchange.js" => {
+                            ("text/javascript", include_bytes!("exchange.js").to_vec())
+                        }
                         "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
                         "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
                         _ => {
