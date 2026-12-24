@@ -1,3 +1,4 @@
+mod soundfont;
 use base64::{Engine, engine::general_purpose::URL_SAFE};
 mod control;
 mod encode;
@@ -312,6 +313,10 @@ impl Plan {
 }
 
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if path == "/sf2" {
+        return std::panic::catch_unwind(|| soundfont::handle(data))
+            .map_err(|_| "SF2 読込でエラーが発生しました")?;
+    }
     if let Some(fmt) = path.strip_prefix("/encode/") {
         return encode::convert(fmt, data);
     }
@@ -411,7 +416,8 @@ fn main() {
                         "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
                         "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
                         _ => {
-                            if (path.starts_with("/asset")
+                            if (path == "/sf2"
+                                || path.starts_with("/asset")
                                 || path.starts_with("/encode/")
                                 || path == "/plugin")
                                 && (!req.headers().iter().any(|h| {
@@ -423,7 +429,9 @@ fn main() {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path == "/asset" || path.starts_with("/encode/") {
+                            let limit = if path == "/sf2" {
+                                350000000
+                            } else if path == "/asset" || path.starts_with("/encode/") {
                                 160000000
                             } else {
                                 16000000

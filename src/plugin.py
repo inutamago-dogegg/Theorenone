@@ -38,9 +38,24 @@ def execute():
     if params["action"] == "save_preset":
         settings["preset"] = base64.b64encode(plugin.preset_data).decode("ascii")
         return settings
-    if params["action"] == "editor":
+    if params["action"] in ("editor", "effect"):
+        if params["action"] == "effect" and plugin.is_instrument:
+            raise ValueError("Select an effect plug-in")
+
         plugin.show_editor()
     (root / (key + ".state")).write_bytes(plugin.raw_state)
+    if params["action"] == "effect":
+        source = params["source"]
+        if not re.fullmatch("[a-f0-9]{32}", source):
+            raise ValueError("Invalid asset ID")
+        with wave.open(str(root / (source + ".wav")), "rb") as audio:
+            if audio.getnchannels() != 2 or audio.getsampwidth() != 2 or audio.getframerate() != 44100:
+                raise ValueError("Expected stereo 16-bit 44.1 kHz PCM")
+            samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2").reshape(-1,2).T.astype("float32") / 32768
+        data = plugin.process(samples, 44100, buffer_size=512)
+        with wave.open(str(root / (key + ".wav")), "wb") as out:
+            out.setparams((2, 2, 44100, 0, "NONE", ""))
+            out.writeframes((np.clip(data.T, -1, 1) * 32767).astype("<i2").tobytes())
     if params["action"] == "render":
         if not plugin.is_instrument:
             raise ValueError("Select a VST3 instrument")
