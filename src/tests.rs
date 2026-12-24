@@ -231,3 +231,30 @@ fn channel_automation_survives_seeking() {
     assert!(muted[44..].iter().all(|v| *v == 0));
     assert!(full.ends_with(&muted[44..]));
 }
+
+#[test]
+fn mpe_independent_tuning_and_capacity() {
+    let mut p = fixture();
+    p.notes[0].detune = 25.;
+    let mut other = fixture().notes.remove(0);
+    other.detune = -25.;
+    p.notes.push(other);
+    let bytes = p.export_midi(true).unwrap();
+    let file = Smf::parse(&bytes).unwrap();
+    let bends = file.tracks[1]
+        .iter()
+        .filter_map(|e| match e.kind {
+            Kind::Midi {
+                channel,
+                message: Msg::PitchBend { bend },
+            } => Some((channel.as_int(), bend.0.as_int())),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(bends, vec![(1, 8235), (2, 8149)]);
+    for _ in 0..14 {
+        p.notes.push(fixture().notes.remove(0));
+    }
+    assert!(p.export_midi(true).is_err());
+    assert!(p.midi().is_ok());
+}

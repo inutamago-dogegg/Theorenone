@@ -109,6 +109,9 @@ impl Plan {
             })
     }
     fn midi(&self) -> Result<Vec<u8>, String> {
+        self.export_midi(false)
+    }
+    fn export_midi(&self, mpe: bool) -> Result<Vec<u8>, String> {
         let bytes = URL_SAFE
             .decode(&self.original)
             .map_err(|_| "元MIDIの形式が不正です")?;
@@ -216,6 +219,66 @@ impl Plan {
                     },
                 ));
             }
+        }
+        if mpe {
+            // A single lower zone. Explicitly set the member bend range for receivers.
+            conductor.retain(|(_, kind)| matches!(kind, Kind::Meta(_)));
+            smf.tracks.push(track(self.end, conductor));
+            let mut events = vec![];
+            let mut setup = |ch: u8, rpn: u8, value: u8| {
+                for (cc, v) in [(101u8, 0), (100, rpn), (6, value), (101, 127), (100, 127)] {
+                    events.push((
+                        0,
+                        Kind::Midi {
+                            channel: ch.into(),
+                            message: Msg::Controller {
+                                controller: cc.into(),
+                                value: v.into(),
+                            },
+                        },
+                    ));
+                }
+            };
+            setup(0, 6, 15);
+            for ch in 1..=15 {
+                setup(ch, 0, 48);
+            }
+            let mut available = [0u32; 15];
+            let mut notes = self.notes.iter().collect::<Vec<_>>();
+            notes.sort_by_key(|n| n.start);
+            for n in notes {
+                let i=available.iter().enumerate().filter(|(_,at)|**at<=n.start).min_by_key(|(_,at)|**at).map(|(i,_)|i).ok_or("MPEで同時に発音できるのは15音までです。範囲を狭めるか通常のMIDI形式を選んでください")?;
+                available[i] = n.start + n.len;
+                let msg = |message| Kind::Midi {
+                    channel: ((i + 1) as u8).into(),
+                    message,
+                };
+                let bend = (8192. + n.detune * 8192. / 4800.).round() as u16;
+                events.push((
+                    n.start,
+                    msg(Msg::PitchBend {
+                        bend: midly::PitchBend(bend.into()),
+                    }),
+                ));
+                events.push((
+                    n.start,
+                    msg(Msg::NoteOn {
+                        key: n.pitch.into(),
+                        vel: n.vel.into(),
+                    }),
+                ));
+                events.push((
+                    available[i],
+                    msg(Msg::NoteOff {
+                        key: n.pitch.into(),
+                        vel: 0.into(),
+                    }),
+                ));
+            }
+            smf.tracks.push(track(self.end, events));
+            let mut out = vec![];
+            smf.write_std(&mut out).map_err(|e| e.to_string())?;
+            return Ok(out);
         }
         smf.tracks.push(track(self.end, conductor));
         for id in 0..=self.notes.iter().map(|n| n.track).max().unwrap_or(0) {
@@ -540,6 +603,7 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     }
     match path {
         "/midi" => p.midi(),
+        "/mpe" => p.export_midi(true),
         "/midi0" => p.single_track(),
         "/wav" => p.wav(0, p.end),
         "/strip" => p.render_output(0, p.end, false, true),

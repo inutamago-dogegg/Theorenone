@@ -259,6 +259,7 @@ async function renderVoices(plan) {
       tm.seconds(n.start + n.len),
       n.pitch,
       n.vel,
+      ...(n.detune ? [n.detune] : []),
     ]);
     sendArticulation(notes, v);
     const duration = Math.min(

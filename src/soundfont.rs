@@ -8,12 +8,14 @@ use std::{
     sync::Arc,
 };
 #[derive(Deserialize)]
+struct Note(f64, f64, u8, u8, #[serde(default)] f64);
+#[derive(Deserialize)]
 struct Job {
     id: String,
     bank: i32,
     program: i32,
     duration: f64,
-    notes: Vec<(f64, f64, u8, u8)>,
+    notes: Vec<Note>,
 }
 pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"sfbk") {
@@ -47,19 +49,37 @@ pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
     let mut synth =
         Synthesizer::new(&bank, &SynthesizerSettings::new(44100)).map_err(|e| e.to_string())?;
-    let channel = if job.bank >= 128 { 9 } else { 0 };
-    synth.process_midi_message(channel, 0xB0, 0, job.bank % 128);
-    synth.process_midi_message(channel, 0xC0, job.program, 0);
+    let mut pool: Vec<_> = (0..16)
+        .filter(|&ch| (ch == 9) == (job.bank >= 128))
+        .map(|ch| {
+            synth.process_midi_message(ch, 0xB0, 0, job.bank % 128);
+            synth.process_midi_message(ch, 0xC0, job.program, 0);
+            (ch, 0_i32, 0.0_f64)
+        })
+        .collect();
     let mut events = vec![];
-    for (a, b, key, vel) in job.notes {
+    let mut notes = job.notes;
+    notes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for Note(a, b, key, vel, cents) in notes {
+        if cents.abs() > 2400. {
+            return Err("調律範囲外です".into());
+        }
+        let tuning = (cents * 81.92).round() as i32;
+        let index = pool
+            .iter()
+            .position(|x| x.1 == tuning)
+            .or_else(|| pool.iter().position(|x| x.2 <= a))
+            .ok_or("SoundFontの同時調律数を超えました")?;
+        let (channel, _, until) = pool[index];
+        pool[index] = (channel, tuning, b.max(until));
         if a < 0. || a >= b || b > job.duration || key > 127 || vel > 127 {
             return Err("音符の時刻または強さが不正です".into());
         }
-        events.push(((a * 44100.) as usize, key, vel));
-        events.push(((b * 44100.) as usize, key, 0));
+        events.push(((a * 44100.) as usize, key, vel, channel, tuning));
+        events.push(((b * 44100.) as usize, key, 0, channel, tuning));
     }
     events.sort_by_key(|e| (e.0, e.2));
-    events.push(((job.duration * 44100.).round() as usize, 0, 0));
+    events.push(((job.duration * 44100.).round() as usize, 0, 0, 0, 0));
     let key = uuid::Uuid::new_v4().simple().to_string();
     let spec = hound::WavSpec {
         channels: 2,
@@ -71,7 +91,8 @@ pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())?;
     let mut position = 0;
     let (mut left, mut right) = ([0f32; 4096], [0f32; 4096]);
-    for (at, pitch, vel) in events {
+    let mut current = [0; 16];
+    for (at, pitch, vel, channel, tuning) in events {
         while position < at {
             let n = (at - position).min(left.len());
             synth.render(&mut left[..n], &mut right[..n]);
@@ -87,6 +108,23 @@ pub fn handle(bytes: &[u8]) -> Result<Vec<u8>, String> {
         if vel == 0 {
             synth.note_off(channel, pitch as i32)
         } else {
+            if current[channel as usize] != tuning {
+                let coarse = tuning / 8192;
+                let fine = 8192 + tuning % 8192;
+                for (cc, v) in [
+                    (101, 0),
+                    (100, 2),
+                    (6, 64 + coarse),
+                    (100, 1),
+                    (6, fine >> 7),
+                    (38, fine & 127),
+                    (101, 127),
+                    (100, 127),
+                ] {
+                    synth.process_midi_message(channel, 0xB0, cc, v);
+                }
+                current[channel as usize] = tuning;
+            }
             synth.note_on(channel, pitch as i32, vel as i32)
         }
     }

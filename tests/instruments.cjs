@@ -29,7 +29,7 @@ const info=await plugin({action:'parameters',plugin:v.plugin,state:v.state});
    enableInstrument(v)
    const a=await prepareInstruments(score),b=await prepareInstruments(score)
    const c=await prepareInstruments({...score,notes:excerpt.slice(0,-1)})
-   const routed=await prepareInstruments({...score,instruments:[{...v,eventBus:0,output:0}]})
+   const routed=await prepareInstruments({...score,notes:excerpt.map(n=>({...n,detune:15})),instruments:[{...v,eventBus:0,output:0}]})
    const busPcm=new Int16Array(await request("asset/"+routed.regions[0].id,{}),44)
    if(!busPcm.some(x=>x!==0)||busPcm.slice(Math.round(timeline(score).seconds(480)*44100)*2+22050).some(x=>x!==0))throw Error("VST3 port automation")
    const wave=await request("asset/"+a.regions[0].id,{})
