@@ -1,78 +1,184 @@
-const names='C C# D D# E F F# G G# A A# B'.split(' ')
-const label=p=>names[p%12]+(Math.floor(p/12)-1)
-const trackText=name=>'track '+name+' {\n  instrument "Keys"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}'
-const blank='tempo 120\nmeter 4/4\n'+trackText('Track_01')
-const voices=['Keys','Sine','Pad','Bass']
-function parse(source){
- let lines=source.split('\n'),tracks=[],t,c,bpm,beats,row=0,block=false
- function check(ok,msg='記法を確認してください'){if(!ok)throw Error((row+1)+' 行目　'+msg)}
- function num(s,min,max){let n=Number(s);check(Number.isInteger(n)&&n>=min&&n<=max,min+'〜'+max+' の整数を指定してください');return n}
- for(;row<lines.length;row++){
- let raw=lines[row],i=0,str=''
- while(i<raw.length){
- if(block){let j=raw.indexOf('*/',i);if(j<0)break;block=false;i=j+2}
- else if(raw.startsWith('//',i))break
- else if(raw.startsWith('/*',i)){block=true;i+=2}
- else str+=raw[i++]
- }
- let line=str.trim();if(!line)continue
- let a=line.split(/\s+/),m
- if(line==='}'){
- if(c){c.end=row;check(c.bars,'bars が必要です');c=null}
- else {check(t&&t.clips.length&&t.places.length&&t.mix&&t.voice!=null,'トラックの構成を確認してください');t.end=row;t=null}
- }else if(c){
- if(a[0]==='bars'&&a.length===2){check(!c.bars);c.bars=num(a[1],1,1024);c.size=row}
- else{
- m=/^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)\))?$/.exec(line)
- check(m,'at 位置/3840 音名:音価(vel=強さ) を指定してください')
- let pitch=(Number(m[3])+1)*12+names.indexOf(m[2])
- check(names.includes(m[2])&&pitch>=0&&pitch<128,'音域外です')
- let len=3840*num(m[4],1,20000000)/num(m[5],1,20000000)
- check(Number.isInteger(len)&&len<=20000000,'960 PPQで表現できない長さです')
- c.notes.push({row,pitch,len,start:num(m[1],0,20000000),vel:num(m[6]??96,1,127)})
- }
- }else if(t){
- if((m=/^clip ([\wぁ-龥ー-]+) \{$/.exec(line))){
- check(!t.clips.some(x=>x.name===m[1]),'クリップ名が重複しています')
- c={name:m[1],row,notes:[]};t.clips.push(c)
- }else if((m=/^at bar (\d+) use (\S+)$/.exec(line)))t.places.push({bar:num(m[1],1,10000),name:m[2],row})
- else if(a[0]==='mix'&&a.length===5){check(!t.mix);t.mix=row;t.gain=num(a[1],0,150);t.pan=num(a[2],-100,100);t.mute=num(a[3],0,1);t.solo=num(a[4],0,1)}
- else if((m=/^instrument "(\w+)"$/.exec(line))){check(t.voice==null&&voices.includes(m[1]));t.voice=voices.indexOf(m[1]);t.instrument=row}
- else check(false)
- }else if(a[0]==='tempo'&&a.length===2){check(!bpm);bpm=num(a[1],30,300)}
- else if((m=/^meter (\d+)\/4$/.exec(line))){check(!beats);beats=num(m[1],1,12)}
- else if((m=/^track ([\wぁ-龥ー-]+) \{$/.exec(line))){
- check(!tracks.some(x=>x.name===m[1]),'トラック名が重複しています')
- t={name:m[1],row,clips:[],places:[]};tracks.push(t)
- }else check(false)
- }
- check(!block&&!t&&tracks.length&&tracks.length<=256&&beats&&bpm,'閉じ括弧、テンポ、拍子、トラックを確認してください')
- let bar=beats*960,notes=[],end=0,solo=tracks.some(x=>x.solo),total=0
- tracks.forEach((tr,track)=>{
- for(let p of tr.places){
- row=p.row;p.clip=tr.clips.find(x=>x.name===p.name);check(p.clip,'参照先がありません')
- p.start=(p.bar-1)*bar;p.stop=p.start+p.clip.bars*bar
- end=Math.max(end,p.stop)
- for(let n of p.clip.notes){
- row=n.row;check(n.start<p.stop-p.start,'開始がクリップ外です')
- let start=p.start+n.start;end=Math.max(end,start+n.len)
- check(++total<=100000&&end<=20000000,'演奏範囲が大きすぎます')
- if(!tr.mute&&(!solo||tr.solo))notes.push({...n,start,track,voice:tr.voice,gain:tr.gain/100,pan:tr.pan/100})
- }
- }
- })
- check(end<=20000000)
- return {tracks,lines,bar,plan:{bpm,beats,notes,end}}
+const names = "C C# D D# E F F# G G# A A# B".split(" ");
+const label = (p) => names[p % 12] + (Math.floor(p / 12) - 1);
+const trackText = (name) =>
+  "track " +
+  name +
+  ' {\n  instrument "Keys"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}';
+const blank = "tempo 120\nmeter 4/4\n" + trackText("Track_01");
+const voices = ["Keys", "Sine", "Pad", "Bass"];
+function parse(source) {
+  let lines = source.split("\n"),
+    tracks = [],
+    t,
+    c,
+    bpm,
+    beats,
+    row = 0,
+    block = false;
+  function check(ok, msg = "記法を確認してください") {
+    if (!ok) throw Error(row + 1 + " 行目　" + msg);
+  }
+  function num(s, min, max) {
+    let n = Number(s);
+    check(
+      Number.isInteger(n) && n >= min && n <= max,
+      min + "〜" + max + " の整数を指定してください",
+    );
+    return n;
+  }
+  for (; row < lines.length; row++) {
+    let raw = lines[row],
+      i = 0,
+      str = "";
+    while (i < raw.length) {
+      if (block) {
+        let j = raw.indexOf("*/", i);
+        if (j < 0) break;
+        block = false;
+        i = j + 2;
+      } else if (raw.startsWith("//", i)) break;
+      else if (raw.startsWith("/*", i)) {
+        block = true;
+        i += 2;
+      } else str += raw[i++];
+    }
+    let line = str.trim();
+    if (!line) continue;
+    let a = line.split(/\s+/),
+      m;
+    if (line === "}") {
+      if (c) {
+        c.end = row;
+        check(c.bars, "bars が必要です");
+        c = null;
+      } else {
+        check(
+          t && t.clips.length && t.places.length && t.mix && t.voice != null,
+          "トラックの構成を確認してください",
+        );
+        t.end = row;
+        t = null;
+      }
+    } else if (c) {
+      if (a[0] === "bars" && a.length === 2) {
+        check(!c.bars);
+        c.bars = num(a[1], 1, 1024);
+        c.size = row;
+      } else {
+        m =
+          /^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)\))?$/.exec(
+            line,
+          );
+        check(m, "at 位置/3840 音名:音価(vel=強さ) を指定してください");
+        let pitch = (Number(m[3]) + 1) * 12 + names.indexOf(m[2]);
+        check(names.includes(m[2]) && pitch >= 0 && pitch < 128, "音域外です");
+        let len = (3840 * num(m[4], 1, 20000000)) / num(m[5], 1, 20000000);
+        check(
+          Number.isInteger(len) && len <= 20000000,
+          "960 PPQで表現できない長さです",
+        );
+        c.notes.push({
+          row,
+          pitch,
+          len,
+          start: num(m[1], 0, 20000000),
+          vel: num(m[6] ?? 96, 1, 127),
+        });
+      }
+    } else if (t) {
+      if ((m = /^clip ([\wぁ-龥ー-]+) \{$/.exec(line))) {
+        check(
+          !t.clips.some((x) => x.name === m[1]),
+          "クリップ名が重複しています",
+        );
+        c = { name: m[1], row, notes: [] };
+        t.clips.push(c);
+      } else if ((m = /^at bar (\d+) use (\S+)$/.exec(line)))
+        t.places.push({ bar: num(m[1], 1, 10000), name: m[2], row });
+      else if (a[0] === "mix" && a.length === 5) {
+        check(!t.mix);
+        t.mix = row;
+        t.gain = num(a[1], 0, 150);
+        t.pan = num(a[2], -100, 100);
+        t.mute = num(a[3], 0, 1);
+        t.solo = num(a[4], 0, 1);
+      } else if ((m = /^instrument "(\w+)"$/.exec(line))) {
+        check(t.voice == null && voices.includes(m[1]));
+        t.voice = voices.indexOf(m[1]);
+        t.instrument = row;
+      } else check(false);
+    } else if (a[0] === "tempo" && a.length === 2) {
+      check(!bpm);
+      bpm = num(a[1], 30, 300);
+    } else if ((m = /^meter (\d+)\/4$/.exec(line))) {
+      check(!beats);
+      beats = num(m[1], 1, 12);
+    } else if ((m = /^track ([\wぁ-龥ー-]+) \{$/.exec(line))) {
+      check(!tracks.some((x) => x.name === m[1]), "トラック名が重複しています");
+      t = { name: m[1], row, clips: [], places: [] };
+      tracks.push(t);
+    } else check(false);
+  }
+  check(
+    !block && !t && tracks.length && tracks.length <= 256 && beats && bpm,
+    "閉じ括弧、テンポ、拍子、トラックを確認してください",
+  );
+  let bar = beats * 960,
+    notes = [],
+    end = 0,
+    solo = tracks.some((x) => x.solo),
+    total = 0;
+  tracks.forEach((tr, track) => {
+    for (let p of tr.places) {
+      row = p.row;
+      p.clip = tr.clips.find((x) => x.name === p.name);
+      check(p.clip, "参照先がありません");
+      p.start = (p.bar - 1) * bar;
+      p.stop = p.start + p.clip.bars * bar;
+      end = Math.max(end, p.stop);
+      for (let n of p.clip.notes) {
+        row = n.row;
+        check(n.start < p.stop - p.start, "開始がクリップ外です");
+        let start = p.start + n.start;
+        end = Math.max(end, start + n.len);
+        check(++total <= 100000 && end <= 20000000, "演奏範囲が大きすぎます");
+        if (!tr.mute && (!solo || tr.solo))
+          notes.push({
+            ...n,
+            start,
+            track,
+            voice: tr.voice,
+            gain: tr.gain / 100,
+            pan: tr.pan / 100,
+          });
+      }
+    }
+  });
+  check(end <= 20000000);
+  return { tracks, lines, bar, plan: { bpm, beats, notes, end } };
 }
-function noteText(n){return 'at '+n.start+'/3840 '+label(n.pitch)+':'+n.len+'/3840(vel='+n.vel+')'}
-function patch(lines,row,value){
- let s=lines[row],match=s.match(/^(\s*)(.*?)(\s*(?:\/\/|\/\*).*)?$/)
- lines[row]=match[1]+value+(match[3]||'')
+function noteText(n) {
+  return (
+    "at " +
+    n.start +
+    "/3840 " +
+    label(n.pitch) +
+    ":" +
+    n.len +
+    "/3840(vel=" +
+    n.vel +
+    ")"
+  );
 }
-function fork(lines,p,name){
- let c=p.clip,copy=lines.slice(c.row,c.end+1)
- patch(copy,0,'clip '+name+' {')
- patch(lines,p.row,'at bar '+p.bar+' use '+name)
- lines.splice(p.row,0,...copy)
+function patch(lines, row, value) {
+  let s = lines[row],
+    match = s.match(/^(\s*)(.*?)(\s*(?:\/\/|\/\*).*)?$/);
+  lines[row] = match[1] + value + (match[3] || "");
 }
-
+function fork(lines, p, name) {
+  let c = p.clip,
+    copy = lines.slice(c.row, c.end + 1);
+  patch(copy, 0, "clip " + name + " {");
+  patch(lines, p.row, "at bar " + p.bar + " use " + name);
+  lines.splice(p.row, 0, ...copy);
+}
