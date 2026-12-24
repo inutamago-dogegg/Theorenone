@@ -83,7 +83,52 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
     for (let i = 0; i < blocks; i++) weights[i % period] += flux[i];
     offset = weights.indexOf(Math.max(...weights)) / 100;
   }
+
+  let meter = null,
+    downbeat = 0,
+    meterScore = 0;
+  if (bpm) {
+    const period = Math.round(6000 / bpm),
+      accents = [];
+    for (
+      let beat = Math.round(offset * 100);
+      beat + period < blocks;
+      beat += period
+    ) {
+      let sum = 0;
+      for (let i = Math.max(0, beat - 4); i <= beat + 4; i++) sum += flux[i];
+      accents.push(sum);
+    }
+    const mean =
+      accents.reduce((s, v) => s + v, 0) / Math.max(1, accents.length);
+    for (const count of [2, 3, 4, 5, 6, 7]) {
+      if (accents.length < count * 4) continue;
+      let product = 0,
+        norm = 0;
+      for (let i = count; i < accents.length; i++) {
+        const x = accents[i] - mean,
+          y = accents[i - count] - mean;
+        product += 2 * x * y;
+        norm += x * x + y * y;
+      }
+      const score = product / (norm + 1e-8);
+      if (score > 0.2 && score > meterScore + 0.035) {
+        meterScore = score;
+        meter = count;
+        const groups = Array(count).fill(0);
+        accents.forEach(
+          (v, i) =>
+            (groups[i % count] +=
+              v / Math.ceil((accents.length - (i % count)) / count)),
+        );
+        downbeat = groups.indexOf(Math.max(...groups));
+      }
+    }
+  }
   self.postMessage({
+    meter,
+    downbeat,
+    meterScore,
     offset,
     algorithm: transient ? "differenced-flux/1" : "flux-autocorrelation/1",
     bpm,
