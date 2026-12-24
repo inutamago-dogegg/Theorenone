@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+base64 = "0.23.1"
 hound = "3.5.1"
 midly = "0.5.3"
 serde = { version = "1.0.230", features = ["derive"] }

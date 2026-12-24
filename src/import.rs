@@ -1,3 +1,4 @@
+use base64::{Engine, engine::general_purpose::URL_SAFE};
 use midly::{Format, MetaMessage as Meta, MidiMessage as Msg, Smf, Timing, TrackEventKind as Kind};
 use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque};
@@ -25,6 +26,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut tempos = BTreeMap::new();
     let mut beats = None;
     let mut tracks = vec![];
+    let mut channels = vec![];
     let mut end = 0;
     let mut count = 0;
     for track in smf.tracks {
@@ -92,6 +94,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
         if held.values().any(|v| !v.is_empty()) {
             return Err("離鍵情報が不足しています".into());
         }
+        channels.extend(parts.keys().copied());
         tracks.extend(parts.into_values());
     }
     if tracks.is_empty() {
@@ -103,5 +106,5 @@ pub fn read(bytes: &[u8]) -> Result<Vec<u8>, String> {
         .into_iter()
         .map(|(tick, us)| serde_json::json!({"tick":tick,"us":us}))
         .collect();
-    Ok(serde_json::to_vec(&serde_json::json!({"tracks":tracks,"bpm":bpm,"beats":beats,"denominator":1u32<<power,"tempos":tempos,"end":end})).unwrap())
+    Ok(serde_json::to_vec(&serde_json::json!({"tracks":tracks,"original":URL_SAFE.encode(bytes),"channels":channels,"bpm":bpm,"beats":beats,"denominator":1u32<<power,"tempos":tempos,"end":end})).unwrap())
 }
