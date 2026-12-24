@@ -82,7 +82,20 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         reason
     };
     let editor = args["action"] == "editor" || args["action"] == "effect";
-    let python = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".venv/Scripts/python.exe");
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let folder = executable.parent().ok_or("実行フォルダを取得できません")?;
+    let local = folder.join(".venv/Scripts/python.exe");
+    let python = if local.exists() {
+        local
+    } else if folder
+        .parent()
+        .and_then(|p| p.file_name())
+        .is_some_and(|s| s == "target")
+    {
+        folder.join("../../.venv/Scripts/python.exe")
+    } else {
+        return Err("配布フォルダの Setup-VST.ps1 を実行してください".into());
+    };
     let mut child = Command::new(python)
         .args(["-I", "-X", "utf8", "-c", include_str!("plugin.py")])
         .arg(&dir)

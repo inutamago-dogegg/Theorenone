@@ -1,0 +1,32 @@
+param([switch]$SkipBuild)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Push-Location $root
+try {
+    if (-not $SkipBuild) {
+        cargo build --locked --release
+        if ($LASTEXITCODE) { throw 'Release build failed' }
+    }
+    $rev = git rev-parse --short HEAD
+    if ($LASTEXITCODE -or $rev -notmatch '^[0-9a-f]+$') { throw 'Cannot identify revision' }
+    $folder = Join-Path $root "target/Theorenone-win-x64-$rev"
+    New-Item -ItemType Directory -Force -Path $folder | Out-Null
+    foreach ($item in 'target/release/theorenone.exe','README.md','requirements.txt','tools/Install.ps1','tools/Setup-VST.ps1') {
+        Copy-Item -LiteralPath $item -Destination $folder -Force
+    }
+    $licenses = Join-Path $folder 'licenses'
+    New-Item -ItemType Directory -Path $licenses -Force | Out-Null
+    Copy-Item -LiteralPath 'src/vendor/fflate.LICENSE' -Destination $licenses -Force
+    $graph = cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json
+    if ($LASTEXITCODE) { throw 'Could not enumerate dependencies' }
+    $graph.packages | Where-Object source | ForEach-Object {
+        $package = $_
+        "$($package.name) $($package.version) $($package.license) $($package.repository)"
+        Get-ChildItem -LiteralPath (Split-Path -Parent $package.manifest_path) -File | Where-Object Name -Match '^(LICENSE|COPYING|NOTICE)' | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $licenses "$($package.name)-$($package.version)-$($_.Name)") -Force
+        }
+    } | Set-Content -LiteralPath (Join-Path $licenses 'dependencies.txt') -Encoding utf8
+    $archive = "$folder.zip"
+    Compress-Archive -LiteralPath $folder -DestinationPath $archive -Force
+    Get-FileHash -Algorithm SHA256 -LiteralPath $archive | Format-List
+} finally { Pop-Location }
