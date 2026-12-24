@@ -42,6 +42,10 @@ assert.equal(await page.evaluate(()=>model.plan.zones.length),1)
 await page.reload()
 assert.equal(await page.evaluate(()=>model.plan.zones.length),1)
 assert.equal(await page.evaluate(async()=> (await request('audio/0/960',model.plan)).byteLength),88244)
+assert(await page.evaluate(async()=>{
+ let source=await unpack(await pack(model));let copy=parse(source)
+ return copy.plan.zones.length===1&&copy.plan.zones[0].id!==model.plan.zones[0].id
+}))
 assert.deepEqual(errors,[])
 console.log('OK')
 }finally{await browser.close()}

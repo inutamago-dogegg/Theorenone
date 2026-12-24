@@ -482,7 +482,8 @@
       <option>AI</option>
     </select>
     <div class="spacer"></div>
-    <button id="library">ライブラリ</button
+    <button id="recovery">復旧・梱包</button
+    ><button id="library">ライブラリ</button
     ><input id="title" value="Untitled" aria-label="曲名" /><button id="fresh">
       新規</button
     ><button id="open">開く / MIDI</button
@@ -490,7 +491,7 @@
       hidden
       id="file"
       type="file"
-      accept=".theo,.txt,.mid,.midi"
+      accept=".theo,.theopack,.txt,.mid,.midi"
     /><button id="save">保存</button><button id="code">〈〉 ソース</button
     ><button id="midi">MIDI ↓</button
     ><button id="wav" class="hot">WAV 書き出し</button>
@@ -592,6 +593,7 @@
   <dialog id="studio"></dialog>
   <script src="/studio.js"></script>
   <script src="/reference.js"></script>
+  <script src="/project.js"></script>
   <script src="/control.js"></script>
   <script src="/workspace.js"></script>
   <script src="/app.js"></script>
