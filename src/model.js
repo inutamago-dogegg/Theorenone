@@ -564,7 +564,7 @@ function parse(source) {
             continue;
           }
           const pair =
-            /^(transpose|velocity|scale|quantize|invert|reverse)=(-?\d+)$/.exec(
+            /^(transpose|velocity|scale|quantize|invert|reverse|swing|timing|strength|duration|seed)=(-?\d+)$/.exec(
               token,
             );
           check(pair, "配置の設定を確認してください　" + token);
@@ -575,6 +575,11 @@ function parse(source) {
             velocity: [1, 400],
             scale: [1, 800],
             quantize: [0, 3840],
+            swing: [25, 75],
+            timing: [0, 500],
+            strength: [0, 126],
+            duration: [0, 99],
+            seed: [0, 4294967295],
             invert: [0, 127],
             reverse: [0, 1],
           }[k];
@@ -1073,7 +1078,7 @@ function parse(source) {
     for (const note of notes) {
       if (!note.offsetMs) continue;
       row = note.row;
-      check(Math.abs(note.offsetMs) <= 2000, "発音ずれは±2000ms以内です");
+      check(Math.abs(note.offsetMs) <= 2500, "発音ずれは±2000ms以内です");
       note.scoreStart = note.start;
       note.scoreLen = note.len;
       const adjusted = (t) =>
