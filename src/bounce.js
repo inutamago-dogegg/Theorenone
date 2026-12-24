@@ -55,15 +55,21 @@ function exportAudio(song, options) {
     throw Error("ゲーム用ZIPは余韻なしの通常WAV専用です");
   const stems = id === -2 || game ? song.tracks.map((_, i) => i) : [id];
   if (game) stems.unshift(-1);
+  const master = game && options.master === true;
+  if (master && rate > 48000)
+    throw Error("確認用 MP3 は 48 kHz 以下で出力してください");
   const intro = game && options.intro === true && a > 0;
   if (
     game &&
-    stems.length * (44 + 4 * (b - a) + (intro ? 44 + 4 * a : 0)) > 400000000
+    (master ? 44 + full * 4 : 0) +
+      stems.length * (44 + 4 * (b - a) + (intro ? 44 + 4 * a : 0)) >
+      400000000
   )
     throw Error("ゲーム用ZIPが400 MBを超えます。範囲を減らしてください");
   const unique = [...new Set(formats)];
   const title = $("title").value || "Untitled";
   job.total = stems.length * unique.length * (intro ? 2 : 1);
+  if (master) job.total += 2;
   lastBounce = job;
   async function render() {
     const zip = {};
@@ -105,10 +111,10 @@ function exportAudio(song, options) {
         }
       if (job.cancelled) return;
       // Keep the project origin for phase alignment, and a guard interval for resampling.
-      const renderEnd = Math.min(
-        plan.end,
-        Math.ceil(tm.tick(stop / rate + 0.05)) + 1,
-      );
+      const renderEnd =
+        master && i === -1
+          ? plan.end
+          : Math.min(plan.end, Math.ceil(tm.tick(stop / rate + 0.05)) + 1);
       let wav = await request("audio/0/" + renderEnd, {
         ...plan,
         channels: dry ? [] : channels,
@@ -117,7 +123,21 @@ function exportAudio(song, options) {
         regions: plan.regions.filter(needed),
       });
 
-      const rendered = await outputRange(wav, intro ? 0 : a, stop, rate);
+      let rendered;
+      if (master && i === -1) {
+        const fullWav = await outputRange(wav, 0, full, rate);
+        zip["master.wav"] = new Uint8Array(fullWav);
+        job.completed++;
+        const preview = await fetch("/encode/mp3", {
+          method: "POST",
+          body: fullWav,
+        });
+        if (!preview.ok) throw Error(await preview.text());
+        zip["preview.mp3"] = new Uint8Array(await preview.arrayBuffer());
+        used += zip["master.wav"].length + zip["preview.mp3"].length;
+        job.completed++;
+        rendered = await outputRange(fullWav, intro ? 0 : a, stop, rate, true);
+      } else rendered = await outputRange(wav, intro ? 0 : a, stop, rate);
       const pcm = intro
         ? await outputRange(rendered, a, stop, rate, true)
         : rendered;
@@ -179,6 +199,12 @@ function exportAudio(song, options) {
         JSON.stringify(
           {
             sampleRate: rate,
+            bpm: plan.bpm,
+            beat: "1/4",
+            meter: plan.beats + "/" + plan.denominator,
+            master: master ? "master.wav" : null,
+            preview: master ? "preview.mp3" : null,
+            tempoOrigin: "full-song",
             endExclusive: true,
             start: 0,
             end: b - a,
@@ -199,6 +225,7 @@ function exportAudio(song, options) {
               : null,
             layers: song.tracks.map((t, i) => ({
               track: t.name,
+              midiChannel: plan.midi_channels[i] + 1,
               seamDelta: seams[i + 1],
               file: job.files[i + 1],
             })),
@@ -217,6 +244,7 @@ function exportAudio(song, options) {
       );
       if (used + midi.byteLength + zip["loop.json"].length > 400000000)
         throw Error("400 MBを超えます。範囲を減らしてください");
+      if (master) job.files.push("master.wav", "preview.mp3");
       job.files.push(...intros, "full-song.mid", "loop.json");
     }
     if (job.total === 1) download(zip[job.files[0]], "-" + job.files[0], title);
