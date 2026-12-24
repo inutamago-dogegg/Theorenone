@@ -35,6 +35,13 @@ $("title").oninput = () => (localStorage.title = $("title").value);
 function persist() {
   try {
     localStorage.score = original ?? src;
+    if (original === null) localStorage.removeItem("pendingComparison");
+    else
+      localStorage.pendingComparison = JSON.stringify({
+        base: original,
+        candidate: src,
+        review,
+      });
   } catch {
     msg("自動保存できません。ファイルに保存してください");
   }
@@ -994,3 +1001,19 @@ draw();
 $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
 clock();
 initWorkspace();
+// Restore only against the exact saved base. Never restore an external session.
+if (localStorage.pendingComparison) {
+  try {
+    const pending = JSON.parse(localStorage.pendingComparison);
+    if (pending.base === src && typeof pending.candidate === "string") {
+      parse(pending.candidate);
+      $("compare").click();
+      review = pending.review ?? null;
+      update(pending.candidate);
+      compare(true);
+      msg("比較中の案を復旧しました。A が確定版、B が未採用の案です");
+    }
+  } catch {
+    msg("比較案の復旧に失敗しました。確定版を開きました");
+  }
+}
