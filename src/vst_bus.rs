@@ -85,7 +85,7 @@ struct Job {
     #[serde(default)]
     event_bus: i32,
     #[serde(default)]
-    events: Vec<(u32, i16, i16, u8)>,
+    events: Vec<(u32, i16, i16, u8, f32)>,
     module: String,
     cid: String,
     state: String,
@@ -125,7 +125,7 @@ impl IEventListTrait for Events {
 }
 fn block_events(j: &Job, at: u32, cursor: &mut usize) -> ComPtr<IEventList> {
     let mut events = vec![];
-    while let Some(&(time, channel, pitch, vel)) = j.events.get(*cursor) {
+    while let Some(&(time, channel, pitch, vel, tuning)) = j.events.get(*cursor) {
         if time >= at + 512 {
             break;
         }
@@ -139,7 +139,7 @@ fn block_events(j: &Job, at: u32, cursor: &mut usize) -> ComPtr<IEventList> {
                 pitch,
                 velocity: 0.,
                 noteId: -1,
-                tuning: 0.,
+                tuning,
             };
         } else {
             e.__field0.noteOn = NoteOnEvent {
@@ -147,7 +147,7 @@ fn block_events(j: &Job, at: u32, cursor: &mut usize) -> ComPtr<IEventList> {
                 pitch,
                 velocity: vel as f32 / 127.,
                 noteId: -1,
-                tuning: 0.,
+                tuning,
                 length: 0,
             };
         }

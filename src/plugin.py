@@ -75,8 +75,8 @@ def run_buses(plugin, settings, events=None):
                 controls=plugin.parameters if changes else {}
                 if len(changes)>4096 or any(k not in controls or not 0<=val<=1 or not 0<=t<=36000 for t,k,val in changes):
                     raise ValueError("Invalid parameter automation")
-                job.update(changes=sorted((round(t*44100),controls[k].name,val) for t,k,val in changes), events=[(round(t*44100), m[0]&15, m[1], m[2]) for m,t in events],
-                           frames=round(params["duration"]*44100), event_bus=params["eventBus"])
+                job.update(changes=sorted((round(t*44100),controls[k].name,val) for t,k,val in changes), events=[(round(t*44100), m[0]&15, m[1], m[2], tuning) for m,t,tuning in events],
+                           frames=round(params["duration"]*44100), event_bus=params.get("eventBus", 0))
             proc = subprocess.run([os.environ['THEORENONE_HOST'], '--vst-bus'], input=json.dumps(job).encode(),
                                   stdout=subprocess.PIPE, timeout=145, creationflags=subprocess.CREATE_NO_WINDOW)
             if proc.returncode:
@@ -150,14 +150,21 @@ def execute():
             raise ValueError("Invalid MIDI channel")
         settings["channel"] = channel
         events = []
-        for start, end, pitch, vel in params["notes"]:
+        tuned = False
+        for note in params["notes"]:
+            start, end, pitch, vel, *extra = note
+            tuning = extra[0] if extra else 0
+            if len(extra)>1 or not -2400 <= tuning <= 2400:
+                raise ValueError("Invalid VST3 note tuning")
+            tuned |= tuning != 0
             if not (0 <= start < end <= duration and 0 <= pitch <= 127 and 1 <= vel <= 127):
                 raise ValueError("Invalid note")
-            events.extend([(bytes([144 | channel, pitch, vel]), start), (bytes([128 | channel, pitch, 0]), end)])
+            events.extend([(bytes([144 | channel, pitch, vel]), start, tuning), (bytes([128 | channel, pitch, 0]), end, tuning)])
         events.sort(key=lambda pair: (pair[1], pair[0][0]))
         changes = params.get("automation", [])
-        if "eventBus" in params:
+        if "eventBus" in params or tuned:
             return run_buses(plugin, settings, events)
+        events = [(msg, at) for msg, at, _ in events]
         if len(changes) > 4096:
             raise ValueError("Too many automation points")
         if not changes:
