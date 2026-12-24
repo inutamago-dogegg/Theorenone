@@ -13,7 +13,16 @@ import pedalboard as pb
 root = Path(sys.argv[1])
 key = sys.argv[2]
 params = json.load(sys.stdin)
-files = {str(Path(p).name): p for p in pb.VST3Plugin.installed_plugins}
+def available_plugins(pb):
+    found = {Path(p).name: p for p in pb.VST3Plugin.installed_plugins}
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        folder = Path(local) / "Programs" / "Common" / "VST3"
+        for path in sorted(folder.glob("*.vst3")):
+            found.setdefault(path.name, str(path))
+    return found
+
+files = available_plugins(pb)
 
 
 def apply_effect(plugin, settings):
