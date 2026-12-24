@@ -454,6 +454,12 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if path == "/import" {
         return import::read(data);
     }
+    if let Some(s) = path.strip_prefix("/import/") {
+        return import::read_sequence(
+            data,
+            Some(s.parse().map_err(|_| "シーケンス番号が不正です")?),
+        );
+    }
     let p: Plan = serde_json::from_slice(data).map_err(|e| e.to_string())?;
     if !p.valid() {
         return Err("演奏データが範囲外です".into());

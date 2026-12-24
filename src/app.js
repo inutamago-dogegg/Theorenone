@@ -255,6 +255,37 @@ window.addEventListener("drop", async (e) => {
     msg(err.message);
   }
 });
+
+async function importMidiFile(file) {
+  const bytes = await file.arrayBuffer();
+  async function read(path) {
+    const response = await fetch(path, { method: "POST", body: bytes });
+    if (!response.ok) throw Error(await response.text());
+    return response.json();
+  }
+  const data = await read("/import");
+  if (!data.sequences) return data;
+  const dialog = document.createElement("dialog");
+  dialog.innerHTML =
+    '<h2>独立シーケンスを選択</h2><p>選択した曲だけを固有のテンポと拍子で読み込みます。</p><select id="sequenceIndex"></select><form method="dialog"><button value="open">読み込む</button><button value="">取消</button></form>';
+  const menu = dialog.querySelector("select");
+  for (const s of data.sequences) {
+    const option = new Option(
+      s.index + 1 + " · " + (s.name ?? "無題") + " · " + s.notes + "音",
+      s.index,
+    );
+    option.disabled = !s.notes;
+    menu.add(option);
+  }
+  const first = data.sequences.find((s) => s.notes);
+  if (!first) throw Error("音符のあるシーケンスがありません");
+  menu.value = first.index;
+  document.body.append(dialog);
+  dialog.showModal();
+  await new Promise((resolve) => (dialog.onclose = resolve));
+  dialog.remove();
+  return dialog.returnValue === "open" ? read("/import/" + menu.value) : null;
+}
 async function openProjectFile(f) {
   if (!f) return;
   try {
@@ -283,12 +314,8 @@ async function openProjectFile(f) {
       return;
     }
     if (!/\.midi?$/i.test(f.name)) return setSong(await f.text(), name);
-    let res = await fetch("/import", {
-      method: "POST",
-      body: await f.arrayBuffer(),
-    });
-    if (!res.ok) throw Error(await res.text());
-    const data = await res.json();
+    const data = await importMidiFile(f);
+    if (!data) return;
     let lines = [
       "tempo " + data.bpm,
       "meter " + data.beats + "/" + data.denominator,

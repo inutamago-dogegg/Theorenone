@@ -1312,12 +1312,8 @@ function midiReference(run, stopSample) {
     data = null;
     tracks.replaceChildren();
     try {
-      const response = await fetch("/import", {
-        method: "POST",
-        body: await file.arrayBuffer(),
-      });
-      if (!response.ok) throw Error(await response.text());
-      const next = await response.json();
+      const next = await importMidiFile(file);
+      if (!next) return;
       if (id !== version || !picker.isConnected) return;
       data = next;
       data.tracks.forEach((notes, i) =>
