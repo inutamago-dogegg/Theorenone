@@ -102,6 +102,14 @@ function compare(a) {
 click("a", () => compare(true));
 click("b", () => compare(false));
 function finish(adopt) {
+  if (adopt && review) {
+    try {
+      protect(original, src);
+    } catch (e) {
+      msg(e.message);
+      return;
+    }
+  }
   let chosen = adopt ? src : original;
   src = original;
   original = null;
@@ -125,6 +133,8 @@ function setSong(text, name) {
   }
   stop();
   token = null;
+  protection = null;
+  lastExplanation = "";
   automatic = false;
   controlLabel();
   revision = crypto.randomUUID();
@@ -152,7 +162,8 @@ $("file").onchange = async (e) => {
     let lines = [
       "tempo " + data.bpm,
       "meter " + data.beats + "/" + data.denominator,
-      "midi_original "+data.original,...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
+      "midi_original " + data.original,
+      ...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
     ];
     data.tracks.forEach((notes, i) => {
       const end = notes.reduce(
@@ -167,7 +178,12 @@ $("file").onchange = async (e) => {
           "\n" +
           notes.map((n) => "    " + noteText(n)).join("\n"),
       );
-      lines.push(part.replace("  mix ","  midi_channel "+(data.channels[i]+1)+"\n  mix "));
+      lines.push(
+        part.replace(
+          "  mix ",
+          "  midi_channel " + (data.channels[i] + 1) + "\n  mix ",
+        ),
+      );
     });
     let next = lines.join("\n");
     parse(next);
@@ -227,7 +243,11 @@ click("apply", () => {
 });
 async function request(path, plan) {
   if (path === "wav" || path.startsWith("audio/"))
-    plan = { ...plan, original:"",notes: plan.notes.filter((n) => !n.frozen) };
+    plan = {
+      ...plan,
+      original: "",
+      notes: plan.notes.filter((n) => !n.frozen),
+    };
   let res = await fetch("/" + path, {
     method: "POST",
     body: JSON.stringify(plan),

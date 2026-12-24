@@ -1,0 +1,214 @@
+// The model may suggest mix parameters. Only this adapter creates a score edit.
+const mixBounds = {
+  gain: [0, 150],
+  pan: [-100, 100],
+  send: [0, 100],
+  delay: [0, 100],
+  drive: [0, 100],
+  lowpass: [20, 22000],
+};
+function readMix(t) {
+  return {
+    gain: t.gain,
+    pan: t.pan,
+    send: t.fx?.send ?? 0,
+    delay: t.fx?.delay ?? 0,
+    drive: t.fx?.drive ?? 0,
+    lowpass: t.fx?.lowpass ?? 22000,
+  };
+}
+function directMix(prompt) {
+  let values = {};
+  for (let [field, pattern] of Object.entries({
+    gain: /音量(?:を|は)?\s*(\d+)/,
+    pan: /(?:定位|パン)(?:を|は)?\s*(-?\d+)/,
+    send: /(?:残響|リバーブ)(?:を|は)?\s*(\d+)/,
+    delay: /ディレイ(?:を|は)?\s*(\d+)/,
+    drive: /ドライブ(?:を|は)?\s*(\d+)/,
+    lowpass: /ローパス(?:を|は)?\s*(\d+)/,
+  })) {
+    let m = pattern.exec(prompt);
+    if (m) values[field] = Number(m[1]);
+  }
+  return values;
+}
+async function localMix(prompt, current, port, modelName) {
+  if (!Number.isInteger(port) || port < 1024 || port > 65535 || !modelName)
+    throw Error("ポートとモデル名を指定してください");
+  let r = await fetch("http://127.0.0.1:" + port + "/v1/chat/completions", {
+    method: "POST",
+    redirect: "error",
+    credentials: "omit",
+    signal: AbortSignal.timeout(60000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: modelName,
+      temperature: 0,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Suggest only changes requested for this one mixer channel. Reply in JSON with values (integer fields) and explanation in Japanese. No audio or note data is available. If unclear, use empty values. Allowed ranges: " +
+            JSON.stringify(mixBounds),
+        },
+        { role: "user", content: JSON.stringify({ current, prompt }) },
+      ],
+    }),
+  });
+  if (!r.ok)
+    throw Error("ローカルモデルの設定を確認してください　HTTP " + r.status);
+  return JSON.parse((await r.json()).choices[0].message.content);
+}
+function mixProposal(t, values, reason) {
+  let original = readMix(t),
+    after = { ...original };
+  for (let [k, v] of Object.entries(values)) {
+    if (
+      !Object.hasOwn(mixBounds, k) ||
+      !Number.isInteger(v) ||
+      v < mixBounds[k][0] ||
+      v > mixBounds[k][1]
+    )
+      throw Error("許可範囲外の値です　" + k);
+    after[k] = v;
+  }
+  let changes = [];
+  function change(keys, row, line) {
+    let edits = keys.filter((k) => after[k] !== original[k]);
+    if (!edits.length) return;
+    let before = row === undefined ? [] : [model.lines[row]],
+      replacement;
+    if (before.length) {
+      let x = [...before];
+      patch(x, 0, line);
+      replacement = x[0];
+    } else replacement = "  " + line;
+    changes.push({
+      purpose:
+        reason +
+        "　" +
+        edits.map((k) => k + " " + original[k] + " → " + after[k]).join("、"),
+      line: (row ?? t.end) + 1,
+      before,
+      after: [replacement],
+    });
+  }
+  change(
+    ["gain", "pan"],
+    t.mix,
+    ["mix", after.gain, after.pan, t.mute, t.solo].join(" "),
+  );
+  change(
+    ["send", "drive", "delay", "lowpass"],
+    t.fx?.row,
+    [
+      "fx",
+      after.lowpass,
+      after.drive,
+      after.send,
+      after.delay,
+      Number(t.fx?.mono ?? false),
+      Number(t.fx?.invert ?? false),
+    ].join(" "),
+  );
+  return changes;
+}
+function assistantUI() {
+  const box = document.createElement("div");
+  box.innerHTML =
+    "<h3>ミックス相談　/　" +
+    tr.name +
+    '</h3><p>対象は選択トラックのミキサーです。音符と配置は固定します。</p><select id="engine"><option>数値指定（モデルなし）</option><option>ローカルモデル</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文と対象のミキサー数値だけをローカルの互換 API に送信します。</small></div><p><input id="prompt" style="width:65%" placeholder="音量を70、残響を20"></p><button id="explain">説明のみ</button> <button id="suggest">比較する</button> <button id="execute">現在の承認設定で実行</button><p id="answer"></p>';
+  $("changes").before(box);
+  $("engine").onchange = () =>
+    ($("modelSettings").hidden = !$("engine").selectedIndex);
+  $("answer").textContent = lastExplanation;
+  for (let action of ["explain", "suggest", "execute"])
+    click(action, async () => {
+      const base = revision,
+        t = tr,
+        mode = automatic,
+        d = $("studio"),
+        button = $(action);
+      try {
+        if (original !== null)
+          throw Error("比較中の案を先に採用または破棄してください");
+        let prompt = $("prompt").value.trim();
+        if (!prompt) throw Error("依頼を入力してください");
+        button.disabled = true;
+        const current = readMix(t);
+        let response = $("engine").selectedIndex
+          ? await localMix(
+              prompt,
+              current,
+              +$("port").value,
+              $("modelName").value,
+            )
+          : {
+              values: directMix(prompt),
+              explanation:
+                "指定された数値だけを変更します。音声の分析は行っていません。",
+            };
+        if (
+          base !== revision ||
+          tr !== t ||
+          !button.isConnected ||
+          !d.open ||
+          original !== null
+        )
+          throw Error("対象が変わりました。再実行してください");
+        let changes = mixProposal(t, response.values, prompt);
+        lastExplanation =
+          String(response.explanation ?? "") +
+          " " +
+          changes.map((c) => c.purpose).join(" / ");
+        $("answer").textContent = lastExplanation;
+        if (!changes.length) {
+          notice("有効な数値変更はありません");
+          return;
+        }
+        if (action === "explain" || /説明だけ|説明のみ|変更しない/.test(prompt))
+          return;
+        const preview =
+          action === "suggest" ||
+          !mode ||
+          !automatic ||
+          /比較|試聴/.test(prompt);
+        if (!d.classList.contains("docked")) d.close();
+        operate({ method: "propose", changes, base, preview });
+        if (d.open) controlPanel();
+      } catch (e) {
+        notice(e.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+}
+let lastExplanation = "";
+function protect(base, result) {
+  if (!protection) return;
+  const modelA = parse(base),
+    modelB = parse(result),
+    name = protection.name;
+  const trackOf = (m) => m.tracks.find((t) => t.name === name);
+  if (!trackOf(modelA) || !trackOf(modelB)) throw Error("保護対象がありません");
+  const shape = (m) => {
+    const track = trackOf(m);
+    const notes = track.places.map((p) => [
+      p.start,
+      p.stop,
+      p.clip.notes.map((n) => [n.start, n.pitch, n.len, n.vel]),
+    ]);
+    return JSON.stringify([
+      notes,
+      track.harmony ?? [],
+      m.plan.bpm,
+      m.plan.denominator,
+      m.plan.beats,
+      m.plan.tempos.map((t) => [t.tick, t.us]),
+    ]);
+  };
+  if (shape(modelA) !== shape(modelB))
+    throw Error(name + " の固定音符・時間に波及するため反映できません");
+}
+let protection = null;
