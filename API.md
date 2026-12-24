@@ -38,3 +38,10 @@ inspect と export_status 以外は、直前の inspect で取得した revision
 |export_cancel|id が一致した実行中の書き出しを処理の区切りで中止する|
 
 changes は元の版を基準とする1〜500件の配列。各要素は1始まりの line、置換前後の行配列 before と after、目的を示す purpose、任意の group を持つ。挿入は before が空、削除は after が空。複数行にまたがる変更は同じ group でまとめて採否を連動できる。行番号は大きい順に処理される。
+
+### 比較案と許可範囲
+
+`propose` は通常の `changes` と同じ基準版に対する `alternatives: [{name, changes}]` を最大7件追加できます。複数案のときは比較を開き、採否は案ごとに維持します。同じ `group` の操作はまとめて切り替わります。複数案を渡す場合は全案を検査します。古い版や範囲外の案が一つでもあれば曲を更新しません。
+
+`inspect.scope.noteField` は velocity、pitch、length、start のいずれかです。時刻範囲は `range` の tick で、開始を含み終了を含みません。独立した音符行の指定項目に限って更新できます。共有配置も検査します。
+

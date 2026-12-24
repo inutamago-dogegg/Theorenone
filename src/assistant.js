@@ -48,7 +48,7 @@ async function localMix(prompt, current, port, modelName, choices) {
         {
           role: "system",
           content:
-            "Suggest only requested changes on this track. In addition to mixer values, an optional arrangement object may select keys follow, apply, voicing, instrument exclusively from choices, and transpose (-127..127), velocity (1..400), bar (1..10000) for the current placement. Use only existing material. Reply in JSON with values (integer fields) and explanation in Japanese. No audio or note data is available. If unclear, use empty values. Allowed ranges: " +
+            "Suggest only requested changes on this track. In addition to mixer values, an optional arrangement object may select keys follow, apply, voicing, instrument exclusively from choices, and transpose (-127..127), velocity (1..400), bar (1..10000) for the current placement. Use only existing material. Reply in JSON with values (integer fields) and explanation in Japanese. No audio or note data is available. If unclear, use empty values. When explicitly requested, include up to seven alternatives as an array of objects with name, values and optional arrangement. Allowed ranges: " +
             JSON.stringify(mixBounds),
         },
         { role: "user", content: JSON.stringify({ current, prompt, choices }) },
@@ -163,12 +163,22 @@ function assistantUI() {
           original !== null
         )
           throw Error("対象が変わりました。再実行してください");
-        let changes = mixProposal(t, response.values ?? {}, prompt);
-        const arrangement = local
-          ? (response.arrangement ?? {})
-          : namedParts(prompt);
-        changes.push(...partChanges(t, p, arrangement));
-        if (!local) changes.push(...directArrangement(t, p, prompt));
+        function buildChanges(response) {
+          let changes = mixProposal(t, response.values ?? {}, prompt);
+          const arrangement = local
+            ? (response.arrangement ?? {})
+            : namedParts(prompt);
+          changes.push(...partChanges(t, p, arrangement));
+          if (!local) changes.push(...directArrangement(t, p, prompt));
+          return changes;
+        }
+        const changes = buildChanges(response);
+        const alternatives =
+          local && Array.isArray(response.alternatives)
+            ? response.alternatives
+                .slice(0, 7)
+                .map((opt) => ({ name: opt.name, changes: buildChanges(opt) }))
+            : [];
         if (!changes.length && /伴奏/.test(prompt) && !local)
           throw Error(
             "使用する進行名、パターン名、またはボイシングを指定してください",
@@ -191,7 +201,7 @@ function assistantUI() {
           !automatic ||
           /比較|試聴/.test(prompt);
         if (!d.classList.contains("docked")) d.close();
-        operate({ method: "propose", changes, base, preview });
+        operate({ method: "propose", changes, base, preview, alternatives });
         if (d.open) controlPanel();
       } catch (e) {
         notice(e.message);

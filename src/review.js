@@ -26,6 +26,41 @@ function proposalSummary() {
     return b;
   }
   const dialog = $("studio");
+  if (review.options) {
+    const menu = document.createElement("select");
+    menu.id = "variant";
+    review.options.forEach((opt, i) => menu.add(new Option(opt.name, i)));
+    menu.selectedIndex = review.choice;
+    menu.disabled = src !== review.expected;
+    menu.onchange = () => {
+      try {
+        const index = menu.selectedIndex,
+          option = review.options[index];
+        const active = option.active ?? option.changes.map(() => true);
+        const edits = option.changes.filter((_, i) => active[i]);
+        const next = edits.length
+          ? compileChanges(original, edits).result
+          : original;
+        if (showA) compare(false);
+        if (!update(next)) throw Error("候補を開けません");
+        review.options[review.choice].active = review.active.slice();
+        Object.assign(review, {
+          choice: index,
+          changes: option.changes,
+          active: active.slice(),
+          expected: next,
+        });
+        persist();
+        controlPanel();
+      } catch (e) {
+        menu.selectedIndex = review.choice;
+        notice(e.message);
+      }
+    };
+    heading.append(menu);
+  }
+  if (review.changes.some((c) => c.group))
+    heading.append("同じグループは依存するため一括で切り替えます。");
   button("全画面", () => dialog.classList.toggle("reviewWide"));
   button("A 原案", () => compare(true));
   button("B 選択案", () => compare(false));
