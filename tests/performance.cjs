@@ -82,6 +82,19 @@ const { chromium } = require("playwright"),
       }),
       [-7.5, 15, 120],
     );
+    await p.evaluate(() =>
+      update(
+        blank + "\ntempo_at 0 500003 linear // first\ntempo_at 3840 600000",
+      ),
+    );
+    const original = await p.evaluate(() => model.plan.tempos);
+    await p.selectOption("#keepTempo", "speed");
+    await p.selectOption("#beatUnit", "1/4.");
+    assert.deepEqual(
+      await p.evaluate(() => model.plan.tempos.map((t) => [t.tick, t.us])),
+      original.map((t) => [t.tick, t.us]),
+    );
+    assert.match(await p.evaluate(() => src), /500003 linear 1\/4\. .*first/);
     console.log("performance timing and tempo units OK");
   } finally {
     await b.close();
