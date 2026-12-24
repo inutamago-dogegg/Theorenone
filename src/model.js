@@ -257,6 +257,14 @@ function parse(source) {
       } else if ((m = /^(?:at )?bar (\d+) use (\S+)(.*)$/.exec(line))) {
         let place = { bar: num(m[1], 1, 10000), name: m[2], row };
         for (let token of m[3].trim().split(/\s+/).filter(Boolean)) {
+          if (
+            /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+)$/.test(
+              token,
+            )
+          ) {
+            (place.overrides ??= []).push(token.slice(9));
+            continue;
+          }
           const pair =
             /^(transpose|velocity|scale|quantize|invert|reverse)=(-?\d+)$/.exec(
               token,
@@ -534,6 +542,7 @@ function parse(source) {
       row = p.row;
       p.clip = tr.clips.find((x) => x.name === p.name);
       check(p.clip, "参照先がありません");
+      if (p.overrides) p.clip = localNotes(p, check);
       placement(p, arrangement.sections, bar, check, grid);
       end = Math.max(end, p.stop);
       for (let n of placedNotes(p, bar, check)) {

@@ -247,6 +247,7 @@ function detachClip(lines, notes, bars = c.bars) {
   msg("手編集を保持するため関数との同期を解除しました");
 }
 function reviseNote(n, next) {
+  if (onlyHere || p.overrides) return writeOverrides([n], () => next);
   if (c.generated)
     return edit((lines) =>
       detachClip(
@@ -460,4 +461,73 @@ function renderTempoPoints(bpm, points, check) {
   }
   check(out.length <= 10000, "テンポ変化が多すぎます");
   return out;
+}
+
+function localNotes(place, check) {
+  const map = new Map(),
+    ordinals = new Map();
+  const original = place.clip;
+  for (const n of original.notes) {
+    const id = n.start + ":" + n.pitch;
+    const order = ordinals.get(id) ?? 0;
+    ordinals.set(id, order + 1);
+    const localKey = id + ":" + order;
+    map.set(localKey, { ...n, localKey });
+  }
+  const seen = new Set();
+  for (const item of place.overrides ?? []) {
+    const [id, value] = item.split("=");
+    check(!seen.has(id), "個別変更が重複しています");
+    seen.add(id);
+    if (value === "-") {
+      map.delete(id);
+      continue;
+    }
+    const [start, pitch, len, vel] = value.split(":").map(Number);
+    check(
+      start >= 0 &&
+        start < 20000000 &&
+        pitch >= 0 &&
+        pitch <= 127 &&
+        len > 0 &&
+        len <= 20000000 &&
+        vel > 0 &&
+        vel <= 127,
+      "配置の個別変更を確認してください",
+    );
+    map.set(id, {
+      ...map.get(id),
+      start,
+      pitch,
+      len,
+      vel,
+      key: "override." + id,
+      row: place.row,
+      localKey: id,
+      overridden: true,
+    });
+  }
+  return { ...original, notes: [...map.values()] };
+}
+function isolatedText(clip, name) {
+  return [
+    "  clip " + name + " {",
+    "    bars " + clip.bars,
+    ...(clip.span ? ["    span " + clip.span] : []),
+    ...clip.notes.map((n) => "    " + noteText(n)),
+    "  }",
+  ];
+}
+function writeOverrides(items, transform, additions = []) {
+  const map = new Map((p.overrides ?? []).map((x) => x.split("=")));
+  const encode = (n) => (n ? [n.start, n.pitch, n.len, n.vel].join(":") : "-");
+  for (const note of items) map.set(note.localKey, encode(transform(note)));
+  let serial = 0;
+  for (const n of additions) {
+    while (map.has("extra" + serial)) serial++;
+    map.set("extra" + serial++, encode(n));
+  }
+  const next = { ...p, overrides: [...map].map(([k, v]) => k + "=" + v) };
+  selected = -1;
+  return replace(p.row, placeText(next, p.bar));
 }
