@@ -21,6 +21,11 @@ let past = [],
   tick = 0,
   loop = false;
 const colors = ["#ce3219", "#154dc7", "#a41c77", "#00754e"];
+const trackPaint = (i) =>
+  model.tracks[i]?.meta?.color ??
+  (i < 2
+    ? "var(--" + (i ? "backing" : "lead") + "," + color(i) + ")"
+    : color(i));
 const color = (i) => model.tracks[i]?.meta?.color || colors[i % colors.length],
   step = () => 3840 / Number($("snap").value.slice(2));
 const clamp = (v, l, h) => Math.max(l, Math.min(h, v));
@@ -687,7 +692,7 @@ function draw(selectionOnly = false) {
         .map(
           (t, i) =>
             '<div class="lane" style="--color:' +
-            color(i) +
+            trackPaint(i) +
             '"><div class="row ' +
             (ti === i ? "active" : "") +
             '"><small>' +
@@ -1167,9 +1172,10 @@ function piano(ruler) {
     bar: model.bar * unit,
     beat: zoom,
     step: step() * unit,
-    color: color(ti),
+    color: trackPaint(ti),
   }))
     g.style.setProperty("--" + k, k === "color" ? v : v + "px");
+  g.classList.toggle("roleColor", ti < 2 && !tr.meta?.color);
   let signature = [c.bars, model.bar, unit, p.bar].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;

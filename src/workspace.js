@@ -9,6 +9,7 @@ function logStatus(message, level) {
       : /候補|試せます|推奨/.test(message)
         ? "Suggestion"
         : "Info";
+  $("status").dataset.level = level;
   $("status").textContent = message;
   if (message !== logs[0]?.message || level !== logs[0]?.level)
     logs.unshift({ at: new Date().toLocaleTimeString(), message, level });
@@ -151,7 +152,7 @@ function mixView() {
   model.tracks.forEach((t, i) => {
     let strip = document.createElement("div");
     strip.className = "strip";
-    strip.style.borderTop = "6px solid " + color(i);
+    strip.style.borderTop = "6px solid " + trackPaint(i);
     strip.innerHTML =
       "<b>" +
       t.name +
@@ -390,6 +391,35 @@ function workspace(name) {
   saveLayout();
 }
 function initWorkspace() {
+  const appearance = $("themeSettings"),
+    theme = $("themeChoice");
+  function displayTheme(value) {
+    const root = document.documentElement;
+    if (["indigo", "fire", "moon"].includes(value)) root.dataset.theme = value;
+    else delete root.dataset.theme;
+  }
+  function restoreTheme() {
+    displayTheme(localStorage.theme);
+  }
+  restoreTheme();
+  window.addEventListener("storage", (e) => {
+    if (e.key === "theme" && !appearance.open) restoreTheme();
+  });
+  click("appearance", () => {
+    theme.value = localStorage.theme || "urban";
+    appearance.showModal();
+  });
+  theme.onchange = () => displayTheme(theme.value);
+  click("applyTheme", () => {
+    localStorage.theme = theme.value;
+    appearance.close();
+  });
+  click("cancelTheme", () => appearance.close());
+  click("resetTheme", () => {
+    theme.value = "urban";
+    displayTheme("urban");
+  });
+  appearance.onclose = restoreTheme;
   window.addEventListener("resize", () => {
     for (const d of document.querySelectorAll("dialog.floating[open]"))
       floatPanel(d, d.getBoundingClientRect());

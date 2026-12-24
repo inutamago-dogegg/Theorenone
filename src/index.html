@@ -7,10 +7,10 @@
     }
     body {
       margin: 0;
-      background: #bdbab2;
-      color: #272725;
+      background: var(--surface, #bdbab2);
+      color: var(--ink, #272725);
       font:
-        13px "Yu Gothic UI",
+        14px "Yu Gothic UI",
         sans-serif;
       min-width: 980px;
       display: grid;
@@ -60,9 +60,9 @@
       font-size: 12px;
       font-family: inherit;
       color: inherit;
-      border: 1px solid #939088;
+      border: 1px solid var(--edge, #939088);
       border-radius: 4px;
-      background: #edeae6;
+      background: var(--raised, #edeae6);
       padding: 5px 9px;
       box-shadow:
         inset 0 1px #ffffff80,
@@ -84,7 +84,7 @@
     header button,
     nav button,
     .dark {
-      background: #42423f;
+      background: var(--raised, #42423f);
       color: white;
       border-color: #232322;
       box-shadow:
@@ -99,17 +99,17 @@
     }
     nav,
     .tools {
-      background: linear-gradient(#e4e1da, #ccc9c0);
-      border-bottom: 2px solid #928e86;
+      background: linear-gradient(var(--panel, #e4e1da), var(--panel, #ccc9c0));
+      border-bottom: 2px solid var(--edge, #928e86);
     }
     nav button {
       height: 35px;
       min-width: 39px;
     }
     small {
-      font: 700 10px Arial;
+      font: 700 12px Arial;
       letter-spacing: 1px;
-      color: #6b6860;
+      color: var(--muted, #6b6860);
     }
     input[type="number"] {
       width: 62px;
@@ -128,7 +128,7 @@
       border-bottom: 3px solid #918e85;
     }
     aside {
-      background: #d4d0c8;
+      background: var(--panel, #d4d0c8);
       overflow: auto;
       padding: 12px;
       box-shadow: inset -3px 0 #0002;
@@ -145,12 +145,15 @@
     #roll {
       overflow: auto;
       position: relative;
-      background: #ece9e2;
+      background: var(--surface, #ece9e2);
       user-select: none;
     }
     #timeline {
       grid-column: span 2;
-      background: repeating-linear-gradient(#e6e3dc 0 53px, #d7d4cc 53px 54px);
+      background: repeating-linear-gradient(
+        var(--surface, #e6e3dc) 0 53px,
+        var(--panel, #d7d4cc) 53px 54px
+      );
       background-position: 0 25px;
     }
     #newtrack {
@@ -166,18 +169,18 @@
     .lane {
       height: 54px;
       position: relative;
-      border-bottom: 1px solid #aaa69c;
+      border-bottom: 1px solid var(--edge, #aaa69c);
       background: repeating-linear-gradient(
         90deg,
-        #ece9e2 0 var(--bar),
-        #dfdcd5 var(--bar) calc(2 * var(--bar))
+        var(--surface, #ece9e2) 0 var(--bar),
+        var(--panel, #dfdcd5) var(--bar) calc(2 * var(--bar))
       );
     }
     .row {
       position: sticky;
       left: 0;
       width: 275px;
-      background: #d5d2ca;
+      background: var(--panel, #d5d2ca);
       height: 100%;
       z-index: 3;
       border-left: 5px solid var(--color);
@@ -232,15 +235,15 @@
       position: sticky;
       top: 0;
       z-index: 5;
-      background: #c8c5bc;
+      background: var(--panel, #c8c5bc);
       cursor: pointer;
-      border-bottom: 1px solid #929088;
+      border-bottom: 1px solid var(--edge, #929088);
       font: 12px Consolas;
     }
     .ruler span {
       position: absolute;
       padding: 5px;
-      border-left: 1px solid #89867e;
+      border-left: 1px solid var(--edge, #89867e);
     }
     .key {
       position: sticky;
@@ -279,8 +282,8 @@
         ),
         repeating-linear-gradient(
           90deg,
-          #efede7 0 var(--bar),
-          #e4e1da var(--bar) calc(2 * var(--bar))
+          var(--surface, #efede7) 0 var(--bar),
+          var(--panel, #e4e1da) var(--bar) calc(2 * var(--bar))
         );
       background-position: 54px 0;
       cursor: crosshair;
@@ -328,7 +331,7 @@
     }
     dialog {
       width: 75vw;
-      background: #dedbd3;
+      background: var(--panel, #dedbd3);
       border: 0;
       border-radius: 8px;
     }
@@ -341,11 +344,11 @@
       background: #292a28;
       color: #f0eee4;
       padding: 15px;
-      font: 15px/1.5 Consolas;
+      font: 14px/1.5 Consolas;
       tab-size: 2;
     }
     #error {
-      color: #ab2415;
+      color: var(--alert, #ab2415);
     }
     footer {
       font-size: 12px;
@@ -387,12 +390,12 @@
       display: flex;
       grid-column: span 2;
       overflow: auto;
-      background: #aeaaa1;
+      background: var(--surface, #aeaaa1);
     }
     .strip {
       min-width: 166px;
-      background: linear-gradient(#ece9e1, #c5c1b8);
-      border-right: 2px solid #86827a;
+      background: linear-gradient(var(--panel, #ece9e1), var(--panel, #c5c1b8));
+      border-right: 2px solid var(--edge, #86827a);
       padding: 12px;
       overflow: auto;
     }
@@ -421,7 +424,7 @@
       max-width: none;
       margin: 0;
       border-radius: 0;
-      border-left: 2px solid #8b887e;
+      border-left: 2px solid var(--edge, #8b887e);
       z-index: 10;
       overflow: auto;
     }
@@ -437,7 +440,7 @@
     }
     .splitDock #editor.docked:not(.wide) {
       top: var(--splitAt, 55vh);
-      border-top: 2px solid #81796c;
+      border-top: 2px solid var(--edge, #81796c);
     }
     .splitDock #editor.docked:not(.wide) textarea {
       height: max(90px, calc(100vh - var(--splitAt, 55vh) - 215px));
@@ -452,7 +455,7 @@
       cursor: ew-resize;
       margin: -15px -15px 12px;
       padding: 8px;
-      background: #aaa79e;
+      background: var(--raised, #aaa79e);
       border-bottom: 2px solid #888;
     }
     dialog.docked.floating {
@@ -548,7 +551,7 @@
     .proposalHeader {
       position: sticky;
       top: 0;
-      background: #edeae6;
+      background: var(--raised, #edeae6);
       z-index: 4;
       padding: 8px;
       border-bottom: 2px solid #393936;
@@ -566,7 +569,7 @@
     #changes details:has(input:not(:checked)) {
       border: 1px dashed #686862;
       background: transparent;
-      color: #595955;
+      color: var(--muted, #595955);
     }
     #changes summary {
       cursor: pointer;
@@ -597,6 +600,137 @@
     .sectionDiff button {
       flex: none;
     }
+
+    :root[data-theme="indigo"] {
+      --surface: #101722;
+      --panel: #192331;
+      --raised: #263447;
+      --edge: #536782;
+      --ink: #eff5ff;
+      --muted: #b2c1d5;
+      --accent: #74e1c1;
+      --lead: #92baff;
+      --backing: #d2afff;
+      --warning: #ffcf80;
+      --alert: #ff909c;
+      --on: #101722;
+      color-scheme: dark;
+    }
+    :root[data-theme="fire"] {
+      --surface: #1b1718;
+      --panel: #292324;
+      --raised: #3a3030;
+      --edge: #796464;
+      --ink: #fff4e8;
+      --muted: #d3beb1;
+      --accent: #ffb57c;
+      --lead: #8bd9ca;
+      --backing: #edabc8;
+      --warning: #ffdf84;
+      --alert: #ff9090;
+      --on: #1b1718;
+      color-scheme: dark;
+    }
+    :root[data-theme="moon"] {
+      --surface: #edf1f5;
+      --panel: #fafbfd;
+      --raised: #dfe7ef;
+      --edge: #8b9caf;
+      --ink: #15273c;
+      --muted: #465970;
+      --accent: #00675f;
+      --lead: #2555a1;
+      --backing: #763f97;
+      --warning: #805000;
+      --alert: #aa2545;
+      --on: white;
+    }
+    body {
+      font-variant-numeric: tabular-nums;
+    }
+    button:hover:not(:disabled) {
+      text-decoration: underline;
+    }
+    button.on {
+      outline: 2px solid currentColor;
+      outline-offset: -4px;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 2px dashed currentColor;
+      outline-offset: 2px;
+    }
+    [data-theme]
+      :is(
+        header,
+        footer,
+        dialog,
+        #title,
+        #workspace,
+        #commands,
+        #console,
+        .proposalHeader
+      ) {
+      background: var(--panel);
+      color: var(--ink);
+    }
+    [data-theme]
+      :is(
+        button,
+        select,
+        input,
+        .row button,
+        header button,
+        nav button,
+        .dark
+      ) {
+      background: var(--raised);
+      color: var(--ink);
+      border-color: var(--edge);
+      accent-color: var(--accent);
+    }
+    [data-theme] :is(button.on, .hot, .row button.on, .row.active) {
+      background: var(--accent);
+      color: var(--on);
+    }
+    [data-theme] .row.active small {
+      color: inherit;
+    }
+    [data-theme] .clip {
+      background: color-mix(in srgb, var(--color) 20%, var(--panel));
+      color: var(--ink);
+    }
+    [data-theme] .clip.active {
+      outline-color: var(--ink);
+    }
+    [data-theme] .roleColor .note:not(.sel) {
+      color: var(--on);
+    }
+    [data-theme] .note.sel {
+      background: var(--ink);
+      color: var(--surface);
+      outline: 2px solid var(--accent);
+    }
+    [data-theme] .head {
+      background: var(--ink);
+    }
+    [data-theme] .head:before {
+      border-top-color: var(--ink);
+    }
+    [data-theme] #status[data-level="Warning"] {
+      color: var(--warning);
+    }
+    [data-theme] #status[data-level="Error"] {
+      color: var(--alert);
+    }
+    #themeSettings {
+      width: min(460px, 95vw);
+    }
+    #themeSettings label {
+      display: block;
+      margin: 12px 0;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>
@@ -610,7 +744,8 @@
       <option>AI</option>
     </select>
     <div class="spacer"></div>
-    <button id="recovery">復旧・梱包</button
+    <button id="appearance">設定</button
+    ><button id="recovery">復旧・梱包</button
     ><button id="library">ライブラリ</button
     ><input id="title" value="Untitled" aria-label="曲名" /><button id="fresh">
       新規</button
@@ -725,6 +860,22 @@
       </button>
       <button onclick="this.closest('dialog').close()">閉じる</button>
     </p>
+  </dialog>
+  <dialog id="themeSettings">
+    <h3>設定 ／ 外観</h3>
+    <label
+      >テーマ
+      <select id="themeChoice">
+        <option value="urban">Urban loft</option>
+        <option value="indigo">宵藍</option>
+        <option value="fire">焚火</option>
+        <option value="moon">月白</option>
+      </select></label
+    >
+    <p>選択すると画面全体でプレビューします。</p>
+    <button id="applyTheme" class="hot">適用</button
+    ><button id="cancelTheme">キャンセル</button
+    ><button id="resetTheme">既定に戻す</button>
   </dialog>
   <dialog id="editor">
     <h3>楽曲ソース</h3>
