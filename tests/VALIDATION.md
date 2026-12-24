@@ -30,3 +30,19 @@ Unity 6000.3.19f1 の専用プロジェクトで tests/unity/export.cjs の2本�
 VST3 は Vital のパラメーター取得、状態復元と無音バッファの処理、Musio の情報取得を確認。隔離の回帰試験は異常終了後の記録を模擬する。実際の DLL 障害を誘発する試験や長時間の負荷試験は実施していない。
 
 Unity 操作時に参照したスキル文書は using-unity/SKILL.md、references/unity-cli/unity-cli.md、references/unity-cli/references/projects-templates.md。
+
+## 追加の回帰試験
+
+|ファイル|確認内容|
+|---|---|
+|tests/routing.cjs|バスの音量・ミュート、サイドチェイン、複数パラメーターの制御点、バス別書き出し|
+|tests/regions.cjs|無音素材でFFmpeg変換、逆再生の分割位置とクロスフェード幅|
+|tests/commands.cjs|検索、再割当、音声出力の再接続と画面切替|
+|tests/functions.cjs|関数の同期解除、Undo、再同期案の破棄、独立化|
+|tests/recovery.cjs|破損した自動保存の救出、名前付き復旧点、素材差し替えと取消|
+|tests/devices.cjs|模擬 MIDI 入力で接続、離鍵、切断、曲を変更しないこと。実機は未検証|
+|tests/musicxml.cjs|実曲抜粋2,076音の往復、テンポと曲末、AAC・M4A出力|
+|tests/instruments.cjs|Vital で上記抜粋の冒頭を処理。未有効化時の停止、同一入力の再利用、変更後の再処理、非ゼロの PCM を確認|
+
+初回レンダーの負荷は音源に依存する。外部音源の自動更新は再生前の処理であり、鍵盤からの低遅延な VST3 演奏は未対応。MIDI 形式0・1の拍子イベント往復は Rust の単体試験に含めた。
+
