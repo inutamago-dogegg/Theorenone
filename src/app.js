@@ -176,6 +176,42 @@ click("open", () => $("file").click());
 $("file").onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = "";
+  return openProjectFile(f);
+};
+window.addEventListener("dragover", (e) => {
+  if (e.dataTransfer.types.includes("Files")) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  }
+});
+window.addEventListener("drop", async (e) => {
+  if (!e.dataTransfer.types.includes("Files")) return;
+  e.preventDefault();
+  const files = Array.from(e.dataTransfer.files);
+  if (
+    files.length === 1 &&
+    /\.(theo|theopack|txt|midi?|dawproject|musicxml|xml)$/i.test(files[0].name)
+  )
+    return openProjectFile(files[0]);
+  if (
+    !files.length ||
+    files.some(
+      (f) =>
+        (!f.type.startsWith("audio/") &&
+          !/\.(wav|mp3|m4a|flac|ogg|opus|aac)$/i.test(f.name)) ||
+        /\.midi?$/i.test(f.name),
+    )
+  )
+    return msg("プロジェクトは1件ずつ、音声はまとめてドロップできます");
+  try {
+    await insertAudioFiles(files);
+    soundPanel();
+    notice(files.length + " 件を現在位置に配置しました");
+  } catch (err) {
+    msg(err.message);
+  }
+});
+async function openProjectFile(f) {
   if (!f) return;
   try {
     const name = f.name.replace(/\.[^.]+$/, "");
@@ -240,7 +276,7 @@ $("file").onchange = async (e) => {
   } catch (err) {
     msg(err.message);
   }
-};
+}
 function download(data, ext, title = $("title").value) {
   let a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([data]));

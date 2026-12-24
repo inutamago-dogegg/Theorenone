@@ -80,6 +80,23 @@ function regionText(r) {
     r.shift ?? 0,
   ].join(" ");
 }
+async function insertAudioFiles(files) {
+  const target = tr,
+    at = Math.floor(tick),
+    rows = [];
+  for (const f of files) {
+    const buf = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+      await f.arrayBuffer(),
+    );
+    if (buf.duration > 900) throw Error("素材は15分以内にしてください");
+    const key = await storeAudio(buf);
+    rows.push("  region " + key + " " + at + " 0 " + buf.length);
+  }
+  if (tr !== target)
+    throw Error("変換中にトラックが変わりました。もう一度配置してください");
+  if (!edit((l) => l.splice(target.end, 0, ...rows)))
+    throw Error($("status").textContent);
+}
 function soundPanel() {
   panel(
     "音源・素材　/　" + tr.name,
@@ -350,17 +367,8 @@ function soundPanel() {
       current();
       let f = $("audioFile").files[0];
       if (!f) return;
-      let at = Math.floor(tick);
       notice("素材を変換中…");
-      let buf = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
-        await f.arrayBuffer(),
-      );
-      if (buf.duration > 900) throw Error("素材は15分以内にしてください");
-      let key = await storeAudio(buf);
-      current();
-      edit((l) =>
-        l.splice(tr.end, 0, "  region " + key + " " + at + " 0 " + buf.length),
-      );
+      await insertAudioFiles([f]);
       soundPanel();
       notice(f.name + " を配置しました");
     } catch (e) {
