@@ -861,6 +861,23 @@
       overflow: auto;
       padding: 8px;
     }
+
+    #status[data-level="Warning"]::before {
+      content: "⚠ 注意　";
+      font-weight: bold;
+    }
+    #status[data-level="Error"]::before {
+      content: "× エラー　";
+      font-weight: bold;
+    }
+    .note.sel {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+    .row button.on {
+      font-weight: bold;
+      text-decoration: underline;
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>

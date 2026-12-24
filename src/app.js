@@ -754,8 +754,12 @@ function draw(selectionOnly = false) {
             t.name +
             '</b><div class="spacer"></div><button class="' +
             (t.mute ? "on" : "") +
+            '" aria-label="ミュート" aria-pressed="' +
+            Boolean(t.mute) +
             '">M</button><button class="' +
             (t.solo ? "on" : "") +
+            '" aria-label="ソロ" aria-pressed="' +
+            Boolean(t.solo) +
             '">S</button></div>' +
             t.places
               .map(
