@@ -66,6 +66,22 @@ const { chromium } = require("playwright"),
       }),
       508,
     );
+    assert.deepEqual(
+      await p.evaluate(() => {
+        const text = noteText({
+          start: 120,
+          pitch: 60,
+          len: 480,
+          vel: 90,
+          cents: -7.5,
+          offsetMs: 15,
+        });
+        const n = parse(blank.replace("bars 4", "bars 4\n " + text)).tracks[0]
+          .clips[0].notes[0];
+        return [n.cents, n.offsetMs, n.start];
+      }),
+      [-7.5, 15, 120],
+    );
     console.log("performance timing and tempo units OK");
   } finally {
     await b.close();
