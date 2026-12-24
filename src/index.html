@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><title>Theorenone • Compose</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #bdbab2;
+      color: #272725;
+      font:
+        13px "Yu Gothic UI",
+        sans-serif;
+      min-width: 980px;
+      display: grid;
+      height: 100vh;
+      grid-template-rows:
+        48px 60px minmax(160px, 28vh) 45px minmax(180px, 1fr)
+        30px;
+    }
+    header,
+    nav,
+    footer,
+    .tools,
+    .row,
+    .panel {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 14px;
+    }
+    header,
+    footer {
+      background: #31312f;
+      color: #eeede8;
+    }
+    strong {
+      font: 700 19px Arial;
+      letter-spacing: 0.6px;
+    }
+    strong i {
+      display: inline-block;
+      background: #fa5036;
+      transform: skew(-17deg);
+      width: 8px;
+      height: 17px;
+      margin: 0 12px 0 4px;
+      box-shadow:
+        5px 0 #31312f,
+        9px 0 #fa5036;
+    }
+    .spacer {
+      flex: 1;
+    }
+    button,
+    input,
+    select {
+      font-weight: 600;
+      font-size: 12px;
+      font-family: inherit;
+      color: inherit;
+      border: 1px solid #939088;
+      border-radius: 4px;
+      background: #eeeae2;
+      padding: 5px 9px;
+      box-shadow:
+        inset 0 1px #ffffff80,
+        0 1px 1px #0002;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover {
+      filter: brightness(1.1);
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    button:disabled {
+      opacity: 0.45;
+    }
+    header button,
+    nav button,
+    .dark {
+      background: #42423f;
+      color: white;
+      border-color: #232322;
+      box-shadow:
+        inset 0 1px #ffffff30,
+        0 2px #242421;
+    }
+    button.on,
+    .hot {
+      background: #db4129;
+      color: white;
+      border-color: #b83720;
+    }
+    nav,
+    .tools {
+      background: linear-gradient(#e4e1da, #ccc9c0);
+      border-bottom: 2px solid #928e86;
+    }
+    nav button {
+      height: 35px;
+      min-width: 39px;
+    }
+    small {
+      font: 700 10px Arial;
+      letter-spacing: 1px;
+      color: #6b6860;
+    }
+    input[type="number"] {
+      width: 62px;
+    }
+    #pos {
+      font: 21px Consolas;
+      background: #252625;
+      color: #ff7657;
+      padding: 6px 14px;
+      border-radius: 4px;
+    }
+    section {
+      display: grid;
+      grid-template-columns: 275px 1fr;
+      overflow: hidden;
+      border-bottom: 3px solid #918e85;
+    }
+    aside {
+      background: #d4d0c8;
+      overflow: auto;
+      padding: 12px;
+      box-shadow: inset -3px 0 #0002;
+    }
+    .panel {
+      padding: 5px 0;
+      flex-wrap: wrap;
+    }
+    input[type="range"] {
+      width: 110px;
+      accent-color: #434340;
+    }
+    #timeline,
+    #roll {
+      overflow: auto;
+      position: relative;
+      background: #ece9e2;
+      user-select: none;
+    }
+    #timeline {
+      grid-column: span 2;
+      background: repeating-linear-gradient(#e6e3dc 0 53px, #d7d4cc 53px 54px);
+      background-position: 0 25px;
+    }
+    #newtrack {
+      position: sticky;
+      left: 8px;
+      margin: 10px 0;
+    }
+    #arr,
+    #grid {
+      position: relative;
+      min-width: 100%;
+    }
+    .lane {
+      height: 54px;
+      position: relative;
+      border-bottom: 1px solid #aaa69c;
+      background: repeating-linear-gradient(
+        90deg,
+        #ece9e2 0 var(--bar),
+        #dfdcd5 var(--bar) calc(2 * var(--bar))
+      );
+    }
+    .row {
+      position: sticky;
+      left: 0;
+      width: 275px;
+      background: #d5d2ca;
+      height: 100%;
+      z-index: 3;
+      border-left: 5px solid var(--color);
+      box-shadow: 2px 0 #8886;
+      cursor: pointer;
+      padding: 0 9px;
+    }
+    .row b {
+      max-width: 107px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .row.active small {
+      color: #ddd;
+    }
+    .row.active {
+      background: #454542;
+      color: white;
+    }
+    .row button {
+      padding: 4px 7px;
+      color: #222;
+    }
+    .row button.on {
+      color: white;
+    }
+    .clip {
+      position: absolute;
+      top: 4px;
+      height: 45px;
+      background: color-mix(in srgb, var(--color) 26%, white);
+      border: 1px solid var(--color);
+      border-radius: 4px;
+      padding: 4px 7px;
+      cursor: pointer;
+      overflow: hidden;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+    .clip.active {
+      outline: 2px solid #333;
+      outline-offset: -2px;
+    }
+    .clip i {
+      position: absolute;
+      height: 2px;
+      background: var(--color);
+    }
+    .ruler {
+      height: 25px;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #c8c5bc;
+      cursor: pointer;
+      border-bottom: 1px solid #929088;
+      font: 12px Consolas;
+    }
+    .ruler span {
+      position: absolute;
+      padding: 5px;
+      border-left: 1px solid #89867e;
+    }
+    .key {
+      position: sticky;
+      left: 0;
+      width: 54px;
+      background: #faf9f4;
+      border-bottom: 1px solid #aaa;
+      z-index: 3;
+      text-align: right;
+      padding-right: 5px;
+      font: 11px/19px Consolas;
+      cursor: pointer;
+    }
+    .black .key {
+      background: #444440;
+      color: white;
+    }
+    .black {
+      background: #00000009;
+    }
+    .pitch {
+      height: 20px;
+      border-bottom: 1px solid #0001;
+    }
+    #grid {
+      background:
+        repeating-linear-gradient(
+          90deg,
+          #8887 0 1px,
+          transparent 1px var(--beat)
+        ),
+        repeating-linear-gradient(
+          90deg,
+          #8883 0 1px,
+          transparent 1px var(--step)
+        ),
+        repeating-linear-gradient(
+          90deg,
+          #efede7 0 var(--bar),
+          #e4e1da var(--bar) calc(2 * var(--bar))
+        );
+      background-position: 54px 0;
+      cursor: crosshair;
+    }
+    .note {
+      position: absolute;
+      height: 19px;
+      border-radius: 3px;
+      color: white;
+      font: 11px/19px Consolas;
+      background: var(--color);
+      cursor: grab;
+      overflow: hidden;
+      padding-left: 2px;
+      touch-action: none;
+    }
+    .note.sel {
+      background: #292929;
+      outline: 1px solid white;
+      z-index: 2;
+    }
+    .note i {
+      position: absolute;
+      right: 0;
+      width: 7px;
+      height: 100%;
+      cursor: ew-resize;
+      border-right: 3px solid #fff6;
+    }
+    .head {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #ef4327;
+      z-index: 6;
+      pointer-events: none;
+    }
+    .head:before {
+      content: "";
+      position: absolute;
+      left: -5px;
+      border: 6px solid transparent;
+      border-top: 10px solid #ef4327;
+    }
+    dialog {
+      width: 75vw;
+      background: #dedbd3;
+      border: 0;
+      border-radius: 8px;
+    }
+    dialog::backdrop {
+      background: #19181599;
+    }
+    textarea {
+      width: 100%;
+      height: 60vh;
+      background: #292a28;
+      color: #f0eee4;
+      padding: 15px;
+      font: 15px/1.5 Consolas;
+      tab-size: 2;
+    }
+    #error {
+      color: #ab2415;
+    }
+    footer {
+      font-size: 12px;
+    }
+    #title {
+      width: 170px;
+      background: #272724;
+      color: white;
+      border-color: #565650;
+    }
+
+    body {
+      --dockWidth: 360px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    header,
+    nav,
+    .tools,
+    footer {
+      white-space: nowrap;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    #workspace,
+    #console {
+      background: #454542;
+      color: #fff;
+    }
+    #rack {
+      display: none;
+    }
+    .mixView #roll,
+    .mixView #inspect {
+      display: none;
+    }
+    .mixView #rack {
+      display: flex;
+      grid-column: span 2;
+      overflow: auto;
+      background: #aeaaa1;
+    }
+    .strip {
+      min-width: 166px;
+      background: linear-gradient(#ece9e1, #c5c1b8);
+      border-right: 2px solid #86827a;
+      padding: 12px;
+      overflow: auto;
+    }
+    .strip input {
+      width: 95px;
+    }
+    .strip button {
+      padding: 5px;
+      margin: 3px;
+    }
+    .withDock section,
+    .withDock .tools {
+      margin-right: min(var(--dockWidth), 45vw);
+    }
+    .withDock.leftDock section,
+    .withDock.leftDock .tools {
+      margin-right: 0;
+      margin-left: min(var(--dockWidth), 45vw);
+    }
+    dialog.docked {
+      position: fixed;
+      inset: 108px 0 30px auto;
+      width: min(var(--dockWidth), 45vw);
+      height: auto;
+      max-height: none;
+      max-width: none;
+      margin: 0;
+      border-radius: 0;
+      border-left: 2px solid #8b887e;
+      z-index: 10;
+      overflow: auto;
+    }
+    .leftDock dialog.docked {
+      left: 0;
+      right: auto;
+    }
+    dialog.docked.wide {
+      width: 85vw;
+    }
+    .dockHandle {
+      cursor: ew-resize;
+      margin: -15px -15px 12px;
+      padding: 8px;
+      background: #aaa79e;
+      border-bottom: 2px solid #888;
+    }
+    dialog.docked .panel {
+      flex-wrap: wrap;
+    }
+    dialog.docked input,
+    dialog.docked select {
+      max-width: 100%;
+    }
+    dialog.docked textarea {
+      height: 45vh;
+    }
+    #status {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    @media (max-width: 1300px) {
+      nav button,
+      header button {
+        padding: 4px 6px;
+      }
+      #title {
+        width: 110px;
+      }
+      header,
+      nav {
+        padding: 0 6px;
+        gap: 4px;
+      }
+      #meter {
+        width: 48px;
+      }
+    }
+    .audioBlock {
+      position: absolute;
+      bottom: 1px;
+      height: 12px;
+      background: var(--color);
+      cursor: pointer;
+      border-radius: 3px;
+      opacity: 0.85;
+    }
+    .clip {
+      touch-action: none;
+    }
+    #inspect > button {
+      margin: 0 2px 4px 0;
+      padding: 5px 7px;
+    }
+    #arr {
+      min-height: 100%;
+    }
+    .lane {
+      background-position: 275px 0;
+    }
+    #noteLayer {
+      display: contents;
+    }
+  </style>
+  <header>
+    <strong><i></i>Theorenone</strong>
+    <select id="workspace" aria-label="ワークスペース">
+      <option>Arrange</option>
+      <option>Compose</option>
+      <option>Reference</option>
+      <option>Sound</option>
+      <option>Mix</option>
+      <option>Code</option>
+      <option>AI</option>
+    </select>
+    <div class="spacer"></div>
+    <button id="recovery">復旧・梱包</button
+    ><button id="library">ライブラリ</button
+    ><input id="title" value="Untitled" aria-label="曲名" /><button id="fresh">
+      新規</button
+    ><button id="open">開く / MIDI</button
+    ><input
+      hidden
+      id="file"
+      type="file"
+      accept=".musicxml,.xml,.theo,.theopack,.dawproject,.txt,.mid,.midi"
+    /><button id="save">保存</button><button id="code">〈〉 ソース</button
+    ><button id="midi">MIDI ↓</button
+    ><button id="wav" class="hot">WAV 書き出し</button>
+  </header>
+  <nav>
+    <button id="undo">↶</button><button id="redo">↷</button
+    ><button id="home">|◀</button><button id="play">▶</button
+    ><button id="stop">■</button><button id="loop">⟳ 区間</button
+    ><output id="pos">001.01.000</output><small>BPM</small
+    ><input id="tempo" type="number" min="30" max="300" /><input
+      id="meter"
+      type="number"
+      min="1"
+      max="12"
+    />/
+    <select id="den">
+      <option>2</option>
+      <option>4</option>
+      <option>8</option>
+      <option>16</option></select
+    ><button id="tempoMap">テンポ変化</button>
+    <div class="spacer"></div>
+    <button id="control">AI 承認あり</button
+    ><button id="compare">比較を開始</button><button id="a">A</button
+    ><button id="b">B</button><button id="accept">採用</button
+    ><button id="cancel">破棄</button>
+  </nav>
+  <section>
+    <div id="timeline"><div id="arr"></div></div>
+  </section>
+  <div class="tools">
+    <small>PIANO ROLL</small><b id="part"></b
+    ><button id="locate">再生位置へ</button><button id="steps">ステップ</button
+    ><button id="structure">構成</button><button id="add">＋ 空白</button
+    ><button id="link">共有配置</button><button id="copy">複製配置</button
+    ><button id="unlink">独立化</button><button id="remove">配置削除</button>
+    <div class="spacer"></div>
+    グリッド<select id="snap">
+      <option>1/4</option>
+      <option>1/8</option>
+      <option selected>1/16</option>
+      <option>1/32</option>
+      <option>1/12</option></select
+    ><button id="minus">−</button><button id="plus">＋</button>
+  </div>
+  <section>
+    <div id="rack"></div>
+    <aside id="inspect"></aside>
+    <div id="roll"><div id="grid"></div></div>
+  </section>
+  <footer>
+    <span id="status"
+      >空白をクリックで入力　・　ドラッグで移動、右端で長さ変更　・　右クリックで削除</span
+    >
+    <div class="spacer"></div>
+    <div style="display: grid">
+      <meter
+        min="-60"
+        max="0"
+        low="-12"
+        high="-3"
+        optimum="-30"
+        id="peak0"
+        value="-60"
+      ></meter
+      ><meter
+        min="-60"
+        max="0"
+        low="-12"
+        high="-3"
+        optimum="-30"
+        id="peak1"
+        value="-60"
+      ></meter>
+    </div>
+    <button id="commands">検索 Ctrl K</button
+    ><button id="console">ログ 0</button><span id="count"></span>
+  </footer>
+  <dialog id="map">
+    <h3>テンポ変化　・　四分音符基準</h3>
+    <div id="points"></div>
+    <p>
+      小節 <input id="atBar" type="number" min="1" /> BPM
+      <input type="number" id="newBpm" min="30" max="300" /><button
+        id="setTempo"
+      >
+        追加・変更
+      </button>
+      <button onclick="this.closest('dialog').close()">閉じる</button>
+    </p>
+  </dialog>
+  <dialog id="editor">
+    <h3>楽曲ソース</h3>
+    <textarea spellcheck="false" id="source"></textarea>
+    <p id="error"></p>
+    <button id="apply" class="hot">検証して反映</button>
+    <button id="close">下書きを残して閉じる</button>
+    <button id="revert">現在の版を再読込</button>
+  </dialog>
+  <script src="/language.js"></script>
+  <script src="/pattern.js"></script>
+  <script src="/functions.js"></script>
+  <script src="/model.js"></script>
+  <dialog id="studio"></dialog>
+  <script src="/bounce.js"></script>
+  <script src="/instruments.js"></script>
+  <script src="/studio.js"></script>
+  <script src="/reference.js"></script>
+  <script src="/recovery.js"></script>
+  <script src="/project.js"></script>
+  <script src="/assistant.js"></script>
+  <script src="/control.js"></script>
+  <script src="/devices.js"></script>
+  <script src="/workspace.js"></script>
+  <script src="/fflate.js"></script>
+  <script src="/musicxml.js"></script>
+  <script src="/exchange.js"></script>
+  <dialog id="palette">
+    <h3>コマンド検索</h3>
+    <input id="commandSearch" placeholder="操作名・画面名" /><button
+      id="defaultKeys"
+    >
+      標準キーに戻す</button
+    ><button onclick="this.closest('dialog').close()">閉じる</button>
+    <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
+  </dialog>
+  <script src="/commands.js"></script>
+  <script src="/app.js"></script>
+</html>

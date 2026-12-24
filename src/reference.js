@@ -1,0 +1,404 @@
+const getList = (k) => JSON.parse(localStorage.getItem(k) || "[]");
+function saveList(k, list) {
+  try {
+    localStorage.setItem(k, JSON.stringify(list));
+    return true;
+  } catch {
+    notice("保存容量を超えました。不要な登録を削除してください");
+    return false;
+  }
+}
+let audition = null;
+function analyzeClip(buffer, start, end) {
+  const worker = new Worker("/analysis.js");
+  return new Promise((resolve, reject) => {
+    worker.onmessage = (e) => {
+      worker.terminate();
+      resolve(e.data);
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      reject(Error(e.message));
+    };
+    const left = buffer.getChannelData(0).slice(start, end);
+    const right = buffer
+      .getChannelData(Math.min(1, buffer.numberOfChannels - 1))
+      .slice(start, end);
+    worker.postMessage({ left, right }, [left.buffer, right.buffer]);
+  });
+}
+function zoneText(z) {
+  return [
+    "sample",
+    z.id,
+    z.root,
+    z.low,
+    z.high,
+    z.min,
+    z.max,
+    z.offset,
+    z.length,
+    z.attack,
+    z.release,
+    +z.repeat,
+  ].join(" ");
+}
+function samplerPanel() {
+  panel(
+    "サンプラー　/　" + tr.name,
+    `
+ <p>ライブラリで素材を選び、「鍵盤に割当」で追加します。同じ範囲を重ねると発音ごとに交替します。</p>
+ <button id="chooseSample">ライブラリを開く</button>
+ <div id="mapping"></div>`,
+  );
+  click("chooseSample", () => referencePanel());
+  for (let z of tr.zones ?? []) {
+    let box = document.createElement("fieldset");
+    let fields = {};
+    for (let [key, name] of Object.entries({
+      root: "基準 MIDI",
+      low: "最低",
+      high: "最高",
+      min: "最弱",
+      max: "最強",
+      offset: "先頭 sample",
+      length: "長さ sample",
+      attack: "立上り ms",
+      release: "減衰 ms",
+      repeat: "反復 0/1",
+    })) {
+      let el = document.createElement("input");
+      el.type = "number";
+      el.value = +z[key];
+      el.style.width = "98px";
+      let label = document.createElement("label");
+      label.style.display = "inline-grid";
+      label.style.margin = "4px";
+      label.append(name, el);
+      box.append(label);
+      fields[key] = el;
+    }
+    for (let text of ["変更", "解除"]) {
+      let b = document.createElement("button");
+      b.textContent = text;
+      b.onclick = () => {
+        let next = { ...z };
+        for (let key in fields) next[key] = Number(fields[key].value);
+        if (replace(z.row, text === "解除" ? "" : zoneText(next)))
+          samplerPanel();
+        else notice($("status").textContent);
+      };
+      box.append(b);
+    }
+    $("mapping").append(box);
+  }
+}
+function referencePanel() {
+  panel(
+    "ライブラリ　/　参考区間と試聴",
+    `
+ <div class="panel"><input id="refFile" type="file" accept="audio/*"><input id="searchRef" placeholder="素材名・メモを検索"><select id="refList" style="max-width:260px"></select><button id="deleteRef">登録解除</button></div>
+ <canvas id="waveform" width="1100" height="110" style="width:100%;background:#383835"></canvas>
+ <div class="panel">開始秒 <input id="refStart" type="number" min="0" step=".01" style="width:100px"> 終了秒 <input id="refEnd" type="number" step=".01" style="width:100px"><button id="analyze">再解析</button><button id="listen">▶ 原音</button><button id="monoRef">▶ モノ比較</button><button id="stopRef">停止</button></div>
+ <p id="metrics"></p><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
+ <div class="panel">BPM <input id="refTempo" type="number"> 基準 MIDI <input type="number" id="refRoot"> <input id="impression" size="32" placeholder="感じたこと（任意）">
+ <button id="saveRef">区間登録</button></div>
+ <div class="panel"><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div>
+ <hr><h3>制作メモと好み</h3>
+ <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><button id="addPref">記録</button></div>
+ <div id="prefs"></div>`,
+  );
+  let buffer = null,
+    key = null,
+    fileName = "",
+    serial = 0,
+    analysis = null;
+  const dialog = $("studio"),
+    canvas = $("waveform"),
+    g = canvas.getContext("2d");
+  const stopSample = () => {
+    audition?.stop();
+    audition = null;
+  };
+  dialog.addEventListener("close", stopSample, { once: true });
+  let corrections = {};
+  function showCorrection() {
+    $("correction").textContent = Object.keys(corrections).length
+      ? "手修正中　" +
+        Object.keys(corrections)
+          .map((k) => (k === "root" ? "基準音" : "BPM"))
+          .join("・")
+      : "";
+  }
+  for (const [id, k] of [
+    ["refTempo", "bpm"],
+    ["refRoot", "root"],
+  ]) {
+    $(id).oninput = () => {
+      corrections[k] = $(id).value;
+      showCorrection();
+    };
+  }
+  $("resetEstimate").onclick = () => {
+    if (!analysis) return;
+    corrections = {};
+    showCorrection();
+    $("refTempo").value = analysis.bpm ?? "";
+    $("refRoot").value = analysis.root ?? "";
+  };
+  $("similar").onclick = () => {
+    if (!analysis) return notice("先に区間を解析してください");
+    const bpm = Number($("refTempo").value);
+    const distance = (r) =>
+      Math.abs(Math.log((r.rms + 1e-6) / (analysis.rms + 1e-6))) +
+      Math.abs(r.width - analysis.width) * 2 +
+      (bpm > 0 && r.bpm > 0 ? Math.abs(Math.log(r.bpm / bpm)) * 3 : 0);
+    list(distance);
+    notice("音量・左右の差・判明したテンポが近い順です");
+  };
+  function list(distance) {
+    let query = $("searchRef").value.toLowerCase();
+    $("refList").replaceChildren(new Option("登録区間を選択", ""));
+    let refs = getList("references");
+    if (typeof distance === "function")
+      refs.sort((a, b) => distance(a) - distance(b));
+    for (let ref of refs.filter((r) =>
+      (r.name + " " + r.impression).toLowerCase().includes(query),
+    ))
+      $("refList").add(new Option(ref.name + "　" + ref.impression, ref.uuid));
+  }
+  list();
+  $("searchRef").oninput = list;
+  function prefs() {
+    $("prefs").replaceChildren();
+    let rows = getList("preferences");
+    for (let r of rows.filter(
+      (x) => x.kind !== "この曲限定" || x.project === $("title").value,
+    )) {
+      let line = document.createElement("p"),
+        input = document.createElement("input");
+      input.value = r.text;
+      input.size = 35;
+      line.append(r.kind + " ・ " + r.source + "　", input);
+      for (let action of ["修正", "明言に変更", "削除"]) {
+        let b = document.createElement("button");
+        b.textContent = action;
+        b.onclick = () => {
+          r.text = input.value;
+          if (action === "明言に変更") r.kind = "本人の明言";
+          saveList(
+            "preferences",
+            rows.filter((x) => action !== "削除" || x !== r),
+          );
+          prefs();
+        };
+        line.append(b);
+      }
+      $("prefs").append(line);
+    }
+  }
+  prefs();
+  click("addPref", () => {
+    if (!$("pref").value.trim()) return;
+    saveList("preferences", [
+      {
+        kind: $("kind").value,
+        text: $("pref").value,
+        project: $("title").value,
+        at: Date.now(),
+        source: fileName
+          ? fileName + " " + $("refStart").value + "–" + $("refEnd").value + "s"
+          : $("title").value,
+      },
+      ...getList("preferences"),
+    ]);
+    $("pref").value = "";
+    prefs();
+  });
+  function range() {
+    if (!buffer) throw Error("素材を開いてください");
+    let a = Math.round(44100 * Number($("refStart").value)),
+      b = Math.round(44100 * Number($("refEnd").value));
+    if (a < 0 || b > buffer.length || a >= b)
+      throw Error("区間の秒数を確認してください");
+    return [a, b];
+  }
+  function run(id, fn) {
+    click(id, async () => {
+      try {
+        await fn();
+      } catch (e) {
+        notice(e.message);
+      }
+    });
+  }
+  async function analyze(saved) {
+    let [a, b] = range(),
+      job = ++serial;
+    analysis = null;
+    notice("区間を解析中…");
+    let data = await analyzeClip(buffer, a, b);
+    if (serial !== job || canvas !== $("waveform")) return;
+    analysis = data;
+    if (saved)
+      corrections = saved.corrections ?? { bpm: saved.bpm, root: saved.root };
+    showCorrection();
+    $("refTempo").value = corrections.bpm ?? data.bpm ?? "";
+    $("refRoot").value = corrections.root ?? data.root ?? "";
+    $("metrics").textContent =
+      "区間 RMS " +
+      (20 * Math.log10(data.rms || 1e-6)).toFixed(1) +
+      " dBFS　サイド成分 " +
+      Math.round(100 * data.width) +
+      "%　推定 BPM " +
+      (data.bpm ?? "不明") +
+      "　推定基準音 " +
+      (data.root == null ? "不明" : label(data.root)) +
+      "　" +
+      (data.width > 0.25
+        ? "左右の差が広がりに寄与している可能性があります。モノ比較で確認できます。"
+        : "音量や音色の影響も比較してください。");
+    g.clearRect(0, 0, 1100, 110);
+    g.fillStyle = "#f16b50";
+    data.envelope.forEach((v, i) =>
+      g.fillRect((i * 1100) / 700, 55 - v * 52, 2, Math.max(1, v * 104)),
+    );
+    notice(
+      "ローカル推定です。テンポは反復のある音、音程は単音で確認してください",
+    );
+  }
+  async function load(bytes, name, ref) {
+    stopSample();
+    let audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+      bytes,
+    );
+    if (audio.duration > 900) throw Error("15分を超える素材には未対応です");
+    if (canvas !== $("waveform")) return;
+    corrections = {};
+    buffer = audio;
+    key = ref?.key;
+    fileName = name;
+    $("refStart").value = (ref?.a ?? 0) / 44100;
+    $("refEnd").value = (ref?.b ?? audio.length) / 44100;
+    $("impression").value = ref?.impression ?? "";
+    await analyze(ref);
+  }
+  $("refFile").onchange = async (e) => {
+    try {
+      let f = e.target.files[0];
+      if (f) await load(await f.arrayBuffer(), f.name);
+    } catch (e) {
+      notice(e.message);
+    }
+  };
+  const selectedRef = () =>
+    getList("references").find((r) => r.uuid === $("refList").value);
+  $("refList").onchange = async () => {
+    try {
+      let ref = selectedRef();
+      if (ref) await load(await request("asset/" + ref.key, {}), ref.name, ref);
+    } catch (e) {
+      notice(e.message);
+    }
+  };
+  for (let id of ["refStart", "refEnd"])
+    $(id).onchange = () => {
+      analysis = null;
+      serial++;
+      $("metrics").textContent = "区間変更後は再解析してください";
+    };
+  run("analyze", () => analyze());
+  run("stopRef", stopSample);
+  for (let id of ["listen", "monoRef"])
+    run(id, () => {
+      let [a, b] = range();
+      stopSample();
+      unlock();
+      audition = ctx.createBufferSource();
+      audition.buffer = buffer;
+      if (id === "monoRef") {
+        let mono = ctx.createGain();
+        mono.channelCount = 1;
+        mono.channelCountMode = "explicit";
+        audition.connect(mono);
+        mono.connect(outputNode());
+      } else audition.connect(outputNode());
+      audition.start(0, a / 44100, (b - a) / 44100);
+    });
+  run("saveRef", async () => {
+    let [a, b] = range();
+    if (!analysis) throw Error("再解析してから登録してください");
+    key ??= await storeAudio(buffer);
+    let item = {
+      key,
+      name: fileName,
+      a,
+      b,
+      uuid: crypto.randomUUID(),
+      impression: $("impression").value,
+      bpm: $("refTempo").value,
+      root: $("refRoot").value,
+      corrections: { ...corrections },
+      estimated: { root: analysis.root, bpm: analysis.bpm },
+      rms: analysis.rms,
+      width: analysis.width,
+    };
+    if (saveList("references", [item, ...getList("references")])) {
+      list();
+      notice("原音の位置と区間を登録しました");
+    }
+  });
+  run("deleteRef", () => {
+    saveList(
+      "references",
+      getList("references").filter((r) => r.uuid !== $("refList").value),
+    );
+    list();
+  });
+  run("bringTempo", () => {
+    if (!$("refTempo").value) throw Error("BPMを入力してください");
+    $("tempo").value = $("refTempo").value;
+    $("tempo").onchange();
+    dialog.close();
+  });
+  run("zones", samplerPanel);
+  for (let id of ["bringSample", "bringAudio"])
+    run(id, async () => {
+      let [a, b] = range(),
+        target = tr,
+        at = Math.floor(tick);
+      if (id === "bringSample" && (!$("refRoot").value || b - a > 5292000))
+        throw Error("基準音を指定し、120秒以内の範囲を選択してください");
+      key ??= await storeAudio(buffer);
+      if (target !== tr) throw Error("トラックを選び直してください");
+      let text =
+        id === "bringSample"
+          ? zoneText({
+              id: key,
+              root: $("refRoot").value,
+              low: 0,
+              high: 127,
+              min: 1,
+              max: 127,
+              offset: a,
+              length: b - a,
+              attack: 3,
+              release: 35,
+              repeat: false,
+            })
+          : regionText({
+              id: key,
+              start: at,
+              offset: a,
+              length: b - a,
+              fade_in: 0,
+              fade_out: 0,
+              reverse: false,
+            });
+      if (edit((l) => l.splice(tr.end, 0, "  " + text))) {
+        stopSample();
+        if (id === "bringSample") samplerPanel();
+        else dialog.close();
+      } else notice($("status").textContent);
+    });
+}

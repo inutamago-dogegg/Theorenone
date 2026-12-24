@@ -1,0 +1,33 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+;(async()=>{
+ const browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
+ try{
+ const p=await browser.newPage()
+ p.setDefaultTimeout(10000)
+ await p.goto('http://127.0.0.1:17846')
+ await p.click('#newtrack')
+ await p.click('#fx')
+ await p.selectOption('#busOut','3')
+ await p.fill('#busGain','70')
+ await p.selectOption('#sideKey',{index:1})
+ await p.click('#routeApply')
+ assert.deepEqual(await p.evaluate(()=>model.plan.channels.map(x=>[x.bus_gain,x.sidechain])),[[.7,0]])
+ await p.check('#busMute')
+ await p.click('#routeApply')
+ assert.equal(await p.evaluate(()=>model.plan.channels[0].bus_gain),0)
+ for(let [lane,at,value] of [[4,0,800],[4,480,12000],[1,0,80],[1,480,20],[0,120,60]]){
+   await p.selectOption('#lane',{index:lane})
+   await p.fill('#autoTime',String(at))
+   await p.fill('#autoValue',String(value))
+   await p.click('#point')
+ }
+ assert.equal(await p.evaluate(()=>model.plan.channels[0].automation.length),5)
+ await p.keyboard.press('Escape')
+ await p.click('#render')
+ await p.selectOption('#stem','-5')
+ const [download]=await Promise.all([p.waitForEvent('download'),p.click('#bounce')])
+ assert.match(download.suggestedFilename(),/bus3/)
+ console.log("routing OK")
+ }finally{await browser.close()}
+})()

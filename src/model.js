@@ -1,0 +1,619 @@
+const names = "C C# D D# E F F# G G# A A# B".split(" ");
+const label = (p) => names[p % 12] + (Math.floor(p / 12) - 1);
+const trackText = (name) =>
+  "track " +
+  name +
+  ' {\n  instrument "Keys"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}';
+const blank = "tempo 120\nmeter 4/4\n" + trackText("Track_01");
+const lanes = ["level", "room_send", "echo_send", "saturation", "cutoff"];
+const voices = ["Keys", "Sine", "Pad", "Bass"];
+function parse(source) {
+  let lines = source.split("\n"),
+    tracks = [],
+    buses = new Map(),
+    t,
+    c,
+    bpm,
+    beats,
+    denominator = 4,
+    tempos = [],
+    meters = [],
+    original = "",
+    key = "C",
+    keyRow = null,
+    progressions = [],
+    group = null,
+    patterns = [],
+    pattern = null,
+    arrangement = { sections: [], markers: [], regions: [], bars: 0 },
+    inArrangement = false,
+    row = 0,
+    block = false;
+  function check(ok, msg = "記法を確認してください") {
+    if (!ok) throw Error(row + 1 + " 行目　" + msg);
+  }
+  function num(s, min, max) {
+    let n = Number(s);
+    check(
+      Number.isInteger(n) && n >= min && n <= max,
+      min + "〜" + max + " の整数を指定してください",
+    );
+    return n;
+  }
+  const functions = scoreFunctions(check);
+  for (; row < lines.length; row++) {
+    let raw = lines[row],
+      i = 0,
+      str = "";
+    while (i < raw.length) {
+      if (block) {
+        let j = raw.indexOf("*/", i);
+        if (j < 0) break;
+        block = false;
+        i = j + 2;
+      } else if (raw.startsWith("//", i)) break;
+      else if (raw.startsWith("/*", i)) {
+        block = true;
+        i += 2;
+      } else str += raw[i++];
+    }
+    let line = str.trim();
+    if (!line) continue;
+    if (!t && !group && !pattern && !inArrangement && functions.consume(line))
+      continue;
+    let a = line.split(/\s+/),
+      m;
+    if (pattern) {
+      if (line === "}") {
+        pattern.end = row;
+        pattern = null;
+      } else patternLine(pattern, line, row, check);
+      continue;
+    }
+    if (
+      !group &&
+      !inArrangement &&
+      !t &&
+      (m = /^pattern (\w+) \{$/.exec(line))
+    ) {
+      check(!patterns.some((x) => x.name === m[1]));
+      pattern = { row, name: m[1], lanes: {} };
+      patterns.push(pattern);
+      continue;
+    }
+    if (inArrangement) {
+      if (line === "}") {
+        if (arrangement.current) arrangement.current = null;
+        else {
+          arrangement.end = row;
+          inArrangement = false;
+        }
+      } else arrangementLine(arrangement, line, row, check);
+      continue;
+    }
+    if (!group && !t && line === "arrangement {") {
+      check(arrangement.row == null);
+      arrangement.row = row;
+      inArrangement = true;
+      continue;
+    }
+    if (group) {
+      if (line === "}") {
+        group.end = row;
+        group = null;
+      } else group.text += " " + line;
+      continue;
+    }
+    if (!t && (m = /^chords (\w+) \{$/.exec(line))) {
+      check(!progressions.some((x) => x.name === m[1]));
+      group = { name: m[1], row, text: "" };
+      progressions.push(group);
+      continue;
+    }
+    if (!t && (m = /^key ([A-G][#b]?)$/.exec(line))) {
+      check(keyRow == null);
+      key = m[1];
+      keyRow = row;
+      continue;
+    }
+    if (line === "}") {
+      if (c) {
+        if (c.inNotes) {
+          c.inNotes = false;
+          continue;
+        }
+        c.end = row;
+        if (!c.bars && c.origin) {
+          c.bars = Math.max(
+            1,
+            Math.ceil(
+              Math.max(0, ...c.notes.map((n) => n.start + n.len)) /
+                ((beats * 3840) / denominator),
+            ),
+          );
+        }
+        check(c.bars, "bars が必要です");
+        c = null;
+      } else {
+        check(
+          t && t.clips.length && t.places.length && t.mix && t.voice != null,
+          "トラックの構成を確認してください",
+        );
+        t.end = row;
+        t = null;
+      }
+    } else if (c) {
+      if ((m = /^origin \{ (.+) \}$/.exec(line))) {
+        check(!c.origin);
+        c.origin = m[1];
+        c.originRow = row;
+      } else if (line === "notes {") {
+        check(!c.inNotes);
+        c.inNotes = true;
+      } else if (a[0] === "span" && a.length === 2) {
+        c.span = num(a[1], 1, 20000000);
+        c.spanRow = row;
+      } else if (a[0] === "bars" && a.length === 2) {
+        check(!c.bars);
+        c.bars = num(a[1], 1, 1024);
+        c.size = row;
+      } else {
+        m =
+          /^at (\d+)\/3840 ([A-G]#?)(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)\))?$/.exec(
+            line,
+          );
+        if (!m) {
+          check(beats, "先に meter を指定してください");
+          let start = c.cursor ?? 0,
+            measure = c.measure ?? 0;
+          sequence(c, line, row, (beats * 3840) / denominator, check);
+          c.sequences[row] = {
+            start,
+            end: c.cursor,
+            bars: c.measure - measure,
+            measure: c.measure,
+            explicit: line.startsWith("at "),
+          };
+          continue;
+        }
+        let pitch = (Number(m[3]) + 1) * 12 + names.indexOf(m[2]);
+        check(names.includes(m[2]) && pitch >= 0 && pitch < 128, "音域外です");
+        let len = (3840 * num(m[4], 1, 20000000)) / num(m[5], 1, 20000000);
+        check(
+          Number.isInteger(len) && len <= 20000000,
+          "960 PPQで表現できない長さです",
+        );
+        c.notes.push({
+          row,
+          pitch,
+          len,
+          start: num(m[1], 0, 20000000),
+          vel: num(m[6] ?? 96, 1, 127),
+        });
+      }
+    } else if (t) {
+      if ((m = /^clip ([\wぁ-龥ー-]+) = (.+)$/.exec(line))) {
+        check(
+          !t.clips.some((x) => x.name === m[1]),
+          "クリップ名が重複しています",
+        );
+        const notes = functions.expand(m[2]).map((pitch, i) => ({
+          pitch,
+          len: 480,
+          start: 0,
+          vel: 96,
+          row,
+          key: row + "." + i,
+        }));
+        t.clips.push({
+          row,
+          end: row,
+          name: m[1],
+          bars: 1,
+          generated: m[2],
+          notes,
+          sequences: {},
+        });
+      } else if ((m = /^clip ([\wぁ-龥ー-]+) \{$/.exec(line))) {
+        check(
+          !t.clips.some((x) => x.name === m[1]),
+          "クリップ名が重複しています",
+        );
+        c = {
+          name: m[1],
+          row,
+          notes: [],
+          sequences: {},
+          beat: 3840 / denominator,
+        };
+        t.clips.push(c);
+      } else if ((m = /^(?:at )?bar (\d+) use (\S+)(.*)$/.exec(line))) {
+        let place = { bar: num(m[1], 1, 10000), name: m[2], row };
+        for (let token of m[3].trim().split(/\s+/).filter(Boolean)) {
+          const pair =
+            /^(transpose|velocity|scale|quantize|invert|reverse)=(-?\d+)$/.exec(
+              token,
+            );
+          check(pair, "配置の設定を確認してください　" + token);
+          const [, k, v] = pair;
+          check(!Object.hasOwn(place, k), "配置の設定が重複しています");
+          const range = {
+            transpose: [-127, 127],
+            velocity: [1, 400],
+            scale: [1, 800],
+            quantize: [0, 3840],
+            invert: [0, 127],
+            reverse: [0, 1],
+          }[k];
+          place[k] = num(v, ...range);
+        }
+        t.places.push(place);
+      } else if (
+        (m =
+          /^at (\w+)(?: ([+-]) (\d+\/\d+))? use (\S+)(?: fill=(loop|stretch|trim|none))?$/.exec(
+            line,
+          ))
+      ) {
+        let offset = m[3]
+          ? Math.round(fraction(m[3])) * (m[2] === "-" ? -1 : 1)
+          : 0;
+        t.places.push({
+          section: m[1],
+          name: m[4],
+          offset,
+          fill: m[5] ?? "none",
+          row,
+        });
+      } else if ((m = /^apply (\w+)$/.exec(line))) {
+        check(!t.apply);
+        t.apply = m[1];
+        t.applyRow = row;
+      } else if ((m = /^octave (\d)$/.exec(line))) {
+        t.octave = +m[1];
+      } else if ((m = /^follow (\w+)$/.exec(line))) {
+        check(!t.follow);
+        t.follow = m[1];
+        t.followRow = row;
+      } else if (
+        (m = /^voicing (root|close|open|drop2|drop3|inversion)$/.exec(line))
+      ) {
+        t.voicing = m[1];
+        t.voicingRow = row;
+      } else if (a[0] === "mix" && a.length === 5) {
+        check(!t.mix);
+        t.mix = row;
+        t.gain = num(a[1], 0, 150);
+        t.pan = num(a[2], -100, 100);
+        t.mute = num(a[3], 0, 1);
+        t.solo = num(a[4], 0, 1);
+      } else if (a[0] === "sample" && a.length === 12) {
+        check(/^[a-f0-9]{32}$/.test(a[1]));
+        let z = {
+          row,
+          id: a[1],
+          root: num(a[2], 0, 127),
+          low: num(a[3], 0, 127),
+          high: num(a[4], 0, 127),
+          min: num(a[5], 1, 127),
+          max: num(a[6], 1, 127),
+          offset: num(a[7], 0, 39690000),
+          length: num(a[8], 1, 5292000),
+          attack: num(a[9], 0, 60000),
+          release: num(a[10], 0, 60000),
+          repeat: !!num(a[11], 0, 1),
+        };
+        check(z.high >= z.low && z.max >= z.min);
+        (t.zones ??= []).push(z);
+      } else if (a[0] === "midi_channel" && a.length === 2) {
+        t.midiChannel = num(a[1], 1, 16) - 1;
+      } else if (a[0] === "route" && a.length === 4) {
+        check(!t.route);
+        t.route = {
+          row,
+          bus: num(a[1], 0, 32),
+          source: a[2],
+          depth: num(a[3], 0, 100),
+        };
+      } else if (a[0] === "fx" && a.length === 7) {
+        check(!t.fx);
+        t.fx = {
+          row,
+          lowpass: num(a[1], 20, 22000),
+          drive: num(a[2], 0, 100),
+          send: num(a[3], 0, 100),
+          delay: num(a[4], 0, 100),
+          mono: !!num(a[5], 0, 1),
+          invert: !!num(a[6], 0, 1),
+        };
+      } else if (lanes.includes(a[0]) && a.length === 4) {
+        let tick = num(a[1], 0, 20000000);
+        check(
+          (t.lastPoint?.[a[0]] ?? -1) < tick,
+          "制御点は時刻順に指定してください",
+        );
+        (t.lastPoint ??= {})[a[0]] = tick;
+        (t.automation ??= []).push({
+          row,
+          tick,
+          lane: lanes.indexOf(a[0]),
+          value:
+            a[0] === "cutoff"
+              ? num(a[2], 20, 22000)
+              : num(a[2], 0, a[0] === "level" ? 200 : 100) / 100,
+          curve: num(a[3], 0, 2),
+        });
+      } else if (a[0] === "region" && [5, 8, 11].includes(a.length)) {
+        check(/^[a-f0-9]{32}$/.test(a[1]));
+        (t.regions ??= []).push({
+          row,
+          id: a[1],
+          start: num(a[2], 0, 20000000),
+          offset: num(a[3], 0, 39690000),
+          length: num(a[4], 1, 39690000),
+          fade_in: num(a[5] ?? 0, 0, 39690000),
+          fade_out: num(a[6] ?? 0, 0, 39690000),
+          reverse: !!num(a[7] ?? 0, 0, 1),
+          clip_gain: num(a[8] ?? 100, 0, 10000),
+          stretch: num(a[9] ?? 100, 25, 400),
+          shift: num(a[10] ?? 0, -24, 24),
+        });
+      } else if (a[0] === "vst" && a.length === 4) {
+        check(!t.vst && /^[a-f0-9]{32}$/.test(a[2]));
+        t.vst = {
+          row,
+          plugin: decodeURIComponent(a[1]),
+          state: a[2],
+          freeze: a[3],
+        };
+      } else if ((m = /^instrument "(\w+)"$/.exec(line))) {
+        check(t.voice == null && voices.includes(m[1]));
+        t.voice = voices.indexOf(m[1]);
+        t.instrument = row;
+      } else check(false);
+    } else if (a[0] === "midi_original" && a.length === 2) {
+      check(!original);
+      original = a[1];
+    } else if (a[0] === "tempo" && a.length === 2) {
+      check(!bpm);
+      bpm = num(a[1], 30, 300);
+    } else if ((m = /^meter_at (\d+) (\d+)\/(2|4|8|16)$/.exec(line))) {
+      let tick = num(m[1], 1, 20000000);
+      check(
+        !meters.length || tick > meters.at(-1)[0],
+        "拍子変更を時刻順に指定してください",
+      );
+      meters.push([tick, num(m[2], 1, 12), Number(m[3])]);
+    } else if ((m = /^tempo_at (\d+) (\d+)$/.exec(line))) {
+      let tick = num(m[1], 0, 20000000);
+      check(
+        !tempos.length || tick > tempos.at(-1).tick,
+        "テンポを時刻順に並べてください",
+      );
+      tempos.push({ tick, us: num(m[2], 200000, 2000000), row });
+    } else if ((m = /^meter (\d+)\/(2|4|8|16)$/.exec(line))) {
+      denominator = Number(m[2]);
+      check(!beats);
+      beats = num(m[1], 1, 12);
+    } else if ((m = /^bus (\d+) (\d+) ([01])$/.exec(line))) {
+      let id = num(m[1], 1, 32);
+      check(!buses.has(id), "バス番号が重複しています");
+      buses.set(id, { row, gain: num(m[2], 0, 200), mute: m[3] === "1" });
+    } else if ((m = /^track ([\wぁ-龥ー-]+) \{$/.exec(line))) {
+      check(!tracks.some((x) => x.name === m[1]), "トラック名が重複しています");
+      t = { name: m[1], row, clips: [], places: [] };
+      tracks.push(t);
+    } else check(false);
+  }
+  check(
+    functions.done() &&
+      !pattern &&
+      !inArrangement &&
+      !group &&
+      !block &&
+      !t &&
+      tracks.length &&
+      tracks.length <= 256 &&
+      beats &&
+      bpm,
+    "閉じ括弧、テンポ、拍子、トラックを確認してください",
+  );
+  let bar = (beats * 3840) / denominator,
+    notes = [],
+    regions = [],
+    end = 0,
+    solo = tracks.some((x) => x.solo),
+    total = 0;
+  arrange(arrangement, bar, check);
+  end = arrangement.bars * bar;
+  for (let g of progressions) g.events = progression(g.text, key, "close", bar);
+  tracks.forEach((tr, track) => {
+    if (tr.route) {
+      let r = tr.route;
+      if (r.source !== "-") {
+        r.sidechain = tracks.findIndex((x) => x.name === r.source);
+        check(
+          r.sidechain >= 0 && r.sidechain !== track,
+          "サイドチェイン元を確認してください　" + tr.name,
+        );
+      }
+      let bus = buses.get(r.bus);
+      r.bus_gain = bus?.mute ? 0 : (bus?.gain ?? 100) / 100;
+    }
+    let pattern = patterns.find((x) => x.name === tr.apply);
+    if (tr.apply) check(pattern, "パターンが見つかりません");
+    let emit = (n) => {
+      check(++total <= 100000, "演奏範囲が大きすぎます");
+      end = Math.max(end, n.start + n.len);
+      if (!tr.mute && (!solo || tr.solo))
+        notes.push({
+          ...n,
+          track,
+          voice: tr.voice,
+          gain: tr.gain / 100,
+          pan: tr.pan / 100,
+          frozen: !!tr.vst && tr.vst.freeze !== "-",
+        });
+    };
+    if (pattern?.steps) {
+      let hits = drumNotes(pattern, bar);
+      for (let place of tr.places) {
+        let clip = tr.clips.find((c) => c.name === place.name);
+        check(clip);
+        let local = { ...place, clip };
+        placement(local, arrangement.sections, bar, check);
+        for (let at = local.start; at < local.stop; at += bar)
+          for (let hit of hits) emit({ ...hit, start: at + hit.start });
+      }
+    } else if (pattern) check(tr.follow, "度数には follow が必要です");
+    if (tr.follow) {
+      row = tr.followRow;
+      let g = progressions.find((g) => g.name === tr.follow);
+      check(g, "コード進行が見つかりません");
+      tr.harmony = progression(g.text, key, tr.voicing ?? "close", bar);
+      for (let event of tr.harmony)
+        end = Math.max(end, event.start + event.len);
+      for (let n of accompaniment(
+        tr.harmony,
+        pattern?.steps ? null : pattern,
+        key,
+        tr.octave ?? 3,
+        timeline({ bpm, tempos }),
+        check,
+      ))
+        emit(n);
+    }
+    for (let r of tr.regions ?? []) {
+      let tm = timeline({ bpm, tempos });
+      end = Math.max(
+        end,
+        Math.ceil(
+          tm.tick(
+            tm.seconds(r.start) +
+              Math.round((r.length * r.stretch) / 100) / 44100,
+          ),
+        ),
+      );
+      if (!tr.mute && (!solo || tr.solo))
+        regions.push({ ...r, track, gain: tr.gain / 100, pan: tr.pan / 100 });
+    }
+    for (let p of tr.places) {
+      row = p.row;
+      p.clip = tr.clips.find((x) => x.name === p.name);
+      check(p.clip, "参照先がありません");
+      placement(p, arrangement.sections, bar, check);
+      end = Math.max(end, p.stop);
+      for (let n of placedNotes(p, bar, check)) {
+        row = n.row;
+        let start = n.start;
+        end = Math.max(end, start + n.len);
+        check(++total <= 100000 && end <= 20000000, "演奏範囲が大きすぎます");
+        if (!tr.mute && (!solo || tr.solo))
+          notes.push({
+            ...n,
+            start,
+            track,
+            frozen: !!tr.vst && tr.vst.freeze !== "-",
+            voice: tr.voice,
+            gain: tr.gain / 100,
+            pan: tr.pan / 100,
+          });
+      }
+    }
+  });
+  check(end <= 20000000);
+  return {
+    tracks,
+    key,
+    keyRow,
+    progressions,
+    patterns,
+    buses,
+    arrangement,
+    lines,
+    bar,
+    plan: {
+      original,
+      instruments: tracks.map((t) => t.vst ?? null),
+      freezes: tracks.map((t) => t.vst?.freeze ?? null),
+      midi_channels: tracks.map((t, i) => t.midiChannel ?? i % 16),
+      zones: tracks.flatMap((t, track) =>
+        (t.zones ?? []).map((z) => ({ ...z, track })),
+      ),
+      channels: tracks.flatMap((t, track) =>
+        t.fx || t.automation || t.route
+          ? [
+              {
+                track,
+                lowpass: 22000,
+                drive: 0,
+                send: 0,
+                delay: 0,
+                mono: false,
+                invert: false,
+                ...t.fx,
+                ...t.route,
+                automation: t.automation ?? [],
+              },
+            ]
+          : [],
+      ),
+      bpm,
+      beats,
+      denominator,
+      tempos,
+      meters,
+      regions,
+      notes,
+      end,
+    },
+  };
+}
+function noteText(n) {
+  return (
+    "at " +
+    n.start +
+    "/3840 " +
+    (n.spelling && n.pitch === n.writtenPitch ? n.spelling : label(n.pitch)) +
+    ":" +
+    n.len +
+    "/3840(vel=" +
+    n.vel +
+    ")"
+  );
+}
+function patch(lines, row, value) {
+  let s = lines[row],
+    match = s.match(/^(\s*)(.*?)(\s*(?:\/\/|\/\*).*)?$/);
+  lines[row] = match[1] + value + (match[3] || "");
+}
+function fork(lines, p, name) {
+  let c = p.clip,
+    copy = lines.slice(c.row, c.end + 1);
+  patch(copy, 0, "clip " + name + (c.generated ? " = " + c.generated : " {"));
+  lines[p.row] = lines[p.row].replace(
+    /(use\s+)\S+/,
+    (_, prefix) => prefix + name,
+  );
+  lines.splice(p.row, 0, ...copy);
+}
+
+function timeline(plan) {
+  let points = [{ tick: 0, seconds: 0, us: Math.floor(60000000 / plan.bpm) }];
+  for (let t of plan.tempos) {
+    let last = points.at(-1);
+    points.push({
+      ...t,
+      seconds: last.seconds + ((t.tick - last.tick) * last.us) / 960000000,
+    });
+  }
+  return {
+    seconds(tick) {
+      let t = points.findLast((t) => t.tick <= tick);
+      return t.seconds + ((tick - t.tick) * t.us) / 960000000;
+    },
+    tick(seconds) {
+      let t = points.findLast((t) => t.seconds <= seconds);
+      return t.tick + ((seconds - t.seconds) * 960000000) / t.us;
+    },
+  };
+}

@@ -1,0 +1,243 @@
+use serde::Deserialize;
+pub type Frame = [f32; 2];
+#[derive(Deserialize)]
+pub struct Point {
+    #[serde(default)]
+    lane: usize,
+    tick: u32,
+    value: f32,
+    curve: u8,
+}
+fn unity() -> f32 {
+    1.
+}
+#[derive(Deserialize)]
+pub struct Channel {
+    track: u8,
+    #[serde(default = "unity")]
+    bus_gain: f32,
+    #[serde(default)]
+    depth: u8,
+    #[serde(default)]
+    sidechain: Option<u8>,
+    lowpass: u16,
+    drive: u8,
+    send: u8,
+    delay: u8,
+    mono: bool,
+    invert: bool,
+    automation: Vec<Point>,
+}
+impl Channel {
+    pub fn valid(&self) -> bool {
+        (0.0..=2.0).contains(&self.bus_gain)
+            && self.depth <= 100
+            && self.sidechain != Some(self.track)
+            && self.lowpass >= 20
+            && self.lowpass <= 22000
+            && self.drive <= 100
+            && self.send <= 100
+            && self.delay <= 100
+            && self.automation.len() <= 10000
+            && self.automation.iter().all(|p| {
+                p.lane < 5
+                    && p.tick <= 20000000
+                    && p.curve <= 2
+                    && match p.lane {
+                        0 => (0.0..=2.0).contains(&p.value),
+                        4 => (20.0..=22000.0).contains(&p.value),
+                        _ => (0.0..=1.0).contains(&p.value),
+                    }
+            })
+            && (0..5).all(|i| {
+                self.automation
+                    .iter()
+                    .filter(|p| p.lane == i)
+                    .map(|p| p.tick)
+                    .is_sorted_by(|a, b| a < b)
+            })
+    }
+}
+struct Strip<'a> {
+    config: &'a Channel,
+    filter: Frame,
+    envelope: f32,
+    duck: Vec<f32>,
+    control: [Vec<(usize, f32, u8)>; 5],
+}
+impl Strip<'_> {
+    fn value(&self, lane: usize, time: usize, default: f32) -> f32 {
+        let control = &self.control[lane];
+        let n = control.partition_point(|x| x.0 <= time);
+        if n == 0 {
+            return control.first().map_or(default, |p| p.1);
+        }
+        let (at, value, curve) = control[n - 1];
+        if n == control.len() || curve == 1 {
+            return value;
+        }
+        let (next, target, _) = control[n];
+        let t = (time - at) as f32 / (next - at) as f32;
+        value + (target - value) * if curve == 2 { t * t * (3. - 2. * t) } else { t }
+    }
+}
+pub struct Mixer<'a> {
+    pub tracks: Vec<Vec<Frame>>,
+    strips: Vec<Strip<'a>>,
+    room: Vec<Frame>,
+    echo: Vec<Frame>,
+}
+impl<'a> Mixer<'a> {
+    pub fn new(settings: &'a [Channel], sample: impl Fn(u32) -> usize) -> Self {
+        Self {
+            tracks: (0..256).map(|_| vec![]).collect(),
+            strips: settings
+                .iter()
+                .map(|config| Strip {
+                    config,
+                    filter: [0.; 2],
+                    envelope: 0.,
+                    duck: if config.sidechain.is_some() {
+                        vec![1.; 2048]
+                    } else {
+                        vec![]
+                    },
+                    control: std::array::from_fn(|lane| {
+                        config
+                            .automation
+                            .iter()
+                            .filter(|p| p.lane == lane)
+                            .map(|p| (sample(p.tick), p.value, p.curve))
+                            .collect()
+                    }),
+                })
+                .collect(),
+            room: vec![[0.; 2]; 44100],
+            echo: vec![[0.; 2]; 44100],
+        }
+    }
+    pub fn channel(&mut self, id: u8) -> &mut [Frame] {
+        let frames = &mut self.tracks[id as usize];
+        if frames.is_empty() {
+            frames.resize(2048, [0.; 2])
+        }
+        frames
+    }
+    pub fn process(&mut self, base: usize, out: &mut [Frame]) {
+        // Capture all keys before any strip is processed or cleared.
+        for strip in &mut self.strips {
+            if let Some(key) = strip.config.sidechain {
+                let source = &self.tracks[key as usize];
+                for (j, gain) in strip.duck.iter_mut().take(out.len()).enumerate() {
+                    let peak = source.get(j).map_or(0., |p| p[0].abs().max(p[1].abs()));
+                    let coeff = if peak > strip.envelope {
+                        0.005
+                    } else {
+                        0.00025
+                    };
+                    strip.envelope += (peak - strip.envelope) * coeff;
+                    *gain = 1. - (strip.envelope * 4.).min(1.) * strip.config.depth as f32 / 100.;
+                }
+            }
+        }
+        let mut wet = [[0.; 2]; 2048];
+        let mut echo = [[0.; 2]; 2048];
+        for (i, frames) in self
+            .tracks
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, f)| !f.is_empty())
+        {
+            if let Some(strip) = self
+                .strips
+                .iter_mut()
+                .find(|s| s.config.track as usize == i)
+            {
+                let c = strip.config;
+                let alpha = if c.lowpass == 22000 {
+                    1.
+                } else {
+                    1. - (-std::f32::consts::TAU * c.lowpass as f32 / 44100.).exp()
+                };
+                for (j, frame) in frames.iter_mut().take(out.len()).enumerate() {
+                    let time = base + j;
+                    let send = strip.value(1, time, c.send as f32 / 100.);
+                    let delay = strip.value(2, time, c.delay as f32 / 100.);
+                    let drive = strip.value(3, time, c.drive as f32 / 100.);
+                    let alpha = if strip.control[4].is_empty() {
+                        alpha
+                    } else {
+                        let hz = strip.value(4, time, c.lowpass as f32);
+                        if hz >= 22000. {
+                            1.
+                        } else {
+                            1. - (-std::f32::consts::TAU * hz / 44100.).exp()
+                        }
+                    };
+                    let level = strip.value(0, time, 1.) * if c.invert { -1. } else { 1. };
+                    if c.mono {
+                        *frame = [(frame[0] + frame[1]) * 0.5; 2]
+                    }
+                    for (k, x) in frame.iter_mut().enumerate() {
+                        strip.filter[k] += alpha * (*x - strip.filter[k]);
+                        *x = strip.filter[k] * level;
+                        if drive != 0. {
+                            *x = (*x * (1. + drive * 5.)).tanh()
+                        }
+                        *x *= c.bus_gain * strip.duck.get(j).copied().unwrap_or(1.);
+                        wet[j][k] += *x * send;
+                        echo[j][k] += *x * delay;
+                    }
+                }
+            }
+            for (sum, x) in out.iter_mut().zip(frames.iter_mut()) {
+                sum[0] += x[0];
+                sum[1] += x[1];
+                *x = [0.; 2]
+            }
+        }
+        if self.strips.is_empty() {
+            return;
+        }
+        for (j, frame) in out.iter_mut().enumerate() {
+            let at = (base + j) % 44100;
+            self.room[at] = wet[j];
+            self.echo[at] = echo[j];
+            for (k, x) in frame.iter_mut().enumerate() {
+                for (tap, amp) in [
+                    (1319, 0.19),
+                    (2221, 0.16),
+                    (3659, 0.15),
+                    (5953, 0.13),
+                    (10259, 0.1),
+                    (16319, 0.08),
+                    (24109, 0.05),
+                    (39239, 0.03),
+                ] {
+                    *x += self.room[(at + 44100 - tap - 173 * k) % 44100][k] * amp;
+                }
+                *x += self.echo[(at + 33075) % 44100][1 - k] * 0.5
+                    + self.echo[(at + 22050) % 44100][k] * 0.25
+                    + self.echo[(at + 11025) % 44100][1 - k] * 0.125;
+            }
+        }
+    }
+}
+
+#[test]
+fn muted_key_controls_bus_independently_of_strip_order() {
+    for key in [0, 1] {
+        let target = 1 - key;
+        let config:Vec<Channel>=serde_json::from_value(serde_json::json!([
+ {"track":key,"bus_gain":0,"lowpass":22000,"send":0,"delay":0,"drive":0,"invert":false,"mono":false,"automation":[]},
+ {"track":target,"bus_gain":0.5,"sidechain":key,"depth":75,"lowpass":22000,"send":0,"delay":0,"drive":0,"invert":false,"mono":false,"automation":[]}
+ ])).unwrap();
+        let mut mixer = Mixer::new(&config, |_| 0);
+        mixer.channel(key).fill([1., 1.]);
+        mixer.channel(target).fill([0.5, 0.5]);
+        let mut out = [[0.; 2]; 1024];
+        mixer.process(0, &mut out);
+        assert!(out[0][0] > 0.23 && out[0][0] < 0.25);
+        assert_eq!(out[1023], [0.0625; 2]);
+    }
+}

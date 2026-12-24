@@ -1,0 +1,1089 @@
+const $ = (id) => document.getElementById(id),
+  click = (id, fn) => ($(id).onclick = fn);
+const msg = logStatus;
+let src = restoreScore(),
+  model = parse(src),
+  ti = 0,
+  pi = 0,
+  tr,
+  p,
+  c,
+  selected = -1;
+let barWidth = 90,
+  followUntil = 0;
+let past = [],
+  future = [],
+  original = null,
+  showA = false,
+  historyA,
+  zoom = 80,
+  tick = 0,
+  loop = false;
+const colors = [
+  "#177baf",
+  "#c45421",
+  "#158064",
+  "#8b52bc",
+  "#c63b68",
+  "#95700a",
+];
+const color = (i) => colors[i % colors.length],
+  step = () => 3840 / Number($("snap").value.slice(2));
+const clamp = (v, l, h) => Math.max(l, Math.min(h, v));
+$("title").value = localStorage.title || "Untitled";
+$("title").oninput = () => (localStorage.title = $("title").value);
+function persist() {
+  try {
+    if (
+      localStorage.rejectedSource &&
+      localStorage.score === localStorage.rejectedSource &&
+      src === blank
+    )
+      return;
+    localStorage.score = original ?? src;
+    if (original === null) localStorage.removeItem("pendingComparison");
+    else
+      localStorage.pendingComparison = JSON.stringify({
+        base: original,
+        candidate: src,
+        review,
+      });
+  } catch {
+    msg("自動保存できません。ファイルに保存してください");
+  }
+}
+function update(next, record = true) {
+  if (showA) {
+    msg("編集するには B を選択してください");
+    draw();
+    return false;
+  }
+  let parsed;
+  try {
+    parsed = parse(next);
+  } catch (e) {
+    msg(e.message);
+    draw();
+    return false;
+  }
+  if (next !== src && record) {
+    past.push(src);
+    if (past.length > 100) past.shift();
+    future = [];
+  }
+  if (original === null && src !== next) revision = crypto.randomUUID();
+  if (original === null && src !== next)
+    snapshot(src, $("title").value).catch((e) => msg(e.message));
+  src = next;
+  model = parsed;
+  tick = Math.min(tick, model.plan.end);
+  persist();
+  draw();
+  refresh();
+  return true;
+}
+function edit(fn) {
+  let lines = model.lines.slice();
+  fn(lines);
+  return update(lines.join("\n"));
+}
+const replace = (row, s) => edit((lines) => patch(lines, row, s));
+click("undo", () => {
+  if (past.length && !showA) {
+    future.push(src);
+    update(past.pop(), false);
+  }
+});
+click("redo", () => {
+  if (future.length && !showA) {
+    past.push(src);
+    update(future.pop(), false);
+  }
+});
+click("compare", () => {
+  original = src;
+  historyA = [past, future];
+  past = [];
+  future = [];
+  draw();
+  msg("B を編集し、A と聴き比べてください");
+});
+function compare(a) {
+  showA = a;
+  model = parse(a ? original : src);
+  draw();
+  refresh();
+}
+click("a", () => compare(true));
+click("b", () => compare(false));
+function finish(adopt) {
+  if (adopt && review) {
+    try {
+      protect(original, src);
+    } catch (e) {
+      msg(e.message);
+      return;
+    }
+  }
+  let chosen = adopt ? src : original;
+  src = original;
+  original = null;
+  review = null;
+  showA = false;
+  [past, future] = historyA;
+  update(chosen);
+  msg(adopt ? "B を採用しました" : "A に戻しました");
+}
+click("accept", () => finish(true));
+click("cancel", () => finish(false));
+click("recovery", recoveryPanel);
+click("library", referencePanel);
+click("steps", stepPanel);
+click("structure", structurePanel);
+click("control", controlPanel);
+function setSong(text, name) {
+  try {
+    parse(text);
+  } catch (e) {
+    msg(e.message);
+    return;
+  }
+  stop();
+  token = null;
+  enabledStates.clear();
+  safeMode = "normal";
+  protection = null;
+  lastExplanation = "";
+  automatic = false;
+  controlLabel();
+  revision = crypto.randomUUID();
+  ti = pi = tick = 0;
+  selected = -1;
+  update(text);
+  $("title").value = localStorage.title = name;
+}
+click("fresh", () => setSong(blank, "Untitled"));
+click("open", () => $("file").click());
+$("file").onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    const name = f.name.replace(/\.[^.]+$/, "");
+    if (/\.(musicxml|xml)$/i.test(f.name)) {
+      setSong(await readMusicXML(f), name);
+      msg(
+        "MusicXML　音高・時刻・音価・強さ・固定拍子・テンポを読み込みました。譜面レイアウトと音色は対象外です",
+      );
+      return;
+    }
+    if (/\.dawproject$/i.test(f.name)) {
+      let text = await importDAW(f);
+      setSong(text, name);
+      msg(
+        "DAWproject　基本ノート・埋込音声・音量・定位を読込。プラグインやネストした素材は復元されません",
+      );
+      return;
+    }
+    if (/\.theopack$/i.test(f.name)) return setSong(await unpack(f), name);
+    if (!/\.midi?$/i.test(f.name)) return setSong(await f.text(), name);
+    let res = await fetch("/import", {
+      method: "POST",
+      body: await f.arrayBuffer(),
+    });
+    if (!res.ok) throw Error(await res.text());
+    const data = await res.json();
+    let lines = [
+      "tempo " + data.bpm,
+      "meter " + data.beats + "/" + data.denominator,
+      "midi_original " + data.original,
+      ...data.meters.map(([t, n, d]) => "meter_at " + t + " " + n + "/" + d),
+      ...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
+    ];
+    data.tracks.forEach((notes, i) => {
+      const end = notes.reduce(
+        (t, n) => Math.max(t, n.start + n.len),
+        data.end,
+      );
+      let bars = Math.ceil(end / ((3840 / data.denominator) * data.beats));
+      let part = trackText("MIDI_" + (i + 1)).replace(
+        "bars 4",
+        "bars " +
+          bars +
+          "\n    span " +
+          end +
+          "\n" +
+          notes.map((n) => "    " + noteText(n)).join("\n"),
+      );
+      lines.push(
+        part.replace(
+          "  mix ",
+          "  midi_channel " + (data.channels[i] + 1) + "\n  mix ",
+        ),
+      );
+    });
+    let next = lines.join("\n");
+    parse(next);
+    setSong(next, name);
+    msg(
+      "MIDI 読込　音符・強さ・テンポ変化を反映。拍子変更とCC等は再出力用に保持します。グリッドは冒頭の拍子です",
+    );
+  } catch (err) {
+    msg(err.message);
+  }
+};
+function download(data, ext, title = $("title").value) {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data]));
+  a.download = (title || "Untitled") + ext;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+click("save", () => download(model.lines.join("\n"), ".theo"));
+let draftBase;
+click("code", () => {
+  draftBase = localStorage.base ?? src;
+  $("source").value = localStorage.draft ?? src;
+  $("error").textContent =
+    draftBase === src
+      ? ""
+      : "下書き後に曲が変更されています。再読込してください";
+  showPanel($("editor"));
+});
+$("source").oninput = () => {
+  localStorage.draft = $("source").value;
+  localStorage.base = draftBase;
+};
+function clearDraft() {
+  delete localStorage.draft;
+  delete localStorage.base;
+}
+click("revert", () => {
+  clearDraft();
+  $("source").value = draftBase = src;
+  $("error").textContent = "";
+});
+click("close", () => $("editor").close());
+click("apply", () => {
+  try {
+    if (src !== draftBase)
+      throw Error("曲が変更されました。下書きを控えて再読込してください");
+    let next = $("source").value;
+    parse(next);
+    if (update(next)) {
+      clearDraft();
+      $("editor").close();
+    }
+  } catch (e) {
+    $("error").textContent = e.message + "　最後の正常な版を保持しています";
+  }
+});
+async function request(path, plan) {
+  if (path === "wav" || path.startsWith("audio/"))
+    plan = await prepareInstruments(safeAudioPlan(plan));
+  if (path === "wav" || path.startsWith("audio/"))
+    plan = {
+      ...plan,
+      original: "",
+      notes: plan.notes.filter((n) => !n.frozen),
+    };
+  let res = await fetch("/" + path, {
+    method: "POST",
+    body: JSON.stringify(plan),
+  });
+  if (!res.ok) throw Error(await res.text());
+  return res.arrayBuffer();
+}
+for (let ext of ["wav", "midi"])
+  click(ext, async () => {
+    try {
+      msg("書き出し中…");
+      download(await request(ext, model.plan), ext === "wav" ? ".wav" : ".mid");
+      msg("書き出しました");
+    } catch (e) {
+      msg(e.message);
+    }
+  });
+let ctx,
+  playing = false,
+  generation = 0,
+  nodes = [],
+  anchor,
+  origin,
+  speed;
+function unlock() {
+  ctx ??= new AudioContext();
+  ctx.resume();
+}
+function stop() {
+  playing = false;
+  generation++;
+  nodes.forEach((x) => x.stop());
+  nodes = [];
+  $("play").classList.remove("on");
+  $("play").textContent = "▶";
+}
+function refresh() {
+  if (playing) start();
+}
+function seek(v) {
+  tick = clamp(v, 0, model.plan.end);
+  refresh();
+}
+async function start() {
+  stop();
+  unlock();
+  playing = true;
+  $("play").classList.add("on");
+  $("play").textContent = "Ⅱ";
+  const ticket = generation,
+    plan = model.plan,
+    lo = loop ? p.start : 0,
+    hi = loop ? p.stop : plan.end;
+  if (tick < lo || tick >= hi) tick = lo;
+  origin = Math.floor(tick);
+  speed = timeline(plan);
+  anchor = null;
+  let cursor = origin,
+    when;
+  try {
+    const prepared = await prepareInstruments(plan);
+    while (playing && ticket === generation) {
+      if (when > ctx.currentTime + 1) {
+        await new Promise((r) => setTimeout(r, 60));
+        continue;
+      }
+      let to = Math.min(hi, Math.round(speed.tick(speed.seconds(cursor) + 2)));
+      let buffer = await ctx.decodeAudioData(
+        await request("audio/" + cursor + "/" + to, {
+          ...prepared,
+          notes: prepared.notes.filter(
+            (n) =>
+              n.start < to &&
+              (plan.zones.length > 0 ||
+                n.start + n.len >
+                  (plan.channels.length
+                    ? speed.tick(Math.max(0, speed.seconds(cursor) - 2))
+                    : cursor)),
+          ),
+        }),
+      );
+      if (ticket !== generation) return;
+      let node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(outputNode());
+      if (!when) anchor = when = ctx.currentTime + 0.03;
+      nodes.push(node);
+      node.onended = () => (nodes = nodes.filter((x) => x !== node));
+      node.start(when);
+      when += buffer.duration;
+      cursor = to;
+      if (to === hi) {
+        if (!loop) break;
+        cursor = lo;
+      }
+    }
+  } catch (e) {
+    if (ticket === generation) {
+      stop();
+      msg(e.message);
+    }
+  }
+}
+async function preview(pitch, vel = 96, live = null) {
+  let length = live ? 7680 : 720;
+  unlock();
+  try {
+    let plan = {
+      bpm: 120,
+      zones: model.plan.zones.filter((z) => z.track === ti),
+      channels: model.plan.channels.filter((z) => z.track === ti),
+      beats: 4,
+      end: length,
+      notes: [
+        {
+          start: 0,
+          len: length,
+          pitch,
+          vel,
+          track: ti,
+          gain: tr.gain / 100,
+          pan: tr.pan / 100,
+          voice: tr.voice,
+        },
+      ],
+    };
+    let node = ctx.createBufferSource();
+    node.buffer = await ctx.decodeAudioData(
+      await request("audio/0/" + length, plan),
+    );
+    if (live) {
+      const { pending, key } = live;
+      if (liveKeys.get(key) !== pending) return;
+      pending.node = node;
+      pending.level = ctx.createGain();
+      node.connect(pending.level);
+      pending.level.connect(outputNode());
+      node.onended = () => {
+        if (liveKeys.get(key) === pending) liveKeys.delete(key);
+      };
+    } else node.connect(outputNode());
+    node.start();
+  } catch (e) {
+    msg(e.message);
+  }
+}
+click("play", () => (playing ? stop() : start()));
+click("stop", () => {
+  stop();
+  tick = loop ? p.start : 0;
+});
+click("home", () => seek(loop ? p.start : 0));
+click("loop", () => {
+  loop = !loop;
+  $("loop").classList.toggle("on", loop);
+  refresh();
+});
+function clock() {
+  drawLevels();
+  if (playing && anchor != null) {
+    let time = speed.seconds(origin) + Math.max(0, ctx.currentTime - anchor);
+    if (loop && time >= speed.seconds(p.stop)) {
+      let start = speed.seconds(p.start);
+      time = start + ((time - start) % (speed.seconds(p.stop) - start));
+    }
+    tick = speed.tick(time);
+    if (!loop && tick >= model.plan.end) {
+      stop();
+      tick = 0;
+    }
+  }
+  if (playing && performance.now() > followUntil) {
+    for (let [id, x, offset] of [
+      ["timeline", 275 + (tick / model.bar) * barWidth, 275],
+      [
+        "roll",
+        54 +
+          ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom,
+        54,
+      ],
+    ]) {
+      let el = $(id);
+      if (
+        x >= offset &&
+        (x > el.scrollLeft + el.clientWidth - 8 || x < el.scrollLeft + offset)
+      )
+        el.scrollLeft = x - offset;
+    }
+  }
+  let pad = (n, k) => String(Math.floor(n)).padStart(k, "0");
+  $("pos").textContent =
+    pad(tick / model.bar + 1, 3) +
+    "." +
+    pad((tick % model.bar) / (3840 / model.plan.denominator) + 1, 2) +
+    "." +
+    pad(tick % (3840 / model.plan.denominator), 3);
+  $("songHead").style.left = 275 + (tick / model.bar) * barWidth + "px";
+  $("partHead").style.left =
+    54 +
+    ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom +
+    "px";
+  $("partHead").hidden = tick < p.start || tick >= p.stop;
+  requestAnimationFrame(clock);
+}
+function mix(t, values) {
+  let v = { ...t, ...values };
+  replace(t.mix, ["mix", v.gain, v.pan, v.mute, v.solo].join(" "));
+}
+function select(i, j) {
+  ti = i;
+  pi = j;
+  selected = -1;
+  $("roll").scrollLeft = 0;
+  draw(true);
+  seek(p.start);
+  $("timeline").scrollLeft = Math.max(
+    0,
+    (p.start / model.bar) * barWidth - barWidth,
+  );
+}
+function draw(selectionOnly = false) {
+  if (document.body.classList.contains("mixView")) mixView();
+  const { tracks, plan, bar } = model;
+  ti = clamp(ti, 0, tracks.length - 1);
+  tr = tracks[ti];
+  pi = clamp(pi, 0, tr.places.length - 1);
+  p = tr.places[pi];
+  c = p.clip;
+  $("tempo").value = plan.bpm;
+  $("meter").value = plan.beats;
+  $("den").value = plan.denominator;
+  $("tempoMap").textContent = "テンポ変化 " + plan.tempos.length;
+  $("undo").disabled = !past.length || showA;
+  $("redo").disabled = !future.length || showA;
+  for (let id of ["a", "b", "accept", "cancel"])
+    $(id).disabled = original === null;
+  for (let id of ["compare", "fresh", "open"])
+    $(id).disabled = original !== null;
+  $("a").classList.toggle("on", showA);
+  $("b").classList.toggle("on", original !== null && !showA);
+  for (let id of [
+    "add",
+    "copy",
+    "link",
+    "code",
+    "tempo",
+    "meter",
+    "den",
+    "tempoMap",
+  ])
+    $(id).disabled = showA;
+  $("unlink").disabled =
+    showA || tr.places.filter((x) => x.clip === c).length < 2;
+  $("remove").disabled = showA || tr.places.length === 1;
+  $("part").textContent = c.name + ($("unlink").disabled ? "" : " • 共有");
+  $("count").textContent =
+    tracks.length + " TRACKS　/　" + plan.notes.length + " NOTES　/　960 PPQ";
+  let bars = Math.max(12, Math.ceil(plan.end / bar) + 1),
+    arr = $("arr");
+  arr.style.width = 275 + bars * barWidth + "px";
+  arr.style.setProperty("--bar", barWidth + "px");
+  const ruler = (n, x, w, first) =>
+    '<div class="ruler">' +
+    Array.from(
+      { length: n },
+      (_, i) =>
+        '<span style="left:' + (x + i * w) + 'px">' + (first + i) + "</span>",
+    ).join("") +
+    "</div>";
+  if (selectionOnly === true && arr.querySelector(".lane")) {
+    let rows = arr.querySelectorAll(".lane");
+    arr
+      .querySelectorAll(".active")
+      .forEach((x) => x.classList.remove("active"));
+    rows[ti].firstChild.classList.add("active");
+    rows[ti].querySelectorAll(".clip")[pi].classList.add("active");
+  } else {
+    arr.innerHTML =
+      ruler(bars, 275, barWidth, 1) +
+      arrangementLane(model) +
+      tracks
+        .map(
+          (t, i) =>
+            '<div class="lane" style="--color:' +
+            color(i) +
+            '"><div class="row ' +
+            (ti === i ? "active" : "") +
+            '"><small>' +
+            String(i + 1).padStart(2, "0") +
+            "</small><b>" +
+            t.name +
+            '</b><div class="spacer"></div><button class="' +
+            (t.mute ? "on" : "") +
+            '">M</button><button class="' +
+            (t.solo ? "on" : "") +
+            '">S</button></div>' +
+            t.places
+              .map(
+                (q, j) =>
+                  '<div class="clip ' +
+                  (ti === i && pi === j ? "active" : "") +
+                  '" style="left:' +
+                  (275 + (q.start / bar) * barWidth) +
+                  "px;width:" +
+                  Math.max(2, ((q.stop - q.start) / bar) * barWidth - 2) +
+                  'px">' +
+                  q.name +
+                  q.clip.notes
+                    .map(
+                      (n) =>
+                        '<i style="left:' +
+                        (n.start / bar) * barWidth +
+                        "px;width:" +
+                        Math.max(2, (n.len / bar) * barWidth) +
+                        "px;top:" +
+                        (39 - n.pitch / 6) +
+                        'px"></i>',
+                    )
+                    .join("") +
+                  "</div>",
+              )
+              .join("") +
+            "</div>",
+        )
+        .join("") +
+      '<button id="newtrack">＋ トラック追加</button><div class="head" id="songHead"></div>';
+    arr.querySelectorAll(".lane").forEach((el, i) => {
+      let t = tracks[i],
+        row = el.firstChild;
+      row.onclick = (e) => {
+        if (e.target.tagName !== "BUTTON") select(i, 0);
+      };
+      row
+        .querySelectorAll("button")
+        .forEach(
+          (btn, k) =>
+            (btn.onclick = () =>
+              mix(t, k ? { solo: 1 - t.solo } : { mute: 1 - t.mute })),
+        );
+      el.querySelectorAll(".clip").forEach((box, j) => {
+        let q = t.places[j];
+        box.onpointerdown = (e) => {
+          if (e.button !== 0) return;
+          box.setPointerCapture(e.pointerId);
+          let delta = 0;
+          box.onpointermove = (ev) => {
+            if (showA) return;
+            delta = Math.max(
+              1 - Math.floor(q.bar),
+              Math.round((ev.clientX - e.clientX) / barWidth),
+            );
+            box.style.transform = "translateX(" + delta * barWidth + "px)";
+          };
+          box.onpointercancel = () => {
+            box.style.transform = "";
+            box.onpointermove = null;
+          };
+          box.onpointerup = () => {
+            box.onpointermove = null;
+            box.style.transform = "";
+            if (delta !== 0)
+              replace(q.row, placeText(q, Math.floor(q.bar) + delta));
+            select(i, j);
+          };
+        };
+      });
+      for (let r of t.regions ?? []) {
+        let m = timeline(plan),
+          block = document.createElement("div");
+        block.className = "audioBlock";
+        block.style.left = 275 + (r.start / bar) * barWidth + "px";
+        block.style.width =
+          Math.max(
+            3,
+            ((m.tick(m.seconds(r.start) + r.length / 44100) - r.start) / bar) *
+              barWidth,
+          ) + "px";
+        block.title = "音声素材 " + r.id.slice(0, 8);
+        block.onclick = () => {
+          select(i, 0);
+          seek(r.start);
+          soundPanel();
+        };
+        el.append(block);
+      }
+    });
+    click("newtrack", () => {
+      let n = tracks.length + 1;
+      while (tracks.some((x) => x.name === "Track_" + n)) n++;
+      if (update(src + "\n" + trackText("Track_" + n)))
+        select(tracks.length, 0);
+    });
+    arr.firstChild.onclick = (e) =>
+      seek(
+        Math.round(
+          ((e.clientX - arr.getBoundingClientRect().left - 275) / barWidth) *
+            plan.beats,
+        ) *
+          (3840 / plan.denominator),
+      );
+  }
+  inspect();
+  piano(ruler);
+}
+function inspect() {
+  let n = c.notes.find((x) => (x.key ?? x.row) === selected);
+  $("inspect").innerHTML =
+    "<small>TRACK　/　" +
+    (ti + 1) +
+    '</small><div class="panel"><input size="12" id="rename" value="' +
+    tr.name +
+    '"><select id="voice">' +
+    voices.map((v) => "<option>" + v + "</option>").join("") +
+    "</select></div>" +
+    '<button id="fx">FX</button><button id="harmony">和声</button><button id="sound">音源・素材</button> <button id="render">区間・ステム</button>' +
+    ["gain", "pan"]
+      .map(
+        (k, i) =>
+          '<div class="panel">' +
+          (i ? "定位" : "音量") +
+          '<input type="range" min="' +
+          (i ? -100 : 0) +
+          '" max="' +
+          (i ? 100 : 150) +
+          '" id="' +
+          k +
+          '" value="' +
+          tr[k] +
+          '"><output>' +
+          tr[k] +
+          "</output></div>",
+      )
+      .join("") +
+    '<hr><small>CLIP</small><div class="panel">開始<input type="number" id="bar" value="' +
+    Math.floor(p.bar) +
+    '">長さ<input type="number" id="bars" value="' +
+    c.bars +
+    '">小節</div>' +
+    (c.generated
+      ? "<small>関数と同期中</small>"
+      : c.origin
+        ? '<small>同期解除</small> <button id="resync">再同期を比較</button> <button id="independent">由来を外す</button>'
+        : "") +
+    '<button id="transform">配置の変換</button><button id="deleteTrack">トラック削除</button><hr><small>NOTE</small><div class="panel">' +
+    (n
+      ? label(n.pitch) +
+        '　強さ<input type="number" id="vel" value="' +
+        n.vel +
+        '"><button id="del">削除</button>'
+      : "ノートを選択して強さを調整") +
+    "</div>";
+  if (c.origin) {
+    $("resync").disabled = original !== null;
+    click("independent", () => replace(c.originRow, ""));
+    click("resync", () => {
+      const lines = model.lines.slice();
+      patch(lines, c.row, "clip " + c.name + " = " + c.origin);
+      lines.splice(c.row + 1, c.end - c.row);
+      const next = lines.join("\n");
+      try {
+        parse(next);
+      } catch (e) {
+        return msg(e.message);
+      }
+      $("compare").click();
+      update(next);
+    });
+  }
+  $("transform").disabled = !!p.section;
+  click("transform", transformPanel);
+  click("sound", soundPanel);
+  click("harmony", harmonyPanel);
+  click("fx", fxPanel);
+  click("render", renderPanel);
+  $("voice").selectedIndex = tr.voice;
+  $("voice").onchange = (e) =>
+    replace(tr.instrument, 'instrument "' + e.target.value + '"');
+  $("rename").onchange = (e) =>
+    edit((lines) => {
+      patch(lines, tr.row, "track " + e.target.value + " {");
+      for (let other of model.tracks) {
+        let r = other.route;
+        if (r?.source === tr.name)
+          patch(
+            lines,
+            r.row,
+            ["route", r.bus, e.target.value, r.depth].join(" "),
+          );
+      }
+    });
+  for (let k of ["gain", "pan"]) {
+    $(k).oninput = (e) => (e.target.nextSibling.value = e.target.value);
+    $(k).onchange = (e) => mix(tr, { [k]: Number(e.target.value) });
+  }
+  $("bar").onchange = (e) => replace(p.row, placeText(p, e.target.value));
+  $("bars").onchange = (e) =>
+    edit((lines) => {
+      if (c.generated) return detachClip(lines, c.notes, e.target.value);
+      if (c.size == null) lines.splice(c.end, 0, "    bars " + e.target.value);
+      else patch(lines, c.size, "bars " + e.target.value);
+      if (c.span) patch(lines, c.spanRow, "");
+    });
+  $("deleteTrack").disabled = model.tracks.length === 1;
+  click("deleteTrack", () =>
+    edit((l) => l.splice(tr.row, tr.end - tr.row + 1)),
+  );
+  if (n) {
+    $("vel").onchange = (e) => reviseNote(n, { ...n, vel: e.target.value });
+    click("del", () => removeNote(n));
+  }
+}
+function unique() {
+  let i = 1;
+  while (tr.clips.some((x) => x.name === "part" + i)) i++;
+  return "part" + i;
+}
+for (let id of ["add", "copy", "link"])
+  click(id, () => {
+    let name = id === "link" ? c.name : unique(),
+      at = Math.max(...tr.places.map((q) => Math.ceil(q.stop / model.bar) + 1)),
+      j = tr.places.length;
+    if (
+      edit((lines) => {
+        let copy = [];
+        if (id === "add") copy = ["  clip " + name + " {", "    bars 4", "  }"];
+        if (id === "copy") {
+          copy = lines.slice(c.row, c.end + 1);
+          patch(
+            copy,
+            0,
+            "clip " + name + (c.generated ? " = " + c.generated : " {"),
+          );
+        }
+        lines.splice(tr.end, 0, ...copy, "  at bar " + at + " use " + name);
+      })
+    )
+      select(ti, j);
+  });
+click("unlink", () => {
+  selected = -1;
+  edit((lines) => fork(lines, p, unique()));
+});
+click("remove", () => edit((l) => l.splice(p.row, 1)));
+
+$("meter").onchange = $("den").onchange = () =>
+  replace(
+    model.lines.findIndex((l) => l.trim().startsWith("meter ")),
+    "meter " + $("meter").value + "/" + $("den").value,
+  );
+$("tempo").onchange = () =>
+  edit((lines) => {
+    patch(
+      lines,
+      model.lines.findIndex((l) => l.trim().startsWith("tempo ")),
+      "tempo " + $("tempo").value,
+    );
+    if (model.plan.tempos[0]?.tick === 0)
+      patch(lines, model.plan.tempos[0].row, "");
+  });
+function showPoints() {
+  $("points").replaceChildren();
+  for (let t of model.plan.tempos) {
+    let btn = document.createElement("button");
+    btn.textContent =
+      (1 + t.tick / model.bar).toFixed(2) +
+      " 小節　" +
+      (60000000 / t.us).toFixed(2) +
+      " BPM　×";
+    btn.onclick = () => {
+      replace(t.row, "");
+      showPoints();
+    };
+    $("points").append(btn);
+  }
+}
+click("tempoMap", () => {
+  $("atBar").value = 1 + Math.floor(tick / model.bar);
+  $("newBpm").value = model.plan.bpm;
+  showPoints();
+  $("map").showModal();
+});
+click("setTempo", () => {
+  let at = (Number($("atBar").value) - 1) * model.bar,
+    bpm = Number($("newBpm").value);
+  if (!Number.isInteger(at) || at < 0 || bpm < 30 || bpm > 300) return;
+  let point = model.plan.tempos.find((t) => t.tick >= at);
+  let text = "tempo_at " + at + " " + Math.round(60000000 / bpm);
+  edit((lines) => {
+    if (at === 0)
+      patch(
+        lines,
+        lines.findIndex((l) => l.trim().startsWith("tempo ")),
+        "tempo " + Math.round(bpm),
+      );
+    if (point?.tick === at) patch(lines, point.row, text);
+    else
+      lines.splice(
+        point?.row ??
+          (model.plan.tempos.at(-1)?.row + 1 || model.tracks[0].row),
+        0,
+        text,
+      );
+  });
+  showPoints();
+});
+
+click("minus", () => {
+  zoom = Math.max(12, zoom * 0.75);
+  draw();
+});
+click("plus", () => {
+  zoom = Math.min(320, (zoom * 4) / 3);
+  draw();
+});
+$("snap").onchange = draw;
+function removeNote(n) {
+  selected = -1;
+  reviseNote(n, null);
+}
+function piano(ruler) {
+  let g = $("grid"),
+    unit = zoom / 960;
+  g.style.width =
+    54 +
+    Math.max(c.bars * model.bar, ...c.notes.map((n) => n.start + n.len)) *
+      unit +
+    "px";
+  for (let [k, v] of Object.entries({
+    bar: model.bar * unit,
+    beat: zoom,
+    step: step() * unit,
+    color: color(ti),
+  }))
+    g.style.setProperty("--" + k, k === "color" ? v : v + "px");
+  let signature = [c.bars, model.bar, unit, p.bar].join("/");
+  if (g.dataset.signature !== signature) {
+    g.dataset.signature = signature;
+    g.innerHTML =
+      ruler(c.bars, 54, model.bar * unit, p.bar) +
+      Array.from(
+        { length: 128 },
+        (_, i) =>
+          '<div class="pitch ' +
+          (label(127 - i).includes("#") ? "black" : "") +
+          '"><div class="key">' +
+          label(127 - i) +
+          "</div></div>",
+      ).join("") +
+      '<div id="noteLayer"></div><div class="head" id="partHead"></div>';
+  }
+  $("noteLayer").innerHTML = c.notes
+    .map(
+      (n) =>
+        '<div class="note ' +
+        ((n.key ?? n.row) === selected ? "sel" : "") +
+        '" data-row="' +
+        (n.key ?? n.row) +
+        '" style="left:' +
+        (54 + n.start * unit) +
+        "px;top:" +
+        (25 + (127 - n.pitch) * 20) +
+        "px;width:" +
+        Math.max(4, n.len * unit) +
+        'px">' +
+        label(n.pitch) +
+        "<i></i></div>",
+    )
+    .join("");
+  g.oncontextmenu = (e) => e.preventDefault();
+  g.onpointerdown = (e) => {
+    let r = g.getBoundingClientRect(),
+      x = e.clientX - r.left - 54,
+      y = e.clientY - r.top - 25;
+    let pitch = clamp(127 - Math.floor(y / 20), 0, 127),
+      s = step(),
+      max = c.bars * model.bar;
+    if (e.target.closest(".ruler"))
+      return seek(
+        p.start +
+          Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
+      );
+    if (e.target.closest(".key")) return preview(pitch);
+    if (showA) return;
+    let el = e.target.closest(".note");
+    if (!el) {
+      if (e.button !== 0 || x < 0 || x / unit >= max) return;
+      let n = { start: Math.floor(x / unit / s) * s, pitch, len: s, vel: 96 };
+      selected = c.end;
+      if (
+        edit((l) => {
+          if (c.generated) return detachClip(l, [...c.notes, n]);
+          if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
+          l.splice(c.end, 0, "    " + noteText(n));
+        })
+      )
+        preview(pitch);
+      return;
+    }
+    let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
+    if (e.button === 2) return removeNote(n);
+    selected = n.key ?? n.row;
+    g.querySelector(".sel")?.classList.remove("sel");
+    el.classList.add("sel");
+    inspect();
+    let resize = e.target.tagName === "I",
+      next = { ...n };
+    el.setPointerCapture(e.pointerId);
+    el.onpointermove = (ev) => {
+      let delta = Math.round((ev.clientX - e.clientX) / unit / s) * s;
+      if (resize) next.len = Math.max(s, n.len + delta);
+      else {
+        next.start = clamp(n.start + delta, 0, max - s);
+        next.pitch = clamp(
+          n.pitch - Math.round((ev.clientY - e.clientY) / 20),
+          0,
+          127,
+        );
+      }
+      el.style.left = 54 + next.start * unit + "px";
+      el.style.width = Math.max(4, next.len * unit) + "px";
+      el.style.top = 25 + (127 - next.pitch) * 20 + "px";
+    };
+    el.onpointerup = () => {
+      el.onpointermove = null;
+      if (
+        n.start !== next.start ||
+        n.len !== next.len ||
+        n.pitch !== next.pitch
+      )
+        reviseNote(n, next);
+      preview(next.pitch, next.vel);
+    };
+    el.onpointercancel = draw;
+  };
+}
+click("commands", commandPalette);
+document.onkeydown = (e) => {
+  if (e.isComposing || e.defaultPrevented || e.target.isContentEditable) return;
+  if (
+    document.querySelector("dialog[open]:not(.docked)") ||
+    /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
+  )
+    return;
+  let id = shortcutTarget(e);
+  if (id?.startsWith("workspace.")) {
+    e.preventDefault();
+    workspace(id.slice(10));
+    return;
+  }
+  if (id && $(id)) {
+    e.preventDefault();
+    $(id).click();
+  }
+};
+for (let id of ["roll", "timeline"])
+  $(id).addEventListener(
+    "wheel",
+    (e) => {
+      followUntil = performance.now() + 4500;
+      if (id === "timeline" && e.ctrlKey) {
+        e.preventDefault();
+        let old = barWidth;
+        barWidth = clamp(barWidth * (e.deltaY < 0 ? 1.25 : 0.8), 24, 360);
+        let x = $("timeline").scrollLeft;
+        draw();
+        $("timeline").scrollLeft = (x * barWidth) / old;
+      }
+    },
+    { passive: false },
+  );
+click("locate", () => {
+  followUntil = 0;
+  $("timeline").scrollLeft = Math.max(0, (tick / model.bar) * barWidth - 90);
+  $("roll").scrollLeft = Math.max(
+    0,
+    ((tick - p.start) / p.factor / 960) * zoom - 50,
+  );
+});
+draw();
+$("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
+clock();
+initWorkspace();
+if (localStorage.rejectedSource && src === blank)
+  msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
+// Restore only against the exact saved base. Never restore an external session.
+if (localStorage.pendingComparison) {
+  try {
+    const pending = JSON.parse(localStorage.pendingComparison);
+    if (pending.base === src && typeof pending.candidate === "string") {
+      parse(pending.candidate);
+      $("compare").click();
+      review = pending.review ?? null;
+      update(pending.candidate);
+      compare(true);
+      msg("比較中の案を復旧しました。A が確定版、B が未採用の案です");
+    }
+  } catch {
+    msg("比較案の復旧に失敗しました。確定版を開きました");
+  }
+}
