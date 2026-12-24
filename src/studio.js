@@ -1121,6 +1121,149 @@ function regionTools(div, r, current) {
   const sample = (t) => Math.floor(tm.seconds(t) * 44100);
   const start = sample(r.start),
     end = start + Math.round((r.length * r.stretch) / 100);
+  action("波形で範囲選択", async () => {
+    if (div.querySelector("canvas")) return;
+    const pcm = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
+      await request("asset/" + r.id, {}),
+    );
+    current();
+    if (r.offset + r.length > pcm.length)
+      throw Error("素材の長さが不足しています");
+    const box = document.createElement("section");
+    box.innerHTML =
+      '<canvas width="1000" height="108" style="display:block;width:100%;touch-action:none;cursor:crosshair"></canvas><output></output><button>選択部分を残す</button><button>原音を鍵盤へ</button><button>全範囲</button>';
+    div.append(box);
+    const canvas = box.querySelector("canvas"),
+      g = canvas.getContext("2d"),
+      out = box.querySelector("output");
+    const data = pcm.getChannelData(0),
+      right = pcm.getChannelData(pcm.numberOfChannels - 1),
+      peaks = new Float32Array(canvas.width);
+    for (let i = 0; i < r.length; i++) {
+      const x = Math.floor((i / r.length) * canvas.width),
+        at = r.offset + (r.reverse ? r.length - 1 - i : i);
+      peaks[x] = Math.max(peaks[x], Math.abs(data[at]), Math.abs(right[at]));
+    }
+    let a = 0,
+      b = r.length,
+      anchor = null;
+    const offset = () => r.offset + (r.reverse ? r.length - b : a);
+    const atTick = (i) =>
+      Math.round(tm.tick((start + (i * r.stretch) / 100) / 44100));
+    function paint() {
+      g.fillStyle = "#e5e1db";
+      g.fillRect(0, 0, 1000, 108);
+      g.fillStyle = "#facaba";
+      g.fillRect((1000 * a) / r.length, 0, (1000 * (b - a)) / r.length, 108);
+      g.fillStyle = "#713225";
+      peaks.forEach((v, x) => g.fillRect(x, 54 - v * 52, 1, 1 + v * 104));
+      out.textContent =
+        "原音 " +
+        offset() +
+        " 〜 " +
+        (offset() + b - a) +
+        " 未満 ／ " +
+        (b - a) +
+        " サンプル　";
+    }
+    const index = (e) =>
+      Math.round(
+        clamp(
+          (e.clientX - canvas.getBoundingClientRect().left) /
+            canvas.clientWidth,
+          0,
+          1,
+        ) * r.length,
+      );
+    canvas.onpointerdown = (e) => {
+      anchor = index(e);
+      canvas.setPointerCapture(e.pointerId);
+    };
+    canvas.onpointermove = (e) => {
+      if (anchor === null) return;
+      const pos = index(e);
+      if (pos !== anchor) {
+        a = Math.min(pos, anchor);
+        b = Math.max(pos, anchor);
+        paint();
+      }
+    };
+    canvas.onpointercancel = () => (anchor = null);
+    canvas.onpointerup = (e) => {
+      if (anchor !== null) {
+        canvas.onpointermove(e);
+        if (anchor === index(e)) seek(atTick(anchor));
+        anchor = null;
+      }
+    };
+    const [trim, assign, reset] = box.querySelectorAll("button");
+    reset.onclick = () => {
+      a = 0;
+      b = r.length;
+      paint();
+    };
+    trim.onclick = () => {
+      try {
+        current();
+        if (
+          replace(
+            r.row,
+            regionText({
+              ...r,
+              start: atTick(a),
+              offset: offset(),
+              length: b - a,
+              fade_in: Math.max(
+                0,
+                r.fade_in - Math.round((a * r.stretch) / 100),
+              ),
+              fade_out: Math.max(
+                0,
+                r.fade_out - Math.round(((r.length - b) * r.stretch) / 100),
+              ),
+            }),
+          )
+        )
+          soundPanel();
+      } catch (e) {
+        notice(e.message);
+      }
+    };
+    assign.onclick = async () => {
+      try {
+        current();
+        const length = b - a,
+          first = offset();
+        if (length > 5292000) throw Error("サンプルは120秒以内にしてください");
+        const analysis = await analyzeClip(pcm, first, first + length);
+        current();
+        const z = {
+          id: r.id,
+          root: analysis.root ?? 60,
+          low: 0,
+          high: 127,
+          min: 1,
+          max: 127,
+          offset: first,
+          length,
+          attack: 2,
+          release: 15,
+          repeat: false,
+        };
+        if (edit((l) => l.splice(tr.end, 0, "  " + zoneText(z)))) {
+          samplerPanel();
+          notice(
+            analysis.root == null
+              ? "基準音を推定できないため C4 を仮設定しました"
+              : "推定基準音 " + label(z.root),
+          );
+        }
+      } catch (e) {
+        notice(e.message);
+      }
+    };
+    paint();
+  });
   action("ピーク正規化", async () => {
     const pcm = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
       await request("asset/" + r.id, {}),
