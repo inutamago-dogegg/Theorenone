@@ -1064,6 +1064,18 @@ function parse(source) {
       }
     }
   }
+  if (tempos[0]?.tick === 0) {
+    const actual = 60000000 / tempos[0].us;
+    if (
+      Math.abs(tempos[0].us - (initialUs ?? Math.round(60000000 / bpm))) > 1 &&
+      actual >= 30 &&
+      actual <= 300
+    ) {
+      displayBpm =
+        Math.round(((actual * 960) / fraction(beatUnit)) * 1e8) / 1e8;
+      bpm = Math.round(actual);
+    }
+  }
   const tempoPoints = tempos,
     grid = meterGrid(beats, denominator, meters);
   tempos = renderTempoPoints(

@@ -1168,7 +1168,7 @@ $("beatUnit").onchange = () => {
   const unit = $("beatUnit").value;
   if ($("keepTempo").value === "speed")
     $("tempo").value = convertBeat(model.displayBpm, model.beatUnit, unit);
-  $("tempo").onchange();
+  changeInitialTempo($("keepTempo").value === "speed");
 };
 let priorUnit = "1/4";
 $("mapUnit").onchange = () => {
@@ -1177,16 +1177,29 @@ $("mapUnit").onchange = () => {
     $("newBpm").value = convertBeat(+$("newBpm").value, priorUnit, unit);
   priorUnit = unit;
 };
-$("tempo").onchange = () =>
-  edit((lines) => {
+$("tempo").onchange = () => changeInitialTempo(false);
+function changeInitialTempo(keepSpeed) {
+  return edit((lines) => {
     patch(
       lines,
       model.lines.findIndex((l) => l.trim().startsWith("tempo ")),
       tempoText($("tempo").value, $("beatUnit").value),
     );
-    if (model.tempoPoints[0]?.tick === 0)
-      patch(lines, model.tempoPoints[0].row, "");
+    const point = model.tempoPoints[0];
+    if (point?.tick === 0) {
+      const unit = $("beatUnit").value;
+      const quarter = convertBeat(+$("tempo").value, unit, "1/4");
+      const us = keepSpeed ? point.us : Math.round(60000000 / quarter);
+      patch(
+        lines,
+        point.row,
+        ["tempo_at", 0, us, point.shape, unit === "1/4" ? null : unit]
+          .filter((x) => x != null)
+          .join(" "),
+      );
+    }
   });
+}
 function showPoints() {
   $("points").replaceChildren();
   model.plan.meters.forEach(([at, n, d], i) => {
