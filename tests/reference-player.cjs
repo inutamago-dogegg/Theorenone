@@ -1,0 +1,73 @@
+const { chromium } = require("playwright"),
+  assert = require("node:assert/strict"),
+  path = require("node:path");
+(async () => {
+  const browser = await chromium.launch({
+    channel: "msedge",
+    args: ["--mute-audio"],
+  });
+  try {
+    const p = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+    p.setDefaultTimeout(12000);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto("http://127.0.0.1:17846");
+    await p.click("#library");
+    const file =
+      process.env.THEO_REFERENCE ||
+      path.join(
+        process.env.LOCALAPPDATA,
+        "Theorenone",
+        "validation",
+        "layers.wav",
+      );
+    await p.setInputFiles("#refFile", file);
+    await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));
+    const before = await p.evaluate(() => src);
+    const wave = await p.locator("#waveform").boundingBox();
+    const point = (x) => [wave.x + x * wave.width, wave.y + 20];
+    await p.mouse.click(...point(0.3));
+    await p.click("#listen");
+    await p.waitForFunction(() => parseFloat($("refCursor").style.left) > 30);
+    await p.click("#listen");
+    assert.equal(await p.evaluate(() => audition), null);
+    const pos = await p.innerText("#refClock");
+    await p.waitForTimeout(200);
+    assert.equal(await p.innerText("#refClock"), pos);
+    await p.click("#refLoop");
+    await p.click("#monoRef");
+    await p.click("#listen");
+    assert(await p.evaluate(() => audition.loop));
+    await p.press("#refVolume", "ArrowLeft");
+    assert.equal(await p.innerText("#refLevel"), "79%");
+    await p.click("#refMute");
+    assert.equal(await p.innerText("#refLevel"), "0%");
+    await p.click("#refMute");
+    await p.click("#stopRef");
+    assert.equal(
+      await p.evaluate(() => parseFloat($("refCursor").style.left)),
+      0,
+    );
+    await p.mouse.move(...point(0.2));
+    await p.mouse.down();
+    await p.mouse.move(...point(0.65), { steps: 6 });
+    await p.mouse.up();
+    await p.waitForFunction(
+      () =>
+        +$("refStart").value > 0 && $("metrics").textContent.includes("RMS"),
+    );
+    await p.click("#refFull");
+    await p.waitForFunction(
+      () =>
+        +$("refStart").value === 0 && $("metrics").textContent.includes("RMS"),
+    );
+    await p.click("#listen");
+    await p.click("[data-view=Arrange]");
+    assert(await p.evaluate(() => !audition));
+    assert.equal(await p.evaluate(() => src), before);
+    assert.deepEqual(errors, []);
+    console.log("reference playback controls OK");
+  } finally {
+    await browser.close();
+  }
+})();

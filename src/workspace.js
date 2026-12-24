@@ -494,6 +494,7 @@ function showPanel(d) {
   d.onclose = () => {
     if (d.open) return;
     d.onclose = null;
+    d.querySelector("#waveform")?.cleanup?.();
     if (d.classList.contains("board")) {
       for (const { d: part } of [...panelWindows.values()])
         if (part.classList.contains("tileBody")) collectPanel(part);

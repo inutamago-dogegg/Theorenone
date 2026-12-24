@@ -13,6 +13,7 @@ await set("refFile","Chopin-Op55-2.ogg")
 await p.waitForFunction(()=>$("metrics").textContent.includes("RMS"))
 await p.fill("#refStart","8")
 await p.fill("#refEnd","14")
+await p.click("[data-ref=balance]")
 for(const mode of ["stereo","mid","low","high"]){
 await p.selectOption("#compareMode",mode)
 await p.click("#compareA")
