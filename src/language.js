@@ -207,7 +207,27 @@ function sequence(c, line, row, bar, check) {
   }
   if (!explicit) c.cursor = cursor;
 }
+function detachClip(lines, notes, bars = c.bars) {
+  patch(lines, c.row, "clip " + c.name + " {");
+  lines.splice(
+    c.row + 1,
+    0,
+    "    origin { " + c.generated + " }",
+    "    bars " + bars,
+    ...notes.map((x) => "    " + noteText(x)),
+    "  }",
+  );
+  selected = -1;
+  msg("手編集を保持するため関数との同期を解除しました");
+}
 function reviseNote(n, next) {
+  if (c.generated)
+    return edit((lines) =>
+      detachClip(
+        lines,
+        c.notes.map((x) => (x === n ? next : x)).filter(Boolean),
+      ),
+    );
   if (!n.key) return replace(n.row, next ? noteText(next) : "");
   let changes = c.notes
     .filter((x) => x.row === n.row)

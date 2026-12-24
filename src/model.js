@@ -39,6 +39,7 @@ function parse(source) {
     );
     return n;
   }
+  const functions = scoreFunctions(check);
   for (; row < lines.length; row++) {
     let raw = lines[row],
       i = 0,
@@ -57,6 +58,8 @@ function parse(source) {
     }
     let line = str.trim();
     if (!line) continue;
+    if (!t && !group && !pattern && !inArrangement && functions.consume(line))
+      continue;
     let a = line.split(/\s+/),
       m;
     if (pattern) {
@@ -114,7 +117,20 @@ function parse(source) {
     }
     if (line === "}") {
       if (c) {
+        if (c.inNotes) {
+          c.inNotes = false;
+          continue;
+        }
         c.end = row;
+        if (!c.bars && c.origin) {
+          c.bars = Math.max(
+            1,
+            Math.ceil(
+              Math.max(0, ...c.notes.map((n) => n.start + n.len)) /
+                ((beats * 3840) / denominator),
+            ),
+          );
+        }
         check(c.bars, "bars が必要です");
         c = null;
       } else {
@@ -126,7 +142,14 @@ function parse(source) {
         t = null;
       }
     } else if (c) {
-      if (a[0] === "span" && a.length === 2) {
+      if ((m = /^origin \{ (.+) \}$/.exec(line))) {
+        check(!c.origin);
+        c.origin = m[1];
+        c.originRow = row;
+      } else if (line === "notes {") {
+        check(!c.inNotes);
+        c.inNotes = true;
+      } else if (a[0] === "span" && a.length === 2) {
         c.span = num(a[1], 1, 20000000);
         c.spanRow = row;
       } else if (a[0] === "bars" && a.length === 2) {
@@ -168,7 +191,31 @@ function parse(source) {
         });
       }
     } else if (t) {
-      if ((m = /^clip ([\wぁ-龥ー-]+) \{$/.exec(line))) {
+      if ((m = /^clip ([\wぁ-龥ー-]+) = (.+)$/.exec(line))) {
+        check(
+          !t.clips.some((x) => x.name === m[1]),
+          "クリップ名が重複しています",
+        );
+        const notes = functions
+          .expand(m[2])
+          .map((pitch, i) => ({
+            pitch,
+            len: 480,
+            start: 0,
+            vel: 96,
+            row,
+            key: row + "." + i,
+          }));
+        t.clips.push({
+          row,
+          end: row,
+          name: m[1],
+          bars: 1,
+          generated: m[2],
+          notes,
+          sequences: {},
+        });
+      } else if ((m = /^clip ([\wぁ-龥ー-]+) \{$/.exec(line))) {
         check(
           !t.clips.some((x) => x.name === m[1]),
           "クリップ名が重複しています",
@@ -333,7 +380,8 @@ function parse(source) {
     } else check(false);
   }
   check(
-    !pattern &&
+    functions.done() &&
+      !pattern &&
       !inArrangement &&
       !group &&
       !block &&
@@ -513,7 +561,7 @@ function patch(lines, row, value) {
 function fork(lines, p, name) {
   let c = p.clip,
     copy = lines.slice(c.row, c.end + 1);
-  patch(copy, 0, "clip " + name + " {");
+  patch(copy, 0, "clip " + name + (c.generated ? " = " + c.generated : " {"));
   lines[p.row] = lines[p.row].replace(
     /(use\s+)\S+/,
     (_, prefix) => prefix + name,
