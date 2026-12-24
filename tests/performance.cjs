@@ -34,6 +34,23 @@ const { chromium } = require("playwright"),
       ];
     });
     assert.deepEqual(result, [true, 480, 15, true, true]);
+    assert.deepEqual(
+      await p.evaluate(() => {
+        const source =
+          "dynamics pp=22 mf=70\narticulation_map violin_map {\n pizzicato keyswitch D0\n}\n" +
+          blank
+            .replace(
+              "instrument",
+              "articulation_map violin_map\n articulation pizzicato\n dynamics mf=84\n instrument",
+            )
+            .replace("bars 4", "bars 4\n C4(mf) C4(pp)");
+        const song = parse(source),
+          events = [[0, 1, 60, 84]];
+        sendArticulation(events, song.tracks[0]);
+        return [events[0][2], ...song.plan.notes.map((n) => n.vel)];
+      }),
+      [14, 84, 22],
+    );
     console.log("performance timing and tempo units OK");
   } finally {
     await b.close();
