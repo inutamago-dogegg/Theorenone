@@ -418,6 +418,21 @@ function parse(source) {
           stretch: num(a[9] ?? 100, 25, 400),
           shift: num(a[10] ?? 0, -24, 24),
         });
+      } else if (a[0] === "vst_point" && a.length === 5) {
+        const id = decodeURIComponent(a[1]),
+          param = decodeURIComponent(a[2]);
+        check(
+          id.length <= 256 &&
+            param.length <= 256 &&
+            (!t.parameters || t.parameters.length < 4096),
+        );
+        (t.parameters ??= []).push({
+          row,
+          id,
+          param,
+          tick: num(a[3], 0, 20000000),
+          value: num(a[4], 0, 10000) / 10000,
+        });
       } else if (a[0] === "vst" && a.length === 4) {
         check(!t.vst && /^[a-f0-9]{32}$/.test(a[2]));
         t.vst = {
@@ -606,7 +621,9 @@ function parse(source) {
     bar,
     plan: {
       original,
-      instruments: tracks.map((t) => t.vst ?? null),
+      instruments: tracks.map((t) =>
+        t.vst ? { ...t.vst, parameters: t.parameters } : null,
+      ),
       freezes: tracks.map((t) => t.vst?.freeze ?? null),
       midi_channels: tracks.map((t, i) => t.midiChannel ?? i % 16),
       zones: tracks.flatMap((t, track) =>

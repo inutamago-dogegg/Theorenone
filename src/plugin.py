@@ -33,6 +33,9 @@ def execute():
         if previous["name"] != plugin.name:
             raise ValueError("Plugin mismatch")
         plugin.raw_state = (root / (old + ".state")).read_bytes()
+    if params["action"] == "parameters":
+        settings["controls"] = [{"key": name, "value": float(control.raw_value)} for name, control in plugin.parameters.items()]
+        return settings
     if params["action"] == "load_preset":
         plugin.preset_data = base64.b64decode(params["preset"], validate=True)
     if params["action"] == "save_preset":
@@ -68,7 +71,35 @@ def execute():
                 raise ValueError("Invalid note")
             events.extend([(bytes([144, pitch, vel]), start), (bytes([128, pitch, 0]), end)])
         events.sort(key=lambda pair: (pair[1], pair[0][0]))
-        data = plugin.process(events, duration=duration, sample_rate=44100, num_channels=2, buffer_size=512)
+        changes = params.get("automation", [])
+        if len(changes) > 4096:
+            raise ValueError("Too many automation points")
+        if not changes:
+            data = plugin.process(events, duration=duration, sample_rate=44100, num_channels=2, buffer_size=512)
+        else:
+            frames = round(duration * 44100)
+            boundaries = {0: [], frames: []}
+            controls = plugin.parameters
+            for at, name, level in changes:
+                if name not in controls or not 0 <= level <= 1 or not 0 <= at <= 36000:
+                    raise ValueError("Invalid parameter or value: " + str(name))
+                frame = round(at * 44100)
+                if frame < frames:
+                    boundaries.setdefault(frame, []).append((name, level))
+            data = np.zeros((2, frames), dtype=np.float32)
+            index = 0
+            points = sorted(boundaries)
+            for start, end in zip(points, points[1:]):
+                for name, level in boundaries[start]:
+                    controls[name].raw_value = level
+                messages = []
+                while index < len(events) and events[index][1] * 44100 < end:
+                    msg, at = events[index]
+                    messages.append((msg, max(0, at - start / 44100)))
+                    index += 1
+                chunk = plugin.process(messages, duration=(end-start+0.01)/44100, sample_rate=44100, num_channels=2, buffer_size=512, reset=False)
+                size = min(end-start, chunk.shape[1])
+                data[:,start:start+size] = chunk[:,:size]
         with wave.open(str(root / (key + ".wav")), "wb") as out:
             out.setparams((2, 2, 44100, 0, "NONE", ""))
             out.writeframes((np.clip(data.T, -1, 1) * 32767).astype("<i2").tobytes())
