@@ -78,6 +78,14 @@ impl IHostApplicationTrait for Host {
 }
 #[derive(serde::Deserialize)]
 struct Job {
+    #[serde(default)]
+    changes: Vec<(u32, String, f64)>,
+    #[serde(default)]
+    frames: u32,
+    #[serde(default)]
+    event_bus: i32,
+    #[serde(default)]
+    events: Vec<(u32, i16, i16, u8)>,
     module: String,
     cid: String,
     state: String,
@@ -90,6 +98,65 @@ struct Job {
 }
 fn require(ok: bool, msg: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(msg.into()) }
+}
+
+struct Events(Vec<Event>);
+impl Class for Events {
+    type Interfaces = (IEventList,);
+}
+impl IEventListTrait for Events {
+    unsafe fn getEventCount(&self) -> i32 {
+        self.0.len() as i32
+    }
+    unsafe fn getEvent(&self, index: i32, out: *mut Event) -> i32 {
+        if out.is_null() {
+            return kInvalidArgument;
+        }
+        if let Some(e) = self.0.get(index as usize) {
+            *out = *e;
+            kResultOk
+        } else {
+            kResultFalse
+        }
+    }
+    unsafe fn addEvent(&self, _: *mut Event) -> i32 {
+        kNotImplemented
+    }
+}
+fn block_events(j: &Job, at: u32, cursor: &mut usize) -> ComPtr<IEventList> {
+    let mut events = vec![];
+    while let Some(&(time, channel, pitch, vel)) = j.events.get(*cursor) {
+        if time >= at + 512 {
+            break;
+        }
+        let mut e: Event = unsafe { std::mem::zeroed() };
+        e.busIndex = j.event_bus;
+        e.sampleOffset = time.saturating_sub(at) as i32;
+        if vel == 0 {
+            e.r#type = 1;
+            e.__field0.noteOff = NoteOffEvent {
+                channel,
+                pitch,
+                velocity: 0.,
+                noteId: -1,
+                tuning: 0.,
+            };
+        } else {
+            e.__field0.noteOn = NoteOnEvent {
+                channel,
+                pitch,
+                velocity: vel as f32 / 127.,
+                noteId: -1,
+                tuning: 0.,
+                length: 0,
+            };
+        }
+        events.push(e);
+        *cursor += 1;
+    }
+    ComWrapper::new(Events(events))
+        .to_com_ptr::<IEventList>()
+        .unwrap()
 }
 struct Buses {
     samples: Vec<Vec<[f32; 512]>>,
@@ -156,7 +223,81 @@ impl Buses {
         }
     }
 }
-unsafe fn process(c: &ComPtr<IComponent>, j: &Job) -> Result<Value, String> {
+
+struct Queue(u32, Vec<(i32, f64)>);
+impl Class for Queue {
+    type Interfaces = (IParamValueQueue,);
+}
+impl IParamValueQueueTrait for Queue {
+    unsafe fn getParameterId(&self) -> u32 {
+        self.0
+    }
+    unsafe fn getPointCount(&self) -> i32 {
+        self.1.len() as i32
+    }
+    unsafe fn getPoint(&self, i: i32, offset: *mut i32, value: *mut f64) -> i32 {
+        if let Some(&(t, v)) = self.1.get(i as usize) {
+            *offset = t;
+            *value = v;
+            kResultOk
+        } else {
+            kResultFalse
+        }
+    }
+    unsafe fn addPoint(&self, _: i32, _: f64, _: *mut i32) -> i32 {
+        kNotImplemented
+    }
+}
+struct Changes(Vec<ComPtr<IParamValueQueue>>);
+impl Class for Changes {
+    type Interfaces = (IParameterChanges,);
+}
+impl IParameterChangesTrait for Changes {
+    unsafe fn getParameterCount(&self) -> i32 {
+        self.0.len() as i32
+    }
+    unsafe fn getParameterData(&self, i: i32) -> *mut IParamValueQueue {
+        self.0.get(i as usize).map_or(null_mut(), |v| v.as_ptr())
+    }
+    unsafe fn addParameterData(&self, _: *const u32, _: *mut i32) -> *mut IParamValueQueue {
+        null_mut()
+    }
+}
+type Automation = std::collections::BTreeMap<u32, std::collections::BTreeMap<u32, Vec<(i32, f64)>>>;
+unsafe fn automation(controller: &ComPtr<IEditController>, j: &Job) -> Result<Automation, String> {
+    let mut ids = std::collections::HashMap::new();
+    for i in 0..controller.getParameterCount() {
+        let mut info: ParameterInfo = std::mem::zeroed();
+        if controller.getParameterInfo(i, &mut info) == 0 {
+            let title = String::from_utf16_lossy(
+                &info.title[..info.title.iter().position(|v| *v == 0).unwrap_or(128)],
+            );
+            ids.entry(title)
+                .and_modify(|v| *v = None)
+                .or_insert(Some(info.id));
+        }
+    }
+    let mut blocks = Automation::new();
+    for (time, key, v) in &j.changes {
+        let id = ids
+            .get(key)
+            .copied()
+            .flatten()
+            .ok_or_else(|| format!("VST3 parameter missing or ambiguous: {key}"))?;
+        blocks
+            .entry(time / 512)
+            .or_default()
+            .entry(id)
+            .or_default()
+            .push(((time % 512) as i32, *v));
+    }
+    Ok(blocks)
+}
+unsafe fn process(
+    c: &ComPtr<IComponent>,
+    j: &Job,
+    mut blocks: Automation,
+) -> Result<Value, String> {
     let cpu = c
         .cast::<IAudioProcessor>()
         .ok_or("Missing IAudioProcessor")?;
@@ -169,13 +310,21 @@ unsafe fn process(c: &ComPtr<IComponent>, j: &Job) -> Result<Value, String> {
     let mut inputs = Buses::new(c, 0, j.input)?;
     let mut outputs = Buses::new(c, 1, j.output)?;
     let mut result = json!({"inputs":inputs.names,"outputs":outputs.names,"classId":j.cid});
-    if j.source.is_empty() {
+
+    let event_count = c.getBusCount(1, 0);
+    result["eventInputs"] = json!(event_count);
+    if j.frames > 0 {
+        require(
+            j.frames <= 44100 * 900 && (0..event_count).contains(&j.event_bus),
+            "MIDI入力端子を確認してください",
+        )?;
+        c.activateBus(1, 0, j.event_bus, 1);
+    }
+    if j.source.is_empty() && j.frames == 0 {
         return Ok(result);
     }
     require(
-        !inputs.samples.is_empty()
-            && j.input < inputs.samples.len()
-            && j.output < outputs.samples.len(),
+        (j.frames > 0 || j.input < inputs.samples.len()) && j.output < outputs.samples.len(),
         "指定した VST3 入出力がありません",
     )?;
     let mut setup = ProcessSetup {
@@ -200,9 +349,14 @@ unsafe fn process(c: &ComPtr<IComponent>, j: &Job) -> Result<Value, String> {
         )?;
         Ok(r)
     };
-    let mut src = read(&j.source)?;
-    let frames = src.duration();
-    let mut main = src.samples::<i16>().map(Result::unwrap);
+
+    let mut src = if j.frames > 0 {
+        None
+    } else {
+        Some(read(&j.source)?)
+    };
+    let frames = src.as_ref().map_or(j.frames, |r| r.duration());
+    let mut cursor = 0;
     let mut key = if j.input > 0 {
         Some(read(&j.key)?)
     } else {
@@ -219,7 +373,24 @@ unsafe fn process(c: &ComPtr<IComponent>, j: &Job) -> Result<Value, String> {
     )
     .map_err(|e| e.to_string())?;
     for start in (0..frames + latency).step_by(512) {
-        inputs.fill(0, &mut main, 1.);
+        if let Some(r) = &mut src {
+            inputs.fill(0, &mut r.samples::<i16>().map(Result::unwrap), 1.);
+        }
+        let params = ComWrapper::new(Changes(
+            blocks
+                .remove(&(start / 512))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(id, points)| {
+                    ComWrapper::new(Queue(id, points))
+                        .to_com_ptr::<IParamValueQueue>()
+                        .unwrap()
+                })
+                .collect(),
+        ))
+        .to_com_ptr::<IParameterChanges>()
+        .unwrap();
+        let events = block_events(j, start, &mut cursor);
         if let Some(r) = &mut key {
             inputs.fill(
                 j.input,
@@ -231,6 +402,8 @@ unsafe fn process(c: &ComPtr<IComponent>, j: &Job) -> Result<Value, String> {
             b.silenceFlags = 0
         }
         let mut data = ProcessData {
+            inputParameterChanges: params.as_ptr(),
+            inputEvents: events.as_ptr(),
             numSamples: 512,
             numInputs: inputs.buffers.len() as _,
             numOutputs: outputs.buffers.len() as _,
@@ -298,7 +471,42 @@ unsafe fn run(j: Job) -> Result<Value, String> {
         component.initialize(host.as_ptr().cast()) == 0,
         "VST3 init failed",
     )?;
-    let result = process(&component, &j);
+
+    let result = if j.changes.is_empty() {
+        process(&component, &j, Automation::new())
+    } else if let Some(ctrl) = component.cast::<IEditController>() {
+        process(&component, &j, automation(&ctrl, &j)?)
+    } else {
+        let mut id = [0; 16];
+        require(
+            component.getControllerClassId(&mut id) == 0,
+            "VST3 controller unavailable",
+        )?;
+        let mut raw = null_mut();
+        factory.createInstance(id.as_ptr(), IEditController_iid.as_ptr(), &mut raw);
+        let ctrl =
+            ComPtr::<IEditController>::from_raw(raw.cast()).ok_or("Cannot create controller")?;
+        require(
+            ctrl.initialize(host.as_ptr().cast()) == 0,
+            "Cannot initialize controller",
+        )?;
+
+        let pair = component
+            .cast::<IConnectionPoint>()
+            .zip(ctrl.cast::<IConnectionPoint>());
+        if let Some((a, b)) = &pair {
+            a.connect(b.as_ptr());
+            b.connect(a.as_ptr());
+        }
+        let changes = automation(&ctrl, &j).and_then(|blocks| process(&component, &j, blocks));
+        if let Some((a, b)) = pair {
+            b.disconnect(a.as_ptr());
+            a.disconnect(b.as_ptr());
+        }
+
+        ctrl.terminate();
+        changes
+    };
     component.terminate();
     drop(component);
     drop(factory);

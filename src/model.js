@@ -546,6 +546,10 @@ function parse(source) {
         };
         check(z.high >= z.low && z.max >= z.min);
         (t.zones ??= []).push(z);
+      } else if (a[0] === "vst_ports" && a.length === 3) {
+        check(t.portRow == null);
+        t.portRow = row;
+        t.ports = { eventBus: num(a[1], 0, 63), output: num(a[2], 0, 63) };
       } else if (a[0] === "midi_channel" && a.length === 2) {
         check(t.channelRow == null);
         t.channelRow = row;
@@ -907,7 +911,12 @@ function parse(source) {
       original,
       instruments: tracks.map((t) =>
         t.vst
-          ? { ...t.vst, channel: t.midiChannel ?? 0, parameters: t.parameters }
+          ? {
+              ...t.vst,
+              ...t.ports,
+              channel: t.midiChannel ?? 0,
+              parameters: t.parameters,
+            }
           : null,
       ),
       outputFx: Object.fromEntries(
