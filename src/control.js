@@ -278,10 +278,11 @@ function enforceScope(before, after, scope = editScope) {
     if (!target) throw Error("許可された編集対象を維持してください");
     const lines = m.lines.slice();
     if (scope.field) {
-      if (track.mix == null) throw Error("mix 行が必要です");
       const parts = [track.gain, track.pan, track.mute, track.solo];
       parts[scope.field === "gain" ? 0 : 1] = 0;
-      patch(lines, track.mix, "mix " + parts.join(" "));
+      if (track.mix == null)
+        lines.splice(track.end, 0, "  mix " + parts.join(" "));
+      else patch(lines, track.mix, "mix " + parts.join(" "));
     } else if (scope.rows || scope.range) {
       if (!scope.clip || target.generated)
         throw Error("独立した音符行が必要です");
@@ -328,6 +329,11 @@ function enforceScope(before, after, scope = editScope) {
       m.tracks.map((t) => t.name),
       track.solo,
       related.length ? m.lines.slice(track.row, track.end + 1) : null,
+      target.shared &&
+      (related.length ||
+        m.tracks.some((t) => t !== track && t.clips.includes(target)))
+        ? m.lines.slice(target.row, target.end + 1)
+        : null,
     ]);
   };
   if (outside(before) !== outside(after))
