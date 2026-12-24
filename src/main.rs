@@ -510,7 +510,11 @@ fn running(host: &str) -> bool {
     connection.take(2048).read_to_string(&mut response).is_ok()
         && response.ends_with("\r\n\r\nTheorenone")
 }
+mod vst_bus;
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--vst-bus") {
+        return vst_bus::worker();
+    }
     let host = "127.0.0.1:17846";
     let server = match Server::http(host) {
         Ok(server) => Some(server),

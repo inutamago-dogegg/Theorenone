@@ -89,7 +89,7 @@ function parse(source) {
         bypass: !!num(a[3], 0, 1),
         row,
       });
-    } else if (a[0] === "insert" && a.length === 4) {
+    } else if (a[0] === "insert" && [4, 9].includes(a.length)) {
       const plugin = decodeURIComponent(a[1]);
       check(
         plugin.toLowerCase().endsWith(".vst3") &&
@@ -99,6 +99,17 @@ function parse(source) {
       );
       (t.inserts ??= []).push({
         plugin,
+        ...(a.length === 9
+          ? {
+              io: {
+                source: a[4],
+                tap: a[5],
+                level: num(a[6], 0, 200),
+                input: num(a[7], 0, 63),
+                output: num(a[8], 0, 63),
+              },
+            }
+          : {}),
         state: a[2],
         bypass: !!num(a[3], 0, 1),
         row,
@@ -857,6 +868,27 @@ function parse(source) {
       end = Math.max(end, note.start + note.len);
     }
   }
+
+  for (const target of [...tracks, ...Object.values(outputFx)])
+    for (const fx of target.inserts ?? []) {
+      const io = fx.io;
+      if (!io) continue;
+      row = fx.row;
+      check(["pre", "post"].includes(io.tap), "取得位置は pre または post");
+      if (io.source === "-") {
+        check(io.input === 0, "追加入力の信号源がありません");
+        continue;
+      }
+      check(io.input > 0, "追加入力の番号は1以上です");
+      if (io.source.startsWith("bus:")) io.bus = num(io.source.slice(4), 1, 32);
+      else {
+        io.track = tracks.findIndex((t) => t.name === io.source);
+        check(
+          io.track >= 0 && tracks[io.track] !== target,
+          "追加入力元を確認してください",
+        );
+      }
+    }
   check(end <= 20000000);
   return {
     tracks,

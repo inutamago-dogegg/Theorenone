@@ -32,8 +32,76 @@ function auxChannel(c, id) {
   };
 }
 const preOutputMeters = new WeakMap();
+
+const keyCache = new Map();
+async function prepareKeys(plan) {
+  const routes = [
+    ...(plan.inserts ?? []).flat(),
+    ...Object.values(plan.outputFx ?? {}).flat(),
+  ];
+  if (
+    !routes.some((v) => v.io?.input && !v.keyAudio && !v.bypass) ||
+    ["all", "source"].includes(safeMode)
+  )
+    return plan;
+  const prepared = new Map();
+  for (const v of routes) {
+    const io = v.io;
+    if (v.bypass || v.keyAudio || !io?.input) continue;
+    const ids = io.bus
+      ? plan.channels
+          .filter(
+            (c) => c.bus === io.bus || c.aux?.some((a) => a.bus === io.bus),
+          )
+          .map((c) => c.track)
+      : [io.track];
+    const matches = (n) => ids.includes(n.track) && !n.frozen;
+    const source = (n) => (io.tap === "pre" ? { ...n, gain: 1, pan: 0 } : n);
+    const input = {
+      ...plan,
+      original: "",
+      instruments: [],
+      inserts: [],
+      outputFx: {},
+      notes: plan.notes.filter(matches).map(source),
+      regions: plan.regions.filter(matches).map(source),
+      zones: plan.zones.filter(matches),
+      channels:
+        io.tap === "pre"
+          ? []
+          : plan.channels
+              .filter(matches)
+              .map((c) =>
+                io.bus
+                  ? auxChannel(c, io.bus)
+                  : { ...c, aux: undefined, bus_gain: 1 },
+              ),
+    };
+    const cache = JSON.stringify(input);
+    let keyAudio = keyCache.get(cache);
+    if (!keyAudio) {
+      const res = await fetch("/asset", {
+        method: "POST",
+        body: await request("strip", input),
+      });
+      if (!res.ok) throw Error(await res.text());
+      keyAudio = await res.text();
+      keyCache.set(cache, keyAudio);
+      if (keyCache.size > 16) keyCache.delete(keyCache.keys().next().value);
+    }
+    prepared.set(v, { ...v, keyAudio });
+  }
+  const map = (list) => list.map((v) => prepared.get(v) ?? v);
+  return {
+    ...plan,
+    inserts: plan.inserts.map(map),
+    outputFx: Object.fromEntries(
+      Object.entries(plan.outputFx ?? {}).map(([k, v]) => [k, map(v)]),
+    ),
+  };
+}
 async function prepareInstruments(plan) {
-  const prepared = await renderVoices(plan);
+  const prepared = await prepareKeys(await renderVoices(plan));
 
   const mixed = prepared.inserts?.some((c) => c.length)
     ? await processInserts(prepared)
@@ -415,7 +483,11 @@ async function processInserts(plan) {
 async function renderFx(input, chain, track) {
   if (chain.some((v) => !v.native && !enabledStates.has(stateKey(v))))
     throw Error("音源・素材から出力 FX を有効化してください");
-  const cacheKey = JSON.stringify([track, input, chain.map(stateKey)]);
+  const cacheKey = JSON.stringify([
+    track,
+    input,
+    chain.map((v) => [stateKey(v), v.io, v.keyAudio]),
+  ]);
   let task = insertCache.get(cacheKey);
   if (!task) {
     task = (async () => {
@@ -435,6 +507,14 @@ async function renderFx(input, chain, track) {
               }
             : {
                 action: "insert",
+                ...(v.io
+                  ? {
+                      keyAudio: v.keyAudio,
+                      input: v.io.input,
+                      output: v.io.output,
+                      level: v.io.level / 100,
+                    }
+                  : {}),
                 plugin: v.plugin,
                 state: v.state,
                 source: id,
@@ -490,6 +570,9 @@ function insertPanel(target, current, select) {
       encodeURIComponent(v.plugin),
       v.state,
       +v.bypass,
+      ...(v.io
+        ? [v.io.source, v.io.tap, v.io.level, v.io.input, v.io.output]
+        : []),
     ].join(" ");
   async function configure(v) {
     try {
@@ -507,6 +590,7 @@ function insertPanel(target, current, select) {
         plugin: name,
         state: step.id,
         bypass: v?.bypass ?? false,
+        io: v?.io,
       };
       enableInstrument(entry);
       rememberLatency(entry, step.result.latency);
@@ -606,7 +690,92 @@ function insertPanel(target, current, select) {
         replace(v.row, line({ ...v, state: +db.value }));
         soundPanel();
       });
-    } else btn("設定", () => configure(v));
+    } else {
+      btn("設定", () => configure(v));
+      const box = document.createElement("details");
+      box.className = "busPorts";
+      box.innerHTML =
+        "<summary>VST3 入出力</summary>追加入力元 <select></select> <select><option value='pre'>フェーダー前</option><option value='post'>フェーダー後</option></select> <input type='number' min='0' max='200' style='width:65px'> %<br>入力 <select></select> 出力 <select></select> <button>端子を取得</button> <button>配線を反映</button><small></small>";
+      const [src, tap, level, inp, out, probe, apply, status] = Array.from(
+        box.children,
+      ).filter((n) => !["SUMMARY", "BR"].includes(n.tagName));
+      src.add(new Option("なし", "-"));
+      for (const t of model.tracks)
+        if (prefix || t !== target) src.add(new Option(t.name, t.name));
+      for (let id = 1; id <= 32; id++)
+        src.add(new Option("Bus " + id, "bus:" + id));
+      src.value = v.io?.source ?? "-";
+      tap.value = v.io?.tap ?? "post";
+      level.value = v.io?.level ?? 100;
+      for (let n = 0; n < 64; n++) {
+        if (n) inp.add(new Option(n, n));
+        out.add(new Option(n, n));
+      }
+      inp.value = v.io?.input || 1;
+      out.value = v.io?.output || 0;
+      src.onchange = () => (inp.disabled = src.value === "-");
+      src.onchange();
+      probe.onclick = async () => {
+        try {
+          current();
+          if (!enabledStates.has(stateKey(v)))
+            throw Error("先に挿入FXを有効化してください");
+          const { result } = await plugin({
+            action: "buses",
+            plugin: v.plugin,
+            state: v.state,
+          });
+          current();
+          for (const [menu, ports, skip] of [
+            [inp, result.inputs, 1],
+            [out, result.outputs, 0],
+          ]) {
+            const old = menu.value;
+            menu.replaceChildren();
+            ports.forEach((port, n) => {
+              if (n >= skip)
+                menu.add(
+                  new Option(
+                    n + " · " + port.name + " (" + port.channels + "ch)",
+                    n,
+                  ),
+                );
+            });
+            if (+old < ports.length) menu.value = old;
+          }
+          status.textContent =
+            result.classId + (result.inputs.length < 2 ? " 追加入力なし" : "");
+        } catch (e) {
+          status.textContent = e.message;
+        }
+      };
+      apply.onclick = () => {
+        try {
+          current();
+          if (
+            !level.value ||
+            !level.checkValidity() ||
+            !out.value ||
+            (src.value !== "-" && !inp.value)
+          )
+            throw Error("配線とレベルを確認してください");
+          const io =
+            src.value === "-" && !+out.value
+              ? undefined
+              : {
+                  source: src.value,
+                  tap: tap.value,
+                  level: +level.value,
+                  input: src.value === "-" ? 0 : +inp.value,
+                  output: +out.value,
+                };
+          if (replace(v.row, line({ ...v, io }))) soundPanel();
+        } catch (e) {
+          status.textContent = e.message;
+        }
+      };
+      el.append(box);
+    }
     btn(v.bypass ? "復帰" : "バイパス", () => {
       replace(v.row, line({ ...v, bypass: !v.bypass }));
       soundPanel();

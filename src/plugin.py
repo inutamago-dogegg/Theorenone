@@ -1,4 +1,5 @@
 """One-shot VST3 worker. The parent never loads third-party DLLs."""
+import os, subprocess, struct, tempfile
 import base64
 import json
 import sys
@@ -40,6 +41,45 @@ def apply_effect(plugin, settings):
         out.writeframes((np.clip(data.T, -1, 1) * 32767).astype("<i2").tobytes())
 
 
+
+def run_buses(plugin, settings):
+    preset = plugin.preset_data
+    if preset[:4] != b'VST3':
+        raise ValueError('VST3 preset required')
+    table = struct.unpack_from('<Q', preset, 40)[0]
+    tag, count = struct.unpack_from('<4sI', preset, table)
+    if tag != b'List' or count > 256:
+        raise ValueError('Invalid VST3 preset')
+    module = Path(files[params["plugin"]])
+    if module.is_dir():
+        module = module / "Contents" / "x86_64-win" / module.name
+    def asset(name):
+        value = params.get(name)
+        if not value:
+            return ""
+        if not re.fullmatch("[a-f0-9]{32}", value):
+            raise ValueError("Invalid bus audio")
+        return str(root / (value + ".wav"))
+    for i in range(count):
+        name, offset, size = struct.unpack_from('<4sQQ', preset, table+8+20*i)
+        if name != b'Comp':
+            continue
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder) / 'component.bin'
+            state.write_bytes(preset[offset:offset+size])
+            job = dict(module=str(module), cid=preset[8:40].decode('ascii').upper(), state=str(state),
+                       source=asset('source'), key=asset('keyAudio'), out=str(root / (key+'.wav')),
+                       input=params.get('input',0), output=params.get('output',0), level=params.get('level',1))
+            proc = subprocess.run([os.environ['THEORENONE_HOST'], '--vst-bus'], input=json.dumps(job).encode(),
+                                  stdout=subprocess.PIPE, timeout=145, creationflags=subprocess.CREATE_NO_WINDOW)
+            if proc.returncode:
+                sys.exit(1)
+            result = json.loads(proc.stdout.splitlines()[-1])
+            settings.update(result)
+            return settings
+    raise ValueError("No VST3 component state")
+
+
 def execute():
     if params["action"] == "processor":
         db = int(params["value"])
@@ -72,6 +112,8 @@ def execute():
         if previous["name"] != plugin.name:
             raise ValueError("Plugin mismatch")
         plugin.raw_state = (root / (old + ".state")).read_bytes()
+    if params["action"] == "buses" or (params["action"] == "insert" and ("input" in params or "output" in params)):
+        return run_buses(plugin, settings)
     if params["action"] == "parameters":
         settings["controls"] = [{"key": name, "value": float(control.raw_value)} for name, control in plugin.parameters.items()]
         return settings
