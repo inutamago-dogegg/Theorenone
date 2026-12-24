@@ -1,0 +1,28 @@
+const {chromium}=require("playwright"),path=require("node:path"),assert=require("node:assert/strict")
+;(async()=>{
+ const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
+ try{
+ const p=await browser.newPage()
+ p.setDefaultTimeout(60000)
+ await p.goto("http://127.0.0.1:17846")
+ await p.setInputFiles("#file",path.join(process.env.LOCALAPPDATA,"Theorenone","validation","roundtrip.theo"))
+ await p.waitForFunction(()=>model.plan.notes.length===2076)
+ const results=await p.evaluate(async()=>{
+   const events=model.plan.notes
+   const first=Math.min(...events.map(n=>n.start))
+   const excerpt=events.filter(n=>n.start<first+1920).map(n=>({...n,start:n.start-first,track:0}))
+   const loaded=await plugin({plugin:"Vital.vst3",action:"probe"})
+   const v={state:loaded.id,plugin:"Vital.vst3",freeze:"-"}
+   const score={...model.plan,notes:excerpt,instruments:[v]}
+   let protectedState=false
+   try{await prepareInstruments(score)}catch(e){protectedState=e.message.includes("有効化")}
+   enableInstrument(v)
+   const a=await prepareInstruments(score),b=await prepareInstruments(score)
+   const c=await prepareInstruments({...score,notes:excerpt.slice(0,-1)})
+   const wave=await request("asset/"+a.regions[0].id,{})
+   return [protectedState,a.notes.length,a.regions[0].id===b.regions[0].id,c.regions[0].id!==a.regions[0].id,new Int16Array(wave,44).some(x=>x!==0)]
+ })
+ console.log(results)
+ assert.deepEqual(results,[true,0,true,true,true])
+ }finally{await browser.close()}
+})()
