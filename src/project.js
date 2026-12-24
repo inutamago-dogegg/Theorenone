@@ -44,7 +44,11 @@ async function contentId(data) {
 }
 function stateRefs(song, includeStates = true, includeBanks = false) {
   return [
-    ...song.tracks.flatMap((t) => [t.vst, ...(t.inserts ?? [])]),
+    ...Array.from(song.soundDefs?.values() ?? []),
+    ...song.tracks.flatMap((t) => [
+      t.voiceRef ? null : t.vst,
+      ...(t.inserts ?? []),
+    ]),
     ...Object.values(song.plan.outputFx ?? {}).flat(),
   ].filter(
     (v) =>
@@ -226,6 +230,13 @@ async function unpack(file, result = {}) {
   }
   for (const v of refs)
     if (remap.has(v.state)) {
+      if (v.stateRow != null) {
+        song.lines[v.stateRow] = song.lines[v.stateRow].replace(
+          v.state,
+          remap.get(v.state),
+        );
+        continue;
+      }
       song.lines[v.row] = song.lines[v.row].replace(
         /((?:insert|vst)\s+\S+\s+)[a-f0-9]{32}/,
         (_, prefix) => prefix + remap.get(v.state),
@@ -382,7 +393,18 @@ async function recoveryPanel() {
               check.disabled = false;
             }
           };
-          line.append("　保存時 " + info.result.version + " ", check);
+          line.append(
+            "　保存時 " +
+              [
+                info.result.manufacturer,
+                info.result.version,
+                info.result.classId,
+              ]
+                .filter(Boolean)
+                .join(" / ") +
+              " ",
+            check,
+          );
         }
         report.append(line);
       }

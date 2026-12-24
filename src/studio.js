@@ -171,7 +171,11 @@ function soundPanel() {
 番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
 <p>CC 7 音量、10 定位、11 表情、64 ペダル。ベンドは中央8192、内蔵音源は±2半音。圧力とプログラム変更はMIDI出力で使用します。</p>
 <button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
-<h3>VST3 楽器</h3><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> <small>ソースの articulation_map を使用します。フリーズ中は再レンダーが必要です。</small></p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
+<h3>VST3 楽器</h3>
+<details id="sharedVoice"><summary>曲内で音色定義を共有</summary>
+<input id="definitionName" placeholder="定義名" maxlength="64"><button id="storeDefinition">現在の状態を定義して参照</button>
+<select id="voiceDefinition"></select><button id="useDefinition">定義を参照</button>
+<p>設定だけを共有し、発音処理はトラックごとに行います。個別に音色を編集すると参照を解除します。</p></details><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> <small>ソースの articulation_map を使用します。フリーズ中は再レンダーが必要です。</small></p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
 <p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes">このトラックからも受信</button>
 音声出力番号（0始まり）<input id="returnBus" type="number" min="0" max="63" value="1" style="width:60px"><button id="routeAudio">このトラックへ返す</button></p>
 <small>受信元の演奏も残ります。送信だけにする場合は元トラックの音量を0にします。フリーズ中は解除後に配線を変更できます。</small><div id="instrumentRoutes"></div></details><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
@@ -337,6 +341,65 @@ function soundPanel() {
         if (r.id === target.vst.freeze) patch(lines, r.row, "");
     }
   }
+  const defs = $("voiceDefinition");
+  for (const [name, d] of model.soundDefs)
+    defs.add(
+      new Option(
+        name + " / " + d.plugin,
+        name,
+        false,
+        name === target.voiceRef,
+      ),
+    );
+  $("useDefinition").disabled = !defs.options.length;
+  $("storeDefinition").disabled =
+    !target.vst || !!target.voiceRef || target.vst.plugin.startsWith("sf2:");
+  function bindDefinition(create) {
+    try {
+      current();
+      const name = create ? $("definitionName").value.trim() : defs.value;
+      if (!/^[\wぁ-龥ー-]+$/.test(name))
+        throw Error("定義名に空白や記号は使えません");
+      if (create && model.soundDefs.has(name))
+        throw Error("定義名が重複しています");
+      const intro = [];
+      if (create) {
+        const sound = target.vst;
+        let id = [...model.pluginDefs.values()].find(
+          (d) => d.file === sound.plugin,
+        )?.name;
+        if (!id) {
+          id = "host_" + name;
+          while (model.pluginDefs.has(id)) id += "_";
+          intro.push(
+            "plugin " + id + " {",
+            "  format vst3",
+            '  name "' + sound.plugin + '"',
+            "}",
+          );
+        }
+        intro.push(
+          "instrument " + name + " {",
+          "  plugin " + id,
+          '  state "' + sound.state + '"',
+          "}",
+        );
+      }
+      if (
+        edit((lines) => {
+          detach(lines);
+          lines.splice(target.end, 0, "  instrument " + name);
+          if (intro.length) lines.splice(target.row, 0, ...intro);
+        })
+      )
+        soundPanel();
+      else notice($("status").textContent);
+    } catch (e) {
+      notice(e.message);
+    }
+  }
+  click("storeDefinition", () => bindDefinition(true));
+  click("useDefinition", () => bindDefinition(false));
   instrumentActions(target, detach, current);
   click("unfreeze", () => {
     edit(detach);
@@ -578,7 +641,11 @@ function soundPanel() {
           returns:
             action === "render" ? target.returns?.map((r) => r.bus) : undefined,
           channel: target.midiChannel ?? 0,
-          automation: pluginPoints(target.parameters, name, tm),
+          automation: pluginPoints(
+            [...(target.vst?.defaults ?? []), ...(target.parameters ?? [])],
+            name,
+            tm,
+          ),
           plugin: name,
           action,
           state: name === target.vst?.plugin ? target.vst.state : "",
