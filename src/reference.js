@@ -69,7 +69,10 @@ function samplerPanel() {
  <button id="chooseSample" title="素材を選び「鍵盤に割当」で追加">素材を選ぶ</button>
  <div id="mapping"></div>`,
   );
-  click("chooseSample", () => referencePanel());
+  click("chooseSample", () => {
+    if ($("studio").classList.contains("board")) revealTile("ライブラリ");
+    else referencePanel();
+  });
   for (let z of tr.zones ?? []) {
     let box = document.createElement("fieldset");
     let fields = {};
@@ -168,18 +171,18 @@ function referencePanel() {
 <div class="panel">曲の再生位置から最大30秒 <select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select><button id="compareA">A 参考音源</button><button id="compareB">B 制作中</button><span id="matchInfo"></span></div>
  <p id="metrics"></p>
 <p>小節あたりの拍数 <input type="number" id="refBeats" min="1" max="12" value="4"> 最初の強拍（0始まり） <input type="number" id="refAccent" min="0" max="11" value="0"></p><p>拍の開始秒（区間内） <input id="beatOffset" type="number" step="0.001" min="0" value="0"><button id="tapTempo">タップ BPM</button> <button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></p>
-<small>波形をクリックして拍を合わせます。ドラッグで解析範囲を絞り込めます。</small><span id="estimates"></span><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
+<small>クリックで拍合わせ・ドラッグで範囲選択</small><span id="estimates"></span><span id="correction"></span><button id="resetEstimate">推定値に戻す</button><button id="similar">近い区間順に並べる</button>
  <div class="panel">BPM <input id="refTempo" type="number"> 基準 MIDI <input type="number" id="refRoot"> <input id="impression" size="32" placeholder="感じたこと（任意）">
  <button id="saveRef">区間登録</button></div>
  <div class="panel"><button id="refGuess">コード推定</button><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div><p id="guessInfo"></p><input id="refHarmony" style="width:70%" placeholder="小節ごとに | で区切る"><button id="bringHarmony">進行だけを追加</button>
  <details id="partTools"><summary>成分分離・単音採譜・区間の変化</summary>
-<p>選択区間の先頭から最大60秒を端末で解析します。周波数・左右差・立ち上がりによる推定で、楽器や声が混ざることがあります。採譜は最も強い音の候補です。</p>
+<p>最大60秒。周波数・左右差・立ち上がりによる推定で、楽器や声が混ざることがあります。採譜は最も強い音の候補です。</p>
 <select id="partMethod"><option value="parts">周波数変化 v1</option><option value="persistent">持続音と広帯域打音 v1</option><option value="onnx">ONNX 波形分離</option></select><span id="modelOptions" hidden><input type="file" accept=".onnx" id="partModel"><label><input type="checkbox" id="gpuParts" checked>DirectML優先</label> 信頼できる44.1kHzステレオモデルのみ使用</span><button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
 <div id="partResults" hidden>
 <select id="partChoice"><option>低域・ベース候補</option><option>打音候補</option><option>中央・声の候補</option><option>その他</option></select>
 <button id="soloPart">単独試聴</button><button id="silencePart">停止</button><button id="savePart">選択成分 WAV</button>
 <canvas id="partWave" width="600" height="80" style="width:100%"></canvas><div id="partSections"></div>
-<p>推定音を選択し、秒数・MIDI音高・強さを修正できます。推定値は別に保持します。</p>
+<p>推定値は別に保存されます。</p>
 <select id="partNote"></select><div id="partEdit"></div>
 <button id="fixPart">修正</button><button id="restorePart">推定値に戻す</button><button id="partMidi">採譜 MIDI</button><p>選択中の音符に先頭から順に反映 <label><input id="reusePitch" type="checkbox">音高</label><label><input id="reuseTiming" type="checkbox">発音位置</label><label><input id="reuseHold" type="checkbox">音長</label><label><input id="reuseVelocity" type="checkbox">強さ</label><button id="reusePart">選択項目だけ反映</button></p>
 </div></details>
@@ -989,8 +992,10 @@ function referencePanel() {
       if (target !== tr) throw Error("トラックを選び直してください");
       if (edit((l) => l.splice(tr.end, 0, hint, "  " + text))) {
         stopSample();
-        if (id === "bringSample") samplerPanel();
-        else dialog.close();
+        if (id === "bringSample") {
+          samplerPanel();
+          if ($("studio").classList.contains("board")) revealTile("サンプラー");
+        } else dialog.close();
       } else notice($("status").textContent);
     });
 }

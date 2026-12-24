@@ -35,6 +35,7 @@ function panel(title, body) {
       contents = document.createElement("div");
     label.textContent = caption;
     contents.innerHTML = body;
+    panelSections(contents);
     contents.choice = p;
     boardTools(grid, tile, label, contents);
     tile.replaceChildren(label, contents);
@@ -48,8 +49,31 @@ function panel(title, body) {
     "</h2>" +
     body +
     '<p id="notice"></p>';
+  panelSections(d);
   if (handle) d.prepend(handle);
   showPanel(d);
+}
+function panelSections(root) {
+  const headings = [...root.querySelectorAll(":scope > h3")];
+  if (headings.length < 2) return;
+  const links = document.createElement("div");
+  links.className = "sectionLinks";
+  for (const h of headings) {
+    const b = document.createElement("button");
+    b.textContent = h.textContent;
+    b.onclick = () => {
+      const scroller = root.closest(".tileBody") || root;
+      scroller.scrollTop +=
+        h.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top -
+        (root.querySelector(".dockHandle")?.offsetHeight || 0) -
+        10;
+    };
+    links.append(b);
+  }
+  const title = root.querySelector(":scope>h2");
+  if (title) title.after(links);
+  else root.prepend(links);
 }
 function notice(s) {
   if ($("notice")) $("notice").textContent = s;
@@ -164,31 +188,31 @@ function soundPanel() {
     `
  <details id="soundIndex"><summary>ライブラリ横断検索・素材の解析</summary>
  <label>フォルダー追加 <input id="indexFiles" type="file" webkitdirectory multiple></label>
- <p>音声の先頭15秒を解析。次回起動時はフォルダーを再指定してください。測定値とタグをこの端末に残します。</p>
+ <small>先頭15秒を解析。測定値とタグは端末に保存。</small>
  <button id="indexAnalyze">解析を再開</button><button id="indexStop">解析・試聴停止</button><button id="indexClear">追加した索引とタグを解除</button><output id="indexReport"></output>
  <p>比較 <select id="indexReference"><option value="">全件表示</option></select> <small>低・中・高域と広がりの差が小さい順</small></p><p>検索 <input id="indexSearch" placeholder="音色・ファイル名・タグ・BPM"></p>
  <select size="5" id="indexMatches" style="width:100%"></select><p id="indexInfo"></p>
  <input id="indexTags" maxlength="240" placeholder="タグ・評価"><button id="indexSave">タグ保存</button>
  <button id="indexListen">素材試聴</button><button id="indexUse">選択</button><button id="chainRemove">チェーン登録解除</button></details>
- <details id="voicePalette"><summary>音色の登録とフレーズ比較</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><p>選択した配置を最大30秒試聴。内蔵音色、サンプラーの割当、VST3の設定を記録します。音声ファイル、フリーズ結果、曲のオートメーションは含みません。外部音源は使用前に有効化してください。</p></details>
+ <details id="voicePalette"><summary>音色の登録とフレーズ比較</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><small>試聴は30秒まで。音声ファイルとオートメーションは登録対象外。</small></details>
  <h3>SoundFont 2</h3><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
- <p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><p>チャンネル単位で編集します。同じチャンネルを使う全トラックに反映されます。</p>
+ <p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
 <p>tick <input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
 番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
-<p>CC 7 音量、10 定位、11 表情、64 ペダル。ベンドは中央8192、初期±2半音（RPN 0で変更）。CC1はビブラート、圧力は強さに反映。</p><p><label><input id="followProgram" type="checkbox">このトラックの内蔵音色をプログラム変更の楽器群に合わせる</label></p>
+<p><label><input id="followProgram" type="checkbox">このトラックの内蔵音色をプログラム変更の楽器群に合わせる</label></p>
 <button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
 <h3>VST3 楽器</h3>
 <details id="sharedVoice"><summary>曲内で音色定義を共有</summary>
 <input id="definitionName" placeholder="定義名" maxlength="64"><button id="storeDefinition">現在の状態を定義して参照</button>
 <select id="voiceDefinition"></select><button id="useDefinition">定義を参照</button>
-<p>設定だけを共有し、発音処理はトラックごとに行います。個別に音色を編集すると参照を解除します。</p></details><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> <small>ソースの articulation_map を使用します。フリーズ中は再レンダーが必要です。</small></p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>明示するとMIDI書き出しにも適用。フリーズ中の音声は再レンダー時に更新されます。</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
+<small>個別に編集すると共有が解除されます。</small></details><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> </p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>MIDI書き出しにも適用</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
 <p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes">このトラックからも受信</button>
 音声出力番号（0始まり）<input id="returnBus" type="number" min="0" max="63" value="1" style="width:60px"><button id="routeAudio">このトラックへ返す</button></p>
 <small>受信元の演奏も残ります。送信だけにする場合は元トラックの音量を0にします。フリーズ中は解除後に配線を変更できます。</small><div id="instrumentRoutes"></div></details><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
- <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div><small>フリーズ中は保存音声が固定されます。解除すると編集後の最初の再生時に音声を再計算します。</small>
- <hr><h3>挿入 FX</h3><p><input id="chainName" maxlength="80" placeholder="チェーン名"><button id="saveChain">挿入列をライブラリに登録</button></p><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">この列を有効化</button><div id="insertList"></div><small>トラック挿入 → ミキサー → バス挿入 → マスターの順で処理します。試奏は挿入 FX を通りません。</small><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
+ <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div><small>フリーズ中の変更は解除後に反映</small>
+ <hr><h3>挿入 FX</h3><p><input id="chainName" maxlength="80" placeholder="チェーン名"><button id="saveChain">チェーンを保存</button></p><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">チェーンを有効化</button><div id="insertList"></div><small>試奏時は挿入FXをバイパス</small><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
  <div id="regions"></div>`,
   );
@@ -793,9 +817,9 @@ function renderPanel() {
   panel(
     "区間・ステム書き出し",
     `
- <p>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit　終端サンプルは含みません。</p>
- <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップの区間</button>
- <p>開始 <input style="width:130px" type="number" id="fromFrame"> 終端 <input style="width:130px" type="number" id="toFrame"></p>
+ <p>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</p>
+ <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップ</button>
+ <p>開始フレーム <input style="width:130px" type="number" id="fromFrame"> 終了（含まず） <input style="width:130px" type="number" id="toFrame"></p>
  <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
  <p><label><input type="checkbox" id="monitorBounce">実時間で試聴して書き出す</label><label><input type="checkbox" id="dry">ミキサー FX・バス処理前</label> <label><input type="checkbox" id="tail">曲末の余韻を2秒追加</label></p><select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">設定保存</button><button id="loadOutput">設定読込</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button> <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻なし">ゲーム用 ZIP ↓</button>
 <p><button id="mpeExport" title="全トラックを1ゾーンに統合。ペダルは音長へ変換。その他の制御値とSysExを除外">MPE 微調律・同時15音まで ↓</button><button id="midi0">MIDI 形式0 ↓</button><button id="musicxml">MusicXML ↓</button>　演奏ノート・拍子・テンポを出力</p><hr><h3>DAWproject 1.0</h3>
@@ -1000,8 +1024,7 @@ function harmonyPanel() {
   panel(
     "和声　/　" + tr.name,
     `
- <p>調 <select id="tonic"></select>　共有進行 <select id="groups"><option value="">新規</option></select>
- 名称 <input id="gName" size="12">　ボイシング <select id="voicing"></select></p>
+ <div class="chordFields"><label>調<select id="tonic"></select></label><label>共有進行<select id="groups"><option value="">新規</option></select></label><label>進行名<input id="gName"></label><label>ボイシング<select id="voicing"></select></label></div>
  <textarea id="chords" placeholder="コード名・ローマ数字（小節の区切りは | ）"></textarea>
  <p><select id="chordIndex"></select><input id="singleChord" size="10"><button id="swapChord">置換</button></p><p>表示 <select id="chordView"><option value="symbol">コード名</option><option value="roman">ローマ数字</option><option value="number">度数</option><option value="tones">構成音</option></select>
  音域 <input id="chordRange" placeholder="C3..C6" size="10"></p><div id="chordPreview"></div><small id="chordUsers"></small>
@@ -1228,7 +1251,7 @@ function fxPanel(lane = 0, relative = false) {
  <p><button id="applyFx" class="hot">設定を反映</button> <button id="removeFx">FX を解除</button></p>
  <details id="modTools"><summary>マクロ・周期変調</summary>
 <p>トラックのマクロ <select id="macroName"></select> <input id="macroAmount" type="range" min="0" max="100"><output id="macroReadout"></output><button id="writeMacro">マクロ反映</button><button id="dropMacro">解除</button></p>
-<p>下のオートメーション欄で選んだレーンに周期変調を適用します。</p>
+<p>選択レーンに適用</p>
 <select id="modWave"><option value="sine">正弦</option><option value="triangle">三角</option><option value="square">矩形</option><option value="saw">ノコギリ</option><option value="random">ランダムホールド</option><option value="steps">ステップ</option><option value="draw">点列を補間</option></select>
 周期 <input id="modPeriod" size="7" value="1/4"> 深さ <input type="number" id="modDepth" min="0" max="100" value="40">% シード <input type="number" id="modSeed" min="0" max="4294967295" value="0">
 <p>点列 % <input id="modSteps" placeholder="空白区切り 0〜100"></p><button id="writeMod">周期変調を反映</button><button id="dropMod">変調解除</button></details>
@@ -1342,6 +1365,8 @@ function fxPanel(lane = 0, relative = false) {
       fx[k] +
       "</output>";
     $("knobs").append(line);
+    $(k).setAttribute("aria-label", label);
+    paintFader($(k));
     $(k).oninput = (e) =>
       (e.target.nextSibling.nextSibling.value = e.target.value);
   }
@@ -1447,6 +1472,7 @@ function fxPanel(lane = 0, relative = false) {
     $(id).max = high;
     $(id).value = [100, fx.send, fx.delay, fx.drive, fx.lowpass][lane];
   }
+  paintFader($("autoKnob"));
   const target = tr;
   function write(changes) {
     if (tr !== target)
@@ -1526,7 +1552,10 @@ function fxPanel(lane = 0, relative = false) {
       fxPanel(lane, relative);
   });
   let capture = new Map();
-  $("autoValue").oninput = () => ($("autoKnob").value = $("autoValue").value);
+  $("autoValue").oninput = () => {
+    $("autoKnob").value = $("autoValue").value;
+    paintFader($("autoKnob"));
+  };
   $("autoKnob").oninput = (e) => {
     $("autoValue").value = e.target.value;
     if (playing && $("writeKnob").checked) {
@@ -1633,9 +1662,9 @@ function structurePanel() {
     `
 
  <div id="sectionList"></div>
- <div class="panel"><input id="newName" placeholder="section" size="14"><input type="number" id="newLength" min="1" value="4"> 小節<button id="createSection">末尾に追加</button></div>
- <hr><div class="panel">選択中の配置　<select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>
- <div class="panel">マーカー <input id="markerName" size="12"><select id="markerEdge"><option value="">区間頭</option><option value=".end">区間末尾</option></select> <button id="mark">追加</button></div>
+ <div class="panel"><input id="newName" placeholder="セクション名" size="14"><input type="number" id="newLength" min="1" value="4"> 小節<button id="createSection">末尾に追加</button></div>
+ <hr><div class="panel">配置先 <select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>
+ <div class="panel">マーカー <input id="markerName" size="12"><select id="markerEdge"><option value="">区間の先頭</option><option value=".end">区間末尾</option></select> <button id="mark">追加</button></div>
  <p id="marks"></p>`,
   );
   let apply = (fn) => {
@@ -1985,7 +2014,7 @@ function transformPanel() {
   const base = p;
   panel(
     "配置の変換",
-    "<p>この配置の演奏に反映します。共有元の音符は保持します。</p><div id='transforms'></div><button id='commitTransform'>反映</button><button id='clearTransform'>元に戻す</button>",
+    "<p>このクリップのみ</p><div id='transforms'></div><button id='commitTransform' class='hot'>適用</button><button id='clearTransform'>元に戻す</button>",
   );
   const capture = document.createElement("select"),
     sources = [base.groove, null];
@@ -2064,6 +2093,7 @@ function modulationPanel(lane) {
   knob.oninput = () => ($("macroReadout").textContent = knob.value + "%");
   select.onchange = () => {
     knob.value = (macro()?.value ?? 0) * 100;
+    paintFader(knob);
     knob.oninput();
     $("dropMacro").disabled = !macro();
   };

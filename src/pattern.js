@@ -137,7 +137,7 @@ function* accompaniment(events, pattern, key, octave, tm, check) {
 function stepPanel() {
   panel(
     "ステップ入力　/　" + tr.name,
-    '<p>空白 → 通常 → 強 → 弱 → 空白。割り当てたサンプルを優先して再生します。</p><div class="panel">分割 <input id="divisions" type="number" min="1" max="128" value="16"><button id="clearSteps">空のグリッド</button><button id="putSteps">反映</button><button id="dropSteps">解除</button></div><div id="stepRows" style="overflow:auto"></div>',
+    '<div class="panel">分割 <input id="divisions" type="number" min="1" max="128" value="16"><button id="clearSteps">クリア</button><button id="putSteps" class="hot">適用</button><button id="dropSteps">解除</button></div><div id="stepRows" title="クリックで通常 → 強 → 弱 → 空白" style="overflow:auto"></div>',
   );
   let current = model.patterns.find((x) => x.name === tr.apply && x.steps);
   let steps = current?.steps ?? 16,
@@ -161,7 +161,16 @@ function stepPanel() {
       for (let i = 0; i < steps; i++) {
         let b = document.createElement("button");
         let paint = () => {
-          b.textContent = lanes[key][i];
+          b.textContent = b.dataset.step = lanes[key][i];
+          b.title =
+            key +
+            " " +
+            (i + 1) +
+            " ・ " +
+            { ".": "休符", x: "通常", X: "強", o: "弱", "-": "保持" }[
+              b.textContent
+            ];
+          b.setAttribute("aria-label", b.title);
           b.className =
             b.textContent === "." ? "" : b.textContent === "X" ? "hot" : "dark";
         };
