@@ -15,13 +15,29 @@ const change=z.object({line:z.number().int().positive(),before:z.array(z.string(
 if(process.argv[2]==='--mcp'){
  const server=new McpServer({name:'theorenone',version:'0.1.0'})
  const base=z.string(),changes=z.array(change)
- for(let [method,inputSchema] of Object.entries({inspect:{},export_status:{},export_cancel:{base,id:z.string()},export:{base,rate:z.number().int().optional(),stem:z.number().int().optional(),formats:z.array(z.enum(["wav","flac","mp3","ogg","aiff","aac","m4a"])).optional(),from:z.number().int().optional(),to:z.number().int().optional(),dry:z.boolean().optional(),tail:z.boolean().optional()},validate:{base,changes},propose:{base,changes,preview:z.boolean().optional()},compare:{base,side:z.enum(['A','B'])},transport:{base,play:z.boolean().optional(),tick:z.number().int().optional()},undo:{base},redo:{base}})){
+ for(let [method,inputSchema] of Object.entries({inspect:{},export_status:{},export_cancel:{base,id:z.string()},export:{base,game:z.boolean().optional(),rate:z.number().int().optional(),stem:z.number().int().optional(),formats:z.array(z.enum(["wav","flac","mp3","ogg","aiff","aac","m4a"])).optional(),from:z.number().int().optional(),to:z.number().int().optional(),dry:z.boolean().optional(),tail:z.boolean().optional()},validate:{base,changes},propose:{base,changes,preview:z.boolean().optional()},compare:{base,side:z.enum(['A','B'])},transport:{base,play:z.boolean().optional(),tick:z.number().int().optional()},undo:{base},redo:{base}})){
  server.registerTool('theorenone_'+method,{description:'Local editor '+method+'. Use inspect revision as base. Line numbers are one-based in the original source. Never change approval mode.',inputSchema},async data=>{
  try{return {content:[{type:'text',text:JSON.stringify(await call({...data,method}))}]}}
  catch(e){return {isError:true,content:[{type:'text',text:e.message}]}}
  })
  }
  await server.connect(new StdioServerTransport())
+}else if(['--check-file','--propose-file'].includes(process.argv[2])){
+ const [, ,flag,file,base]=process.argv
+ if(!file||!base)throw Error('ファイル名と編集元の revision を指定してください')
+ const current=await call({method:'inspect'})
+ if(current.revision!==base||current.comparing)throw Error('比較を終了し、最新の版から編集し直してください')
+ const source=(await readFile(file,'utf8')).replace(/^\uFEFF/,'').replaceAll('\r\n','\n')
+ if(source.length>8000000)throw Error('ファイルが大きすぎます')
+ const before=current.source.split('\n'),after=source.split('\n')
+ let start=0
+ while(start<before.length&&before[start]===after[start])start++
+ if(start===before.length&&start===after.length)throw Error('変更がありません')
+ let a=before.length,b=after.length
+ while(a>start&&b>start&&before[a-1]===after[b-1]){a--;b--}
+ const changes=[{line:start+1,before:before.slice(start,a),after:after.slice(start,b),purpose:'外部ファイルの変更'}]
+ const result=await call({method:'validate',base,changes})
+ console.log(JSON.stringify(flag==='--check-file'?result:await call({method:'propose',base,changes}),null,2))
 }else{
  const file=process.argv[2]
  const data=file?JSON.parse(await readFile(file,'utf8')):{method:'inspect'}
