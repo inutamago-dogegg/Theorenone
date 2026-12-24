@@ -75,7 +75,7 @@ function soundPanel() {
     "音源・素材　/　" + tr.name,
     `
  <h3>VST3 楽器</h3><select id="plugins"></select> <button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="unfreeze">内蔵音源に戻す</button>
- <p id="vstStatus"></p><small>レンダー中は保存した音声を再生します。音符やテンポの変更後は再レンダーしてください。</small>
+ <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p id="vstStatus"></p><small>レンダー中は保存した音声を再生します。音符やテンポの変更後は再レンダーしてください。</small>
  <hr><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
  <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）</p>
  <div id="regions"></div>`,
@@ -111,6 +111,8 @@ function soundPanel() {
     })
     .catch((e) => notice(e.message));
   for (let [id, action] of Object.entries({
+    loadPreset: "load_preset",
+    savePreset: "save_preset",
     probe: "probe",
     editorVst: "editor",
     freeze: "render",
@@ -137,7 +139,21 @@ function soundPanel() {
         );
         duration = notes.reduce((d, n) => Math.max(d, n[1]), duration) + 1;
         notice("VST3 を処理中…");
+        let preset;
+        if (action === "load_preset") {
+          let file = $("preset").files[0];
+          if (!file || file.size > 11000000)
+            throw Error("11 MB 以下のプリセットを指定してください");
+          let bytes = new Uint8Array(await file.arrayBuffer()),
+            parts = [];
+          for (let i = 0; i < bytes.length; i += 24576)
+            parts.push(
+              btoa(String.fromCharCode(...bytes.subarray(i, i + 24576))),
+            );
+          preset = parts.join("");
+        }
         let { id: key, result } = await plugin({
+          preset,
           plugin: name,
           action,
           state: name === target.vst?.plugin ? target.vst.state : "",
@@ -145,6 +161,14 @@ function soundPanel() {
           notes,
         });
         current();
+        if (action === "save_preset") {
+          download(
+            Uint8Array.from(atob(result.preset), (c) => c.charCodeAt(0)),
+            ".vstpreset",
+          );
+          notice("プリセットを保存しました");
+          return;
+        }
         if (!result.instrument) throw Error("楽器プラグインを選んでください");
         let frozen = action === "render";
         edit((lines) => {
@@ -256,7 +280,7 @@ function renderPanel() {
  <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップの区間</button>
  <p>開始 <input style="width:130px" type="number" id="fromFrame"> 終端 <input style="width:130px" type="number" id="toFrame"></p>
  <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
- <button id="bounce" class="hot">WAV ↓</button> <button id="markers">マーカー JSON ↓</button>`,
+ <select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option></select> <button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button>`,
   );
   model.tracks.forEach((t, i) => $("stem").add(new Option(t.name, i)));
   let range = (a, b) => {
@@ -288,6 +312,11 @@ function renderPanel() {
       JSON.stringify(
         {
           sampleRate: 44100,
+          bpm: plan.bpm,
+          beat: "1/4",
+          meter: plan.beats + "/" + plan.denominator,
+          ppq: 960,
+          endExclusive: true,
           markers: model.arrangement.markers.map((m) => ({
             name: m.name,
             frame: frame(m.tick),
@@ -334,6 +363,15 @@ function renderPanel() {
         new Uint8Array(cut, 44).set(
           new Uint8Array(wav, 44 + a * 4, (b - a) * 4),
         );
+        let format = $("format").value;
+        if (format !== "wav") {
+          let r = await fetch("/encode/" + format, {
+            method: "POST",
+            body: cut,
+          });
+          if (!r.ok) throw Error(await r.text());
+          cut = await r.arrayBuffer();
+        }
         download(
           cut,
           "-" +
@@ -342,7 +380,8 @@ function renderPanel() {
             a +
             "-" +
             b +
-            ".wav",
+            "." +
+            format,
         );
       }
       notice(b - a + " サンプルを書き出しました");

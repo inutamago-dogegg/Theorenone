@@ -1,5 +1,6 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE};
 mod control;
+mod encode;
 mod import;
 mod library;
 mod media;
@@ -311,6 +312,9 @@ impl Plan {
 }
 
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if let Some(fmt) = path.strip_prefix("/encode/") {
+        return encode::convert(fmt, data);
+    }
     if path.starts_with("/control/") {
         return control::handle(path, data);
     }
@@ -400,7 +404,9 @@ fn main() {
                         "/app.js" => ("text/javascript", include_bytes!("app.js").to_vec()),
                         "/model.js" => ("text/javascript", include_bytes!("model.js").to_vec()),
                         _ => {
-                            if (path.starts_with("/asset") || path == "/plugin")
+                            if (path.starts_with("/asset")
+                                || path.starts_with("/encode/")
+                                || path == "/plugin")
                                 && (!req.headers().iter().any(|h| {
                                     h.field.equiv("Origin")
                                         && h.value.as_str() == format!("http://{host}")
@@ -410,7 +416,7 @@ fn main() {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path == "/asset" {
+                            let limit = if path == "/asset" || path.starts_with("/encode/") {
                                 160000000
                             } else {
                                 16000000

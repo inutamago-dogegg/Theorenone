@@ -1,4 +1,5 @@
 """One-shot VST3 worker. The parent never loads third-party DLLs."""
+import base64
 import json
 import sys
 import re
@@ -32,6 +33,11 @@ def execute():
         if previous["name"] != plugin.name:
             raise ValueError("Plugin mismatch")
         plugin.raw_state = (root / (old + ".state")).read_bytes()
+    if params["action"] == "load_preset":
+        plugin.preset_data = base64.b64decode(params["preset"], validate=True)
+    if params["action"] == "save_preset":
+        settings["preset"] = base64.b64encode(plugin.preset_data).decode("ascii")
+        return settings
     if params["action"] == "editor":
         plugin.show_editor()
     (root / (key + ".state")).write_bytes(plugin.raw_state)
