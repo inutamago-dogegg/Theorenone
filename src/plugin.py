@@ -14,7 +14,43 @@ params = json.load(sys.stdin)
 files = {str(Path(p).name): p for p in pb.VST3Plugin.installed_plugins}
 
 
+def apply_effect(plugin, settings):
+    source = params["source"]
+    if not re.fullmatch("[a-f0-9]{32}", source):
+        raise ValueError("Invalid asset ID")
+    with wave.open(str(root / (source + ".wav")), "rb") as audio:
+        if audio.getnchannels() != 2 or audio.getsampwidth() != 2 or audio.getframerate() != 44100:
+            raise ValueError("Expected stereo 16-bit 44.1 kHz PCM")
+        samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2").reshape(-1,2).T.astype("float32") / 32768
+    # Pedalboard removes the reported latency when processing a complete buffer.
+    # Flush the delay line with silence, then trim once to the project clock.
+    frames = samples.shape[1]
+    latency = max(0, int(getattr(plugin, 'reported_latency_samples', 0)))
+    if latency > 441000:
+        raise ValueError("Plugin latency exceeds 10 seconds")
+    data = plugin.process(np.pad(samples, ((0, 0), (0, latency + 512))), 44100, buffer_size=512)
+    if data.shape[1] < frames:
+        raise ValueError("Effect did not return enough samples")
+    data = data[:, :frames]
+    settings["latency"] = int(getattr(plugin, 'reported_latency_samples', 0))
+    settings["frames"] = frames
+    with wave.open(str(root / (key + ".wav")), "wb") as out:
+        out.setparams((2, 2, 44100, 0, "NONE", ""))
+        out.writeframes((np.clip(data.T, -1, 1) * 32767).astype("<i2").tobytes())
+
+
 def execute():
+    if params["action"] == "processor":
+        db = int(params["value"])
+        if params["kind"] == "limiter" and -48 <= db <= 0:
+            effect = pb.BrickwallLimiter(ceiling_db=db, release_ms=100, lookahead_ms=5)
+        elif params["kind"] == "gain" and -48 <= db <= 18:
+            effect = pb.Gain(gain_db=db)
+        else:
+            raise ValueError("Unknown processor setting")
+        settings = {}
+        apply_effect(effect, settings)
+        return settings
     if params["action"] == "list":
         return sorted(files)
     plugin = pb.load_plugin(files[params["plugin"]])
@@ -52,28 +88,7 @@ def execute():
         plugin.show_editor()
     (root / (key + ".state")).write_bytes(plugin.raw_state)
     if params["action"] in ("effect","insert"):
-        source = params["source"]
-        if not re.fullmatch("[a-f0-9]{32}", source):
-            raise ValueError("Invalid asset ID")
-        with wave.open(str(root / (source + ".wav")), "rb") as audio:
-            if audio.getnchannels() != 2 or audio.getsampwidth() != 2 or audio.getframerate() != 44100:
-                raise ValueError("Expected stereo 16-bit 44.1 kHz PCM")
-            samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2").reshape(-1,2).T.astype("float32") / 32768
-        # Pedalboard removes the reported latency when processing a complete buffer.
-        # Flush the delay line with silence, then trim once to the project clock.
-        frames = samples.shape[1]
-        latency = max(0, int(plugin.reported_latency_samples))
-        if latency > 441000:
-            raise ValueError("Plugin latency exceeds 10 seconds")
-        data = plugin.process(np.pad(samples, ((0, 0), (0, latency + 512))), 44100, buffer_size=512)
-        if data.shape[1] < frames:
-            raise ValueError("Effect did not return enough samples")
-        data = data[:, :frames]
-        settings["latency"] = int(plugin.reported_latency_samples)
-        settings["frames"] = frames
-        with wave.open(str(root / (key + ".wav")), "wb") as out:
-            out.setparams((2, 2, 44100, 0, "NONE", ""))
-            out.writeframes((np.clip(data.T, -1, 1) * 32767).astype("<i2").tobytes())
+        apply_effect(plugin, settings)
     if params["action"] == "render":
         if not plugin.is_instrument:
             raise ValueError("Select a VST3 instrument")
