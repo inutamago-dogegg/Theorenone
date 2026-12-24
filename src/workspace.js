@@ -10,10 +10,11 @@ function logStatus(message) {
 function diagnostics() {
   panel(
     "コンソール",
-    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">機器を選択</button></p><p>再生レート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><details id="nativeOut"></details><div id="routingIssues"></div><div id="logEntries"></div>',
+    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">機器を選択</button></p><p>再生レート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>鍵盤は内蔵音源またはサンプラーの試奏用です。演奏は記録しません。</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
   );
   devicePanel();
   hardwarePanel();
+  layoutOptions();
   $("playRate").value = localStorage.playRate || "48000";
   speakerPanel();
   click("reconnect", async () => {
@@ -73,6 +74,12 @@ function diagnostics() {
     };
     $("routingIssues").append(link);
   }
+  $("filterLog").oninput = () => {
+    for (const el of $("logEntries").children)
+      el.hidden = !el.textContent
+        .toLowerCase()
+        .includes($("filterLog").value.toLowerCase());
+  };
   for (let { at, message } of logs) {
     let p = document.createElement("p");
     p.textContent = at + "　" + message;
@@ -152,6 +159,16 @@ function showPanel(d) {
     "<button>⇄ 左右</button> <button>拡大</button> <button>収納</button>";
   d.prepend(bar);
   let [side, max, hide] = bar.children;
+  if (d.id === "studio") {
+    let btn = document.createElement("button");
+    btn.id = "dualCode";
+    btn.textContent = "＋ Code";
+    btn.onclick = () => {
+      if ($("editor").open) $("editor").close();
+      else openSplit();
+    };
+    bar.append(btn);
+  }
   side.onclick = () => {
     document.body.classList.toggle("leftDock");
     saveLayout();
@@ -162,6 +179,14 @@ function showPanel(d) {
     if (e.target !== bar) return;
     bar.setPointerCapture(e.pointerId);
     bar.onpointermove = (ev) => {
+      if (d.id === "editor" && document.body.classList.contains("splitDock")) {
+        document.body.style.setProperty(
+          "--splitAt",
+          clamp((ev.clientY / innerHeight) * 100, 35, 70) + "vh",
+        );
+        saveLayout();
+        return;
+      }
       let width = document.body.classList.contains("leftDock")
         ? ev.clientX
         : innerWidth - ev.clientX;
@@ -178,6 +203,12 @@ function showPanel(d) {
   d.onclose = () => {
     if (d.open) return;
     d.onclose = null;
+    if (document.body.classList.contains("splitDock")) {
+      document.body.classList.remove("splitDock");
+      if (d.id === "studio" && $("editor").open) $("workspace").value = "Code";
+      if ($("dualCode")) $("dualCode").textContent = "＋ Code";
+      saveLayout();
+    }
     bar.remove();
     d.classList.remove("wide", "docked");
     if (!document.querySelector("dialog.docked[open]")) {
@@ -191,6 +222,8 @@ function showPanel(d) {
 function saveLayout() {
   localStorage.layout = JSON.stringify({
     name: $("workspace").value,
+    split: document.body.classList.contains("splitDock"),
+    at: document.body.style.getPropertyValue("--splitAt"),
     left: document.body.classList.contains("leftDock"),
     width: document.body.style.getPropertyValue("--dockWidth"),
   });
@@ -224,11 +257,8 @@ function initWorkspace() {
   click("console", diagnostics);
   navigator.mediaDevices?.addEventListener("devicechange", checkSpeakers);
   $("workspace").onchange = (e) => workspace(e.target.value);
-  let layout = JSON.parse(localStorage.layout || "{}");
-  document.body.classList.toggle("leftDock", !!layout.left);
-  if (layout.width)
-    document.body.style.setProperty("--dockWidth", layout.width);
-  if (layout.name && layout.name !== "Arrange") workspace(layout.name);
+  restoreLayout(JSON.parse(localStorage.layout || "{}"));
+
   window.addEventListener("keydown", (e) => {
     if (
       e.isComposing ||
@@ -274,4 +304,64 @@ function drawStripPeaks() {
       meter.title = db.toFixed(1) + " dBFS";
     }
   });
+}
+
+function openSplit() {
+  if (
+    !$("studio").open ||
+    !$("studio").classList.contains("docked") ||
+    $("editor").open
+  )
+    return;
+  docking = true;
+  try {
+    $("code").click();
+  } finally {
+    docking = false;
+  }
+  $("studio").classList.remove("wide");
+  document.body.classList.add("splitDock");
+  $("dualCode").textContent = "− Code";
+  saveLayout();
+}
+function restoreLayout(layout) {
+  document.body.classList.toggle("leftDock", !!layout.left);
+  document.body.style.setProperty("--dockWidth", layout.width || "360px");
+  document.body.style.setProperty("--splitAt", layout.at || "55vh");
+  if (layout.name) workspace(layout.name);
+  if (layout.split) openSplit();
+}
+function layoutOptions() {
+  const box = $("layoutOptions");
+  box.innerHTML =
+    '<summary>画面配置を管理</summary><input id="layoutName" maxlength="40" placeholder="配置の名前"><button id="storeLayout">保存</button><div></div>';
+  const presets = JSON.parse(localStorage.presets ?? "[]");
+  const save = () => {
+    localStorage.presets = JSON.stringify(presets);
+    layoutOptions();
+  };
+  click("storeLayout", () => {
+    const name = $("layoutName").value.trim();
+    if (!name || presets.some((p) => p.name === name))
+      return notice("新しい名前を指定してください");
+    presets.push({
+      name,
+      layout: JSON.parse(localStorage.layout || '{"name":"Arrange"}'),
+    });
+    save();
+  });
+  for (const [i, preset] of presets.entries()) {
+    const row = document.createElement("p"),
+      recall = document.createElement("button"),
+      del = document.createElement("button");
+    recall.textContent = preset.name;
+    del.textContent = "削除";
+    recall.onclick = () => restoreLayout(preset.layout);
+    del.onclick = () => {
+      presets.splice(i, 1);
+      save();
+    };
+    row.append(recall, del);
+    box.querySelector("div").append(row);
+  }
 }

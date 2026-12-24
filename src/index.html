@@ -403,11 +403,11 @@
       padding: 5px;
       margin: 3px;
     }
-    .withDock section,
+    .withDock > section,
     .withDock .tools {
       margin-right: min(var(--dockWidth), 45vw);
     }
-    .withDock.leftDock section,
+    .withDock.leftDock > section,
     .withDock.leftDock .tools {
       margin-right: 0;
       margin-left: min(var(--dockWidth), 45vw);
@@ -431,6 +431,22 @@
     }
     dialog.docked.wide {
       width: 85vw;
+    }
+    .splitDock #studio.docked:not(.wide) {
+      bottom: calc(100vh - var(--splitAt, 55vh));
+    }
+    .splitDock #editor.docked:not(.wide) {
+      top: var(--splitAt, 55vh);
+      border-top: 2px solid #81796c;
+    }
+    .splitDock #editor.docked:not(.wide) textarea {
+      height: max(90px, calc(100vh - var(--splitAt, 55vh) - 215px));
+    }
+    .splitDock dialog.docked.wide {
+      z-index: 14;
+    }
+    .splitDock #editor .dockHandle {
+      cursor: ns-resize;
     }
     .dockHandle {
       cursor: ew-resize;
