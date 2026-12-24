@@ -1,7 +1,7 @@
 // Background feature extraction. Input PCM remains on this machine.
 self.onmessage = ({ data: { left, right, harmony, method } }) => {
-  if (method === "parts") {
-    const data = inspectParts(left, right);
+  if (method === "parts" || method === "persistent") {
+    const data = inspectParts(left, right, method === "persistent");
     self.postMessage(
       data,
       data.parts.flat().map((x) => x.buffer),
@@ -210,7 +210,7 @@ function estimateHarmony(left, right, { bar, offset }) {
 }
 
 // Hann-windowed overlap-add. Each bin is partitioned into complementary masks.
-function inspectParts(left, right) {
+function inspectParts(left, right, persistent) {
   const N = 2048,
     H = 512;
   const win = Float64Array.from(
@@ -247,6 +247,8 @@ function inspectParts(left, right) {
         }
     }
   }
+  const percussion = new Float32Array(N / 2 + 1),
+    windowBins = new Float64Array(9);
   const parts = Array.from({ length: 4 }, () => [
     new Float32Array(left.length),
     new Float32Array(left.length),
@@ -317,6 +319,14 @@ function inspectParts(left, right) {
         previous = db;
       }
     }
+    // Compare broadband energy across neighbouring bins to sustained energy over time.
+    if (persistent)
+      for (let k = 0; k <= N / 2; k++) {
+        for (let j = -4; j <= 4; j++)
+          windowBins[j + 4] = frame[Math.max(0, Math.min(N / 2, k + j))];
+        const broadband = windowBins.sort()[4];
+        percussion[k] = broadband / (broadband + prev[k] ** 2 + 1e-12);
+      }
     for (let part = 0; part < 3; part++)
       for (let ch = 0; ch < 2; ch++) {
         const re = spectra[2 * ch],
@@ -325,7 +335,11 @@ function inspectParts(left, right) {
           const k = Math.min(i, N - i),
             energy = frame[k] + 1e-12;
           const low = Math.max(0, Math.min(1, (250 - (k * 44100) / N) / 110));
-          const hit = (1 - low) * Math.max(0, 1 - prev[k] / Math.sqrt(energy));
+          const hit =
+            (1 - low) *
+            (persistent
+              ? percussion[k]
+              : Math.max(0, 1 - prev[k] / Math.sqrt(energy)));
           const center = Math.min(
             1,
             ((lr[k] + rr[k]) ** 2 + (li[k] + ri[k]) ** 2) / (2 * energy),

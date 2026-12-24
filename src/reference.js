@@ -174,7 +174,7 @@ function referencePanel() {
  <div class="panel"><button id="refGuess">コード推定</button><button id="bringTempo">テンポを適用</button><button id="bringAudio">選択トラックへ配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div><p id="guessInfo"></p><input id="refHarmony" style="width:70%" placeholder="小節ごとに | で区切る"><button id="bringHarmony">進行だけを追加</button>
  <details id="partTools"><summary>成分分離・単音採譜・区間の変化</summary>
 <p>選択区間の先頭から最大60秒を端末で解析します。周波数・左右差・立ち上がりによる推定で、楽器や声が混ざることがあります。採譜は最も強い音の候補です。</p>
-<button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
+<select id="partMethod"><option value="parts">周波数変化 v1</option><option value="persistent">持続音と広帯域打音 v1</option></select><button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
 <div id="partResults" hidden>
 <select id="partChoice"><option>低域・ベース候補</option><option>打音候補</option><option>中央・声の候補</option><option>その他</option></select>
 <button id="soloPart">単独試聴</button><button id="silencePart">停止</button><button id="savePart">選択成分 WAV</button>
@@ -681,6 +681,7 @@ function referencePanel() {
     $("analysisMode").value = ref?.method ?? "energy";
     corrections = {};
     buffer = audio;
+    partMemory.restore(buffer, ref?.parts);
     key = ref?.key;
     fileName = name;
     $("refStart").value = (ref?.a ?? 0) / 44100;
@@ -689,7 +690,7 @@ function referencePanel() {
     await analyze(ref);
   }
 
-  setupParts(() => buffer, range, run, stopSample);
+  const partMemory = setupParts(() => buffer, range, run, stopSample);
   midiReference(run, stopSample);
   $("refFile").openAudio = async (f, action) => {
     await load(await f.arrayBuffer(), f.name);
@@ -852,6 +853,7 @@ function referencePanel() {
       impression: $("impression").value,
       bpm: $("refTempo").value,
       root: $("refRoot").value,
+      parts: partMemory.snapshot(buffer, a, b),
       corrections: { ...corrections },
       method: $("analysisMode").value,
       estimates,
@@ -1017,7 +1019,7 @@ function setupParts(getAudio, range, run, stopSample) {
     status.textContent = "";
     pcm = null;
   }
-  for (const id of ["refStart", "refEnd", "refFile", "refList"])
+  for (const id of ["refStart", "refEnd", "refFile", "refList", "partMethod"])
     $(id).addEventListener("change", reset);
   $("studio").addEventListener("close", reset, { once: true });
   run("cancelParts", reset);
@@ -1085,6 +1087,7 @@ function setupParts(getAudio, range, run, stopSample) {
     }
   };
   run("extractParts", async () => {
+    const method = $("partMethod").value;
     const [a, b] = range(),
       buffer = getAudio(),
       end = Math.min(b, a + 60 * 44100);
@@ -1092,19 +1095,26 @@ function setupParts(getAudio, range, run, stopSample) {
     const ticket = job;
     status.textContent = "周波数と発音位置を解析中…";
     controller = new AbortController();
-    if (!cache || cache.buffer !== buffer || cache.a !== a || cache.b !== b) {
+    if (
+      !cache ||
+      cache.method !== method ||
+      cache.buffer !== buffer ||
+      cache.a !== a ||
+      cache.b !== b
+    ) {
       const result = await analyzeClip(
         buffer,
         a,
         end,
         controller.signal,
         null,
-        "parts",
+        method,
       );
       if (ticket !== job || !box.isConnected || buffer !== getAudio()) return;
       const changes = edits.get(buffer) ?? new Map();
       edits.set(buffer, changes);
       cache = {
+        method,
         ...result,
         a,
         b,
@@ -1117,7 +1127,8 @@ function setupParts(getAudio, range, run, stopSample) {
     }
     box.hidden = false;
     status.textContent =
-      "ローカル周波数分離 v1 · " +
+      $("partMethod").selectedOptions[0].textContent +
+      " · " +
       ((end - a) / 44100).toFixed(2) +
       "秒 · " +
       cache.notes.length +
@@ -1258,6 +1269,25 @@ function setupParts(getAudio, range, run, stopSample) {
       .sort((a, b) => a.start - b.start);
     download(await request("midi", plan), "-transcription.mid");
   });
+  return {
+    snapshot(buffer, a, b) {
+      const prefix = a + ":" + Math.min(b, a + 60 * 44100) + ":";
+      return {
+        version: 1,
+        method: $("partMethod").value,
+        corrections: [...(edits.get(buffer) ?? [])].filter(([k]) =>
+          k.startsWith(prefix),
+        ),
+      };
+    },
+    restore(buffer, saved) {
+      reset();
+      cache = null;
+      $("partMethod").value =
+        saved?.method === "persistent" ? "persistent" : "parts";
+      if (saved?.version === 1) edits.set(buffer, new Map(saved.corrections));
+    },
+  };
 }
 
 function midiReference(run, stopSample) {
