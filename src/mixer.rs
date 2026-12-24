@@ -8,12 +8,85 @@ pub struct Point {
     value: f32,
     curve: u8,
 }
+
+#[derive(Deserialize)]
+struct Modulator {
+    lane: usize,
+    period: f64,
+    depth: f32,
+    wave: String,
+    seed: u32,
+    steps: Vec<f32>,
+}
+impl Modulator {
+    fn valid(&self) -> bool {
+        self.lane < 5
+            && (1.0..=20_000_000.).contains(&self.period)
+            && (0.0..=1.).contains(&self.depth)
+            && self.steps.len() <= 256
+            && self.steps.iter().all(|x| (0.0..=1.).contains(x))
+            && match self.wave.as_str() {
+                "steps" | "draw" => !self.steps.is_empty(),
+                "sine" | "triangle" | "square" | "saw" | "random" => true,
+                _ => false,
+            }
+    }
+    fn gain(&self, tick: f64) -> f32 {
+        let x = tick / self.period;
+        let phase = x.fract();
+        let y = match self.wave.as_str() {
+            "sine" => 0.5 + 0.5 * (phase * std::f64::consts::TAU).cos() as f32,
+            "triangle" => (phase * 2. - 1.).abs() as f32,
+            "square" => {
+                if phase < 0.5 {
+                    1.
+                } else {
+                    0.
+                }
+            }
+            "saw" => phase as f32,
+            "random" => {
+                let mut n = (x as u32).wrapping_add(self.seed).wrapping_mul(0x9e3779b1);
+                n ^= n >> 16;
+                n = n.wrapping_mul(0x85ebca6b);
+                n as f32 / u32::MAX as f32
+            }
+            _ => {
+                let len = self.steps.len();
+                let pos = phase * len as f64;
+                let i = (pos as usize) % len;
+                let a = self.steps[i];
+                if self.wave == "steps" {
+                    a
+                } else {
+                    a + (self.steps[(i + 1) % len] - a) * pos.fract() as f32
+                }
+            }
+        };
+        1. - self.depth * (1. - y)
+    }
+}
+fn interpolate(a: f32, b: f32, t: f32, curve: u8) -> f32 {
+    let eased = match curve {
+        1 => 0.,
+        2 => t * t * (3. - 2. * t),
+        3 => t * t,
+        4 => t * (2. - t),
+        5 => (2_f32.powf(5. * t) - 1.) / 31.,
+        6 => 3. * (1. - t).powi(2) * t * 0.15 + 3. * (1. - t) * t * t * 0.95 + t * t * t,
+        7 if a > 0. && b > 0. => return a * (b / a).powf(t),
+        _ => t,
+    };
+    a + (b - a) * eased
+}
 fn unity() -> f32 {
     1.
 }
 #[derive(Deserialize)]
 pub struct Channel {
     track: u8,
+    #[serde(default)]
+    modulators: Vec<Modulator>,
     #[serde(default = "unity")]
     bus_gain: f32,
     #[serde(default)]
@@ -33,6 +106,8 @@ impl Channel {
     pub fn valid(&self) -> bool {
         (0.0..=2.0).contains(&self.bus_gain)
             && self.tone.as_ref().is_none_or(Tone::valid)
+            && self.modulators.len() <= 5
+            && self.modulators.iter().all(Modulator::valid)
             && self.depth <= 100
             && self.sidechain != Some(self.track)
             && self.lowpass >= 20
@@ -44,7 +119,7 @@ impl Channel {
             && self.automation.iter().all(|p| {
                 p.lane < 5
                     && p.tick <= 20000000
-                    && p.curve <= 2
+                    && p.curve <= 7
                     && match p.lane {
                         0 => (0.0..=2.0).contains(&p.value),
                         4 => (20.0..=22000.0).contains(&p.value),
@@ -69,7 +144,16 @@ struct Strip<'a> {
     control: [Vec<(usize, f32, u8)>; 5],
 }
 impl Strip<'_> {
-    fn value(&self, lane: usize, time: usize, default: f32) -> f32 {
+    fn value(&self, lane: usize, time: usize, default: f32, tick: f64) -> f32 {
+        let mut v = self.base_value(lane, time, default);
+        for m in &self.config.modulators {
+            if m.lane == lane {
+                v *= m.gain(tick)
+            }
+        }
+        if lane == 4 { v.max(20.) } else { v }
+    }
+    fn base_value(&self, lane: usize, time: usize, default: f32) -> f32 {
         let control = &self.control[lane];
         let n = control.partition_point(|x| x.0 <= time);
         if n == 0 {
@@ -81,7 +165,7 @@ impl Strip<'_> {
         }
         let (next, target, _) = control[n];
         let t = (time - at) as f32 / (next - at) as f32;
-        value + (target - value) * if curve == 2 { t * t * (3. - 2. * t) } else { t }
+        interpolate(value, target, t, curve)
     }
 }
 pub struct Mixer<'a> {
@@ -89,12 +173,14 @@ pub struct Mixer<'a> {
     pub peaks: Vec<(u8, Frame)>,
     pub measure_from: Option<usize>,
     strips: Vec<Strip<'a>>,
+    clock: Vec<(usize, u32, f64)>,
     room: Vec<Frame>,
     echo: Vec<Frame>,
 }
 impl<'a> Mixer<'a> {
     pub fn new(settings: &'a [Channel], sample: impl Fn(u32) -> usize) -> Self {
         Self {
+            clock: vec![(0, 0, 960. / 22050.)],
             peaks: vec![],
             measure_from: None,
             tracks: (0..256).map(|_| vec![]).collect(),
@@ -123,6 +209,10 @@ impl<'a> Mixer<'a> {
             room: vec![[0.; 2]; 44100],
             echo: vec![[0.; 2]; 44100],
         }
+    }
+
+    pub fn tempo_map(&mut self, clock: Vec<(usize, u32, f64)>) {
+        self.clock = clock;
     }
     pub fn channel(&mut self, id: u8) -> &mut [Frame] {
         let frames = &mut self.tracks[id as usize];
@@ -170,20 +260,27 @@ impl<'a> Mixer<'a> {
                 };
                 for (j, frame) in frames.iter_mut().take(out.len()).enumerate() {
                     let time = base + j;
-                    let send = strip.value(1, time, c.send as f32 / 100.);
-                    let delay = strip.value(2, time, c.delay as f32 / 100.);
-                    let drive = strip.value(3, time, c.drive as f32 / 100.);
-                    let alpha = if strip.control[4].is_empty() {
+                    let tick = if c.modulators.is_empty() {
+                        0.
+                    } else {
+                        let (at, t, step) =
+                            self.clock[self.clock.partition_point(|x| x.0 <= time) - 1];
+                        t as f64 + (time - at) as f64 * step
+                    };
+                    let send = strip.value(1, time, c.send as f32 / 100., tick);
+                    let delay = strip.value(2, time, c.delay as f32 / 100., tick);
+                    let drive = strip.value(3, time, c.drive as f32 / 100., tick);
+                    let alpha = if strip.control[4].is_empty() && c.modulators.is_empty() {
                         alpha
                     } else {
-                        let hz = strip.value(4, time, c.lowpass as f32);
+                        let hz = strip.value(4, time, c.lowpass as f32, tick);
                         if hz >= 22000. {
                             1.
                         } else {
                             1. - (-std::f32::consts::TAU * hz / 44100.).exp()
                         }
                     };
-                    let level = strip.value(0, time, 1.) * if c.invert { -1. } else { 1. };
+                    let level = strip.value(0, time, 1., tick) * if c.invert { -1. } else { 1. };
                     if c.mono {
                         *frame = [(frame[0] + frame[1]) * 0.5; 2]
                     }
@@ -369,4 +466,23 @@ fn stereo_compression_and_eq() {
         s.apply(&mut out, t.gains());
     }
     assert!((out[0] - 0.50119).abs() < 0.001);
+}
+
+#[test]
+fn musical_curves_and_repeatable_modulation() {
+    assert_eq!(interpolate(100., 10000., 0.5, 7), 1000.);
+    assert_eq!(interpolate(100., 10000., 0.5, 0), 5050.);
+    for k in 0..=7 {
+        assert!((0.0..=1.0).contains(&interpolate(0., 1., 0.4, k)))
+    }
+    let m = Modulator {
+        lane: 0,
+        period: 960.,
+        depth: 1.,
+        seed: 42,
+        wave: "steps".into(),
+        steps: vec![1., 0.],
+    };
+    assert_eq!(m.gain(480.), 0.);
+    assert_eq!(m.gain(960.), 1.);
 }

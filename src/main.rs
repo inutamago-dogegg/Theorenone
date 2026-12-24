@@ -286,6 +286,12 @@ impl Plan {
         )
         .unwrap();
         let mut mixer = mixer::Mixer::new(&self.channels, sample);
+        mixer.tempo_map(
+            points
+                .iter()
+                .map(|&(tick, _, us)| (sample(tick), tick, 960000000. / (us as f64 * RATE as f64)))
+                .collect(),
+        );
         let mut levels = vec![];
         if measure {
             if b - a > 44100 * 5 {

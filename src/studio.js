@@ -935,10 +935,16 @@ function fxPanel(lane = 0, relative = false) {
 <p id="routeInfo"></p><details><summary>追加センド ／ リターン</summary>出力先バスの手前から分岐。音源・素材で送信先バスに FX を挿入できます。<p><select id="auxBus"></select>量 % <input type="number" id="auxAmount" min="0" max="100" value="25"><button id="setAux">追加・更新</button></p><div id="auxRows"></div></details><button id="routeApply">経路を反映</button></fieldset>
 <div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
  <p><button id="applyFx" class="hot">設定を反映</button> <button id="removeFx">FX を解除</button></p>
+ <details id="modTools"><summary>マクロ・周期変調</summary>
+<p>トラックのマクロ <select id="macroName"></select> <input id="macroAmount" type="range" min="0" max="100"><output id="macroReadout"></output><button id="writeMacro">マクロ反映</button><button id="dropMacro">解除</button></p>
+<p>下のオートメーション欄で選んだレーンに周期変調を適用します。</p>
+<select id="modWave"><option value="sine">正弦</option><option value="triangle">三角</option><option value="square">矩形</option><option value="saw">ノコギリ</option><option value="random">ランダムホールド</option><option value="steps">ステップ</option><option value="draw">点列を補間</option></select>
+周期 <input id="modPeriod" size="7" value="1/4"> 深さ <input type="number" id="modDepth" min="0" max="100" value="40">% シード <input type="number" id="modSeed" min="0" max="4294967295" value="0">
+<p>点列 % <input id="modSteps" placeholder="空白区切り 0〜100"></p><button id="writeMod">周期変調を反映</button><button id="dropMod">変調解除</button></details>
  <hr><h3>オートメーション</h3><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
  <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> tick　
  値 <input type="number" id="autoValue"> <input type="range" id="autoKnob"><label><input id="writeKnob" type="checkbox">再生中にスライダー操作を記録</label>　
- <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option></select>
+ <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option><option>加速</option><option>減速</option><option>指数</option><option>ベジェ</option><option>対数尺度</option></select>
  <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>相対移動 tick <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details>`,
   );
   for (let i = 1; i <= 32; i++) $("busOut").add(new Option("バス " + i, i));
@@ -1118,6 +1124,8 @@ function fxPanel(lane = 0, relative = false) {
     replace(tr.fx.row, "");
     fxPanel();
   });
+
+  modulationPanel(lane);
   $("lane").selectedIndex = lane;
   $("lane").onchange = () =>
     fxPanel($("lane").selectedIndex, $("autoAnchor").value === "clip");
@@ -1709,4 +1717,90 @@ function transformPanel() {
   }
   click("commitTransform", () => apply(false));
   click("clearTransform", () => apply(true));
+}
+
+function modulationPanel(lane) {
+  const target = tr;
+  function save(existing, text, definition = []) {
+    if (tr !== target) return notice("編集中にトラックが変わりました");
+    if (
+      !edit((lines) => {
+        if (existing) patch(lines, existing.row, text);
+        else if (text) lines.splice(target.end, 0, "  " + text);
+        lines.push(...definition);
+      })
+    )
+      return;
+    fxPanel(lane);
+    $("modTools").open = true;
+  }
+  const select = $("macroName"),
+    knob = $("macroAmount");
+  for (const name of model.macros.keys()) select.add(new Option(name, name));
+  if (!model.macros.has("distance"))
+    select.add(new Option("距離感（新規）", "distance"));
+  const macro = () => target.macros?.find((m) => m.name === select.value);
+  knob.oninput = () => ($("macroReadout").textContent = knob.value + "%");
+  select.onchange = () => {
+    knob.value = (macro()?.value ?? 0) * 100;
+    knob.oninput();
+    $("dropMacro").disabled = !macro();
+  };
+  select.onchange();
+  click("dropMacro", () => save(macro(), ""));
+  click("writeMacro", () =>
+    save(
+      macro(),
+      "macro " + select.value + " " + +knob.value / 100,
+      model.macros.has(select.value)
+        ? []
+        : [
+            "macro distance {",
+            "  range 0..1",
+            "  map filter.cutoff 12000Hz..1500Hz",
+            "  map reverb.mix 10%..70%",
+            "  map channel.gain 0dB..-8dB",
+            "}",
+          ],
+    ),
+  );
+  const current = target.modulators?.find((m) => m.lane === lane);
+  $("dropMod").disabled = !current;
+  if (current) {
+    const d = current.control;
+    $("modWave").value = d.wave;
+    $("modDepth").value = Math.round(100 * d.depth);
+    $("modSeed").value = d.seed;
+    $("modSteps").value = d.steps.map((x) => Math.round(x * 100)).join(" ");
+    $("modPeriod").value =
+      model.lines
+        .slice(model.modulators.get(current.name).row + 1)
+        .map((x) => /^\s*period (\S+)/.exec(x))
+        .find(Boolean)?.[1] ?? "1/4";
+  }
+  click("dropMod", () => save(current, ""));
+  click("writeMod", () => {
+    const wave = $("modWave").value,
+      period = $("modPeriod").value,
+      steps = $("modSteps").value.trim();
+    if (
+      !/^\d+(?:\/\d+|bars?)$/.test(period) ||
+      (["steps", "draw"].includes(wave) && !/^\d+(?: +\d+)*$/.test(steps))
+    )
+      return notice("周期と点列を確認してください");
+    let n = 1;
+    while (model.modulators.has("motion_" + n)) n++;
+    const name = "motion_" + n;
+    save(current, "modulate " + lanes[lane] + " using " + name, [
+      "modulator " + name + " {",
+      "  period " + period,
+      "  depth " + $("modDepth").value + "%",
+      "  seed " + $("modSeed").value,
+      "  " +
+        (["steps", "draw"].includes(wave)
+          ? wave + " [" + steps + "]"
+          : "waveform " + wave),
+      "}",
+    ]);
+  });
 }
