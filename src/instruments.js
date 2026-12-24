@@ -656,7 +656,7 @@ function insertPanel(target, current, select) {
       const effects = rows.map(({ row, ...v }) => v);
       if (saveList("insertChains", [{ name, effects }, ...entries])) {
         $("indexSearch").value = name;
-        $("soundIndex").open = true;
+        document.querySelector('[data-sound="3"]')?.click();$("soundIndex").open = true;
         $("indexSearch").dispatchEvent(new Event("input"));
       }
     } catch (e) {

@@ -50,6 +50,8 @@ const { chromium } = require("playwright"),
     });
     assert.deepEqual(result, [true, 0.6, 1, 1, 32]);
     await p.click("#sound");
+await p.click('[data-sound="1"]')
+
     await p.click(".busPorts summary");
     await p.locator(".busPorts select").first().selectOption("bus:3");
     await p.locator(".busPorts select").nth(1).selectOption("pre");
@@ -61,7 +63,8 @@ const { chromium } = require("playwright"),
     await p.getByText("バイパス", { exact: true }).first().click();
     assert.match(await p.evaluate(() => src), /1 bus:3 pre 60 1 1/);
 
-    await p.click("#vstPorts summary");
+    await p.click('[data-sound="4"]')
+await p.click("#vstPorts summary");
     await p.check("#enablePorts");
     await p.selectOption("#midiPort", "1");
     await p.selectOption("#audioPort", "2");

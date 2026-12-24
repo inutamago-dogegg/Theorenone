@@ -55,7 +55,22 @@ function panel(title, body) {
   if (handle) d.prepend(handle);
   showPanel(d);
 }
+let soundPage = "0";
 function panelSections(root) {
+  const desk = root.querySelector(".soundDesk");
+  if (desk) {
+    const tabs = desk.querySelectorAll("[data-sound]");
+    const choose = (id) => {
+      soundPage = id;
+      for (const tab of tabs)
+        tab.setAttribute("aria-pressed", tab.dataset.sound === id);
+      for (const part of desk.querySelectorAll("[data-page]"))
+        part.hidden = !part.dataset.page.split(" ").includes(id);
+    };
+    for (const tab of tabs) tab.onclick = () => choose(tab.dataset.sound);
+    choose(soundPage);
+    return;
+  }
   const headings = [...root.querySelectorAll(":scope > h3")];
   if (headings.length < 2) return;
   const links = document.createElement("div");
@@ -194,7 +209,17 @@ function soundPanel() {
   panel(
     "音源・素材　/　" + tr.name,
     `
- <details id="soundIndex"><summary>ライブラリ横断検索・素材の解析</summary>
+ <div class="soundDesk">
+<div class="soundTabs"><button data-sound="0">楽器</button><button data-sound="1">FX</button><button data-sound="2">素材</button><button data-sound="3">音色管理</button><button data-sound="4">MIDI・入出力</button></div>
+<div data-page="0 1"><div class="pluginPick"><input aria-label="VST3 を検索" id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins" aria-label="VST3"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button></div></div>
+<div data-page="0"><button id="probe">楽器を読み込む</button> <button id="editorVst">音色を編集</button> <button id="freeze">フリーズ</button> <button id="resumeInstrument">フリーズを解除</button> <button id="unfreeze">内蔵音源に戻す</button>
+ 
+<p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div>
+ <details><summary>VST3 プリセット</summary><p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p></details>
+<details><summary>SoundFont 2</summary><select id="bankLibrary" aria-label="登録音源"><option value="">登録音源</option></select><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
+ </details></div>
+<div data-page="1"><p><input id="chainName" maxlength="80" placeholder="チェーン名"><button id="saveChain">チェーンを保存</button></p><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">チェーンを有効化</button><div id="insertList"></div><small>試奏時は挿入FXをバイパス</small><details><summary>素材に適用</summary><p><select id="fxSource"></select> <button id="fxRegion">処理</button></p></details></div>
+<div data-page="3"><details id="soundIndex"><summary>素材ライブラリ</summary>
  <label>フォルダー追加 <input id="indexFiles" type="file" webkitdirectory multiple></label>
  <small>先頭15秒を解析。測定値とタグは端末に保存。</small>
  <button id="indexAnalyze">解析を再開</button><button id="indexStop">解析・試聴停止</button><button id="indexClear">追加した索引とタグを解除</button><output id="indexReport"></output>
@@ -202,27 +227,24 @@ function soundPanel() {
  <select size="5" id="indexMatches" style="width:100%"></select><p id="indexInfo"></p>
  <input id="indexTags" maxlength="240" placeholder="タグ・評価"><button id="indexSave">タグ保存</button>
  <button id="indexListen">素材試聴</button><button id="indexUse">選択</button><button id="chainRemove">チェーン登録解除</button></details>
- <details id="voicePalette"><summary>音色の登録とフレーズ比較</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><small>試聴は30秒まで。音声ファイルとオートメーションは登録対象外。</small></details>
- <h3>SoundFont 2</h3><select id="bankLibrary" aria-label="登録音源"><option value="">登録音源</option></select><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SF2 レンダー</button>
- <p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
+ <details id="voicePalette"><summary>保存した音色</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><small>試聴は30秒まで。音声ファイルとオートメーションは登録対象外。</small></details>
+ <details id="sharedVoice"><summary>共有音色</summary>
+<input id="definitionName" placeholder="定義名" maxlength="64"><button id="storeDefinition">現在の状態を定義して参照</button>
+<select id="voiceDefinition"></select><button id="useDefinition">定義を参照</button>
+<small>個別に編集すると共有が解除されます。</small></details></div>
+<div data-page="4"><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> </p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>MIDI書き出しにも適用</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
+<p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes">このトラックからも受信</button>
+音声出力番号（0始まり）<input id="returnBus" type="number" min="0" max="63" value="1" style="width:60px"><button id="routeAudio">このトラックへ返す</button></p>
+<small>受信元の演奏も残ります。送信だけにする場合は元トラックの音量を0にします。フリーズ中は解除後に配線を変更できます。</small><div id="instrumentRoutes"></div></details><p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
 <p>tick <input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
 番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
 <p><label><input id="followProgram" type="checkbox">このトラックの内蔵音色をプログラム変更の楽器群に合わせる</label></p>
 <button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
-<h3>VST3 楽器</h3>
-<details id="sharedVoice"><summary>曲内で音色定義を共有</summary>
-<input id="definitionName" placeholder="定義名" maxlength="64"><button id="storeDefinition">現在の状態を定義して参照</button>
-<select id="voiceDefinition"></select><button id="useDefinition">定義を参照</button>
-<small>個別に編集すると共有が解除されます。</small></details><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> </p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>MIDI書き出しにも適用</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
-<p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes">このトラックからも受信</button>
-音声出力番号（0始まり）<input id="returnBus" type="number" min="0" max="63" value="1" style="width:60px"><button id="routeAudio">このトラックへ返す</button></p>
-<small>受信元の演奏も残ります。送信だけにする場合は元トラックの音量を0にします。フリーズ中は解除後に配線を変更できます。</small><div id="instrumentRoutes"></div></details><input id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button><button id="probe">読込</button> <button id="editorVst">音色を編集</button> <button id="freeze">トラックをレンダー</button> <button id="resumeInstrument">フリーズ解除・自動更新を有効化</button> <button id="unfreeze">内蔵音源に戻す</button>
- <p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセット読込</button> <button id="savePreset">プリセット保存</button></p><p><select id="fxSource"></select> <button id="fxRegion">選択した VST3 エフェクトで素材を処理</button></p><p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div><small>フリーズ中の変更は解除後に反映</small>
- <hr><h3>挿入 FX</h3><p><input id="chainName" maxlength="80" placeholder="チェーン名"><button id="saveChain">チェーンを保存</button></p><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">チェーンを有効化</button><div id="insertList"></div><small>試奏時は挿入FXをバイパス</small><h3>オーディオ素材</h3><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
- <p>配置 tick ／ 素材内開始 ／ 長さ ／ フェードイン ／ アウト（44.1 kHz サンプル）／ 逆再生（0・1）／ 音量 % ／ 長さ % ／ 音程（半音）</p>
- <div id="regions"></div>`,
+</div>
+<div data-page="2"><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
+ <div id="regions"></div></div></div>`,
   );
   const target = tr,
     base = src,
@@ -619,7 +641,7 @@ function soundPanel() {
             name === target.vst?.plugin,
           ),
         );
-      select.dispatchEvent(new Event("indexReady"));
+      if(!result.length)select.add(new Option("VST3 が見つかりません",""));select.dispatchEvent(new Event("indexReady"));
       const reset = select.parentNode?.querySelector("#retryPlugin");
       if (!reset) return;
       select.onchange = () => (reset.hidden = !blocked.includes(select.value));
@@ -803,13 +825,26 @@ function soundPanel() {
       "clip_gain",
       "stretch",
       "shift",
-    ].map((k) => {
+    ].map((k, i) => {
       let input = document.createElement("input");
       input.type = "number";
       input.value = +r[k];
       input.title = k;
       input.style.width = "100px";
-      div.append(input);
+      const label = document.createElement("label");
+      label.textContent = [
+        "配置 (tick)",
+        "開始 (sample)",
+        "長さ (sample)",
+        "フェードイン (sample)",
+        "フェードアウト (sample)",
+        "逆再生 (0/1)",
+        "音量 (%)",
+        "伸縮 (%)",
+        "音程 (半音)",
+      ][i];
+      label.append(input);
+      div.append(label);
       return input;
     });
     for (let title of ["反映", "削除"]) {

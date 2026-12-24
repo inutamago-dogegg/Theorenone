@@ -33,13 +33,16 @@ const { chromium } = require("playwright"),
           ])),
       );
       await p.click("#sound");
+await p.click('[data-sound="1"]')
+
       if (!i) {
         await p.fill("#chainName", "sample-chain");
         await p.click("#saveChain");
         await p.click("#indexUse");
         assert.equal(await p.evaluate(() => tr.inserts.length), 2);
       }
-      await p.click("#soundIndex summary");
+      await p.click('[data-sound="3"]')
+await p.click("#soundIndex summary");
       await p.setInputFiles("#indexFiles", dir);
       await p.waitForFunction(() =>
         $("indexReport").textContent.includes("2 / 2"),
