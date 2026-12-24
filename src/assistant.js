@@ -116,9 +116,9 @@ function mixProposal(t, values, reason) {
 function assistantUI() {
   const box = document.createElement("div");
   box.innerHTML =
-    "<h3>ミックス相談　/　" +
+    "<h3>編集の相談　/　" +
     tr.name +
-    '</h3><p>対象は選択トラックのミキサーです。音符と配置は固定します。</p><select id="engine"><option>数値指定（モデルなし）</option><option>ローカルモデル</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文と対象のミキサー数値だけをローカルの互換 API に送信します。</small></div><p><input id="prompt" style="width:65%" placeholder="音量を70、残響を20"></p><button id="explain">説明のみ</button> <button id="suggest">比較する</button> <button id="execute">現在の承認設定で実行</button><p id="answer"></p>';
+    '</h3><p>数値指定では選択した配置の移調、強さ、開始小節、内蔵音色とミックスを変更できます。ローカルモデルはミックスだけを提案します。</p><select id="engine"><option>数値指定（モデルなし）</option><option>ローカルモデル</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文と対象のミキサー数値だけをローカルの互換 API に送信します。</small></div><p><input id="prompt" style="width:65%" placeholder="音量を70、残響を20"></p><button id="explain">説明のみ</button> <button id="suggest">比較する</button> <button id="execute">現在の承認設定で実行</button><p id="answer"></p>';
   $("changes").before(box);
   $("engine").onchange = () =>
     ($("modelSettings").hidden = !$("engine").selectedIndex);
@@ -128,6 +128,7 @@ function assistantUI() {
       const base = revision,
         t = tr,
         mode = automatic,
+        epoch = approvalEpoch,
         d = $("studio"),
         button = $(action);
       try {
@@ -158,6 +159,8 @@ function assistantUI() {
         )
           throw Error("対象が変わりました。再実行してください");
         let changes = mixProposal(t, response.values, prompt);
+        if (!$("engine").selectedIndex)
+          changes.push(...directArrangement(t, p, prompt));
         lastExplanation =
           String(response.explanation ?? "") +
           " " +
@@ -171,6 +174,7 @@ function assistantUI() {
           return;
         const preview =
           action === "suggest" ||
+          epoch !== approvalEpoch ||
           !mode ||
           !automatic ||
           /比較|試聴/.test(prompt);
@@ -221,3 +225,42 @@ function protect(base, result) {
     throw Error(name + " の固定音符・時間に波及するため反映できません");
 }
 let protection = null;
+
+function directArrangement(track, place, prompt) {
+  const changes = [];
+  function line(row, text, purpose) {
+    const before = [model.lines[row]],
+      after = before.slice();
+    patch(after, 0, text);
+    if (before[0] !== after[0])
+      changes.push({ line: row + 1, before, after, purpose });
+  }
+  const voice = /音色(?:を|は)?\s*(Keys|Bass|Pad|Sine)/i.exec(prompt);
+  if (voice) {
+    if (track.vst || track.zones?.length)
+      throw Error("外部音源・サンプラーの設定を先に確認してください");
+    line(
+      track.instrument,
+      'instrument "' +
+        voices.find((x) => x.toLowerCase() === voice[1].toLowerCase()) +
+        '"',
+      "内蔵音色　" + voice[1],
+    );
+  }
+  const pitch = /移調(?:を|は)?\s*([+-]?\d+)/.exec(prompt);
+  const velocity = /強さ(?:を|は)?\s*(\d+)%?/.exec(prompt);
+  const bar = /開始小節(?:を|は)?\s*(\d+)/.exec(prompt);
+  if (pitch || velocity || bar) {
+    if (place.section || place.implicit)
+      throw Error("小節を指定した配置を選択してください");
+    const next = { ...place };
+    if (pitch) next.transpose = Number(pitch[1]);
+    if (velocity) next.velocity = Number(velocity[1]);
+    line(
+      place.row,
+      placeText(next, bar ? Number(bar[1]) : place.bar),
+      "配置 " + track.name + " / " + place.name + "　" + prompt,
+    );
+  }
+  return changes;
+}
