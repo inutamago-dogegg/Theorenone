@@ -740,6 +740,65 @@
       top: 108px;
       bottom: 30px;
     }
+
+    .dockMode {
+      display: none;
+    }
+    .splitDock .dockMode {
+      display: inline-block;
+    }
+    #dragHint {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      pointer-events: none;
+      padding: 10px;
+      background: var(--ink, #393936);
+      color: var(--surface, #fff);
+    }
+    .splitDock:is(
+        [data-dock-mode="panel"],
+        [data-dock-mode="source"],
+        [data-dock-mode="columns"]
+      ):has(#studio[open]):has(#editor[open]):not(:has(.floating))
+      dialog.docked:not(.wide) {
+      top: 108px !important;
+      bottom: 30px !important;
+    }
+    .splitDock[data-dock-mode="panel"]:has(#studio[open]):not(:has(.floating))
+      #editor,
+    .splitDock[data-dock-mode="source"]:has(#editor[open]):not(:has(.floating))
+      #studio {
+      display: none;
+    }
+    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
+        #editor[open]
+      ):not(:has(.floating))
+      #editor.docked:not(.wide) {
+      left: 0;
+      right: auto;
+    }
+    .splitDock.leftDock[data-dock-mode="columns"]:has(#studio[open]):has(
+        #editor[open]
+      ):not(:has(.floating))
+      #editor.docked:not(.wide) {
+      left: auto;
+      right: 0;
+    }
+    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
+        #editor[open]
+      ):not(:has(.floating))
+      :is(dialog.docked:not(.wide)) {
+      width: min(var(--dockWidth), 30vw);
+    }
+    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
+        #editor[open]
+      ):not(:has(.floating))
+      :is(section, .tools) {
+      margin-inline: min(var(--dockWidth), 30vw);
+    }
   </style>
   <header>
     <strong><i></i>Theorenone</strong>

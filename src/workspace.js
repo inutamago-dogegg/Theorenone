@@ -334,6 +334,28 @@ function showPanel(d) {
   external.className = "windowButton";
   external.onclick = () => separatePanel(d, external);
   bar.append(external);
+  const arrangement = document.createElement("select");
+  arrangement.className = "dockMode";
+  for (const [id, text] of [
+    ["stack", "上下"],
+    ["columns", "左右分割"],
+    ["panel", "タブ · 操作"],
+    ["source", "タブ · Code"],
+  ])
+    arrangement.add(new Option(text, id));
+  arrangement.value = document.body.dataset.dockMode || "stack";
+  arrangement.onchange = () => {
+    for (const dialog of [$("studio"), $("editor")]) {
+      collectPanel(dialog);
+      floatPanel(dialog, null);
+      dialog.classList.remove("wide");
+    }
+    document.body.dataset.dockMode = arrangement.value;
+    for (const menu of document.querySelectorAll(".dockMode"))
+      menu.value = arrangement.value;
+    saveLayout();
+  };
+  bar.append(arrangement);
   d.onpointerdown = () => {
     if (d.classList.contains("floating")) {
       document
@@ -362,7 +384,12 @@ function showPanel(d) {
     const rect = d.getBoundingClientRect();
     if (d.classList.contains("detached")) return;
     const before = document.body.style.cssText;
+    const indicator = document.createElement("output");
+    indicator.id = "dragHint";
+    document.body.append(indicator);
+    indicator.textContent = "ドラッグで調整　Esc で取消";
     cancelDockDrag = () => {
+      indicator.remove();
       bar.onpointermove = null;
       document.body.style.cssText = before;
       if (d.classList.contains("floating")) floatPanel(d, rect);
@@ -371,6 +398,11 @@ function showPanel(d) {
     };
     bar.onpointercancel = () => cancelDockDrag?.();
     bar.onpointermove = (ev) => {
+      indicator.textContent =
+        Math.round(ev.clientX) +
+        " × " +
+        Math.round(ev.clientY) +
+        " px　Esc で取消";
       if (d.classList.contains("floating")) {
         floatPanel(d, {
           left: rect.left + ev.clientX - e.clientX,
@@ -380,7 +412,12 @@ function showPanel(d) {
         });
         return;
       }
-      if (d.id === "editor" && document.body.classList.contains("splitDock")) {
+      if (
+        d.id === "editor" &&
+        document.body.classList.contains("splitDock") &&
+        (!document.body.dataset.dockMode ||
+          document.body.dataset.dockMode === "stack")
+      ) {
         document.body.style.setProperty(
           "--splitAt",
           clamp((ev.clientY / innerHeight) * 100, 35, 70) + "vh",
@@ -397,6 +434,7 @@ function showPanel(d) {
       );
     };
     bar.onpointerup = () => {
+      indicator.remove();
       cancelDockDrag = null;
       bar.onpointermove = null;
       saveLayout();
@@ -427,6 +465,7 @@ function showPanel(d) {
 }
 function saveLayout() {
   localStorage.layout = JSON.stringify({
+    dockMode: document.body.dataset.dockMode || "stack",
     floating: Object.fromEntries(
       Array.from(document.querySelectorAll("dialog.floating[open]"), (d) => [
         d.id,
@@ -513,6 +552,7 @@ function initWorkspace() {
   });
   click("resetLayout", () => {
     collectPanels();
+    document.body.dataset.dockMode = "stack";
     document.body.classList.remove("leftDock");
     for (const name of ["--dockWidth", "--splitAt"])
       document.body.style.removeProperty(name);
@@ -594,6 +634,7 @@ function openSplit() {
   saveLayout();
 }
 function restoreLayout(layout) {
+  document.body.dataset.dockMode = layout.dockMode || "stack";
   document.body.classList.toggle("leftDock", !!layout.left);
   document.body.style.setProperty("--dockWidth", layout.width || "360px");
   document.body.style.setProperty("--splitAt", layout.at || "55vh");
