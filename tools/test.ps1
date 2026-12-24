@@ -9,7 +9,7 @@ try {
     cargo clippy --locked -- -D warnings
     if ($LASTEXITCODE) { throw "Clippy failed" }
     $cases = @("model","editor","chord-edit","source-tools","control","freeze","routing","automation","modulation","inserts","ports","insert-ui","palette","sound-index","preview","metronome","bundle-state","monitor","regions","functions","recovery","media-recovery","commands","discovery","devices","exchange","preferences","overrides","rates","review","variants","selection","performance","definitions","time","approval","layout","dock-modes","board","popout","themes","contrast","perf")
-    if ($Plugins) { & ./tests/vst-bus.ps1; $cases += @("studio","integrity") }
+    if ($Plugins) { & ./tests/vst-bus.ps1; $cases += @("studio","integrity","separation") }
     if ($Fixtures) {
         $cases += @("fixtures","midi-controls","midi-reference","parts","sampler-play","timbre","reference-formats","soundfont","comparison","meters","musicxml","production")
         if ($Plugins) { $cases += @("instruments","latency") }
