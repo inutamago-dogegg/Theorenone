@@ -46,7 +46,8 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     await add(60);
 
     ctrlS();
-    assert.equal((await dialog("cancel")).toLowerCase(),"name=朝の曲.theo");
+    // 拡張子を隠すWindowsの設定では、名前だけが出る。
+    assert.match(await dialog("cancel"),/^name=朝の曲(\.theo)?$/);
     await until("!saving","取り消しが終わらない");
     assert.equal(await run("c.notes.length"),1);
     assert.equal(await run("activeFile"),null);
