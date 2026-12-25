@@ -19,3 +19,5 @@ Windows向けの作曲ソフト。Theoシリーズで最初に実装された製
 ## 試験
 
 試験にはWindows、起動中のアプリ、Edgeが必要。一部はFFmpegやVST3も使う。クラウドのLinux環境で動かなかった試験は、合格にせず未実施と書く。
+
+GitHub上の自動試験([test.yml](.github/workflows/test.yml))は、曲データ、Rust、Clippyだけを確かめる。画面、音声機器、VST3の試験は含まない。
