@@ -17,10 +17,17 @@ const { chromium } = require("playwright"),
       state = () =>
         page.evaluate(() => model.plan.notes.map((n) => [n.start, n.len]));
 
+    async function startComparison() {
+      assert.equal(await page.isVisible("#compare"),false);
+      await page.keyboard.press("Control+k");
+      await page.fill("#commandSearch","比較を開始");
+      await page.locator("#commandList").getByRole("button",{name:"比較を開始",exact:true}).click();
+      assert.match(await page.textContent("#compareState"),/比較中.*B/);
+    }
+
     assert.equal(await page.isVisible("#comparison"),false);
     assert.match(await page.textContent("#emptyPlayback"),/無音/);
-    await click("compare");
-    assert.match(await page.textContent("#compareState"),/比較中.*B/);
+    await startComparison();
     await page.evaluate(()=>update(src.replace("tempo 120","tempo 96").replace("bars 4","bars 24")));
     assert.match(await page.textContent("#b"),/96 BPM.*60秒/);
     await click("a");
@@ -39,7 +46,7 @@ const { chromium } = require("playwright"),
       [0, 240],
       [15360, 240],
     ]);
-    await click("compare");
+    await startComparison();
     await click("unlink");
     let box = await page.locator(".note").boundingBox();
     await page.mouse.move(box.x + box.width - 3, box.y + 8);
