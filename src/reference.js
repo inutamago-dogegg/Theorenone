@@ -923,7 +923,7 @@ function referencePanel(expanded = true) {
             "記録 " + r.source + " ／ " + r.text,
           );
           if (!changes.length) return notice("同じミックス設定です");
-          $("studio").close();
+          referencePanel(false);
           operate({
             method: "propose",
             base: revision,

@@ -1070,7 +1070,7 @@ function restoreLayout(layout) {
   dockSizes = layout.sizes || { [layout.name]: { width: layout.width } };
   document.body.style.setProperty("--splitAt", layout.at || "55vh");
   document.body.classList.toggle("mixView", !!layout.mix);
-  if (layout.name && !["Reference","AI","Compose","Sound"].includes(layout.name)) workspace(layout.name);
+  if (layout.name && !["Reference", "AI"].includes(layout.name)) workspace(layout.name);
   if (layout.bottom !== undefined)
     document.body.classList.toggle("bottomDock", !!layout.bottom);
   if (layout.split) openSplit();

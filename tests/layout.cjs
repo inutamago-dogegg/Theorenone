@@ -8,24 +8,49 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  p.on('pageerror',e=>errors.push(e.message))
  for(const [width,height] of [[1440,900],[1280,720]]){
   await p.setViewportSize({width,height})
-  for(const name of ["Compose","Reference","Sound","Mix","AI","Code","Arrange"]){
-   await p.click('[data-view="'+name+'"]')
-   if(["Compose","Reference","Sound","AI"].includes(name))await p.click("#dualCode")
-   const view=await p.evaluate(()=>{
-    const dialogs=[...document.querySelectorAll('dialog.docked[open]')].map(el=>el.getBoundingClientRect())
+  async function checkLayout(name,...panels){
+   const view=await p.evaluate(selectors=>{
+    const dialogs=[...document.querySelectorAll('dialog.docked[open]'),...selectors.map(s=>document.querySelector(s))].map(el=>el.getBoundingClientRect())
     const rect=$("workspace").getBoundingClientRect()
-    return [innerWidth,document.body.scrollWidth,rect.x>0&&rect.right<innerWidth,dialogs.every(d=>d.top>=0&&d.bottom<=innerHeight&&d.left>=0&&d.right<=innerWidth&&d.height>100),$("workspace").value,devicePixelRatio]
-   })
-   assert.deepEqual(view,[width,width,true,true,name,2])
+    return [innerWidth,document.body.scrollWidth,rect.x>0&&rect.right<innerWidth,dialogs.every(d=>d.top>=0&&d.bottom<=innerHeight&&d.left>=0&&d.right<=innerWidth&&d.width>0&&d.height>100),$("workspace").value,devicePixelRatio]
+   },panels)
+   assert.deepEqual(view,[width,width,true,true,name,2],name)
   }
+  for(const [button,name] of [["#harmony","Compose"],["#sound","Sound"]]){
+   await p.click(button)
+   await p.click("#dualCode")
+   assert(await p.isVisible(".splitDock #editor"))
+   assert(await p.isVisible(".splitDock #studio"))
+   await checkLayout(name)
+   await p.click('[data-view="Arrange"]')
+  }
+  await p.click('[data-view="Mix"]')
+  await checkLayout("Mix")
+  await p.click('[data-view="Arrange"]')
+  await checkLayout("Arrange")
+  await p.click("#code")
+  assert(await p.isVisible("#editor"))
+  await checkLayout("Code")
+  await p.click("#library")
+  assert(await p.isVisible("#refLane.expanded .refTabs"))
+  await checkLayout("Code","#refLane.expanded")
+  await p.click("#library")
+  await p.click("#control")
+  assert(await p.isVisible("#waveform"))
+  assert(await p.isVisible("#editor"))
+  assert(await p.locator("#prompt").evaluate(el=>el===document.activeElement))
+  await checkLayout("Code","#aiRail")
+  await p.click('[data-view="Arrange"]')
  }
- await p.click('[data-view="Sound"]')
+ await p.click("#sound")
  await p.click("#dualCode")
  await p.click("#studio .floatToggle")
  await p.waitForSelector("#studio.floating")
  const before=await p.locator("#studio").boundingBox()
  await p.reload()
  await p.waitForSelector("#studio.floating")
+ assert.equal(await p.getAttribute("#workspace","data-active"),"Sound")
+ assert(await p.isVisible(".splitDock #editor"))
  const after=await p.locator("#studio").boundingBox()
  assert(Math.abs(after.x-before.x)<2&&Math.abs(after.y-before.y)<2)
  await p.click("#studio .floatToggle")
