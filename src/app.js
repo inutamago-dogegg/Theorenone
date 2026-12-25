@@ -81,6 +81,7 @@ function update(next, record = true) {
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   noteGroup.clear();
   src = next;
+  markSong();
   if ($("editor").open && $("editor").classList.contains("docked")) {
     if ($("source").value === draftBase) {
       $("source").value = draftBase = next;
@@ -167,7 +168,7 @@ function finish(adopt) {
   showA = false;
   [past, future] = historyA;
   update(chosen);
-  msg(adopt ? "B を採用しました" : "A に戻しました");
+  msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
 }
 click("accept", () => finish(true));
 click("cancel", () => finish(false));
@@ -176,7 +177,7 @@ click("recovery", recoveryPanel);
 click("steps", stepPanel);
 click("structure", structurePanel);
 
-function setSong(text, name, mixAudio = null) {
+function setSong(text, name, mixAudio = null, file = null, key = file?.id || crypto.randomUUID()) {
   if (original !== null)
     return msg("比較案を採用または取り消してから別の曲を開いてください");
   try {
@@ -185,6 +186,13 @@ function setSong(text, name, mixAudio = null) {
     msg(e.message);
     return;
   }
+  const persisted = keepSongDraft();
+  clearDraft();
+  draftKey = key;
+  songIdentity++;
+  activeFile = file;
+  if ($("editor").open) $("source").value = draftBase = text;
+  past = []; future = [];
   stop();
   $("refLane").resetSong?.();
   requestDraft = "";
@@ -206,16 +214,19 @@ function setSong(text, name, mixAudio = null) {
   revision = crypto.randomUUID();
   ti = pi = tick = 0;
   selected = -1;
-  update(text);
   $("title").value = name;
+  update(text, false);
+  markSong();
   try {
     localStorage.title = name;
   } catch {
     msg("曲名を自動保存できません。ファイルに保存してください");
   }
+  if (!persisted) msg("保存容量が不足しています。下書きはこの画面を閉じるまで「最近の曲」に残ります");
+  return true;
 }
 click("fresh", () => setSong(blank, "Untitled"));
-click("open", () => $("file").click());
+click("open", () => loadSong());
 $("file").onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = "";
@@ -380,7 +391,153 @@ function download(data, ext, title = $("title").value) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-click("save", () => download(model.lines.join("\n"), ".theo"));
+let songIdentity = 0, activeFile = JSON.parse(localStorage.activeSong || "null"), saving = false;
+let draftKey = localStorage.songDraftKey || activeFile?.id || crypto.randomUUID();
+let temporaryDrafts;
+function songDrafts() {
+  if (temporaryDrafts) return temporaryDrafts;
+  const drafts = [], saved = JSON.parse(localStorage.songDrafts || "[]");
+  const migrate = saved.some(d => !d.key);
+  for (const d of saved) {
+    if (!d.key && !d.file && drafts.some(x => x.name === d.name && x.text === d.text && x.draft === d.draft)) continue;
+    d.key ??= d.file?.id || crypto.randomUUID();
+    if (!drafts.some(x => x.key === d.key)) drafts.push(d);
+  }
+  if (migrate) storeDrafts(drafts);
+  return drafts;
+}
+function storeDrafts(drafts) {
+  try {
+    localStorage.songDrafts = JSON.stringify(drafts);
+    temporaryDrafts = null;
+    return true;
+  } catch {
+    temporaryDrafts = drafts;
+    return false;
+  }
+}
+function keepSongDraft() {
+  const draft = $("editor").open ? $("source").value : localStorage.draft;
+  const base = $("editor").open ? draftBase : localStorage.base;
+  const pending = draft != null && draft !== src;
+  if (!songChanged() && !pending) return true;
+  const history = songDrafts(), name = $("title").value;
+  const old = history.find(d => d.key === draftKey);
+  if (old && old.name === name && old.text === src && old.draft === (pending ? draft : undefined))
+    return !temporaryDrafts;
+  const entry = {key:draftKey,name,text:src,file:activeFile,time:Date.now()};
+  if (pending) Object.assign(entry,{draft,base});
+  return storeDrafts([entry,...history.filter(d => d.key !== draftKey)]);
+}
+function removeSavedDraft(text, file) {
+  const history = songDrafts();
+  const remaining = history.filter(d => {
+    if (d.key !== draftKey && d.key !== file.id) return true;
+    return d.text !== text || (d.draft != null && d.draft !== text);
+  });
+  // An unfinished source can outlive the first save of an untitled song.
+  const pending = remaining.find(d => d.key === draftKey && (!d.file || d.file.id === file.id));
+  if (pending) {
+    pending.key = file.id;
+    pending.file = activeFile;
+  }
+  if (pending || remaining.length !== history.length) storeDrafts(remaining);
+  draftKey = file.id;
+}
+function songChanged() {
+  return activeFile ? activeFile.text !== src || activeFile.title !== $("title").value : src !== blank || $("title").value !== "Untitled";
+}
+function markSong() {
+  $("dirty").textContent = songChanged() ? "●" : "";
+  $("title").title = $("dirty").title = activeFile?.path || "未保存";
+  try { localStorage.songDraftKey = draftKey; } catch {}
+  try { localStorage.activeSong = JSON.stringify(activeFile); } catch { delete localStorage.activeSong; }
+}
+markSong();
+$("title").addEventListener("input", markSong);
+async function songRequest(action, meta, data = "") {
+  const response = await fetch("/songs/" + action, {method:"POST", headers:{"X-Theorenone":"1"},body:new Blob([JSON.stringify(meta), "\n", data])});
+  if (!response.ok) throw Error(await response.text());
+  if (action === "list") return response.json();
+  const blob = await response.blob(), head = new Uint8Array(await blob.slice(0,65536).arrayBuffer());
+  const split = head.indexOf(10);
+  if (split < 0) return [];
+  return [JSON.parse(await blob.slice(0,split).text()),blob.slice(split+1)];
+}
+async function loadSong(id) {
+  try {
+    const [file, body] = await songRequest("open",{id});
+    if (!file) return;
+    if (!/\.theo(pack)?$/i.test(file.name)) return openProjectFile(new File([body],file.name));
+    const archive = {}, packed = /\.theopack$/i.test(file.name);
+    const text = packed ? await unpack(body,archive) : await body.text();
+    const title = file.name.replace(/\.[^.]+$/, "");
+    if (setSong(text,title,archive.audio,{...file,title,text,packed,options:archive.options}) && file.warning) msg(file.warning);
+  } catch(e) { msg(e.message); }
+}
+async function saveSong(as, packOptions) {
+  if (saving) return;
+  saving = true;
+  const current = activeFile, base = model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
+  try {
+    const packed = !!packOptions || !!current?.packed;
+    const options = packOptions ?? current?.options;
+    const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed},
+      packed ? await pack(base,...(options || [])) : text);
+    if (!file || identity !== songIdentity) return;
+    activeFile = {...file,title,text,packed,options};
+    removeSavedDraft(text,file);
+    markSong();
+    if (file.warning) msg("保存しました。"+file.warning,"Warning");
+    else msg("保存しました");
+  } catch(e) {
+    if (identity === songIdentity && confirm("保存できません。"+e.message+"\n別名で保存しますか？")) setTimeout(()=>saveSong(true,packOptions));
+  } finally { saving = false; }
+}
+click("save",()=>saveSong(false));
+click("saveAs",()=>saveSong(true));
+const recentBox = $("recentList");
+$("closeRecent").onclick = () => recentBox.close();
+recentBox.onclick = e => {
+  if (e.target !== recentBox) return;
+  const r = recentBox.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+    recentBox.close();
+};
+click("recent", async () => {
+  const rows = document.createElement("div");
+  $("recentRows").replaceChildren(rows);
+  recentBox.showModal();
+  function item(name, date, fn, missing = false, path = "") {
+    const button = document.createElement("button");
+    button.disabled = missing;
+    for (const value of [name, missing ? "見つかりません" : new Date(date).toLocaleString(), path]) {
+      if (!value) continue;
+      const cell = document.createElement("span");
+      cell.textContent = value;
+      button.append(cell);
+    }
+    button.onclick = () => { recentBox.close(); fn(); };
+    rows.append(button);
+  }
+  for (const d of songDrafts()) {
+    item(d.name+"　下書き",d.time,()=>{
+      if (setSong(d.text,d.name,null,d.file,d.key) && d.draft != null) {
+        openSource();
+        draftBase = d.base;
+        $("source").value = d.draft;
+        $("source").oninput();
+        if (draftBase !== src) $("error").textContent = "下書き後に曲が変更されています";
+      }
+    });
+  }
+  try {
+    const list = await songRequest("list",{});
+    for (const f of list) item(f.name,f.time,()=>loadSong(f.id),f.missing,
+      list.some(x=>x.id!==f.id && x.name===f.name) ? f.path : "");
+    if (!rows.childElementCount) rows.textContent = "最近の曲はありません";
+  } catch(e) { rows.append(e.message); }
+});
 let draftBase;
 function openSource() {
   draftBase = localStorage.base ?? src;
@@ -389,6 +546,7 @@ function openSource() {
     draftBase === src
       ? ""
       : "下書き後に曲が変更されています。再読込してください";
+  $("restoreDraft").hidden = !localStorage.retiredDraft;
   showPanel($("editor"));
 }
 $("source").oninput = () => {
@@ -405,7 +563,26 @@ function clearDraft() {
   delete localStorage.draft;
   delete localStorage.base;
 }
+function keepSource() {
+  try {
+    localStorage.retiredDraft = JSON.stringify({text:$("source").value,base:draftBase});
+    $("restoreDraft").hidden = false;
+    return true;
+  } catch {
+    $("error").textContent = "退避できません。下書きはそのままです";
+    return false;
+  }
+}
+click("restoreDraft", () => {
+  const saved = JSON.parse(localStorage.retiredDraft || "null");
+  if (!saved || !keepSource()) return;
+  draftBase = saved.base;
+  $("source").value = saved.text;
+  $("source").oninput();
+  $("error").textContent = draftBase === src ? "" : "下書き後に曲が変更されています";
+});
 click("revert", () => {
+  if (!keepSource()) return;
   clearDraft();
   $("source").value = draftBase = src;
   $("error").textContent = "";
@@ -527,6 +704,7 @@ function displayPlayback() {
     active = !!state.side;
   document.body.classList.toggle("comparing", active);
   $("comparison").setAttribute("aria-hidden", String(!active));
+  if (!review) $("accept").textContent = "変更案を採用";
   $("compareState").textContent = active
     ? "比較中　" + state.side + (playing ? " を再生中" : " を選択")
     : "";
@@ -546,7 +724,7 @@ function displayPlayback() {
       const info =
         state.bpm + " BPM · " + Number(state.seconds.toFixed(2)) + "秒";
       $(id).textContent =
-        (id === "a" ? "A　変更前" : "B　変更後") + "　" + info;
+        (id === "a" ? "A　変更前" : "B　変更案") + "　" + info;
     }
   }
 }
@@ -1556,6 +1734,22 @@ function removeNote(n) {
   selected = -1;
   reviseNote(n, null);
 }
+function inputLength() {
+  const len = Number($("noteLength").value);
+  return Number.isSafeInteger(len) && len > 0 ? len : 960;
+}
+function rememberLength(len) {
+  const menu = $("noteLength");
+  menu.value = String(len);
+  if (!menu.value) {
+    menu.querySelector("[data-custom]")?.remove();
+    const option = new Option(len + " tick", len);
+    option.dataset.custom = "";
+    menu.add(option);
+    menu.value = String(len);
+  }
+}
+let cancelNoteDrag;
 function piano(ruler) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -1607,6 +1801,7 @@ function piano(ruler) {
         "<i></i></div>",
     )
     .join("");
+  g.classList.toggle("emptyClip", !c.notes.length);
   compareNotes(unit);
   $("listening").sync?.();
   g.oncontextmenu = (e) => e.preventDefault();
@@ -1627,7 +1822,7 @@ function piano(ruler) {
     let el = e.target.closest(".note");
     if (!el) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
-      let n = { start: Math.floor(x / unit / s) * s, pitch, len: s, vel: 96 };
+      let n = { start: Math.floor(x / unit / s) * s, pitch, len: inputLength(), vel: 96 };
       if (onlyHere || p.overrides) {
         if (writeOverrides([], null, [n])) preview(pitch);
         return;
@@ -1655,6 +1850,7 @@ function piano(ruler) {
     el.classList.add("sel");
     inspect();
     if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
+    const beforeDrag = src;
     let resize = e.target.tagName === "I",
       next = { ...n };
     el.setPointerCapture(e.pointerId);
@@ -1673,8 +1869,17 @@ function piano(ruler) {
       el.style.width = Math.max(4, next.len * unit) + "px";
       el.style.top = 25 + (127 - next.pitch) * 20 + "px";
     };
+    const release = () => {
+      el.onpointermove = el.onpointerup = el.onpointercancel = el.onlostpointercapture = null;
+      cancelNoteDrag = null;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    };
+    cancelNoteDrag = el.onpointercancel = el.onlostpointercapture = () => {
+      release();
+      draw();
+    };
     el.onpointerup = () => {
-      el.onpointermove = null;
+      release();
       if (
         n.start !== next.start ||
         n.len !== next.len ||
@@ -1688,14 +1893,27 @@ function piano(ruler) {
             len: x.len + next.len - n.len,
           }));
         else reviseNote(n, next);
+      if (resize && next.len !== n.len && src !== beforeDrag) rememberLength(next.len);
       preview(next.pitch, next.vel, null, next.cents);
     };
-    el.onpointercancel = draw;
+
   };
 }
 click("commands", commandPalette);
 document.onkeydown = (e) => {
+  if (e.key === "Escape" && cancelNoteDrag) {
+    e.preventDefault();
+    return cancelNoteDrag();
+  }
   if (e.isComposing || e.defaultPrevented || e.target.isContentEditable) return;
+  if (e.ctrlKey && e.code === "KeyS" && !e.altKey) {
+    const saveAction = shortcutTarget(e);
+    if (saveAction === "save" || saveAction === "saveAs") {
+      e.preventDefault();
+      $(saveAction).click();
+      return;
+    }
+  }
   if (
     document.querySelector("dialog[open]:not(.docked)") ||
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)

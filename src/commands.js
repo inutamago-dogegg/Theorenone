@@ -2,6 +2,7 @@ const defaultBindings = {
   play: "Space",
   undo: "Ctrl+KeyZ",
   redo: "Ctrl+KeyY",
+  saveAs: "Ctrl+Shift+KeyS",
   save: "Ctrl+KeyS",
   del: "Delete",
   commands: "Ctrl+KeyK",
@@ -10,6 +11,7 @@ const actionNames = {
   play: "再生・一時停止",
   undo: "取り消し",
   redo: "やり直し",
+  saveAs: "別名で保存",
   save: "曲を保存",
   del: "音符を削除",
   commands: "コマンド検索",
@@ -60,7 +62,7 @@ function commandPalette() {
     q = $("commandSearch"),
     list = $("commandList");
   const actions = [...document.querySelectorAll("button[id]")]
-    .filter((b) => !b.closest("dialog") && b.onclick)
+    .filter((b) => !b.closest("dialog:not(.docked)") && b.onclick)
     .map((b) => ({
       id: b.id,
       title: actionNames[b.id] || b.title || b.textContent,
@@ -86,8 +88,15 @@ function commandPalette() {
     const bindings = shortcuts(), query = q.value.toLowerCase();
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
-      const alias = id === "compare" ? "比較を開始" : "";
-      if (!reference && !alias.includes(query) && !(title + " " + id).toLowerCase().includes(query))
+      const alias = ({
+        compare:"比較を開始", b:"B 変更後", accept:"Bを採用", cancel:"Bを破棄",
+        refMoment:"3秒ループ", hearTrial:"変更後", hearOriginal:"元の音",
+        revert:"現在の版を再読込", validateDraft:"検証のみ", apply:"検証して反映",
+        renameSymbol:"参照も改名", extractDef:"共有定義に抽出", retryPlugin:"選択した音源の隔離解除",
+        storeDefinition:"現在の状態を定義して参照",useDefinition:"定義を参照",allOff:"全離鍵",
+        soundCandidate:"B 候補",soundOriginal:"A 現在"
+      })[id] || "";
+      if (!reference && !alias.toLowerCase().includes(query) && !(title + " " + id).toLowerCase().includes(query))
         continue;
       const row = document.createElement("p"),
         go = document.createElement("button"),

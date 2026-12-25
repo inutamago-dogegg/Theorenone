@@ -57,7 +57,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await p.waitForFunction(()=>$("listenStatus").textContent.includes("試聴中") && document.querySelector(".sounding"));
     assert.equal(await state(),one);
     await p.click("#hearOriginal");
-    await p.waitForFunction(()=>listeningRange?.name==="元の音");
+    await p.waitForFunction(()=>listeningRange?.name==="変更前");
     await p.click("#discardTrial");
     assert.equal(await state(),one);
     await p.click("#undo");
@@ -107,8 +107,10 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await p.waitForFunction(()=>$("metrics").textContent.includes("原音のみ"));
     await p.click("#listen");
     await p.waitForFunction(()=>!!audition);
+    if (!(await p.isVisible("#refMoment"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#refMoment");
     await p.waitForFunction(()=>audition?.loop);
+    if (!(await p.isVisible("#refBack"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#refBack");
     assert(!await p.evaluate(()=>!!audition));
     assert.equal(await state(),protectedScore);

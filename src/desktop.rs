@@ -15,6 +15,71 @@ thread_local! {
     static SAVES:RefCell<Vec<(ICoreWebView2DownloadStartingEventArgs,ICoreWebView2Deferral)>>=const { RefCell::new(Vec::new()) };
 }
 const SAVE: u32 = WM_APP + 1;
+pub fn documents() -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::Win32::UI::Shell::{FOLDERID_Documents, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    unsafe {
+        let raw = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None).ok()?;
+        let folder = std::ffi::OsString::from_wide(raw.as_wide());
+        CoTaskMemFree(Some(raw.0.cast()));
+        Some(folder.into())
+    }
+}
+pub fn song_path(dir: &std::path::Path, name: Option<&str>) -> Option<std::path::PathBuf> {
+    let folder = HSTRING::from(dir.as_os_str());
+    let mut buf = [0u16; 32768];
+    for (v, ch) in buf
+        .iter_mut()
+        .take(32767)
+        .zip(name.unwrap_or_default().encode_utf16())
+    {
+        *v = ch;
+    }
+    unsafe {
+        let filter = if let Some(name) = name {
+            if name.ends_with(".theopack") {
+                w!("Theorenone (*.theopack)\0*.theopack\0")
+            } else {
+                w!("Theorenone (*.theo)\0*.theo\0")
+            }
+        } else {
+            w!(
+                "Theorenone (*.theo, *.theopack)\0*.theo;*.theopack\0楽曲 (*.theo)\0*.theo\0素材付き (*.theopack)\0*.theopack\0すべてのファイル\0*.*\0"
+            )
+        };
+        let mut dialog = OPENFILENAMEW {
+            lpstrFilter: filter,
+            nFilterIndex: 1,
+            lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+            hwndOwner: FindWindowW(w!("Theorenone.Workspace"), None).unwrap_or_default(),
+            lpstrInitialDir: PCWSTR(folder.as_ptr()),
+            lpstrFile: PWSTR(buf.as_mut_ptr()),
+            nMaxFile: buf.len() as u32,
+            lpstrDefExt: if name.is_some_and(|s| s.ends_with(".theopack")) {
+                w!("theopack")
+            } else {
+                w!("theo")
+            },
+            Flags: OFN_PATHMUSTEXIST
+                | OFN_NOCHANGEDIR
+                | OFN_EXPLORER
+                | if name.is_some() {
+                    OFN_OVERWRITEPROMPT
+                } else {
+                    OFN_FILEMUSTEXIST
+                },
+            ..Default::default()
+        };
+        let ok = if name.is_some() {
+            GetSaveFileNameW(&mut dialog)
+        } else {
+            GetOpenFileNameW(&mut dialog)
+        };
+        ok.as_bool().then(|| {
+            String::from_utf16_lossy(&buf[..buf.iter().position(|x| *x == 0).unwrap()]).into()
+        })
+    }
+}
 pub fn alert(text: &str) {
     unsafe {
         MessageBoxW(

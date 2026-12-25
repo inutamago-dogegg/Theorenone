@@ -30,7 +30,7 @@ const assert = require("node:assert/strict");
     await p.press("#listenSlider","ArrowRight");
     assert(await p.isVisible("#listenActions"));
     assert.equal(await p.textContent("#hearOriginal"),"変更前");
-    assert.equal(await p.textContent("#hearTrial"),"変更後");
+    assert.equal(await p.textContent("#hearTrial"),"変更案");
     assert.equal(await p.evaluate(()=>src),placed);
     await p.click("#discardTrial");
     assert.equal(await p.evaluate(()=>src),placed);

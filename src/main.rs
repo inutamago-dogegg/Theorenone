@@ -638,7 +638,11 @@ impl Plan {
     }
 }
 
+mod songs;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if let Some(action) = path.strip_prefix("/songs/") {
+        return songs::handle(action, data).map_err(|e| e.to_string());
+    }
     if let Some(action) = path.strip_prefix("/separate/") {
         return separate::handle(action, data);
     }
@@ -801,7 +805,7 @@ fn serve(server: Server, host: &'static str) {
                         continue;
                     }
                     let path = req.url().to_owned();
-                    if path.starts_with("/control/")
+                    if (path.starts_with("/control/") || path.starts_with("/songs/"))
                         && (!req
                             .headers()
                             .iter()
@@ -819,7 +823,7 @@ fn serve(server: Server, host: &'static str) {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
                         }
                         _ => {
-                            if (path.starts_with("/separate/")
+                            if (path.starts_with("/songs/") || path.starts_with("/separate/")
                                 || path.starts_with("/native/")
                                 || path.starts_with("/sf2")
                                 || path.starts_with("/voice-state")
@@ -835,7 +839,7 @@ fn serve(server: Server, host: &'static str) {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path.starts_with("/separate/start/")
+                            let limit = if path.starts_with("/songs/") || path.starts_with("/separate/start/")
                                 || path == "/native/open"
                                 || path == "/sf2"
                             {
