@@ -83,9 +83,10 @@ function commandPalette() {
     });
   function drawList() {
     list.replaceChildren();
-    const bindings = shortcuts();
+    const bindings = shortcuts(), query = q.value.toLowerCase();
     for (const { title, id, run, disabled } of actions) {
-      if (!(title + " " + id).toLowerCase().includes(q.value.toLowerCase()))
+      const reference = query === "reference" && id === "panel.ライブラリ";
+      if (!reference && !(title + " " + id).toLowerCase().includes(query))
         continue;
       const row = document.createElement("p"),
         go = document.createElement("button"),
@@ -129,7 +130,8 @@ function commandPalette() {
         };
       };
       row.append(go, bind);
-      list.append(row);
+      if (reference) list.prepend(row);
+      else list.append(row);
     }
   }
   q.value = "";

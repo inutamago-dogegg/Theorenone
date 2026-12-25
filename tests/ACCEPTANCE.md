@@ -17,6 +17,8 @@
 |R11 交換・復旧|bounce.js、exchange.js、musicxml.js、recovery.js、devices.js|rates、exchange、musicxml、recovery、devices。出力レートと内部レンダーのレートを区別する。機器切断試験は模擬機器を使用|
 |R12 画面|workspace.js、commands.js、reference.js、review.js|commands、layout、dock-modes、popout で参考曲の展開、AI入力、楽曲設計と音源のドック、ソース併用、浮動・別窓、配置復元、ログ検索を検査。[画面再編後の回帰試験](VALIDATION.md#画面再編後の回帰試験)のうち、上記4本と preferences、inserts、review、variants、editor は2026-12-25 に Windows の Edge で合格。board は11パネルの同時表示、折りたたみ復元、Code 併用。関連試験は perf、unity/export|
 
+R12 の追加確認は [参考曲の検索](VALIDATION.md#参考曲の検索) に記載。
+
 ## 受け入れ例を再確認する順序
 
 |ID|試験と目視確認|
