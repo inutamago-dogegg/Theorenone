@@ -1,6 +1,6 @@
 # Theorenone
 
-Windows 向けの手入力式シーケンサー。空の曲からトラックを重ね、クリップを配置して、ステレオ WAV と MIDI を書き出せます。
+Windows・Mac・Linux 向けの手入力式シーケンサー。空の曲からトラックを重ね、クリップを配置して、ステレオ WAV と MIDI を書き出せます。
 
 再生バーの「拍」でメトロノームを切り替えます。拍子変更とテンポ変更に追従し、小節の先頭を強く鳴らします。Soundで生成したクリック音はアプリでの試聴専用で、WAVやステムには入りません。
 
@@ -82,7 +82,17 @@ MIDI は SMF 0・1 の入出力と形式2のシーケンス選択読込に対応
 - 「プロジェクト・復旧」で名前付き復旧点を保存できます。自動履歴とは別に同じアプリで保持します。復旧モードは再生と音声出力に反映され、ソースは変わりません。依存素材の確認後に不足ファイルを差し替えられます。
 - CLI と MCP の export は inspect が返す revision を base に指定します。stem は全体が −1、全トラックが −2、個別トラックが0始まり、バス番号 n が −2−n です。game を true にするとゲーム用ZIPを出力します。intro は開始前の素材を同梱し、master は全曲WAV・確認用MP3を追加します（48 kHz以下、FFmpeg必須）。ZIPは合計400 MB以内です。from と to は rate（既定44100）に対応するサンプル番号で、終端を含みません。formats は拡張子の配列、dry と tail は真偽値です。ダウンロード先はブラウザー設定に従います。export_status で進行状況を取得し、export_cancel に id と base を渡すと処理の区切りで中止します。
 
-## Windows 配布版
+## 配布版
+
+`Cargo.toml` の `version` を上げてmainに入れると、GitHubがWindows・Mac・Linuxの配布版を作り、Releasesに出します。番号の付け方は、1.0.0までは次のとおりです。
+
+- 直しだけのときは末尾を上げる(0.1.0 → 0.1.1)
+- 機能を足したときや操作が変わったときは真ん中を上げる(0.1.1 → 0.2.0)
+- 1.0.0は、正式版と呼べるとどぐえぐさんが認めたときに付ける
+
+MacとLinuxの窓は `src/desktop_unix.rs`、Windowsの窓は `src/desktop.rs` です。MacとLinuxでは、VST3、Windowsの直接出力、波形分離はまだ使えません。素材と保存領域はMacが `~/Library/Application Support/Theorenone`、Linuxが `~/.local/share/Theorenone` です。Linuxでのビルドには `libwebkit2gtk-4.1-dev` が必要です。`cargo build --release --locked` の後、`tools/package.sh` で手元でも作れます。
+
+### Windows
 
 通常の更新は同じreleaseフォルダーに上書きします。配布が必要な場合のみ tools/package.ps1 を実行してください。target/Theorenone-win-x64.zip の1ファイルを更新し、版番号は中のrevision.txtに記録します。
 

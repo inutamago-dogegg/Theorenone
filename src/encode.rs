@@ -11,7 +11,7 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
         "aac" | "m4a" => "aac",
         _ => return Err("未対応の形式です".into()),
     };
-    let mut child = crate::worker_command("ffmpeg.exe")
+    let mut child = crate::worker_command(crate::FFMPEG)
         .args([
             "-v",
             "error",
