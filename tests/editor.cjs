@@ -17,16 +17,54 @@ const { chromium } = require("playwright"),
       state = () =>
         page.evaluate(() => model.plan.notes.map((n) => [n.start, n.len]));
 
-    async function startComparison() {
+    const label = "今の曲を残して聴き比べる";
+    const result = page.locator("#commandList").getByRole("button",{name:label,exact:true});
+    async function startComparison(query = label) {
       assert.equal(await page.isVisible("#compare"),false);
       await page.keyboard.press("Control+k");
-      await page.fill("#commandSearch","比較を開始");
-      await page.locator("#commandList").getByRole("button",{name:"比較を開始",exact:true}).click();
+      await page.fill("#commandSearch",query);
+      await result.click();
       assert.match(await page.textContent("#compareState"),/比較中.*B/);
     }
 
     assert.equal(await page.isVisible("#comparison"),false);
     assert.match(await page.textContent("#emptyPlayback"),/無音/);
+    const tools = page.locator('[data-view="All"]');
+    const boardStart = page.locator("#boardTrack + #resetBoard + #boardCompare");
+    const score = () => page.evaluate(() => model.lines.join("\n"));
+    const before = await score();
+    await tools.click();
+    assert.equal(await boardStart.textContent(),label);
+    await boardStart.click();
+    assert.equal(await page.isVisible("#studio"),false);
+    assert(await page.isVisible("#comparison"));
+    assert.equal(await page.getAttribute("#b","aria-pressed"),"true");
+    await page.fill("#tempo","96");
+    await page.press("#tempo","Tab");
+    assert.equal(await score(),before.replace("tempo 120","tempo 96"));
+    await click("a");
+    assert.equal(await score(),before);
+    await click("b");
+    assert.equal(await page.inputValue("#tempo"),"96");
+
+    await tools.click();
+    assert(await boardStart.isDisabled());
+    await click("commands");
+    await page.fill("#commandSearch","比較を開始");
+    assert(await result.isDisabled());
+    await page.keyboard.press("Escape");
+    await click("cancel");
+    assert.equal(await score(),before);
+    assert(await boardStart.isVisible());
+    assert(await boardStart.isEnabled());
+    await startComparison("比較を開始");
+    assert(await boardStart.isVisible());
+    assert(await boardStart.isDisabled());
+    await click("cancel");
+    assert(await boardStart.isEnabled());
+    await tools.click();
+    assert.equal(await page.isVisible("#studio"),false);
+
     await startComparison();
     await page.evaluate(()=>update(src.replace("tempo 120","tempo 96").replace("bars 4","bars 24")));
     assert.match(await page.textContent("#b"),/96 BPM.*60秒/);
