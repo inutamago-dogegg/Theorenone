@@ -245,16 +245,24 @@ async function referenceScore(harmony, beats, bank, picks, stillCurrent) {
   parse(source);
   return source;
 }
-function referencePanel() {
-  panel(
-    "ライブラリ　/　参考区間と試聴",
+function referencePanel(expanded = true) {
+  const lane = $("refLane");
+  lane.classList.toggle("expanded", expanded);
+  if ($("referenceDesk")) {
+    if (expanded && $("studio").matches("[open]:not(.docked)")) $("studio").close();
+    $("library").textContent = expanded ? "閉じる" : "詳細";
+    $("library").setAttribute("aria-expanded", expanded);
+    lane.alignWave?.();
+    return;
+  }
+  lane.innerHTML =
     `
 <div id="referenceDesk">
-<div class="refSource"><label class="refOpen">＋ 音源を開く<input id="refFile" type="file" accept="audio/*"></label><select id="refList" aria-label="登録した参考曲"></select><button id="refManage" aria-expanded="false" title="検索と登録解除">管理</button></div>
+<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" aria-label="保存済みの参考曲"></select><button id="refManage" aria-expanded="false" title="検索と登録解除">管理</button><button id="library" aria-expanded="false">詳細</button></div>
 <div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">類似順</button><button id="deleteRef">登録解除</button></div>
 <div class="refPlayer">
-<div class="refReadout"><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
-<div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで区間選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div>
+<div class="refReadout"><button id="refMoment" title="今の2秒前から1秒後まで原速で繰り返す">3秒ループ</button><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
+<div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで区間選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
 <button id="listen" title="再生" aria-label="再生" disabled></button><button id="stopRef" title="停止" aria-label="停止"></button><button id="refLoop" title="区間リピート" aria-label="区間リピート" aria-pressed="false"></button><button id="monoRef" title="モノラル" aria-pressed="false">Mono</button>
@@ -294,15 +302,14 @@ function referencePanel() {
  <div id="memory" class="refPage" hidden>
  <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
  <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
- <div id="recommendations"></div><div id="prefs"></div></div></div>`,
-  );
+ <div id="recommendations"></div><div id="prefs"></div></div></div>`;
+  click("library", () => referencePanel(!lane.classList.contains("expanded")));
   let buffer = null,
     key = null,
     fileName = "",
     serial = 0,
     analysis = null;
-  const dialog = $("studio"),
-    canvas = $("waveform"),
+  const canvas = $("waveform"),
     g = canvas.getContext("2d");
   let comparison,
     compareTicket = 0;
@@ -399,6 +406,7 @@ function referencePanel() {
     if (live) animation = requestAnimationFrame(clockRef);
   }
   function idle() {
+    lane.classList.remove("listening");
     cancelAnimationFrame(animation);
     live = null;
     cursor = Number($("refStart")?.value) || 0;
@@ -409,11 +417,17 @@ function referencePanel() {
   }
   idle();
   function playFrom(at) {
+    const switchFromSong = playing;
+    if (playing) stop();
     const [left, right] = range(),
       a = left / 44100,
       b = right / 44100;
     stopSample();
     unlock();
+    if (switchFromSong && anchorRange) {
+      const ratio = (tick-anchorRange.start)/(anchorRange.stop-anchorRange.start);
+      at = a + ratio*(b-a);
+    }
     cursor = at >= a && at < b ? at : a;
     const node = ctx.createBufferSource();
     audition = node;
@@ -425,6 +439,7 @@ function referencePanel() {
       node.connect(m).connect(monitor());
     } else node.connect(monitor());
     live = { a, b };
+    lane.classList.add("listening");
     node.loop = repeating;
     node.loopStart = a;
     node.loopEnd = b;
@@ -483,8 +498,42 @@ function referencePanel() {
   for (const tab of tabs) tab.onclick = () => page(tab.dataset.ref);
   desk.querySelector(".refTabs").after($("memory"));
   page("rhythm");
+  const previousRanges = [];
+  function rememberRange() {
+    previousRanges.push({bounds:range(),cursor:position(),anchorRange,repeating});
+    if (previousRanges.length>32) previousRanges.shift();
+    $("refBack").hidden=false;
+  }
+  run("refMoment",()=>{
+    const [a,b]=range();
+    const center=Math.round(position()*44100);
+    rememberRange();
+    stopSample();
+    $("refEnd").dispatchEvent(new Event("change"));
+    const first=Math.max(a,center-88200),last=Math.min(b,center+44100);
+    setBounds(first,last);
+    repeating=true;
+    $("refLoop").setAttribute("aria-pressed","true");
+    $("analyze").click();
+    playFrom(first/44100);
+  });
+  click("refBack",()=>{
+    const previous=previousRanges.pop();
+    if(!previous) return;
+    stopSample();
+    $("refEnd").dispatchEvent(new Event("change"));
+    setBounds(...previous.bounds);
+    repeating=previous.repeating;
+    $("refLoop").setAttribute("aria-pressed",repeating);
+    anchorRange=previous.anchorRange;
+    alignWave();
+    relocate(previous.cursor);
+    $("refBack").hidden=!previousRanges.length;
+    $("analyze").click();
+  });
   $("refFull").onclick = () => {
     if (buffer) {
+      try {rememberRange();} catch {}
       stopSample();
       setBounds(0, buffer.length);
       $("refEnd").dispatchEvent(new Event("change"));
@@ -546,13 +595,44 @@ function referencePanel() {
     task?.abort();
     gainNode?.disconnect();
   };
-  dialog.addEventListener(
-    "close",
-    () => {
-      if (!dialog.open && canvas === $("waveform")) canvas.cleanup();
-    },
-    { once: true },
-  );
+  canvas.stopReference = stopSample;
+  // Pin the two boundaries in the time ruler. Audio keeps its native speed.
+  let anchorRange = null;
+  function alignWave() {
+    const pinned = anchorRange && !lane.classList.contains("expanded");
+    const wave = canvas.parentElement;
+    wave.style.width = pinned ? (anchorRange.stop-anchorRange.start)*barWidth/model.bar+"px" : "";
+    wave.style.left = pinned ? (anchorRange.start*barWidth/model.bar-$("timeline").scrollLeft)+"px" : "";
+    $("pinReference").setAttribute("aria-pressed", String(!!anchorRange));
+    $("pinReference").textContent = anchorRange ? "固定を解除" : "クリップに固定";
+    $("pinReference").title = anchorRange
+      ? "自曲 " + model.grid.number(anchorRange.start) + " 小節からの表示に対応。再生速度は原速"
+      : "参考曲の波形を選択クリップの幅に合わせて表示（原速）";
+  }
+  lane.alignWave = alignWave;
+  lane.resetSong = () => {
+    stopSample();
+    anchorRange = null;
+    alignWave();
+  };
+  $("timeline").addEventListener("scroll", alignWave);
+  click("pinReference", () => {
+    anchorRange = anchorRange ? null : {start:p.start, stop:p.stop};
+    alignWave();
+    if (anchorRange) $("timeline").scrollLeft = anchorRange.start*barWidth/model.bar;
+  });
+  canvas.pauseReference = () => {
+    if (!audition) return;
+    const at = position();
+    if (live && anchorRange) {
+      const ratio = (at-live.a)/(live.b-live.a);
+      tick = clamp(Math.round(anchorRange.start + ratio*(anchorRange.stop-anchorRange.start)),0,model.plan.end);
+    }
+    stopSample();
+    relocate(at);
+  };
+  alignWave();
+
   let estimates = {},
     corrections = {},
     task,
@@ -605,7 +685,8 @@ function referencePanel() {
   click("twiceTempo", () => setTempo(+$("refTempo").value * 2));
   let down;
   canvas.onpointerdown = (e) => {
-    if (!analysis) return;
+    if (!buffer) return;
+    try { range(); } catch (e) { return notice(e.message); }
     down = e.clientX;
     canvas.setPointerCapture(e.pointerId);
   };
@@ -624,7 +705,7 @@ function referencePanel() {
   };
   canvas.onpointerup = async (e) => {
     $("refSelection").hidden = true;
-    if (down == null || !analysis) return;
+    if (down == null || !buffer) return;
     const rect = canvas.getBoundingClientRect(),
       [a, b] = range();
     const frame = (x) =>
@@ -634,6 +715,7 @@ function referencePanel() {
       drag = Math.abs(e.clientX - down) > 4;
     down = null;
     if (drag && Math.abs(x - y) > 441) {
+      rememberRange();
       $("refEnd").dispatchEvent(new Event("change"));
       stopSample();
       estimates = {};
@@ -713,7 +795,7 @@ function referencePanel() {
   };
   function list(distance) {
     let query = $("searchRef").value.toLowerCase();
-    $("refList").replaceChildren(new Option("登録した参考曲", ""));
+    $("refList").replaceChildren(new Option("保存済みの参考曲", ""));
     const shelf = $("refShelf");
     shelf.replaceChildren();
     let refs = getList("references");
@@ -967,7 +1049,23 @@ function referencePanel() {
     $("pref").value = "";
     prefs();
   });
+  function drawRaw(a,b) {
+    const samples=buffer.getChannelData(0);
+    g.clearRect(0,0,canvas.width,canvas.height);
+    g.fillStyle="#68d9c7";
+    for (let i=0;i<canvas.width;i++) {
+      const start=Math.floor(a+i*(b-a)/canvas.width);
+      const end=Math.ceil(a+(i+1)*(b-a)/canvas.width);
+      let peak=0;
+      for(let k=start;k<end;k+=Math.max(1,Math.floor((end-start)/64)))
+        peak=Math.max(peak,Math.abs(samples[k]));
+      g.fillRect(i,80-peak*76,1,Math.max(1,152*peak));
+    }
+  }
   function setBounds(a, b) {
+    drawRaw(a,b);
+    anchorRange = null;
+    alignWave();
     for (const [id, frame] of [
       ["refStart", a],
       ["refEnd", b],
@@ -1008,6 +1106,7 @@ function referencePanel() {
     let [a, b] = range(),
       job = ++serial;
     analysis = null;
+    drawRaw(a,b);
     $("metrics").textContent = "解析中…";
     $("abortAnalysis").hidden = false;
     $("analyze").hidden = true;
@@ -1025,8 +1124,10 @@ function referencePanel() {
       );
     } catch (e) {
       if (serial === job && canvas === $("waveform")) {
-        $("metrics").textContent = e.message;
-        throw e;
+        drawRaw(a,b);
+        $("metrics").textContent = "原音のみ ・ 推定を利用できません　"+e.message;
+        notice($("metrics").textContent);
+        return;
       }
       return;
     } finally {
@@ -1099,6 +1200,12 @@ function referencePanel() {
     estimates = ref?.estimates ?? {};
     $("analysisMode").value = ref?.method ?? "energy";
     corrections = {};
+    if (previousRanges.length) {
+      repeating=previousRanges[0].repeating;
+      $("refLoop").setAttribute("aria-pressed",repeating);
+    }
+    previousRanges.length=0;
+    $("refBack").hidden=true;
     buffer = audio;
     partMemory.restore(buffer, ref?.parts);
     key = ref?.key;
@@ -1107,7 +1214,7 @@ function referencePanel() {
     if (!ref) $("refList").value = "";
     $("impression").value = ref?.impression ?? "";
     desk.classList.add("loaded");
-    $("refTrack").textContent = fileName;
+    $("refTrack").textContent = "原音　"+fileName;
     $("refTrack").title = fileName;
     $("refHint").hidden = true;
     $("listen").disabled = false;
@@ -1161,6 +1268,8 @@ function referencePanel() {
   };
   for (let id of ["refStart", "refEnd"])
     $(id).onchange = () => {
+      anchorRange = null;
+      alignWave();
       stopSample();
       analysis = null;
       serial++;
@@ -1446,7 +1555,7 @@ function referencePanel() {
             origin === analysis &&
             canvas === $("waveform") &&
             signature === settings() &&
-            dialog.open;
+            lane.isConnected;
         if (
           !cachedBand ||
           cachedBand.origin !== origin ||
@@ -1526,13 +1635,13 @@ function referencePanel() {
     while (model.progressions.some((g) => g.name === "reference" + i)) i++;
     const name = "reference" + i;
     if (edit((l) => l.push("chords " + name + " {", "  " + text, "}")))
-      notice(name + " を追加しました。和声画面で参照できます");
+      notice(name + " を追加しました。楽曲設計のコード進行で参照できます");
   });
   run("bringTempo", () => {
     if (!$("refTempo").value) throw Error("BPMを入力してください");
     $("tempo").value = $("refTempo").value;
     $("tempo").onchange();
-    dialog.close();
+    referencePanel(false);
   });
   run("zones", samplerPanel);
   for (let id of ["bringSample", "bringAudio"])
@@ -1575,7 +1684,7 @@ function referencePanel() {
         if (id === "bringSample") {
           samplerPanel();
           if ($("studio").classList.contains("board")) revealTile("サンプラー");
-        } else dialog.close();
+        } else referencePanel(false);
       } else notice($("status").textContent);
     });
 }
@@ -1664,7 +1773,7 @@ function setupParts(getAudio, range, run, stopSample, monitor) {
   }
   for (const id of ["refStart", "refEnd", "refFile", "refList", "partMethod"])
     $(id).addEventListener("change", reset);
-  $("studio").addEventListener("close", reset, { once: true });
+
   run("cancelParts", reset);
   run("silencePart", stopSample);
   function active() {
@@ -2072,7 +2181,7 @@ function midiReference(run, stopSample, monitor) {
     const audio = await ctx.decodeAudioData(
       await request("audio/" + lo + "/" + stopAt, plan),
     );
-    if (version !== id || !picker.isConnected || !$("studio").open) return;
+    if (version !== id || !picker.isConnected) return;
     audition = ctx.createBufferSource();
     audition.buffer = audio;
     audition.connect(monitor());

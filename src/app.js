@@ -10,7 +10,7 @@ let src = restoreScore(),
   p,
   c,
   selected = -1;
-let barWidth = 90,
+let trackWidth = 275, barWidth = 90,
   followUntil = 0;
 let past = [],
   future = [],
@@ -95,6 +95,7 @@ function update(next, record = true) {
   tick = Math.min(tick, model.plan.end);
   persist();
   draw();
+  $("designRows")?.refreshDesign?.();
   refresh();
   return true;
 }
@@ -162,10 +163,10 @@ function finish(adopt) {
   src = original;
   original = null;
   review = null;
+  $("aiRail").classList.remove("reviewWide");
   showA = false;
   [past, future] = historyA;
   update(chosen);
-  if ($("studio").open && $("changes")) controlPanel();
   msg(adopt ? "B を採用しました" : "A に戻しました");
 }
 click("accept", () => finish(true));
@@ -185,6 +186,12 @@ function setSong(text, name, mixAudio = null) {
     return;
   }
   stop();
+  $("refLane").resetSong?.();
+  requestDraft = "";
+  assistantHistory.length = 0;
+  $("inspect").removeAttribute("data-target");
+  $("aiContent").replaceChildren();
+  delete $("aiContent").dataset.target;
   packageAudio = mixAudio;
   token = null;
   enabledStates.clear();
@@ -527,10 +534,10 @@ function displayPlayback() {
     (playing ? "停止" : "再生") + (active ? " ・ " + state.side : "");
   $("emptyPlayback").textContent = state.empty
     ? metronome
-      ? "メトロノームのみ"
-      : "無音 · 音符・音声なし"
+      ? "拍のみ"
+      : "無音"
     : "";
-  $("emptyPlayback").title = "拍を確認するにはメトロノームをオン";
+  $("emptyPlayback").title = "音符や音声がありません。メトロノームをオンにすると拍を確認できます。";
   $("loop").setAttribute("aria-pressed", String(loop));
   for (const id of ["a", "b"]) {
     const selected = state.side === id.toUpperCase();
@@ -543,7 +550,10 @@ function displayPlayback() {
     }
   }
 }
+let listeningRange = null;
 function stop() {
+  listeningRange = null;
+  $("listening").stopped?.();
   stopFxCompare();
   for (const click of clickNodes) click.stop();
   clickNodes.clear();
@@ -563,17 +573,21 @@ function seek(v) {
   tick = clamp(v, 0, model.plan.end);
   refresh();
 }
-async function start() {
+async function start(experiment = null) {
+  $("waveform")?.pauseReference?.();
   stop();
   unlock();
+  listeningRange = experiment;
+  if (experiment) $("listening").started(experiment.name);
   playing = true;
   $("play").classList.add("on");
   $("play").textContent = "Ⅱ";
   displayPlayback();
   const ticket = generation,
-    plan = model.plan,
-    lo = loop ? p.start : 0,
-    hi = loop ? p.stop : plan.end;
+    plan = experiment?.plan ?? model.plan,
+    lo = experiment?.begin ?? (loop ? p.start : 0),
+    hi = experiment?.end ?? (loop ? p.stop : plan.end);
+  if (experiment) tick = lo;
   if (tick < lo || tick >= hi) tick = lo;
   origin = Math.floor(tick);
   speed = timeline(plan);
@@ -627,6 +641,7 @@ async function start() {
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
       node.meterData = { when, peaks };
       node.start(when);
+      if (experiment) $("listening").ready(experiment.name);
       if (metronome) scheduleClicks(cursor, to, when);
       when += buffer.duration;
       cursor = to;
@@ -638,11 +653,12 @@ async function start() {
   } catch (e) {
     if (ticket === generation) {
       stop();
+      if (experiment) $("listenStatus").textContent = e.message;
       msg(e.message);
     }
   }
 }
-async function preview(pitch, vel = 96, live = null, cents = 0) {
+async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice) {
   let length = live ? 7680 : 720;
   unlock();
   try {
@@ -652,19 +668,17 @@ async function preview(pitch, vel = 96, live = null, cents = 0) {
       channels: model.plan.channels.filter((z) => z.track === ti),
       beats: 4,
       end: length,
-      notes: [
-        {
+      notes: [pitch].flat().map(key => ({
           start: 0,
           len: length,
           detune: 1200 * Math.log2(model.tuning / 440) + cents,
-          pitch,
+          pitch: key,
           vel,
           track: ti,
           gain: tr.gain / 100,
           pan: tr.pan / 100,
-          voice: tr.voice,
-        },
-      ],
+          voice,
+      })),
     };
     let node = ctx.createBufferSource();
     node.buffer = await ctx.decodeAudioData(
@@ -688,6 +702,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0) {
 }
 click("play", () => (playing ? stop() : start()));
 click("stop", () => {
+  $("waveform")?.stopReference?.();
   stop();
   tick = loop ? p.start : 0;
 });
@@ -698,24 +713,40 @@ click("loop", () => {
   displayPlayback();
   refresh();
 });
+let lastTrackPaint = 0;
+function updateSoundingTracks() {
+  const now = performance.now();
+  if (now-lastTrackPaint < 55) return;
+  lastTrackPaint = now;
+  const active = new Set();
+  if (playing && anchor != null && ctx.currentTime >= anchor) {
+    const plan = listeningRange?.plan ?? model.plan;
+    for (const note of plan.notes)
+      if (note.start<=tick && note.start+note.len>tick) active.add(note.track);
+    for (const r of plan.regions)
+      if (r.start<=tick && speed.seconds(tick)-speed.seconds(r.start)<r.length/44100) active.add(r.track);
+  }
+  $("arr").querySelectorAll(".lane").forEach((row,i)=>row.classList.toggle("sounding",active.has(i)));
+}
 function clock() {
   drawLevels();
   drawStripPeaks();
   if (playing && anchor != null) {
     let time = speed.seconds(origin) + Math.max(0, ctx.currentTime - anchor);
-    if (loop && time >= speed.seconds(p.stop)) {
-      let start = speed.seconds(p.start);
-      time = start + ((time - start) % (speed.seconds(p.stop) - start));
+    const end = listeningRange?.end ?? (loop ? p.stop : model.plan.end);
+    if (loop && time >= speed.seconds(end)) {
+      let start = speed.seconds(listeningRange?.begin ?? p.start);
+      time = start + ((time - start) % (speed.seconds(end) - start));
     }
     tick = speed.tick(time);
-    if (!loop && tick >= model.plan.end) {
+    if (!loop && tick >= end) {
+      tick = listeningRange?.begin ?? 0;
       stop();
-      tick = 0;
     }
   }
   if (playing && performance.now() > followUntil) {
     for (let [id, x, offset] of [
-      ["timeline", 275 + (tick / model.bar) * barWidth, 275],
+      ["timeline", trackWidth + (tick / model.bar) * barWidth, trackWidth],
       [
         "roll",
         54 +
@@ -739,12 +770,14 @@ function clock() {
     pad(position.beat, 2) +
     "." +
     pad(position.tick, 3);
-  $("songHead").style.left = 275 + (tick / model.bar) * barWidth + "px";
+  $("songHead").style.left = trackWidth + (tick / model.bar) * barWidth + "px";
   $("partHead").style.left =
     54 +
     ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom +
     "px";
   $("partHead").hidden = tick < p.start || tick >= p.stop;
+  if (listeningRange) $("listening").clock(tick);
+  updateSoundingTracks();
   requestAnimationFrame(clock);
 }
 function mix(t, values) {
@@ -753,7 +786,7 @@ function mix(t, values) {
   if (t.mix == null) edit((lines) => lines.splice(t.end, 0, "  " + text));
   else replace(t.mix, text);
 }
-function select(i, j) {
+function select(i, j, keepPosition = false) {
   noteGroup.clear();
   onlyHere = false;
   ti = i;
@@ -765,13 +798,109 @@ function select(i, j) {
     ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
+  if (keepPosition) return;
   seek(p.start);
   $("timeline").scrollLeft = Math.max(
     0,
     (p.start / model.bar) * barWidth - barWidth,
   );
 }
-function draw(selectionOnly = false) {
+function trackIntent(track, place) {
+  const from = Math.floor(model.grid.number(place.start));
+  const to = Math.ceil(model.grid.number(place.stop)) - 1;
+  return track.designs?.find(d => d.from <= to && d.to >= from);
+}
+
+function decorateTrack(el, track, i) {
+  const tag = document.createElement("span");
+  tag.className = "voiceTag";
+  tag.textContent = track.vst?.plugin ?? voices[track.voice];
+  tag.title = tag.textContent;
+  el.querySelector(".spacer").after(tag);
+  el.querySelectorAll(".clip").forEach((clip,j) => {
+    const d = trackIntent(track, track.places[j]);
+    const badge = document.createElement("button");
+    badge.className = "intent";
+    badge.textContent = d ? d.values.filter(Boolean).join(" · ") : "＋ メモ";
+    badge.title = d ? d.from + "–" + d.to + "小節　" + badge.textContent : "この区間の設計を記録";
+    badge.onpointerdown = e => e.stopPropagation();
+    badge.onclick = () => {
+      select(i,j);
+      $("phraseIntent").focus();
+    };
+    clip.append(badge);
+  });
+}
+
+function quickIntent() {
+  const d = trackIntent(tr,p);
+  const from = d?.from ?? Math.floor(model.grid.number(p.start));
+  const to = d?.to ?? Math.ceil(model.grid.number(p.stop)) - 1;
+  const field = $("phraseIntent");
+  field.value = d?.values[2] ?? "";
+  $("intentRange").textContent = from + "–" + to + " 小節";
+  field.onkeydown = e => {
+    if (!e.isComposing && e.key === "Enter") $("recordIntent").click();
+  };
+  click("recordIntent", () => {
+    const values = d ? [...d.values] : Array(6).fill("");
+    values[2] = field.value.trim();
+    if (!values.some(Boolean)) return notice("設計の削除は楽曲設計で行えます");
+    const line = "design " + JSON.stringify([from,to,...values]);
+    edit(lines => {
+      if (d) {
+        const old = lines[d.row];
+        lines[d.row] = old.slice(0, old.indexOf("design")) + line + old.slice(old.lastIndexOf("]")+1);
+      } else lines.splice(tr.end,0,"  "+line);
+    });
+  });
+}
+
+let comparisonCache;
+function compareNotes(unit) {
+  if (original === null) {
+    comparisonCache = null;
+    return;
+  }
+  const source = showA ? src : original;
+  if (comparisonCache?.source !== source)
+    comparisonCache = {source, song:parse(source)};
+  const other = comparisonCache.song;
+  const track = other.tracks.find(t => t.name === tr.name);
+  const otherPlace = track?.places.find(q => q.name === p.name && q.bar === p.bar);
+  const clip = otherPlace?.clip;
+  const delta = (otherPlace?.transpose ?? 0) - (p.transpose ?? 0);
+  const velocityChanged = (otherPlace?.velocity ?? 100) !== (p.velocity ?? 100);
+  const key = n => [n.start,n.pitch,n.len,n.vel,n.cents ?? 0,n.offsetMs ?? 0].join("/");
+  const remaining = new Map();
+  for (const n of clip?.notes ?? []) {
+    const relative = delta ? {...n, pitch:n.pitch + delta} : n;
+    const id = velocityChanged ? "previous:" + key(relative) : key(relative);
+    if (!remaining.has(id)) remaining.set(id,[]);
+    remaining.get(id).push(relative);
+  }
+  const layer = $("noteLayer");
+  c.notes.forEach((n,i) => {
+    if (remaining.get(key(n))?.pop()) return;
+    const item = layer.children[i];
+    item.classList.add("difference");
+    item.prepend(showA ? "− " : "+ ");
+  });
+  const ghosts = document.createDocumentFragment();
+  for (const list of remaining.values()) for (const n of list) {
+    if (n.pitch < 0 || n.pitch > 127) continue;
+    const ghost = document.createElement("div");
+    ghost.className = "priorNote";
+    ghost.style.left = 54 + n.start*unit + "px";
+    ghost.style.top = 25 + (127-n.pitch)*20 + "px";
+    ghost.style.width = Math.max(4,n.len*unit) + "px";
+    ghost.textContent = (showA ? "+ " : "− ") + label(n.pitch);
+    ghosts.append(ghost);
+  }
+  layer.append(ghosts);
+}
+
+function draw(selectionOnly = false, geometryOnly = false) {
   if (document.body.classList.contains("mixView")) mixView();
   const { tracks, plan, bar } = model;
   ti = clamp(ti, 0, tracks.length - 1);
@@ -781,17 +910,20 @@ function draw(selectionOnly = false) {
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
   syncBoard();
+  $("focusSummary").textContent = [tr.meta?.display_name || tr.name, p.name,
+    Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
+    tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
+  if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
   $("tempo").value = model.displayBpm;
   $("beatUnit").value = model.beatUnit;
   $("meter").value = plan.beats;
   $("den").value = plan.denominator;
   $("tempoMap").textContent =
-    "テンポ・拍子 " + (model.tempoPoints.length + plan.meters.length);
+    "テンポと拍子" + ((model.tempoPoints.length + plan.meters.length) ? " (" + (model.tempoPoints.length + plan.meters.length) + ")" : "");
   $("undo").disabled = !past.length || showA;
   $("redo").disabled = !future.length || showA;
   for (let id of ["a", "b", "accept", "cancel"])
     $(id).hidden = $(id).disabled = original === null;
-  $("compare").hidden = original !== null;
   for (let id of ["compare", "fresh", "open"])
     $(id).disabled = original !== null;
   displayPlayback();
@@ -811,10 +943,10 @@ function draw(selectionOnly = false) {
   $("remove").disabled = showA || tr.places.length === 1;
   $("part").textContent = c.name + ($("unlink").disabled ? "" : " • 共有");
   $("count").textContent =
-    tracks.length + " TRACKS　/　" + plan.notes.length + " NOTES　/　960 PPQ";
+    tracks.length + " トラック　" + plan.notes.length + " 音";
   let bars = Math.max(12, Math.ceil(plan.end / bar) + 1),
     arr = $("arr");
-  arr.style.width = 275 + bars * barWidth + "px";
+  arr.style.width = trackWidth + bars * barWidth + "px";
   arr.style.setProperty("--bar", barWidth + "px");
   const ruler = (n, x, w, first) =>
     '<div class="ruler">' +
@@ -834,8 +966,8 @@ function draw(selectionOnly = false) {
   } else {
     arr.innerHTML =
       (plan.meters.length
-        ? model.grid.ruler(bars * bar, barWidth / bar)
-        : ruler(bars, 275, barWidth, 1)) +
+        ? model.grid.ruler(bars * bar, barWidth / bar, trackWidth)
+        : ruler(bars, trackWidth, barWidth, 1)) +
       arrangementLane(model) +
       tracks
         .map(
@@ -863,7 +995,7 @@ function draw(selectionOnly = false) {
                   '<div class="clip ' +
                   (ti === i && pi === j ? "active" : "") +
                   '" style="left:' +
-                  (275 + (q.start / bar) * barWidth) +
+                  (trackWidth + (q.start / bar) * barWidth) +
                   "px;width:" +
                   Math.max(2, ((q.stop - q.start) / bar) * barWidth - 2) +
                   'px">' +
@@ -886,7 +1018,7 @@ function draw(selectionOnly = false) {
             "</div>",
         )
         .join("") +
-      '<button id="newtrack">＋ トラック追加</button><div class="head" id="songHead"></div>';
+      '<button id="newtrack">＋ トラックを追加</button><div class="head" id="songHead"></div>';
     arr.querySelectorAll(".lane").forEach((el, i) => {
       let t = tracks[i],
         row = el.firstChild;
@@ -898,7 +1030,9 @@ function draw(selectionOnly = false) {
           .join("\n");
       }
       row.onclick = (e) => {
-        if (e.target.tagName !== "BUTTON") select(i, 0);
+        if (e.target.closest("button")) return;
+        const same = t.places.findIndex(q => q.start <= p.start && p.start < q.stop);
+        select(i, Math.max(0,same), true);
       };
       row
         .querySelectorAll("button")
@@ -934,11 +1068,12 @@ function draw(selectionOnly = false) {
           };
         };
       });
+      decorateTrack(el,t,i);
       for (let r of t.regions ?? []) {
         let m = timeline(plan),
           block = document.createElement("div");
         block.className = "audioBlock";
-        block.style.left = 275 + (r.start / bar) * barWidth + "px";
+        block.style.left = trackWidth + (r.start / bar) * barWidth + "px";
         block.style.width =
           Math.max(
             3,
@@ -964,12 +1099,14 @@ function draw(selectionOnly = false) {
     arr.firstChild.onclick = (e) =>
       seek(
         Math.round(
-          ((e.clientX - arr.getBoundingClientRect().left - 275) / barWidth) *
+          ((e.clientX - arr.getBoundingClientRect().left - trackWidth) / barWidth) *
             plan.beats,
         ) *
           (3840 / plan.denominator),
       );
   }
+  $("refLane").alignWave?.();
+  if (geometryOnly) return;
   inspect();
   piano(ruler);
 }
@@ -977,6 +1114,8 @@ function inspect() {
   let n = c.notes.find((x) => (x.key ?? x.row) === selected);
   const inspector = $("inspect");
   const previous = inspector.dataset.target;
+  const pendingVoice = previous && JSON.parse(previous)[0] === ti &&
+    $("applyTone") && !$("applyTone").disabled ? $("voice").selectedIndex : null;
   inspector.dataset.target = JSON.stringify([ti, pi, !!n]);
   inspector.innerHTML = `
 ${
@@ -988,8 +1127,8 @@ ${
     : ""
 }
 <div class="inspectBlock">
-<div class="inspectHead">トラック ${String(ti + 1).padStart(2, "0")}<button id="metaEdit">表示名・色</button></div>
-<div class="trackFields"><input id="rename" aria-label="トラック名"><select id="voice" aria-label="内蔵音色">${voices.map((v) => "<option>" + v + "</option>").join("")}</select></div>
+<div class="inspectHead">トラック ${String(ti + 1).padStart(2, "0")}<button id="metaEdit">名前と色</button></div>
+<div class="trackFields"><input id="rename" aria-label="トラック名"><label>楽器<select id="voice" aria-label="内蔵音色">${voices.map((v) => "<option>" + v + "</option>").join("")}</select></label><button id="testTone">試奏</button></div>
 ${["gain", "pan"]
   .map(
     (
@@ -1000,13 +1139,17 @@ ${["gain", "pan"]
 <input type="number" id="${key}Value" aria-label="${i ? "定位" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
   )
   .join("")}
-<div class="trackActions"><button id="sound">音源</button><button id="fx">エフェクト</button><button id="harmony">コード進行</button></div></div>
+<div class="trackActions"><button id="sound">音源</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div></div>
 <div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
 <div class="clipFields"><label>開始小節<input type="number" id="bar" value="${Math.floor(p.bar)}"></label><label>長さ (小節)<input type="number" id="bars" value="${c.bars}"></label></div>
 <div id="clipLinks"></div>
 ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
-<div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラック削除</button></div>`;
+<div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
   $("rename").value = tr.name;
+  $("voice").closest(".trackFields").after(Object.assign(document.createElement("div"), {
+    innerHTML: '<div id="quickVoice"><small id="currentTone"></small><button id="baseTone">元の楽器</button><button id="resetTone">取消</button><button id="applyTone">トラックに適用</button></div><div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
+  }));
+  quickIntent();
   $("clipName").textContent = c.name;
   if (previous !== inspector.dataset.target) inspector.scrollTop = 0;
   if (c.origin) {
@@ -1033,11 +1176,11 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     let local = document.createElement("button");
     local.id = "onlyHere";
     local.textContent = p.overrides
-      ? "個別変更を解除"
+      ? "個別の編集を破棄"
       : onlyHere
-        ? "この配置だけ編集中"
-        : "共有中　" + uses + " 配置に反映";
-    local.title = "クリックでこの配置だけを編集。個別変更後のクリックで解除";
+        ? "この位置のみ編集中"
+        : "この位置だけ編集（" + uses + "か所で共有中）";
+    local.title = "この位置のクリップだけを編集します。個別の編集を破棄すると共有元の音に戻ります。";
     local.onclick = () => {
       if (p.overrides) {
         onlyHere = false;
@@ -1052,7 +1195,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     $("clipLinks").append(local);
     if (p.overrides) {
       const promote = document.createElement("button");
-      promote.textContent = "共有元へ反映";
+      promote.textContent = "共有元を更新";
       promote.onclick = () => {
         onlyHere = false;
         edit((lines) => {
@@ -1127,12 +1270,37 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         })
         .catch(() => {});
   }
-  $("voice").onchange = (e) =>
+  const applyVoice = (e) =>
     tr.instrument == null
       ? edit((lines) =>
           lines.splice(tr.end, 0, '  instrument "' + e.target.value + '"'),
         )
       : replace(tr.instrument, 'instrument "' + e.target.value + '"');
+  $("currentTone").textContent = "現在の音色　" + (tr.vst?.plugin ?? voices[tr.voice]);
+  $("applyTone").disabled = true;
+  $("testTone").disabled = !!tr.vst;
+  $("voice").onchange = () => {
+    $("applyTone").disabled = $("voice").selectedIndex === tr.voice || showA;
+  };
+  if (!tr.vst && pendingVoice != null && !showA) {
+    $("voice").selectedIndex = pendingVoice;
+    $("voice").onchange();
+  }
+  function hearTone(voice) {
+    if (!model.plan.notes.some(x=>x.track===ti && x.start>=p.start && x.start<p.stop))
+      return preview(n?.pitch ?? c.notes[0]?.pitch ?? 60, 96, null, 0, voice);
+    const plan = {...model.plan, notes:model.plan.notes.map(x=>x.track===ti ? {...x,voice} : x)};
+    start({plan,begin:p.start,end:p.stop,name:"音色 "+voices[voice]});
+  }
+  click("testTone", () => hearTone($("voice").selectedIndex));
+  click("baseTone", () => hearTone(tr.voice));
+  click("resetTone", () => {
+    if (listeningRange?.name.startsWith("音色 ")) stop();
+    $("voice").selectedIndex = tr.voice;
+    $("voice").onchange();
+    $("voice").focus();
+  });
+  click("applyTone", () => applyVoice({target:$("voice")}));
   $("rename").onchange = (e) =>
     edit((lines) => {
       patch(lines, tr.row, "track " + e.target.value + " {");
@@ -1404,7 +1572,8 @@ function piano(ruler) {
   }))
     g.style.setProperty("--" + k, k === "color" ? v : v + "px");
   g.classList.toggle("roleColor", ti < 2 && !tr.meta?.color);
-  let signature = [c.bars, model.bar, unit, p.bar].join("/");
+  const isDrums = voices[tr.voice] === "Drums" || model.patterns.some(x => x.name === tr.apply && x.steps);
+  let signature = [c.bars, model.bar, unit, p.bar, isDrums].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
     g.innerHTML =
@@ -1415,7 +1584,7 @@ function piano(ruler) {
           '<div class="pitch ' +
           (label(127 - i).includes("#") ? "black" : "") +
           '"><div class="key">' +
-          label(127 - i) +
+          ((isDrums && Object.keys(drumKeys).find(k => drumKeys[k] === 127-i)) || label(127 - i)) +
           "</div></div>",
       ).join("") +
       '<div id="noteLayer"></div><div class="head" id="partHead"></div>';
@@ -1438,6 +1607,8 @@ function piano(ruler) {
         "<i></i></div>",
     )
     .join("");
+  compareNotes(unit);
+  $("listening").sync?.();
   g.oncontextmenu = (e) => e.preventDefault();
   g.onpointerdown = (e) => {
     let r = g.getBoundingClientRect(),
@@ -1480,8 +1651,10 @@ function piano(ruler) {
       g.querySelectorAll(".sel").forEach((x) => x.classList.remove("sel"));
     }
     selected = n.key ?? n.row;
+    $("listening").sync?.();
     el.classList.add("sel");
     inspect();
+    if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
     let resize = e.target.tagName === "I",
       next = { ...n };
     el.setPointerCapture(e.pointerId);
@@ -1580,6 +1753,9 @@ click("locate", () => {
 draw();
 $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
 clock();
+referencePanel(false);
+setupListening();
+click("control", () => $("prompt").focus());
 initWorkspace();
 if (rejectedScore() && src === blank)
   msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
@@ -1595,7 +1771,7 @@ if (localStorage.pendingComparison) {
       protection = review?.protection ?? null;
       update(pending.candidate);
       compare(true);
-      if ($("studio").open && $("changes")) controlPanel();
+      if ($("changes")) controlPanel();
       msg("比較中の案を復旧しました。A が確定版、B が未採用の案です");
     }
   } catch {

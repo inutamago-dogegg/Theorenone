@@ -113,18 +113,30 @@ function mixProposal(t, values, reason) {
   );
   return changes;
 }
+const assistantHistory = [];
 let requestDraft = "";
 function assistantUI() {
   const box = document.createElement("div");
   box.innerHTML =
-    '<b id="requestTrack"></b>　<select aria-label="入力方式" id="engine"><option>数値指定</option><option>ローカルAI</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文、ミキサー数値と候補名をローカルの互換 API に送信します。</small></div><div class="requestLine"><input id="prompt" aria-label="編集内容" placeholder="音量を70、残響を20"><button class="hot" id="execute"></button></div><div class="examples"><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></div><p id="answer"></p>';
+    '<b id="requestTrack"></b><select aria-label="入力方式" id="engine"><option>コマンド</option><option>ローカルAI</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文、ミキサー数値と候補名をローカルの互換 API に送信します。</small></div><div class="requestLine"><input id="prompt" aria-label="編集内容" placeholder="音量を70、残響を20"><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer"></p>';
   $("changes").before(box);
   $("requestTrack").textContent =
     (tr.meta?.display_name || tr.name) + " / " + p.name;
   $("aiOptions").insertAdjacentHTML(
     "beforeend",
-    ' <button id="explain">内容を見る</button> <button id="suggest">比較する</button>',
+    ' <button id="explain">変更点を説明</button> <button id="suggest">比較する</button>',
   );
+  if (assistantHistory.length) {
+    const log = document.createElement("details");
+    log.innerHTML = "<summary>この曲の依頼履歴</summary>";
+    for (const text of assistantHistory) {
+      const entry = document.createElement("div");
+      entry.className = "historyEntry";
+      entry.textContent = text;
+      log.append(entry);
+    }
+    $("aiContent").append(log);
+  }
   const field = $("prompt");
   field.value = requestDraft;
   field.oninput = () => (requestDraft = field.value);
@@ -149,7 +161,7 @@ function assistantUI() {
         t = tr,
         mode = automatic,
         epoch = approvalEpoch,
-        d = $("studio"),
+        d = $("aiContent"),
         button = $(action);
       try {
         if (original !== null)
@@ -178,7 +190,7 @@ function assistantUI() {
           p !== target ||
           local !== !!$("engine").selectedIndex ||
           !button.isConnected ||
-          !d.open ||
+          !d.isConnected ||
           original !== null
         )
           throw Error("対象が変わりました。再実行してください");
@@ -219,11 +231,13 @@ function assistantUI() {
           !mode ||
           !automatic ||
           /比較|試聴/.test(prompt);
+        const summary = t.name + " / " + p.name + "　" + prompt + "　" + lastExplanation;
+        operate({ method: "propose", changes, base, preview, alternatives });
+        assistantHistory.unshift(summary);
+        assistantHistory.length = Math.min(assistantHistory.length, 30);
         requestDraft = "";
         lastExplanation = "";
-        operate({ method: "propose", changes, base, preview, alternatives });
-        if (d.classList.contains("board")) controlPanel();
-        else d.close();
+        controlPanel();
       } catch (e) {
         if ($("answer")) $("answer").textContent = e.message;
         notice(e.message);

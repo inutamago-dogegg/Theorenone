@@ -16,7 +16,7 @@ const { chromium } = require("playwright"),
     await p.click('[data-view="All"]');
     await p.waitForTimeout(400);
     assert.deepEqual(errors, []);
-    assert.equal(await p.locator(".boardGrid>details[open]").count(), 13);
+    assert.equal(await p.locator(".boardGrid>details[open]").count(), 11);
     assert.deepEqual(
       await p.evaluate(() =>
         [...document.querySelectorAll("[id]")]
@@ -52,7 +52,7 @@ const { chromium } = require("playwright"),
     await p.click('[data-view="All"]');
     await p.reload();
     await p.waitForSelector(".boardGrid");
-    assert.equal(await p.locator(".boardGrid>details[open]").count(), 12);
+    assert.equal(await p.locator(".boardGrid>details[open]").count(), 10);
     assert.deepEqual(errors, []);
 
     assert.equal(
@@ -62,7 +62,7 @@ const { chromium } = require("playwright"),
       "ミキサー",
     );
     await p.evaluate(() => revealTile("和声"));
-    assert.equal(await p.locator(".boardGrid>details[open]").count(), 13);
+    assert.equal(await p.locator(".boardGrid>details[open]").count(), 11);
     await p.evaluate(() => update(blank + "\n" + trackText("Another")));
     await p.selectOption("#boardTrack", "1,0");
     await p.waitForFunction(() =>

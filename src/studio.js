@@ -2,13 +2,12 @@ function panel(title, body) {
   stopFxCompare();
   stopPalette();
   const d = $("studio");
-  if (!d.querySelector(".boardGrid") || title.startsWith("ライブラリ"))
-    $("waveform")?.cleanup?.();
+
 
   const caption = title
     .replace("AI 操作・外部連携", "AI編集")
     .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
-    .replace(/^和声/, "コード進行");
+    .replace(/^和声/, "楽曲設計");
   const grid = d.querySelector(".boardGrid");
   if (grid && d.open) {
     const name = title.split(/　[／/]/)[0];
@@ -1090,17 +1089,151 @@ function updateProgression(lines, g, text) {
   }
   return [g.row, g.end - g.row + 1, ...result.split("\n")];
 }
+function designPanel() {
+  const first = $("designFirst"), last = $("designLast");
+  first.value = Math.floor(model.grid.number(p.start));
+  last.value = Math.max(+first.value, Math.ceil(model.grid.number(p.stop)) - 1);
+  const inputs = [
+    ["役割", "主旋律|対旋律|ベース|ドラム|伴奏|パッド"],
+    ["使用スケール", "主音・モード・一時的な変更"],
+    ["フレーズ・音の動き", "上行、跳躍、反復、低音の推移"],
+    ["奏法・音順", "アルペジオ（上行）|アルペジオ（往復）|単音|和音|オクターブ"],
+    ["リズム・アクセント", "裏拍、ハネ方、フィルの位置"],
+    ["他パートとの関係", "キックとの同期、主旋律に応答"],
+  ].map(([name, hint], i) => {
+    const field = document.createElement("label");
+    field.textContent = name;
+    const input = document.createElement("input");
+    input.placeholder = hint.split("|")[0];
+    field.append(input);
+    if (hint.includes("|")) {
+      const list = document.createElement("datalist");
+      list.id = "designOptions" + i;
+      for (const item of hint.split("|")) list.append(new Option(item, item));
+      input.setAttribute("list", list.id);
+      field.append(list);
+    }
+    $("designFields").append(field);
+    return input;
+  });
+  const drums = new Map(Object.entries(drumKeys).map(([k,v]) => [v,k]));
+  const current = () => tr.designs?.find(d => d.from === +first.value && d.to === +last.value);
+  function show() {
+    const from = +first.value, to = +last.value;
+    const valid = first.checkValidity() && last.checkValidity() && from <= to;
+    const match = current();
+    const conflict = tr.designs?.some(d => d !== match && d.from <= to && from <= d.to);
+    $("designSave").disabled = !valid || conflict;
+    $("designDelete").disabled = !match;
+    $("designMessage").textContent = !valid ? "小節範囲を確認してください" :
+      conflict ? "登録済み区間と重なります。一覧から区間を選択してください" :
+      match ? "登録済み" : "新規区間";
+    const rows = $("designRows");
+    rows.replaceChildren();
+    if (!valid) return;
+    inputs.forEach((input,i) => input.value = match?.values[i] ?? "");
+    const begin = model.grid.at(from), end = model.grid.at(to+1);
+    model.tracks.forEach((track, index) => {
+      const row = rows.insertRow();
+      function choose(a,b) {
+        if (track !== tr) {
+          select(index, 0);
+          if ($("designFirst") === first) harmonyPanel();
+        }
+        $("designFirst").value = a;
+        $("designLast").value = b;
+        $("designFirst").onchange();
+      }
+      const cell = row.insertCell();
+      const btn = document.createElement("button");
+      btn.textContent = track.name;
+      btn.disabled = track === tr;
+      btn.onclick = () => choose(from,to);
+      cell.append(btn);
+      const meta = document.createElement("small");
+      meta.textContent = [voices[track.voice], track.follow, track.apply].filter(Boolean).join(" / ");
+      cell.append(meta);
+      const intent = row.insertCell();
+      for (const d of track.designs ?? []) {
+        const b = document.createElement("button");
+        b.textContent = d.from + "–" + d.to + "　" + (d.values[0] || "役割未指定");
+        b.onclick = () => choose(d.from,d.to);
+        intent.append(b);
+        if (d.from <= to && d.to >= from) {
+          const desc = document.createElement("div");
+          desc.textContent = d.values.slice(1).filter(Boolean).join(" ・ ");
+          intent.append(desc);
+        }
+      }
+      if (!intent.childNodes.length) intent.textContent = "未記入";
+      const notes = (track.performance ?? []).filter(n => n.start < end && n.start+n.len > begin)
+        .sort((a,b) => a.start-b.start);
+      const drum = voices[track.voice] === "Drums" || model.patterns.some(x => x.name === track.apply && x.steps);
+      const lanes = new Map();
+      for (const n of notes) {
+        const pos = model.grid.position(n.start);
+        const key = drum ? drums.get(n.pitch) ?? label(n.pitch) : pos.bar + "小節";
+        if (!lanes.has(key)) lanes.set(key, []);
+        lanes.get(key).push((drum ? pos.bar + "." : "") + pos.beat +
+          (pos.tick ? "+" + pos.tick : "") + (drum ? "" : " " + label(n.pitch)) +
+          " (" + n.len + "/" + n.vel + ")");
+      }
+      const box = document.createElement("div");
+      box.className = "designEvents";
+      box.textContent = [...lanes].map(([k,v]) => k + "　" + v.join("　")).join("\n") || "ノートなし";
+      row.insertCell().append(box);
+    });
+  }
+  first.onchange = last.onchange = show;
+  $("designRows").refreshDesign = show;
+  function save(remove) {
+    const match = current();
+    const values = inputs.map(i => i.value.trim());
+    if (remove && !match) return show();
+    if (!remove && !values.some(Boolean)) return notice("設計を1項目以上入力してください");
+    const line = "design " + JSON.stringify([+first.value,+last.value,...values]);
+    if (!edit(lines => {
+      if (remove) lines.splice(match.row, 1);
+      else if (match) {
+        const old = lines[match.row];
+        lines[match.row] = old.slice(0, old.indexOf("design")) + line +
+          old.slice(old.lastIndexOf("]") + 1);
+      }
+      else lines.splice(tr.end, 0, "  " + line);
+    })) return notice($("status").textContent);
+    show();
+    $("designMessage").textContent = remove ? "削除しました" : "曲に反映しました";
+  }
+  click("designSave", () => save(false));
+  click("designDelete", () => save(true));
+  click("designSteps", stepPanel);
+  show();
+}
+
 function harmonyPanel() {
   panel(
     "和声　/　" + tr.name,
     `
- <div class="chordFields"><label>調<select id="tonic"></select></label><label>共有進行<select id="groups"><option value="">新規</option></select></label><label>進行名<input id="gName"></label><label>ボイシング<select id="voicing"></select></label></div>
+ <section class="designDesk">
+ <div>曲頭　${model.displayBpm} BPM　${model.plan.beats}/${model.plan.denominator}　キー ${model.key}
+ <p>比較範囲　<input id="designFirst" type="number" required min="1" max="100000" aria-label="開始小節"> 〜
+ <input id="designLast" type="number" required min="1" max="100000" aria-label="終了小節"> 小節</p></div>
+ <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>区間と設計</th><th>発音　拍＋tick（長さ / 強さ）</th></tr></thead><tbody id="designRows"></tbody></table></div>
+ <small>四分音符＝960 tick。ドラムは楽器別に小節.拍で表示。ミュートを含む。</small>
+ <h4>選択パートの設計　/　演奏は変わりません</h4>
+ <div id="designFields"></div>
+ <p><button class="hot" id="designSave">区間に記録</button> <button id="designDelete">記録を削除</button> <span id="designMessage"></span></p>
+ <button id="designSteps">ドラムのステップ入力</button> <small>トラックのパターンを編集</small>
+ </section>
+ <details><summary>コード進行・ボイシング</summary>
+ <div class="chordFields"><label>曲の調<select id="tonic"></select></label><label>共有進行<select id="groups"><option value="">新規</option></select></label><label>進行名<input id="gName"></label><label>ボイシング<select id="voicing"></select></label></div>
  <textarea id="chords" placeholder="コード名・ローマ数字（小節の区切りは | ）"></textarea>
  <p><select id="chordIndex"></select><input id="singleChord" size="10"><button id="swapChord">置換</button></p><p>表示 <select id="chordView"><option value="symbol">コード名</option><option value="roman">ローマ数字</option><option value="number">度数</option><option value="tones">構成音</option></select>
  音域 <input id="chordRange" placeholder="C3..C6" size="10"></p><div id="chordPreview"></div><small id="chordUsers"></small>
  <p>共有先も更新します。手入力の音符は保持します。</p>
- <button id="follow" class="hot">進行を適用</button> <button id="duplicate">複製して適用</button> <button id="detach">リンク解除</button>`,
+ <button id="follow" class="hot">進行を適用</button> <button id="duplicate">複製して適用</button> <button id="detach">リンク解除</button></details>`,
   );
+  designPanel();
   for (let name of [...names, "Db", "Eb", "Gb", "Ab", "Bb"])
     $("tonic").add(new Option(name, name, false, name === model.key));
   for (let name of ["close", "open", "root", "inversion", "drop2", "drop3"])
@@ -1697,7 +1830,7 @@ function arrangementLane(song) {
   if (!a.sections.length && !song.progressions.length) return "";
   const paint = (text, start, len) =>
     '<span style="position:absolute;overflow:hidden;white-space:nowrap;padding:3px 5px;left:' +
-    (275 + start * barWidth) +
+    (trackWidth + start * barWidth) +
     "px;width:" +
     len * barWidth +
     'px;height:23px;border-left:2px solid #ad3a27">' +

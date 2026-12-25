@@ -127,6 +127,7 @@ function operate(data) {
     $("compare").click();
     review = {
       options,
+      target: { track: tr.name, clip: p.name, bar: p.bar },
       choice: 0,
       changes,
       scope: editScope,
@@ -143,12 +144,18 @@ function operate(data) {
   msg("外部編集を反映しました。Undo で取り消せます");
   return { revision, pending: false };
 }
+function controlTarget() {
+  return JSON.stringify([ti, pi, tr.name, p.name, p.bar, !!review, showA,
+    review && src !== review.expected, selected, [...noteGroup]]);
+}
 function controlPanel() {
-  panel(
-    "AI 操作・外部連携",
+  const host = $("aiContent");
+  host.dataset.target = controlTarget();
+  const settings = ["engine","port","modelName","operation"].map(id => [id, $(id)?.value]);
+  const opened = [...host.querySelectorAll("details[open][id]")].map(e => e.id);
+  host.innerHTML =
     `
-<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>編集範囲と保護</summary></details><details id="handoff"><summary>ChatGPT に渡す内容</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続中は編集範囲にかかわらず曲全体のソースを読み取れます。切断するとキーは無効になります。</p></details><details><summary>操作 JSON</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`,
-  );
+<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>編集範囲と保護</summary></details><details id="handoff"><summary>ChatGPT 用にコピー</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続中は編集範囲にかかわらず曲全体のソースを読み取れます。切断するとキーは無効になります。</p></details><details><summary>JSON で操作</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`;
   const level = $("shareLevel"),
     preview = $("contextPreview"),
     copy = $("copyContext");
@@ -212,8 +219,24 @@ function controlPanel() {
     }
   };
   assistantUI();
+  for (const [id,value] of settings) if (value != null) $(id).value = value;
+  $("engine").onchange();
+  for (const id of opened) if ($(id)) $(id).open = true;
   scopePanel();
   proposalSummary();
+  if (review?.target) {
+    const target = review.target;
+    const back = document.createElement("button");
+    back.id = "proposalTarget";
+    back.textContent = "依頼先へ　" + target.track + " / " + target.clip + "　" + target.bar + "小節";
+    back.onclick = () => {
+      const i = model.tracks.findIndex(t => t.name === target.track);
+      const j = model.tracks[i]?.places.findIndex(q => q.name === target.clip && q.bar === target.bar);
+      if (i < 0 || j < 0) return notice("元の配置が見つかりません");
+      select(i,j);
+    };
+    $("changes").before(back);
+  }
   let lock = document.createElement("button");
   lock.textContent = protection
     ? protection.name + " の固定を解除"
@@ -223,11 +246,11 @@ function controlPanel() {
     controlPanel();
   };
   $("scopeOptions").append(lock);
-  $("external").open = !!token;
+  $("external").open ||= !!token;
   function showMode() {
     $("mode").textContent = automatic ? "自動反映 オン" : "自動反映 オフ";
     $("mode").setAttribute("aria-pressed", String(automatic));
-    $("execute").textContent = automatic ? "すぐ反映" : "変更を確認";
+    $("execute").textContent = automatic ? "すぐに適用" : "変更を確認";
     $("suggest").hidden = !automatic;
   }
   showMode();
@@ -244,7 +267,7 @@ function controlPanel() {
     if (token && !connected) poll();
     controlPanel();
   });
-  $("operation").value = JSON.stringify(
+  $("operation").value ||= JSON.stringify(
     { method: "inspect", base: revision },
     null,
     2,
@@ -252,7 +275,6 @@ function controlPanel() {
   click("submitOp", () => {
     try {
       let data = JSON.parse($("operation").value);
-      $("studio").close();
       let output = operate(data);
       if (data.method === "inspect" || data.method === "validate") {
         controlPanel();
@@ -275,6 +297,7 @@ function controlPanel() {
       input.disabled = src !== review.expected;
       input.onchange = () => {
         try {
+          if (src !== review.expected) throw Error("手動編集後は項目を切り替えられません");
           let active = review.active.slice();
           active[i] = input.checked;
           if (change.group)
@@ -289,8 +312,7 @@ function controlPanel() {
           update(next);
           review.active = active;
           review.expected = next;
-          document.querySelector(".proposalHeader")?.remove();
-          proposalSummary();
+          controlPanel();
           $("changes")
             .querySelectorAll("input")
             .forEach((el, j) => (el.checked = active[j]));
@@ -438,7 +460,7 @@ function enforceScope(before, after, scope = editScope) {
 function scopePanel() {
   const select = document.createElement("select");
   select.id = "editScope";
-  select.add(new Option("編集範囲　曲全体", "all"));
+  select.add(new Option("対象　曲全体", "all"));
   select.add(new Option("トラック　" + tr.name, "track"));
   select.add(new Option("共有クリップ　" + c.name, "clip"));
   select.add(new Option("音量のみ", "gain"));

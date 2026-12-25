@@ -1,0 +1,118 @@
+const {chromium} = require("playwright"), assert = require("node:assert/strict");
+(async () => {
+  const browser = await chromium.launch({channel:"msedge", args:["--mute-audio"]});
+  try {
+    const p = await browser.newPage({viewport:{width:1440,height:900}});
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.setDefaultTimeout(8000);
+    await p.goto("http://127.0.0.1:17846");
+    const state = () => p.evaluate(() => src);
+    const base = await state();
+    assert(!await p.isVisible("#compare"));
+    assert(!await p.isVisible("#comparison"));
+    await p.fill("#prompt","入力中");
+    const resized = {};
+    async function drag(name,amount) {
+      const el=p.locator('[data-size="'+name+'"]');
+      const rect = await el.boundingBox();
+      assert(rect, name);
+      const before=Number(await el.getAttribute("aria-valuenow"));
+      const x=rect.x+rect.width/2, y=rect.y+rect.height/2;
+      await p.mouse.move(x,y);
+      await p.mouse.down();
+      await p.mouse.move(x+(rect.width<rect.height?amount:0), y+(rect.width>rect.height?amount:0),{steps:6});
+      await p.mouse.up();
+      const after = Number(await el.getAttribute("aria-valuenow"));
+      assert(Math.abs(after-before)>=15,name+" "+before+" -> "+after);
+      resized[name]=after;
+      const actual = await p.evaluate(name=>{
+        const [selector,axis] = {
+          railSize:["#aiRail","width"],railBottom:["#aiRail","height"],
+          inspectorSize:["#inspect","width"],trackSize:[".lane .row","width"],
+          songSize:["#songArea","height"],waveSize:["#waveform","height"]
+        }[name];
+        return document.querySelector(selector).getBoundingClientRect()[axis];
+      },name);
+      assert(Math.abs(after-actual)<2,name+" "+actual+" != "+after);
+    }
+    for(const name of ["songSize","waveSize","trackSize","inspectorSize","railSize"])
+      await drag(name,name==="railSize"?-34:34);
+    assert.equal(await state(),base);
+    assert.equal(await p.inputValue("#prompt"),"入力中");
+    await p.reload();
+    for(const [name,v] of Object.entries(resized))
+      assert.equal(Number(await p.getAttribute('[data-size="'+name+'"]',"aria-valuenow")),v);
+    await p.setViewportSize({width:980,height:720});
+    await p.waitForSelector('[data-size="railBottom"]');
+    await drag("railBottom",-26);
+    await p.setViewportSize({width:1280,height:720});
+    await p.locator("#soundPads button").first().click();
+    assert.equal(await state(),base);
+    await p.click("#putFirst");
+    const one=await state();
+    assert.equal(await p.evaluate(()=>c.notes.length),1);
+    await p.click("#explore");
+    await p.locator("#listenSlider").press("ArrowRight");
+    await p.waitForFunction(()=>$("listenStatus").textContent.includes("試聴中") && document.querySelector(".sounding"));
+    assert.equal(await state(),one);
+    await p.click("#hearOriginal");
+    await p.waitForFunction(()=>listeningRange?.name==="元の音");
+    await p.click("#discardTrial");
+    assert.equal(await state(),one);
+    await p.click("#undo");
+    assert.equal(await state(),base);
+    await p.evaluate(()=>update(blank.replace("bars 4","bars 4\n    at 1:2:0 [C4 E4 G4]").replace("use part1","use part1\n  at bar 5 use part1")+"\n"+trackText("Other")));
+    const shared=await state();
+    for(const mode of ["pitch","shift","length","velocity","upper","lower","spread"]){
+      await p.click("#explore");
+      await p.selectOption("#listenKind",mode);
+      await p.locator("#listenSlider").press("ArrowRight");
+      await p.waitForFunction(()=>!!listeningRange);
+      assert.equal(await state(),shared);
+      await p.click("#keepTrial");
+      const [first,second]=await p.evaluate(()=>tr.places.map(q=>q.clip.notes.map(n=>[n.pitch,n.start,n.len,n.vel])));
+      assert.notDeepEqual(first,second,mode);
+      assert.deepEqual(second.map(n=>n[0]),[60,64,67]);
+      await p.click("#undo");
+      assert.equal(await state(),shared);
+    }
+    await p.evaluate(()=>select(0,1));
+    await p.click("#explore");
+    await p.click("#listenHistory summary");
+    await p.locator("#listenHistory button").first().click();
+    assert.equal(await state(),shared);
+    await p.click("#keepTrial");
+    assert(await p.evaluate(()=>!tr.places[0].overrides && tr.places[1].overrides.length>0));
+    await p.reload();
+    assert(await p.evaluate(()=>tr.places[1].overrides.length>0));
+    await p.click("#explore");
+    assert(await p.isVisible("#listenHistory"));
+    await p.evaluate(()=>{ protection={name:tr.name}; });
+    const protectedScore=await state();
+    await p.locator("#listenSlider").press("ArrowRight");
+    assert(!await p.isVisible("#keepTrial"));
+    assert.match(await p.innerText("#listenStatus"),/固定/);
+    assert.equal(await state(),protectedScore);
+    await p.evaluate(()=>{protection=null;});
+    await p.selectOption("#listenKind","shift");
+    await p.locator("#listenSlider").press("Home");
+    await p.locator("#listenSlider").press("End");
+    await p.click("#discardTrial");
+    assert.equal(await state(),protectedScore);
+    await p.selectOption("#listenMix","omit");
+    assert.match(await p.innerText("#listenStatus"),/鳴る音がありません/);
+    await p.evaluate(()=>{analyzeClip=async()=>{throw Error("解析失敗テスト")};});
+    await p.setInputFiles("#refFile",require("node:path").join(process.env.LOCALAPPDATA,"Theorenone","validation","layers.wav"));
+    await p.waitForFunction(()=>$("metrics").textContent.includes("原音のみ"));
+    await p.click("#listen");
+    await p.waitForFunction(()=>!!audition);
+    await p.click("#refMoment");
+    await p.waitForFunction(()=>audition?.loop);
+    await p.click("#refBack");
+    assert(!await p.evaluate(()=>!!audition));
+    assert.equal(await state(),protectedScore);
+    assert.deepEqual(errors,[]);
+    console.log("resize, persistence, audition, placement isolation and reuse OK");
+  } finally {await browser.close();}
+})();

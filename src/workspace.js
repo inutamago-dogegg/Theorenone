@@ -74,7 +74,7 @@ function logStatus(message, level) {
     (x) => x.level === "Warning" || x.level === "Error",
   ).length;
   $("console").textContent =
-    "ログ " + logs.length + (warnings ? " ⚠ " + warnings : "");
+    "ログ" + (logs.length ? " " + logs.length : "") + (warnings ? " ⚠ " + warnings : "");
   if ($("logEntries") && $("studio")?.open) renderLog();
 }
 function renderLog() {
@@ -687,6 +687,8 @@ const boardCommands = [
   "プロジェクト・復旧",
 ];
 function revealTile(name) {
+  if (name === "ライブラリ") return referencePanel();
+  if (name === "AI 操作・外部連携") return $("prompt").focus();
   if (!$("studio").open || !$("studio").classList.contains("board"))
     workspace("All");
   const d = $("studio");
@@ -799,7 +801,7 @@ function syncBoard() {
       transformPanel,
       metaPanel,
       renderPanel,
-      controlPanel,
+      null,
       diagnostics,
       recoveryPanel,
     ].entries()) {
@@ -838,12 +840,10 @@ function allPanels() {
     fxPanel,
     soundPanel,
     samplerPanel,
-    referencePanel,
     stepPanel,
     transformPanel,
     metaPanel,
     renderPanel,
-    controlPanel,
     diagnostics,
     recoveryPanel,
   ])
@@ -870,11 +870,15 @@ function baseView() {
   return document.body.classList.contains("mixView") ? "Mix" : "Arrange";
 }
 function workspace(name) {
+  if (name === "AI") return $("prompt").focus();
+  if (name === "Reference") return referencePanel();
+  referencePanel(false);
   collectPanels();
   for (let d of document.querySelectorAll("dialog[open]")) {
     d.close();
     d.onclose?.();
   }
+  if (name === "Mix") $("listening").dismiss?.();
   if (["Mix", "Arrange"].includes(name))
     document.body.classList.toggle("mixView", name === "Mix");
   document.body.classList.toggle(
@@ -889,10 +893,8 @@ function workspace(name) {
   let open = {
     All: allPanels,
     Compose: harmonyPanel,
-    Reference: referencePanel,
     Sound: soundPanel,
     Code: openSource,
-    AI: controlPanel,
   }[name];
   if (open) {
     docking = true;
@@ -906,6 +908,7 @@ function workspace(name) {
 }
 function initWorkspace() {
   setupDockEdges();
+  setupEditorSizes();
   const padding = $("tabPadding");
   padding.value = localStorage.tabPadding || 14;
   padding.oninput = () => {
@@ -988,6 +991,7 @@ function initWorkspace() {
       document.querySelector("dialog[open]:not(.docked)")
     )
       return;
+    if (e.key === "Escape" && $("refLane").classList.contains("expanded")) return referencePanel(false);
     if (e.key === "Escape" && cancelDockDrag) {
       cancelDockDrag();
       e.preventDefault();
@@ -1066,7 +1070,7 @@ function restoreLayout(layout) {
   dockSizes = layout.sizes || { [layout.name]: { width: layout.width } };
   document.body.style.setProperty("--splitAt", layout.at || "55vh");
   document.body.classList.toggle("mixView", !!layout.mix);
-  if (layout.name) workspace(layout.name);
+  if (layout.name && !["Reference","AI","Compose","Sound"].includes(layout.name)) workspace(layout.name);
   if (layout.bottom !== undefined)
     document.body.classList.toggle("bottomDock", !!layout.bottom);
   if (layout.split) openSplit();
@@ -1107,4 +1111,112 @@ function layoutOptions() {
     row.append(recall, del);
     box.querySelector("div").append(row);
   }
+}
+
+// Editor geometry is a user preference and never enters the score or Undo.
+function setupEditorSizes() {
+  const body = document.body, rail = $("aiRail"), song = $("songArea");
+  let saved = {};
+  try { saved = JSON.parse(localStorage.editorSizes || "{}") || {}; } catch {}
+  const compact = () => innerWidth <= 1000 && !body.classList.contains("withDock");
+  const number = (key, fallback) => Number.isFinite(saved[key]) ? saved[key] : fallback;
+  let ranges = {};
+  function layout() {
+    const small = compact();
+    const available = innerHeight - 196 - (body.classList.contains("comparing") ? 44 : 0);
+    function size(key, fallback, min, max) {
+      max = Math.max(min, Math.floor(max));
+      const value = clamp(Math.round(number(key,fallback)), min, max);
+      ranges[key] = {min,max,value};
+      body.style.setProperty("--"+key, value+"px");
+      return value;
+    }
+    const width = size("railSize", innerWidth <= 1100 ? 260 : clamp(innerWidth*.23,288,370), 250,innerWidth-630);
+    const bottom = size("railBottom",116,92,available-300);
+    const height = size("songSize",innerHeight*(small ? .28 : .33),145,available-(small?bottom+125:180));
+    size("waveSize",32,24,height-98);
+    const maxLeft = Math.min(540,innerWidth-(small?0:width)-300);
+    size("inspectorSize",275,230,maxLeft);
+    const left = size("trackSize",275,245,maxLeft);
+    if (left !== trackWidth) {
+      trackWidth = left;
+      draw(false, true);
+    }
+    for (const edge of edges) edge.place();
+  }
+  function separator(label, rect, dimension, sign = 1) {
+    const el = document.createElement("div");
+    el.className = "editorEdge";
+    el.tabIndex = 0;
+    el.title = label + "をドラッグで調整・ダブルクリックで初期化";
+    el.setAttribute("role","separator");
+    el.setAttribute("aria-label",label);
+    body.append(el);
+    function place() {
+      const key = dimension();
+      const {min,max,value} = ranges[key];
+      const [x,y,w,h] = rect();
+      el.hidden = w <= 0 || h <= 0 || body.classList.contains("splitDock") ||
+        $("studio").matches("[open].board") || rail.classList.contains("reviewWide") ||
+        $("refLane").classList.contains("expanded");
+      const horizontal = w > h;
+      el.setAttribute("aria-orientation",horizontal?"horizontal":"vertical");
+      el.dataset.size = key;
+      for (const [attr,n] of Object.entries({min,max,now:value}))
+        el.setAttribute("aria-value"+attr,n);
+      Object.assign(el.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px"});
+    }
+    const persist = () => localStorage.editorSizes = JSON.stringify(saved);
+    const change = (key, next) => {
+      saved[key] = clamp(next,ranges[key].min,ranges[key].max);
+      layout();
+    };
+    el.onpointerdown = e => {
+      if (e.button !== 0) return;
+      const key = dimension(), initial = ranges[key].value;
+      const axis = el.getAttribute("aria-orientation")==="horizontal"?"clientY":"clientX";
+      el.setPointerCapture(e.pointerId);
+      el.onpointermove = ev => change(key,initial+sign*(ev[axis]-e[axis]));
+      el.onlostpointercapture = () => {
+        el.onpointermove = null;
+        persist();
+      };
+    };
+    el.ondblclick = () => { delete saved[dimension()]; layout(); persist(); };
+    el.onkeydown = e => {
+      const key = dimension(), range = ranges[key];
+      if (e.key === "Enter") return el.ondblclick();
+      const delta = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[e.key];
+      if (!delta) return;
+      e.stopPropagation();
+      e.preventDefault();
+      change(key,range.value + sign*delta*(e.shiftKey?32:8));
+      persist();
+    };
+    return {place};
+  }
+  const horizontal = el => {
+    const r = el.getBoundingClientRect();
+    return [r.left,r.bottom-4,r.width,8];
+  };
+  const vertical = el => {
+    const r = el.getBoundingClientRect();
+    return [r.right-4,r.top,8,r.height];
+  };
+  const edges = [
+    separator("タイムラインの高さ",()=>horizontal(song),()=>"songSize"),
+    separator("参考波形の高さ",()=>horizontal($("refLane")),()=>"waveSize"),
+    separator("トラック名欄の幅",()=>{ const r = $("timeline").getBoundingClientRect(); return [r.left+trackWidth-4,r.top,8,r.height]; },()=>"trackSize"),
+    separator("音源・設定欄の幅",()=>vertical($("inspect")),()=>"inspectorSize"),
+    separator("作曲支援とAI編集のサイズ",()=>{
+      const r = rail.getBoundingClientRect();
+      return compact() ? [r.left,r.top-4,r.width,8] : [r.left-4,r.top,8,r.height];
+    },()=>compact()?"railBottom":"railSize",-1),
+  ];
+  const observer = new ResizeObserver(layout);
+  for (const el of [song,rail,$("refLane"),$("inspect"),$("roll")]) observer.observe(el);
+  new MutationObserver(layout).observe(body,{attributes:true,attributeFilter:["class"]});
+  window.addEventListener("resize",layout);
+  $("resetLayout").addEventListener("click",()=>{ saved={}; delete localStorage.editorSizes; layout(); });
+  layout();
 }

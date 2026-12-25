@@ -729,6 +729,18 @@ function parse(source) {
         t.manual ??= new Map();
         t.overrideBar = num(m[1], 1, 10000);
         check(!t.manual.has(t.overrideBar));
+      } else if (line.startsWith("design ")) {
+        const fields = JSON.parse(line.slice(7));
+        check(Array.isArray(fields) && fields.length === 8, "楽曲設計の項目数を確認してください");
+        const [from, to, ...values] = fields;
+        check(Number.isInteger(from) && Number.isInteger(to) &&
+          from >= 1 && from <= to && to <= 100000 &&
+          values.every(v => typeof v === "string" && !/[\r\n]/.test(v)),
+          "楽曲設計の範囲・項目を確認してください");
+        t.designs ??= [];
+        check(!t.designs.some(d => d.from <= to && from <= d.to),
+          "楽曲設計の小節範囲が重複しています");
+        t.designs.push({from, to, values, row});
       } else if ((m = /^apply (\w+)$/.exec(line))) {
         check(!t.apply);
         t.apply = m[1];
@@ -1147,6 +1159,7 @@ function parse(source) {
     let pattern = patterns.find((x) => x.name === tr.apply);
     if (tr.apply) check(pattern, "パターンが見つかりません");
     let emit = (n) => {
+      (tr.performance ??= []).push(n);
       check(++total <= 100000, "演奏範囲が大きすぎます");
       end = Math.max(end, n.start + n.len);
       if (!tr.mute && (!solo || tr.solo))
@@ -1244,19 +1257,8 @@ function parse(source) {
       }
       for (let n of placedNotes(p, bar, check)) {
         row = n.row;
-        let start = n.start;
-        end = Math.max(end, start + n.len);
-        check(++total <= 100000 && end <= 20000000, "演奏範囲が大きすぎます");
-        if (!tr.mute && (!solo || tr.solo))
-          notes.push({
-            ...n,
-            start,
-            track,
-            frozen: !!tr.vst && tr.vst.freeze !== "-",
-            voice: tr.voice,
-            gain: tr.gain / 100,
-            pan: tr.pan / 100,
-          });
+        emit(n);
+        check(end <= 20000000, "演奏範囲が大きすぎます");
       }
     }
   });
