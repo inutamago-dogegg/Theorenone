@@ -86,7 +86,8 @@ function commandPalette() {
     const bindings = shortcuts(), query = q.value.toLowerCase();
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
-      if (!reference && !(title + " " + id).toLowerCase().includes(query))
+      const alias = id === "compare" ? "比較を開始" : "";
+      if (!reference && !alias.includes(query) && !(title + " " + id).toLowerCase().includes(query))
         continue;
       const row = document.createElement("p"),
         go = document.createElement("button"),
