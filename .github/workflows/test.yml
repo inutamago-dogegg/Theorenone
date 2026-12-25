@@ -8,6 +8,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "tests/model.cjs"
+      - "tests/native-*"
       - ".github/workflows/test.yml"
   workflow_dispatch:
 
@@ -37,3 +38,8 @@ jobs:
         run: cargo test --release --locked
       - name: Clippy
         run: cargo clippy --release --locked -- -D warnings
+      - name: 本物の保存画面の試験
+        timeout-minutes: 5
+        run: |
+          cargo build --release --locked
+          node tests/native-save.cjs
