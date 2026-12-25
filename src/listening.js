@@ -21,7 +21,7 @@ function setupListening() {
       <select id="listenMix" aria-label="聴くパート">
         <option value="all">全トラック</option><option value="solo">選択トラックのみ</option><option value="omit">選択トラック以外</option>
       </select>
-      <button id="hearOriginal">変更前</button><button id="hearTrial">変更後</button><button id="endTrial" aria-label="試聴停止">■</button>
+      <button id="hearOriginal">変更前</button><button id="hearTrial">変更案</button><button id="endTrial" aria-label="試聴停止">■</button>
     </div>
     <div id="listenActions" hidden><button id="discardTrial">取り消す</button><button id="keepTrial" class="hot">このクリップに適用</button></div>
     <div id="listenStatus" role="status"></div>
@@ -322,7 +322,7 @@ function setupListening() {
       status.textContent="この範囲には鳴る音がありません。対象とミュートを確認してください";
       return;
     }
-    start({plan:isolated,begin,end:p.stop,name:trial?"変更後":"元の音"});
+    start({plan:isolated,begin,end:p.stop,name:trial?"変更案":"変更前"});
   }
   box.started=name=>{auditioning=true;status.textContent="試聴準備中　"+name;};
   box.ready=name=>{if(auditioning)status.textContent="試聴中　"+name+" ・ "+(name.startsWith("音色 ")? "全トラック":mix.selectedOptions[0].text);};

@@ -266,7 +266,7 @@ function relinkButton(song, id) {
         })
       ) {
         recoveryPanel();
-        notice("代替音声を指定しました。Undo で元の参照に戻せます");
+        notice("代替音声を指定しました。「取り消し」で元の素材に戻せます");
       }
     } catch (e) {
       notice(e.message);

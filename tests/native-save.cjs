@@ -1,0 +1,89 @@
+// Windowsの本物の窓と保存・開く画面で、保存から再開までを通す。
+// 本人のアプリと混ざらないように、17846番が空いているときだけ動く。
+const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),cp=require("node:child_process");
+const root="http://127.0.0.1:17846",debug=9333,wait=ms=>new Promise(r=>setTimeout(r,ms));
+const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powershell",
+  ["-NoProfile","-ExecutionPolicy","Bypass","-File",path.join(__dirname,"native-dialog.ps1"),"-Answer",answer,"-Seconds",String(seconds),...(file?["-Path",file]:[])],
+  (e,out)=>e?no(e):ok(out.trim())));
+(async()=>{
+  if(await fetch(root+"/health").catch(()=>null))throw Error("Theorenoneが起動中です");
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"theo-native-")),first=path.join(dir,"一曲目.theo"),second=path.join(dir,"二曲目.theo");
+  const app=cp.spawn(path.resolve("target/release/theorenone.exe"),[],{env:{...process.env,LOCALAPPDATA:dir,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:"--remote-debugging-port="+debug}});
+  let socket;
+  try{
+    let target;
+    for(let i=0;i<150&&!target;i++){
+      await wait(200);
+      const list=await fetch("http://127.0.0.1:"+debug+"/json").then(r=>r.json()).catch(()=>[]);
+      target=list.find(t=>t.type==="page"&&t.url.startsWith(root));
+    }
+    if(!target){
+      const health=await fetch(root+"/health").then(r=>r.status).catch(String);
+      const list=cp.execFileSync("powershell",["-NoProfile","-Command","Get-CimInstance Win32_Process | Where-Object Name -match 'theorenone|msedgewebview2' | ForEach-Object { $_.CommandLine }"]).toString().slice(0,3000);
+      throw Error("画面が開かない　終了 "+app.exitCode+"　応答 "+health+"\n"+list);
+    }
+    socket=new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((ok,no)=>{socket.onopen=ok;socket.onerror=no});
+    let id=0;const waiting=new Map(),alerts=[];
+    socket.onmessage=e=>{
+      const m=JSON.parse(e.data);
+      if(m.method==="Page.javascriptDialogOpening"){alerts.push(m.params.message);send("Page.handleJavaScriptDialog",{accept:false})}
+      if(m.id)waiting.get(m.id)?.(m);
+    };
+    const send=(method,params={})=>new Promise(ok=>{waiting.set(++id,ok);socket.send(JSON.stringify({id,method,params}))});
+    const run=async expression=>{
+      const {result}=await send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true});
+      if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description);
+      return result.result.value;
+    };
+    const until=async(expression,label)=>{for(let i=0;i<75;i++){if(await run(expression))return;await wait(200)}throw Error(label+"　"+alerts.join(" / "))};
+    const ctrlS=shift=>send("Input.dispatchKeyEvent",{type:"rawKeyDown",modifiers:2+(shift?8:0),key:shift?"S":"s",code:"KeyS",windowsVirtualKeyCode:83});
+    const add=pitch=>run(`edit(l=>l.splice(c.end,0,"    "+noteText({start:${(pitch-60)*960},pitch:${pitch},len:960,vel:96})))`);
+    const saved=f=>fs.readFileSync(f,"utf8");
+    await send("Page.enable");
+    await until(`typeof saveSong==="function"&&!!$("save").onclick`,"起動しない");
+    await run(`$("title").value="朝の曲";$("title").oninput();$("title").dispatchEvent(new Event("input"))`);
+    await add(60);
+
+    ctrlS();
+    // 拡張子を隠すWindowsの設定では、名前だけが出る。
+    assert.match(await dialog("cancel"),/^name=朝の曲(\.theo)?\r?\n/);
+    await until("!saving","取り消しが終わらない");
+    assert.equal(await run("c.notes.length"),1);
+    assert.equal(await run("activeFile"),null);
+
+    ctrlS();await dialog("ok",first);
+    await until("!saving&&activeFile&&!songChanged()","初めて保存できない");
+    assert.equal(path.basename(await run("activeFile.path")),"一曲目.theo");
+    assert.equal(saved(first),await run("src"));
+
+    await add(61);
+    assert(await run("songChanged()"));
+    ctrlS();
+    await until("!saving&&!songChanged()","上書きできない");
+    assert.equal(await dialog("cancel","",3),"none","上書きで画面が出た");
+    assert.equal(saved(first),await run("src"));
+
+    ctrlS(true);await dialog("ok",second);
+    await until(`!saving&&activeFile.path.endsWith("二曲目.theo")`,"別名で保存できない");
+    const old=saved(first);
+    await add(62);ctrlS();
+    await until("!saving&&!songChanged()","別名の後に上書きできない");
+    assert.equal(saved(first),old);
+    assert.equal(saved(second),await run("src"));
+
+    run(`$("open").click()`);await dialog("ok",first);
+    await until(`activeFile.path.endsWith("一曲目.theo")&&c.notes.length===2`,"開けない");
+    await run(`$("recent").click()`);
+    await until(`[...$("recentRows").querySelectorAll("button")].some(b=>b.textContent.includes("二曲目"))`,"最近の曲に出ない");
+    await run(`[...$("recentRows").querySelectorAll("button")].find(b=>b.textContent.includes("二曲目")).click()`);
+    await until(`activeFile.path.endsWith("二曲目.theo")&&c.notes.length===3`,"最近の曲から開けない");
+    assert.deepEqual(alerts,[]);
+    console.log("Native save, cancel, overwrite, save as, open and recent passed");
+  }finally{
+    socket?.close();
+    app.kill();
+    await wait(1500);
+    try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:500})}catch{}
+  }
+})().catch(e=>{console.error(e);process.exitCode=1});

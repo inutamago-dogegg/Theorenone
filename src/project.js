@@ -121,6 +121,7 @@ async function unpack(file, result = {}) {
   if (offset > 16000008 || offset > file.size)
     throw Error("ヘッダーが不正です");
   let meta = JSON.parse(await file.slice(8, offset).text());
+  result.options = [!!meta.includeStates, !!meta.includeBanks, !!meta.mix];
   if (![1, 2].includes(meta.format)) throw Error("この版には対応していません");
   if (
     meta.sourceHash != null &&
@@ -258,7 +259,7 @@ async function recoveryPanel() {
  <p><button id="pack" class="hot">素材を含めて保存</button> <button id="checkFiles">不足素材を確認</button></p>
  <label>フォルダーから探す <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
  <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
- <details><summary>この曲で未使用の素材と定義</summary><p>素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダを読み込み、共有 clip・chords・pattern の参照を統合します。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
+ <details><summary>この曲で未使用の素材と定義</summary><p>素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダーから、共有の clip・chords・pattern をまとめて読み込みます。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
  <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
  <button id="rescue" hidden>破損した自動保存のソースを取り出す</button>
@@ -296,22 +297,9 @@ async function recoveryPanel() {
       e.target.value = "";
     }
   };
-  click("pack", async () => {
-    try {
-      notice("パッケージを作成中…");
-      download(
-        await pack(
-          song,
-          $("packStates").checked,
-          $("packBanks").checked,
-          $("packMix").checked,
-        ),
-        ".theopack",
-      );
-      notice("保存しました");
-    } catch (e) {
-      notice(e.message);
-    }
+  click("pack", () => {
+    if (song !== model) return notice("曲が変更されました。開き直してください");
+    return saveSong(true, [$("packStates").checked,$("packBanks").checked,$("packMix").checked]);
   });
   click("checkFiles", async () => {
     let ids = dependencies(song),
@@ -356,12 +344,12 @@ async function recoveryPanel() {
           );
           continue;
         }
-        let status = info.result.exists ? "状態あり" : "状態ファイルなし";
+        let status = info.result.exists ? "状態あり" : "音源設定なし";
         if (!name.startsWith("sf2:"))
           status += !plugins
-            ? " ／ ワーカーなし"
+            ? " ／ 音源の実行環境がありません"
             : plugins.blocked.includes(name)
-              ? " ／ 隔離中"
+              ? " ／ 使用停止中"
               : plugins.result.includes(name)
                 ? " ／ インストール済み"
                 : " ／ 音源なし";
@@ -442,7 +430,7 @@ function mergeMusic(files, entry = "project.music") {
     for (const s of rel.split("/")) {
       if (!s || s === ".") continue;
       if (s === "..") {
-        if (!parts.length) throw Error("フォルダ外は参照できません");
+        if (!parts.length) throw Error("フォルダ外からは読み込めません");
         parts.pop();
       } else parts.push(s);
     }
@@ -450,8 +438,8 @@ function mergeMusic(files, entry = "project.music") {
   }
   function expandFiles(path, parents) {
     if (parents.length >= 32 || parents.includes(path))
-      throw Error("include の循環または深すぎる参照 " + path);
-    if (!files.has(path)) throw Error("参照先がありません " + path);
+      throw Error("include の循環または深すぎる入れ子 " + path);
+    if (!files.has(path)) throw Error("指定したファイルがありません " + path);
     const text = files
       .get(path)
       .replace(/^\uFEFF/, "")
@@ -493,7 +481,7 @@ function mergeMusic(files, entry = "project.music") {
     if (stack.includes(path))
       throw Error("循環 import　" + [...stack, path].join(" → "));
     if (cache.has(path)) return cache.get(path);
-    if (!files.has(path)) throw Error("参照先がありません　" + path);
+    if (!files.has(path)) throw Error("指定したファイルがありません　" + path);
     if (stack.length >= 32) throw Error("import が深すぎます");
     stack.push(path);
     const lines = expandFiles(path, []);
@@ -580,7 +568,7 @@ function mergeMusic(files, entry = "project.music") {
         const target = /(?:^|\s)(?:use|apply|follow)\s+(\w+)\.(\w+)/.exec(code);
         if (target) {
           if (!aliases.get(target[1])?.has(target[2]))
-            throw Error("参照先を確認してください　" + target[0]);
+            throw Error("読み込むファイルを確認してください　" + target[0]);
           raw = raw.replace(
             target[1] + "." + target[2],
             () => target[1] + "__" + target[2],

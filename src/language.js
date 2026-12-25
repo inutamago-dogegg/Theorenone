@@ -333,7 +333,7 @@ function arrange(song, bar, check, grid) {
   }
   for (let marker of song.markers) {
     let s = song.sections.find((s) => s.name === marker.target);
-    check(s, "マーカーの参照先が見つかりません");
+    check(s, "マーカーの位置が見つかりません");
     marker.tick = grid.at(1 + s.at + (marker.end ? s.bars : 0) + marker.offset);
     check(
       marker.tick >= 0 && marker.tick <= grid.at(song.bars + 1),

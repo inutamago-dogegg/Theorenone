@@ -210,7 +210,7 @@ function soundPanel() {
     `
  <div class="soundDesk">
 <div class="soundTabs"><button data-sound="0">楽器</button><button data-sound="1">FX</button><button data-sound="2">素材</button><button data-sound="3">音色管理</button><button data-sound="4">MIDI・入出力</button></div>
-<div data-page="0 1"><div class="pluginPick"><input aria-label="VST3 を検索" id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins" aria-label="VST3"></select> <button id="retryPlugin" hidden>選択した音源の隔離解除</button></div></div>
+<div data-page="0 1"><div class="pluginPick"><input aria-label="VST3 を検索" id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins" aria-label="VST3"></select> <button id="retryPlugin" hidden>選択した音源を再び使う</button></div></div>
 <div data-page="0"><button id="probe">楽器を読み込む</button> <button id="editorVst">音色を編集</button> <button id="freeze">フリーズ</button> <button id="resumeInstrument">フリーズを解除</button> <button id="unfreeze">内蔵音源に戻す</button>
  
 <p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div>
@@ -226,10 +226,10 @@ function soundPanel() {
  <select size="5" id="indexMatches" style="width:100%"></select><p id="indexInfo"></p>
  <input id="indexTags" maxlength="240" placeholder="タグ・評価"><button id="indexSave">タグ保存</button>
  <button id="indexListen">素材試聴</button><button id="indexUse">選択</button><button id="chainRemove">チェーン登録解除</button></details>
- <details id="voicePalette"><summary>保存した音色</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 現在</button><button id="soundCandidate">B 候補</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><small>試聴は30秒まで。音声ファイルとオートメーションは登録対象外。</small></details>
+ <details id="voicePalette"><summary>保存した音色</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 変更前</button><button id="soundCandidate">B 変更案</button><button id="stopSound">停止</button><button id="chooseSound">選択音色を適用</button><button id="deleteSound">登録削除</button><small>試聴は30秒まで。音声ファイルとオートメーションは登録対象外。</small></details>
  <details id="sharedVoice"><summary>共有音色</summary>
-<input id="definitionName" placeholder="定義名" maxlength="64"><button id="storeDefinition">現在の状態を定義して参照</button>
-<select id="voiceDefinition"></select><button id="useDefinition">定義を参照</button>
+<input id="definitionName" placeholder="定義名" maxlength="64"><button id="storeDefinition">今の音色を共有する</button>
+<select id="voiceDefinition"></select><button id="useDefinition">共有音色を使う</button>
 <small>個別に編集すると共有が解除されます。</small></details></div>
 <div data-page="4"><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> </p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>MIDI書き出しにも適用</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を取得</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
 <p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes">このトラックからも受信</button>
@@ -634,7 +634,7 @@ function soundPanel() {
       for (let name of result)
         select.add(
           new Option(
-            (blocked.includes(name) ? "隔離中　" : "") + name,
+            (blocked.includes(name) ? "使用停止中　" : "") + name,
             name,
             false,
             name === target.vst?.plugin,
@@ -1455,9 +1455,9 @@ function fxPanel(lane = 0, relative = false) {
  <details id="modTools"><summary>マクロ・周期変調</summary>
 <p>トラックのマクロ <select id="macroName"></select> <input id="macroAmount" type="range" min="0" max="100"><output id="macroReadout"></output><button id="writeMacro">マクロ反映</button><button id="dropMacro">解除</button></p>
 <p>選択レーンに適用</p>
-<select id="modWave"><option value="sine">正弦</option><option value="triangle">三角</option><option value="square">矩形</option><option value="saw">ノコギリ</option><option value="random">ランダムホールド</option><option value="steps">ステップ</option><option value="draw">点列を補間</option></select>
+<select id="modWave"><option value="sine">正弦</option><option value="triangle">三角</option><option value="square">矩形</option><option value="saw">ノコギリ</option><option value="random">ランダムホールド</option><option value="steps">ステップ</option><option value="draw">値の間をなめらかにつなぐ</option></select>
 周期 <input id="modPeriod" size="7" value="1/4"> 深さ <input type="number" id="modDepth" min="0" max="100" value="40">% シード <input type="number" id="modSeed" min="0" max="4294967295" value="0">
-<p>点列 % <input id="modSteps" placeholder="空白区切り 0〜100"></p><button id="writeMod">周期変調を反映</button><button id="dropMod">変調解除</button></details>
+<p>各ステップの値（%） <input id="modSteps" placeholder="空白区切り 0〜100"></p><button id="writeMod">周期変調を反映</button><button id="dropMod">変調解除</button></details>
  <hr><h3>オートメーション</h3><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
  <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> tick　
  値 <input type="number" id="autoValue"> <input type="range" id="autoKnob"><label><input id="writeKnob" type="checkbox">再生中にスライダー操作を記録</label>　
@@ -2229,7 +2229,7 @@ function transformPanel() {
       capture.add(new Option(track.name + " / " + clip.name, sources.length));
       sources.push(clip);
     }
-  $("transforms").append("16分音符のずれを抽出（最大96拍点） ", capture);
+  $("transforms").append("16分音符のずれを取り込む（最大96拍点） ", capture);
   const fields = {};
   for (const [key, name] of Object.entries({
     transpose: "移調（半音）",
@@ -2341,7 +2341,7 @@ function modulationPanel(lane) {
       !/^\d+(?:\/\d+|bars?)$/.test(period) ||
       (["steps", "draw"].includes(wave) && !/^\d+(?: +\d+)*$/.test(steps))
     )
-      return notice("周期と点列を確認してください");
+      return notice("周期と各ステップの値を確認してください");
     let n = 1;
     while (model.modulators.has("motion_" + n)) n++;
     const name = "motion_" + n;

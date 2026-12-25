@@ -81,8 +81,8 @@ const { chromium } = require("playwright"),
     assert.equal(await page.textContent("#emptyPlayback"),"");
     await click("link");
     assert.deepEqual(await state(), [
-      [0, 240],
-      [15360, 240],
+      [0, 960],
+      [15360, 960],
     ]);
     await startComparison();
     await click("unlink");
@@ -92,22 +92,22 @@ const { chromium } = require("playwright"),
     await page.mouse.move(box.x + box.width + 37, box.y + 8);
     await page.mouse.up();
     assert.deepEqual(await state(), [
-      [0, 240],
-      [15360, 720],
+      [0, 960],
+      [15360, 1440],
     ]);
     await page.reload();
     assert.equal(await page.evaluate(()=>showA && !automatic && !connected),true);
     await click("a");
-    assert.equal((await state())[1][1], 240);
+    assert.equal((await state())[1][1], 960);
     await click("b");
-    assert.equal((await state())[1][1],720);
+    assert.equal((await state())[1][1],1440);
     await click("accept");
     assert.equal(await page.evaluate(()=>localStorage.pendingComparison),undefined);
     await click("undo");
-    assert.equal((await state())[1][1], 240);
+    assert.equal((await state())[1][1], 960);
     await click("redo");
     await page.reload();
-    assert.equal((await state())[1][1], 720);
+    assert.equal((await state())[1][1], 1440);
     await click("code");
     await page.fill("#source", "?");
     await click("apply");
@@ -118,7 +118,9 @@ const { chromium } = require("playwright"),
     await page.waitForFunction(()=>tick>0);
     assert(await page.evaluate(() => tick > 0));
     await click("stop");
-    for (let id of ["save", "wav", "midi"]) {
+    const saved = await require("./save-request.cjs")(page);
+    assert.equal(saved.toString("ascii", 0, 4), "temp");
+    for (let id of ["wav", "midi"]) {
       let [dl] = await Promise.all([
         page.waitForEvent("download", { timeout: 10000 }),
         click(id),
@@ -127,7 +129,7 @@ const { chromium } = require("playwright"),
       console.log(id, data.length, data.toString("ascii", 0, 4));
       assert.equal(
         data.toString("ascii", 0, 4),
-        { save: "temp", wav: "RIFF", midi: "MThd" }[id],
+        { wav: "RIFF", midi: "MThd" }[id],
       );
       if (id === "midi") {
         await page.setInputFiles("#file", {
@@ -137,8 +139,8 @@ const { chromium } = require("playwright"),
         });
         await page.waitForFunction(() => tr.name === "MIDI_1");
         assert.deepEqual(await state(), [
-          [0, 240],
-          [15360, 720],
+          [0, 960],
+          [15360, 1440],
         ]);
       }
       if (id === "wav") assert(data.subarray(44).some((x) => x));

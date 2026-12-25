@@ -98,7 +98,7 @@ function renderLog() {
 function diagnostics() {
   panel(
     "コンソール",
-    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">全離鍵</button></p><small>試奏のみ・録音なし</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
+    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">すべての鍵盤を離す</button></p><small>試奏のみ・録音なし</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
   );
   devicePanel();
   hardwarePanel();
@@ -189,7 +189,7 @@ function diagnostics() {
     summary.textContent = "音源・FX の CPU 処理時間";
     box.append(
       summary,
-      "直近の同じ設定でのワーカー CPU 時間 ÷ 音声の長さ。読込を含む参考値です。キャッシュ再生時や PC 全体の使用率とは異なります。",
+      "同じ設定で前回かかったCPU処理時間を音声の長さで割った値です。読み込み時間も含みます。キャッシュ再生時や PC 全体の使用率とは異なります。",
     );
     for (const cost of loads.sort((a, b) => b.ratio - a.ratio)) {
       const btn = document.createElement("button");
