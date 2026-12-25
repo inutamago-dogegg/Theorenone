@@ -11,6 +11,7 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "tools/package.*"
+      - "tools/mac-window.swift"
       - "src/desktop_unix.rs"
   workflow_dispatch:
 
@@ -103,14 +104,15 @@ jobs:
           pid=$!
           curl -sS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:17846/health | grep Theorenone
           kill $pid
-      # Macは手元で試せないので、窓が出た画面を残す。
-      - name: 窓を開いて画面を残す(Mac)
+      # Macは手元で試せないので、操作画面が出たことを画面の文字で確かめる。
+      - name: 窓を開いて画面を確かめる(Mac)
         if: runner.os == 'macOS'
         run: |
           open target/check/disk/Theorenone.app
           sleep 8
           curl -sS http://127.0.0.1:17846/health | grep Theorenone
           screencapture -x target/mac-window.png
+          swift tools/mac-window.swift target/mac-window.png Theorenone ピアノロール BPM
       - uses: actions/upload-artifact@v7
         with:
           name: app-${{ runner.os }}
@@ -121,7 +123,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - uses: actions/upload-artifact@v7
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && !cancelled()
         with:
           name: mac-window
           path: target/mac-window.png
