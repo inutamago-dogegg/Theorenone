@@ -42,4 +42,8 @@ jobs:
         timeout-minutes: 5
         run: |
           cargo build --release --locked
+          # 管理者で動くWindowsでは、画面へつなぐ設定を環境変数から読まないことがある。
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Force -Path $key | Out-Null
+          Set-ItemProperty -Path $key -Name theorenone.exe -Value "--remote-debugging-port=9333"
           node tests/native-save.cjs

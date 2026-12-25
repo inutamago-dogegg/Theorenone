@@ -17,7 +17,11 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
       const list=await fetch("http://127.0.0.1:"+debug+"/json").then(r=>r.json()).catch(()=>[]);
       target=list.find(t=>t.type==="page"&&t.url.startsWith(root));
     }
-    assert(target,"画面が開かない");
+    if(!target){
+      const health=await fetch(root+"/health").then(r=>r.status).catch(String);
+      const list=cp.execFileSync("powershell",["-NoProfile","-Command","Get-CimInstance Win32_Process | Where-Object Name -match 'theorenone|msedgewebview2' | ForEach-Object { $_.CommandLine }"]).toString().slice(0,3000);
+      throw Error("画面が開かない　終了 "+app.exitCode+"　応答 "+health+"\n"+list);
+    }
     socket=new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((ok,no)=>{socket.onopen=ok;socket.onerror=no});
     let id=0;const waiting=new Map(),alerts=[];
