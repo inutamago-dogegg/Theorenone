@@ -1,0 +1,39 @@
+name: test
+
+# 非公開リポジトリの無料枠で動かすため、コードを変えたプルリクエストと手動実行に限る。
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "tests/model.cjs"
+      - ".github/workflows/test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: 曲データの試験
+        run: node tests/model.cjs
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - name: Rustの試験
+        run: cargo test --release --locked
+      - name: Clippy
+        run: cargo clippy --release --locked -- -D warnings
