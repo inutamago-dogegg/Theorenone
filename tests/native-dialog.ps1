@@ -13,6 +13,7 @@ public static class Dialog {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   static string Class(IntPtr h) { var s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
   public static IntPtr Find(uint owner) {
@@ -28,7 +29,8 @@ public static class Dialog {
     return found;
   }
   public static string Text(IntPtr h) { var s = new StringBuilder(32768); SendMessage(h, 0x000D, (IntPtr)s.Capacity, s); return s.ToString(); }
-  public static void Set(IntPtr h, string s) { SendMessage(h, 0x000C, IntPtr.Zero, s); }
+  // 選んで置き換えると、打ち込んだときと同じ変更の知らせが画面へ届く。
+  public static void Set(IntPtr h, string s) { SendMessage(h, 0x00B1, IntPtr.Zero, new IntPtr(-1)); SendMessage(h, 0x00C2, (IntPtr)1, s); }
 }
 "@
 $app = (Get-Process theorenone).Id
@@ -44,4 +46,6 @@ $edit = [Dialog]::Edit($window)
 Write-Output ("name=" + [Dialog]::Text($edit))
 if ($Path) { [Dialog]::Set($edit, $Path) }
 $command = if ($Answer -eq "ok") { 1 } else { 2 }
+Start-Sleep -Milliseconds 300
+Write-Output ("sent=" + [Dialog]::Text($edit))
 [void][Dialog]::PostMessage($window, 0x0111, [IntPtr]$command, [IntPtr]::Zero)

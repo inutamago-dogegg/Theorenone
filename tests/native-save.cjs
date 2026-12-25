@@ -47,13 +47,14 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
 
     ctrlS();
     // 拡張子を隠すWindowsの設定では、名前だけが出る。
-    assert.match(await dialog("cancel"),/^name=朝の曲(\.theo)?$/);
+    assert.match(await dialog("cancel"),/^name=朝の曲(\.theo)?\r?\n/);
     await until("!saving","取り消しが終わらない");
     assert.equal(await run("c.notes.length"),1);
     assert.equal(await run("activeFile"),null);
 
     ctrlS();await dialog("ok",first);
     await until("!saving&&activeFile&&!songChanged()","初めて保存できない");
+    assert.equal(path.basename(await run("activeFile.path")),"一曲目.theo");
     assert.equal(saved(first),await run("src"));
 
     await add(61);
