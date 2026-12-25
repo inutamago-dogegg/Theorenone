@@ -31,7 +31,8 @@ const { chromium } = require("playwright"),
     await p.click("#copy");
     await p.click("[data-view=All]");
     const tiles = p.locator(".boardGrid>details");
-    assert.equal(await tiles.count(), 13);
+    assert.equal(await tiles.count(), 11);
+    for (const id of ["refFile", "prompt"]) assert(await p.locator("#" + id).isVisible());
     for (const tile of await tiles.all()) {
       await tile.locator(".zoomTile").click();
       assert(await tile.locator(".tileBody").isVisible());
@@ -54,7 +55,7 @@ const { chromium } = require("playwright"),
         );
     }
     assert.deepEqual(errors, []);
-    console.log("inspector, 13 panels and file exports OK");
+    console.log("inspector, 11 panels plus reference and AI and file exports OK");
   } finally {
     await b.close();
   }

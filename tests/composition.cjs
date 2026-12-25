@@ -1,0 +1,61 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const b = await chromium.launch({channel:"msedge", args:["--mute-audio"]});
+  try {
+    const p = await b.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.setDefaultTimeout(5000);
+    await p.goto("http://127.0.0.1:17846");
+    await p.evaluate(() => update(blank + "\n" + trackText("Bass") + "\n" + trackText("Drums")));
+    for (const [width,height] of [[1440,900],[1280,720]]) {
+      await p.setViewportSize({width,height});
+      for (const id of ["voice","prompt","waveform","trackActions","roll"]) {
+        const el = p.locator(id === "trackActions" ? ".trackActions" : "#" + id);
+        const box = await el.boundingBox();
+        assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, id);
+      }
+      assert(await p.evaluate(() => $("timeline").getBoundingClientRect().bottom >=
+        document.querySelectorAll(".lane")[2].getBoundingClientRect().bottom));
+    }
+    await p.fill("#prompt","音量を65");
+    await p.locator(".row b").nth(1).click();
+    assert.equal(await p.inputValue("#prompt"),"音量を65");
+    await p.fill("#phraseIntent","キックと同期");
+    await p.click("#recordIntent");
+    await p.selectOption("#voice","Bass");
+    assert.equal(await p.evaluate(() => tr.voice),0);
+    await p.click("#applyTone");
+    assert.equal(await p.evaluate(() => voices[tr.voice]),"Bass");
+    await p.click("#execute");
+    await p.locator(".row b").nth(2).click();
+    assert.equal(await p.evaluate(() => tr.gain),80);
+    await p.click("#proposalTarget");
+    assert.deepEqual(await p.evaluate(() => [tr.name, tr.gain]),["Bass",65]);
+    await p.click("#cancel");
+    await p.evaluate(() => {
+      const row = c.end;
+      operate({method:"propose",base:revision,changes:[
+        {line:row+1,before:[],after:["    at 1:1:0 C4"],purpose:"単音の表示テスト"}
+      ]});
+    });
+    assert.equal(await p.locator(".note.difference").count(),1);
+    await p.click("#a");
+    assert.equal(await p.locator(".priorNote").count(),1);
+    await p.click("#b");
+    await p.fill("#phraseIntent","裏拍");
+    await p.click("#recordIntent");
+    assert(await p.locator("#changes input").first().isDisabled());
+    await p.click("#accept");
+    assert.equal(await p.evaluate(() => tr.designs[0].values[2]),"裏拍");
+    await p.click("#sound");
+    assert(await p.evaluate(() => {
+      const dock = $("studio").getBoundingClientRect();
+      return dock.right <= $("aiRail").getBoundingClientRect().left + 1 &&
+        dock.top >= $("refLane").getBoundingClientRect().bottom;
+    }));
+    assert.deepEqual(errors,[]);
+    console.log("composition workflow OK");
+  } finally { await b.close(); }
+})();

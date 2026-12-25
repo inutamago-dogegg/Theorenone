@@ -16,7 +16,7 @@
       display: grid;
       height: 100vh;
       grid-template-rows:
-        40px 36px 50px var(--compareHeight) minmax(135px, 25vh) 40px minmax(
+        40px 36px 50px var(--compareHeight) var(--songSize,33vh) 40px minmax(
           180px,
           1fr
         )
@@ -126,7 +126,7 @@
     }
     section {
       display: grid;
-      grid-template-columns: 275px 1fr;
+      grid-template-columns: var(--inspectorSize,275px) minmax(0,1fr);
       overflow: hidden;
       border-bottom: 3px solid #918e85;
     }
@@ -182,7 +182,7 @@
     .row {
       position: sticky;
       left: 0;
-      width: 275px;
+      width: var(--trackSize,275px);
       background: var(--panel, #d5d2ca);
       height: 100%;
       z-index: 3;
@@ -536,7 +536,7 @@
       min-height: 100%;
     }
     .lane {
-      background-position: 275px 0;
+      background-position: var(--trackSize,275px) 0;
     }
     #noteLayer {
       display: contents;
@@ -1289,6 +1289,15 @@
     :root body nav button:hover:not(:disabled) {
       text-decoration: underline;
     }
+    .designDesk { margin: 12px 0; }
+    .designDesk input[type=number] { width: 6em; }
+    .designDesk table { width: 100%; border-collapse: collapse; text-align: left; }
+    .designDesk :is(th,td) { padding: 6px; vertical-align: top; border-bottom: 1px solid #8886; overflow-wrap: anywhere; }
+    .designDesk th { position: sticky; top: 0; background: var(--panel,#eee); }
+    .designDesk small { display:block; margin:4px 0; }
+    .designEvents { white-space: pre-wrap; max-height: 8em; overflow: auto; min-width: 14em; font: 12px/1.6 monospace; }
+    #designFields { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; }
+    #designFields input { display:block; width:100%; box-sizing:border-box; }
     .chordFields {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1825,7 +1834,282 @@
       margin: 5px;
       font-size: 11px;
     }
-  </style>
+      body { --assistantWidth: var(--railSize,clamp(288px,23vw,370px)); }
+    body:not(.withDock) > :is(section,.tools) { margin-right:var(--assistantWidth); }
+    #aiRail { position:fixed; inset:var(--dockTop) 0 30px auto; width:var(--assistantWidth);
+      background:var(--panel); border-left:1px solid var(--edge); padding:12px; overflow:auto;
+      font-size:13px; overflow-wrap:anywhere; }
+    #aiRail.reviewWide { width:min(82vw,880px); z-index:25; }
+    #aiRail :is(input,select,textarea) { max-width:100%; min-width:0 }
+    #aiRail details { border-top:1px solid var(--edge); padding:9px 0; }
+    #aiRail summary { cursor:pointer; font-weight:600; }
+    #aiRail #aiOptions { display:flex; flex-wrap:wrap; gap:5px; margin:12px 0; }
+    #aiRail #control { color:var(--accent); background:transparent; font-weight:bold; border:0; padding-left:0; }
+    #aiRail #requestTrack { display:block; margin:10px 0 6px; }
+    #aiRail #answer { white-space:pre-wrap; }
+    #aiRail .examples button { padding:3px; font-size:11px; }
+    #aiRail #changes pre { white-space:pre-wrap; }
+    #aiRail #engine { font-size:12px; }
+    #aiRail #modelSettings input { width:9em; }
+    #aiRail #proposalTarget { display:block; margin:6px 0; }
+    #aiRail #proposalTarget:empty { display:none; }
+    #songArea { grid-template-rows:auto minmax(0,1fr); }
+    #refLane { grid-column:1/-1; min-width:0; background:var(--panel); border-bottom:1px solid var(--edge); }
+    #refLane:not(.expanded) #referenceDesk { max-width:none; display:grid; grid-template-columns:var(--trackSize,275px) minmax(0,1fr); }
+    #refLane:not(.expanded) #referenceDesk > :not(.refSource,.refPlayer) { display:none; }
+    #refLane:not(.expanded) .refSource { padding:0 8px; margin:0; gap:5px; flex-wrap:nowrap; }
+    #refLane:not(.expanded) #refManage { display:none; }
+    #refLane:not(.expanded) .refPlayer { display:grid; grid-template-columns:minmax(105px,1fr) auto;
+      grid-template-rows:23px var(--waveSize,32px); gap:0 8px; padding:2px 6px; margin:0; border-radius:0; }
+    .waveViewport { overflow:hidden; min-width:0; }
+    #refLane:not(.expanded) .waveViewport { grid-row:2; }
+    #refLane:not(.expanded) .refWave { margin:0; }
+    #refLane #pinReference { padding:1px 5px; font-size:11px; background:transparent; color:#d6f2fa; border-color:#60919b; }
+    #refLane #pinReference[aria-pressed=true] { color:#102634; background:#89dfcf; }
+    #referenceDesk:not(.loaded) #pinReference { display:none; }
+    #refLane.listening .refPlayer { box-shadow:inset 3px 0 #60e3c2; }
+    #refLane.listening #refTrack:before { content:"再生中　"; color:#89dfcf; }
+    #refLane:not(.expanded) .refReadout { justify-content:flex-start; }
+    #refLane:not(.expanded) #refClock { margin-left:auto; }
+    #arr .lane { height:40px; }
+    #arr .clip { height:35px; top:2px; }
+    #arr .clip i { transform:translateY(-5px); }
+    #timeline { background:var(--surface); }
+    #inspect .inspectBlock { gap:5px; padding:7px 11px; }
+    #inspect #quickVoice { margin:0; }
+    #inspect #quickVoice small { flex:1; }
+    #inspect #quickVoice button { padding:4px 6px; }
+    #inspect .trackActions { grid-row:4; }
+    #aiRail .requestLine { gap:4px; }
+    #aiRail .requestLine button { padding-inline:6px; }
+    #aiRail #prompt { font-size:13px; }
+    #aiRail #requestTrack { margin-top:3px; }
+    #aiRail #control { font-size:15px; }
+    #refLane:not(.expanded) #refTrack { min-width:0; }
+    #refLane:not(.expanded) #pinReference { flex-shrink:0; }
+    @media(max-width:1000px) {
+      body:not(.withDock) { --assistantWidth:0px; grid-template-rows:40px 36px 50px var(--compareHeight) var(--songSize,28vh) 40px minmax(125px,1fr) var(--railBottom,116px) 30px; }
+      body:not(.withDock) #aiRail { position:static; width:auto; grid-row:8; padding:4px 10px; display:flex; gap:12px; border-top:1px solid var(--edge); }
+      body:not(.withDock) #aiContent { flex:1; display:grid; grid-template-columns: minmax(300px,1fr) 1fr; align-items:start; gap:6px; }
+      body:not(.withDock) #aiContent > div:first-child { grid-row:1 / span 4; }
+      body:not(.withDock) #aiRail #requestTrack { display:inline; }
+      body:not(.withDock) #aiRail .requestLine { margin:3px 0; }
+      body:not(.withDock) #aiRail .examples { display:none; }
+      body:not(.withDock) #aiRail.reviewWide { position:fixed; inset:var(--dockTop) 0 30px; z-index:24; }
+    }
+    #aiRail .proposalHeader button { margin:2px 1px; }
+    #aiRail .proposalHeader strong { display:block; font-size:15px; }
+    #aiRail #proposalTarget { max-width:100%; white-space:normal; }
+    #aiRail #changes summary { overflow-wrap:anywhere; }
+    #refLane:not(.expanded) .refReadout { font-size:11px; min-width:0; }
+    #refLane:not(.expanded) #waveform { height:var(--waveSize,32px); }
+    #refLane:not(.expanded) .refTicks { display:none; }
+    #refLane:not(.expanded) .refTransport { grid-column:2; grid-row:1/3; gap:3px; flex-wrap:nowrap; }
+    #refLane:not(.expanded) #refVolume { width:58px; }
+    #refLane:not(.expanded) :is(#monoRef,#refLevel) { display:none; }
+    #refLane.expanded { position:fixed; inset:var(--dockTop) var(--assistantWidth) 30px 0; z-index:18; overflow:auto; padding:0 14px 18px; }
+    #refLane.expanded #library { position:sticky; top:0; z-index:5; }
+    #refLane.expanded .refSource { position:sticky; top:0; z-index:4; background:var(--panel); }
+    .row .voiceTag { color:inherit; font-size:11px; max-width:72px; overflow:hidden; text-overflow:ellipsis; }
+    .clip .intent { position:absolute; inset:0 0 auto auto; max-width:72%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; background:var(--panel); color:var(--accent); font-size:11px; padding:1px 4px; cursor:pointer; }
+    #quickVoice { display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin:5px 0; }
+    #quickVoice select { flex:1; min-width:60px; }
+    #quickVoice small { flex-basis:100%; }
+    #intentLine { display:flex; align-items:center; gap:5px; }
+    #intentLine input { width:0; flex:1; }
+    .note.difference { outline:2px solid var(--accent); outline-offset:1px; }
+    .priorNote { position:absolute; pointer-events:none; border:2px dashed var(--warning); height:19px; color:var(--warning); font-weight:bold; line-height:14px; }
+    #workspace #focusSummary { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; }
+    body.withDock:not(.splitDock) > #songArea,
+    body.withDock:not(.splitDock) > .tools,
+    body.withDock:not(.splitDock) > section:has(#roll) {
+      margin-inline:0 var(--assistantWidth);
+    }
+    body.withDock:not(.splitDock,.bottomDock,.leftDock):has(dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section:has(#roll) {
+      margin-right:calc(var(--assistantWidth) + min(var(--dockWidth),100vw - var(--assistantWidth) - 450px));
+    }
+    body.withDock.leftDock:not(.splitDock,.bottomDock):has(dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section:has(#roll) {
+      margin-left:min(var(--dockWidth),100vw - var(--assistantWidth) - 450px);
+    }
+    body.withDock:not(.splitDock,.bottomDock) dialog.docked[open]:not(.wide,.board,.floating,.detached) {
+      top:calc(var(--dockTop) + var(--songSize,33vh) + 40px);
+      width:min(var(--dockWidth),100vw - var(--assistantWidth) - 450px);
+    }
+    body.withDock:not(.splitDock,.leftDock) dialog.docked[open]:not(.wide,.board,.floating,.detached) {
+      right:var(--assistantWidth);
+    }
+    body.withDock.bottomDock:not(.splitDock) dialog.docked[open]:not(.wide,.board,.floating,.detached) {
+      max-width:calc(100vw - var(--assistantWidth));
+    }
+    #aiRail .proposalHeader { margin-block:8px; }
+    #aiRail .historyEntry { border-left:2px solid var(--accent); padding-left:8px; margin:6px 0; }
+    #refLane:not(.expanded) .refPlayer { padding-left:0; }
+    #refLane:not(.expanded) .refReadout { padding-left:5px; }
+    #refLane:not(.expanded) .refTransport { margin-top:0; }
+    @media(max-width:1100px) {
+      body { --assistantWidth:var(--railSize,260px); }
+      #refLane:not(.expanded) #refVolume { width:42px; }
+      #refLane:not(.expanded) #refTrack { display:none; }
+      #aiRail { padding:8px; }
+    }
+    .editorEdge {
+      position:fixed; z-index:8; touch-action:none; user-select:none;
+      color:var(--muted); background:linear-gradient(currentColor,currentColor) center/3px 32px no-repeat;
+      cursor:ew-resize;
+    }
+    .editorEdge[aria-orientation=horizontal] { cursor:ns-resize; background-size:36px 3px; }
+    .editorEdge:is(:hover,:focus-visible,:active) { background-color:color-mix(in srgb,var(--accent) 30%,transparent); color:var(--accent); }
+    #compare[hidden] {display:none}
+    #refLane:not(.expanded) .refSource { flex-wrap:wrap; gap:3px; }
+    #refLane:not(.expanded) #refList { min-width:70px; width:80px; }
+    #inspect .trackActions button { padding-inline:2px; }
+    #listening [hidden],#listening[hidden] { display:none!important; }
+    #listening button,#listening select { font-size:12px; padding:5px 7px; }
+    .listenLine,#listenActions { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+    #listenScope { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #listenKind { flex:1; }
+    #listenAmount { font:600 14px Consolas,monospace; color:var(--accent); padding:0 7px; }
+    #listenPlot { position:relative; overflow:hidden; background:#112c3c; margin-top:7px; border-radius:4px; }
+    #listenPlot svg { display:block; width:100%; height:clamp(52px,9vh,94px); }
+    #listenPlot .candidate {fill:#76ded1;}
+    #listenPlot .previous {fill:none; stroke:#ffce7c; stroke-dasharray:3 2;stroke-width:1.6}
+    #listenPlot i { position:absolute; top:0; height:100%; width:2px; background:white; }
+    #listening #listenSlider { width:100%; margin:6px 0 0; }
+    #listenMeaning { display:block; color:var(--muted); line-height:1.5; margin:4px 0 7px; }
+    #listenStatus { font-size:12px; color:var(--accent); margin-top:5px; }
+    #listenButtons { flex-wrap:wrap; }
+    #listenActions { margin-top:7px; }
+    #listenHistory { margin-top:6px; }
+    #listenHistory button { margin:4px 3px 0 0; }
+    #soundPads { display:flex; align-items:flex-end; gap:3px; margin:8px 0; }
+    #soundPads button { flex:1;  min-width:0; padding:2px; color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,var(--raised)); border-color:color-mix(in srgb,var(--accent) 35%,var(--edge)); border-bottom:4px solid var(--accent); }
+    #soundPads button:is(:hover,[aria-pressed=true]) {background:var(--accent);color:var(--on);}
+    .listenGhost {position:absolute; pointer-events:none; outline:2px dashed var(--warning); background:color-mix(in srgb,var(--warning) 18%,transparent); z-index:2;}
+    .lane.sounding .row:before { content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:#51d6b3; }
+    .lane.sounding .voiceTag:before {content:"♪ ";}
+    #arr .lane.sounding { box-shadow:inset 0 -2px #51d6b3; }
+    @media(max-width:1000px) {
+
+
+      body:not(.withDock) #aiRail {align-items:flex-start;}
+    }
+    #referenceDesk:not(.loaded) #refMoment {display:none}
+    #referenceDesk :is(#refMoment,#refBack) { font-size:11px; padding:1px 4px; white-space:nowrap; color:white; border-color:#688393; background:#183647; }
+    #refLane:not(.expanded) .refReadout { overflow-x:auto; scrollbar-width:none; gap:4px; }
+    #refLane:not(.expanded) #refClock { font-size:11px; }
+    #refLane #refMoment { flex-shrink:0; color:#93ebd9; }
+    #soundPads.hits button {font-size:11px;line-height:1.1}
+    #listenPlot .candidate {fill-opacity:.84;}
+    .note.listenOriginal {outline:2px dashed var(--warning);opacity:.65}
+    #listening .listenGhost, #noteLayer .listenGhost {outline:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 55%,transparent)}
+
+    /* 曲の操作と、選択範囲に対する操作 */
+    body {font-variant-numeric:tabular-nums;}
+    header strong {font:700 18px "Segoe UI",sans-serif;letter-spacing:0}
+    body :is(button,input,select) {box-shadow:none;border-radius:3px;}
+    body :is(header, .tools, footer) button:not(.on):not(:hover):not(:focus-visible) {
+      border-color:transparent;background:transparent;
+    }
+    body :is(header,.tools,footer) button:hover {background:var(--raised);filter:none;}
+    header #save {color:var(--accent);font-weight:700;}
+    header #title {border-color:var(--edge);font-size:13px;}
+    #transport {background:#102835;color:#eff6fa;gap:6px;border:0;}
+    #transport :is(button,input,select) {color:inherit;background:#203d4c;border-color:transparent;font-size:13px;color-scheme:dark;}
+    #transport button:hover:not(:disabled) {background:#345768;color:white;}
+    body nav :is(#play,button.on,button[aria-pressed=true]) {background:#79e2ce;color:#092d36;}
+    body nav #pos {background:transparent;color:#91efda;font:600 21px Consolas,monospace;padding:0 12px;}
+    body nav #emptyPlayback,body nav small {color:#bed1dd;}
+    body nav :is(#home,#meter) {margin-left:8px;}
+    body nav #tempo {font-weight:bold;}
+    body nav #tempoMap {background:transparent;border-color:#47616e;}
+    body .tools {gap:2px;}
+    .tools :is(#remove,#unlink):disabled,#inspect #applyTone:disabled {display:none;}
+    #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;}
+    #inspect .trackFields > * {min-width:0;}
+    #inspect #quickVoice:has(#applyTone:disabled) {display:none;}
+    #inspect #intentLine {margin-top:6px;}
+    #listening #firstSound:has(#putFirst:disabled) .listenLine {display:none;}
+    #refLane:not(.expanded) #referenceDesk:not(.loaded) .refPlayer {display:flex;align-items:center;padding:4px 8px;}
+    #refLane:not(.expanded) #referenceDesk:not(.loaded) :is(.refReadout,.refTransport) {display:none;}
+    #refLane:not(.expanded) #referenceDesk:not(.loaded) .waveViewport {width:100%;}
+    #transport #emptyPlayback {white-space:nowrap;}
+    #transport #pos {letter-spacing:.04em;}
+    #transport #pos, #listenAmount {font-variant-numeric:tabular-nums;}
+    #aiRail details.examples summary {color:var(--accent);}
+    #aiRail #aiOptions {align-items:center;}
+    #aiRail #answer {line-height:1.6;}
+    #aiRail #scopeOptions > summary {font-weight:600;}
+    #aiRail #modelSettings {clear:both;}
+    #aiRail #aiOptions select {flex:1;min-width:95px;}
+    #aiRail #explain {border-color:transparent;background:transparent;color:var(--accent);}
+    #transport #play.on {background:#f9cd86;}
+    #transport #tempoMap:hover {background:#345768;}
+    @media(max-width:1200px){#transport {gap:3px;padding-inline:6px;}#transport :is(button,input,select){padding-inline:5px;font-size:12px;}}
+    .tools #part {padding-right:10px;border-right:1px solid var(--edge);}
+    #aiRail #control,.listenTitle b {color:var(--ink);font-size:15px;}
+    #aiRail #requestTrack {display:inline-block;font-size:13px;margin:4px 6px 5px 0;overflow-wrap:anywhere;}
+    #aiRail #engine {float:right;}
+    #aiRail .requestLine {clear:both;padding-top:6px;}
+    #aiRail details:not(#listenHistory) {padding:7px 0;}
+    #aiRail details.examples {border:0;color:var(--muted);}
+    #aiRail details.examples button {font-size:12px;padding:4px 6px;margin-top:6px;}
+    #aiRail summary {font-size:13px;font-weight:500;}
+    #aiRail #aiOptions {margin:4px 0 12px;}
+    #aiRail #answer:empty,#listenMeaning:empty,#listenStatus:empty {display:none;}
+    #listenButtons {margin-top:9px;}
+    @media(max-width:1200px){
+      body nav {gap:3px;padding-inline:6px;}
+      body nav :is(button,input,select) {padding-inline:5px;font-size:12px;}
+      body nav #pos {font-size:17px;padding-inline:4px;}
+      body .tools button {padding-inline:5px;}
+    }
+
+    #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
+    #roll {flex:1;min-height:0;}
+    .mixView #rollDesk,.mixView #explore {display:none;}
+    .tools #explore:not([hidden]) {color:var(--accent);border:1px solid var(--accent);background:var(--raised);}
+    .tools #explore[aria-expanded=true] {background:var(--accent);color:var(--on);}
+    #rollDesk #listening {font-size:12px;margin:0;padding:7px 10px;border:0;border-top:1px solid var(--edge);background:var(--panel);max-height:60%;overflow:auto;flex:none;}
+    #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
+    #firstSound,#soundExperiment,#listenHeader {grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    #soundPads {flex:1;min-width:234px;margin:0;}
+    #listening #soundPads button {height:32px;padding:2px;}
+    #firstSound .listenLine {margin-left:auto;}
+    #listenHeader #listenScope {max-width:165px;}
+    #listenHeader #closeTrial {margin-left:auto;}
+    #listenHeader #listenHistory {margin:0;}
+    #listenHistory[open] {order:3;flex:1 0 100%;}
+    #listenHistory summary {cursor:pointer;color:var(--accent);}
+    #listenIdeas {display:flex;flex-wrap:wrap;gap:4px;}
+    #listenIdeas button[aria-pressed=true] {background:var(--accent);color:var(--on);}
+    #listenPlot {width:112px;margin:0;}
+    #listenPlot svg {height:42px;}
+    #listenTune {flex:1;min-width:155px;}
+    #listenTune #listenSlider {margin:0;}
+    #listenTune small {font-size:11px;color:var(--muted);}
+    #listenMeaning:empty,#listenStatus:empty {display:none;}
+    #listenMeaning {margin:0;}
+    #listenButtons,#listenActions {margin:0;padding:0;justify-content:flex-start;}
+    #listening #listenMix {flex:none;width:auto;}
+    #listening #listenStatus {margin:0;grid-column:1/-1;}
+    #listenActions button {white-space:nowrap;}
+    #listenButtons {flex-wrap:wrap;}
+    #listening #listenIdeas button {padding-inline:6px;}
+    #listening #listenStatus {min-height:16px;overflow-wrap:anywhere;}
+    #listenKind {max-width:128px;}
+    #listenAmount {min-width:54px;text-align:center;}
+    #inspect .trackFields label {display:flex;align-items:center;gap:4px;}
+    #inspect .trackFields #voice {flex:1;min-width:0;width:0;}
+    #inspect #quickVoice {justify-content:flex-end;}
+    #inspect #quickVoice small {flex-basis:100%;}
+    @container (max-width:535px) {
+      #listening:not([hidden]) {grid-template-columns:1fr;}
+      #listenPlot {display:none;}
+      #listenActions {justify-content:flex-end;}
+      #listenIdeas {order:3;}
+      #listenKind {max-width:112px;}
+    }
+</style>
   <header>
     <strong><i></i>Theorenone</strong>
     <div class="spacer"></div>
@@ -1839,25 +2123,21 @@
       id="file"
       type="file"
       accept=".musicxml,.xml,.theo,.theopack,.dawproject,.txt,.mid,.midi"
-    /><button id="save">保存</button><button id="midi">MIDI ↓</button
-    ><button id="wav" class="hot">WAV 書き出し</button>
+    /><button id="save">保存</button><button id="midi">MIDI 書き出し</button
+    ><button id="wav">WAV 書き出し</button>
   </header>
   <div id="workspace" role="group" aria-label="作業画面">
     <button data-view="Arrange">ピアノロール</button
-    ><button data-view="Mix">ミキサー</button><span>ツール</span
-    ><button data-view="Compose">コード進行</button
-    ><button data-view="Sound">音源</button
-    ><button id="library" data-view="Reference">参考曲</button
-    ><button id="code" data-view="Code">ソース</button
-    ><button id="control" data-view="AI">AI編集</button
-    ><button data-view="All">全パネル</button>
+    ><button data-view="Mix">ミキサー</button><span id="focusSummary"></span>
+    <button id="code" data-view="Code">ソースを編集</button>
+    <button data-view="All">ツール</button>
   </div>
-  <nav>
-    <button id="undo">↶</button><button id="redo">↷</button
-    ><button id="home">|◀</button><button id="play">▶</button
-    ><button id="stop">■</button><span id="emptyPlayback" role="status"></span
+  <nav id="transport" aria-label="再生とテンポ">
+    <button id="undo" title="元に戻す">↶</button><button id="redo" title="やり直す">↷</button
+    ><button id="home" title="曲の先頭へ">|◀</button><button id="play">▶</button
+    ><button id="stop" title="停止">■</button><span id="emptyPlayback" role="status"></span
     ><button id="metronome" title="再生中に拍を鳴らす">メトロノーム</button
-    ><button id="loop">⟳ 区間</button><output id="pos">001.01.000</output
+    ><button id="loop">区間ループ</button><output id="pos">001.01.000</output
     ><small>BPM</small
     ><input id="tempo" type="number" min="15" max="600" step="any" /><select
       id="beatUnit"
@@ -1867,8 +2147,8 @@
       <option value="1/4" selected>♩</option>
       <option value="1/4.">♩.</option></select
     ><select id="keepTempo" title="基準音価の変更時に維持">
-      <option value="speed">速さ維持</option>
-      <option value="number">数値維持</option></select
+      <option value="speed">速さを保つ</option>
+      <option value="number">BPMを保つ</option></select
     ><input id="meter" type="number" min="1" max="12" />/
     <select id="den">
       <option>2</option>
@@ -1877,7 +2157,7 @@
       <option>16</option></select
     ><button id="tempoMap">テンポ変化</button>
     <div class="spacer"></div>
-    <button id="compare">A/B 比較</button>
+    <button id="compare" hidden>比較を開始</button>
   </nav>
   <div id="comparison" role="group" aria-label="A/B 比較">
     <span id="compareState" role="status"></span><button id="a">A 変更前</button
@@ -1886,15 +2166,17 @@
     <button id="cancel">Bを破棄</button
     ><button id="accept" class="hot">Bを採用</button>
   </div>
-  <section>
+  <div id="aiRail" aria-label="AI編集"><button id="control">AI編集</button><div id="aiContent"></div></div>
+  <section id="songArea">
+    <div id="refLane"></div>
     <div id="timeline"><div id="arr"></div></div>
   </section>
   <div class="tools">
-    <b id="part"></b><button id="locate">再生位置へ</button
+    <b id="part"></b><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="locate">再生位置へ</button
     ><button id="steps">ステップ</button><button id="structure">構成</button
-    ><button id="add">＋ クリップ</button><button id="link">共有配置</button
-    ><button id="copy">複製配置</button><button id="unlink">独立化</button
-    ><button id="remove">配置削除</button>
+    ><button id="add">＋ クリップ</button><button id="link">共有コピー</button
+    ><button id="copy">複製</button><button id="unlink">共有を解除</button
+    ><button id="remove">配置を削除</button>
     <div class="spacer"></div>
     グリッド<select id="snap">
       <option>1/4</option>
@@ -1902,12 +2184,12 @@
       <option selected>1/16</option>
       <option>1/32</option>
       <option>1/12</option></select
-    ><button id="minus">−</button><button id="plus">＋</button>
+    ><button id="minus" title="縮小">−</button><button id="plus" title="拡大">＋</button>
   </div>
   <section>
     <div id="rack"></div>
     <aside id="inspect"></aside>
-    <div id="roll"><div id="grid"></div></div>
+    <div id="rollDesk"><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
   </section>
   <footer>
     <span id="status"></span>
@@ -1933,7 +2215,7 @@
       ></meter>
     </div>
     <button id="commands">検索 Ctrl K</button
-    ><button id="console">ログ 0</button><span id="count"></span>
+    ><button id="console">ログ</button><span id="count"></span>
   </footer>
   <dialog id="map">
     <h3>テンポ変化　・　四分音符基準</h3>
@@ -2045,6 +2327,7 @@
   </dialog>
   <script src="/selection.js"></script>
   <script src="/commands.js"></script>
+  <script src="/listening.js"></script>
   <script src="/app.js"></script>
   <script src="/source-tools.js"></script>
 </html>

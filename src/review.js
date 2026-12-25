@@ -25,7 +25,7 @@ function proposalSummary() {
     heading.append(b);
     return b;
   }
-  const dialog = $("studio");
+  const dialog = $("aiRail");
   if (review.options) {
     const menu = document.createElement("select");
     menu.id = "variant";
@@ -62,17 +62,6 @@ function proposalSummary() {
   if (review.changes.some((c) => c.group))
     heading.append("同じグループは依存するため一括で切り替えます。");
   button("全画面", () => dialog.classList.toggle("reviewWide"));
-  button("A 原案", () => compare(true));
-  button("B 選択案", () => compare(false));
-  button("再生 / 停止", () => (playing ? stop() : start()));
-  button("選択案を採用", () => {
-    finish(true);
-    if (original === null) dialog.close();
-  });
-  button("破棄", () => {
-    finish(false);
-    dialog.close();
-  });
   for (const flag of [true, false]) {
     let b = button(flag ? "すべて含める" : "すべて除外", () => {
       try {

@@ -494,7 +494,7 @@ function meterGrid(beats, den, changes) {
     let p = find("tick", tick);
     return p.bar + (tick - p.tick) / p.width;
   }
-  function ruler(max, scale) {
+  function ruler(max, scale, inset = 275) {
     let labels = [];
     for (let bar = 1; at(bar) < max && bar <= 100000; bar++) {
       const x = at(bar),
@@ -504,7 +504,7 @@ function meterGrid(beats, den, changes) {
         continue;
       labels.push(
         '<span style="left:' +
-          (275 + x * scale) +
+          (inset + x * scale) +
           'px">' +
           bar +
           (important ? "　" + p.beats + "/" + p.den : "") +
