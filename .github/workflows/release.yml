@@ -112,7 +112,7 @@ jobs:
           sleep 8
           curl -sS http://127.0.0.1:17846/health | grep Theorenone
           screencapture -x target/mac-window.png
-          swift tools/mac-window.swift target/mac-window.png Theorenone ピアノロール BPM
+          swift tools/mac-window.swift target/mac-window.png Theorenone ミキサー BPM
       - uses: actions/upload-artifact@v7
         with:
           name: app-${{ runner.os }}
