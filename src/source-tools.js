@@ -83,7 +83,7 @@ function sourceTools() {
     true,
   );
   function fill() {
-    links.replaceChildren(new Option("参照一覧", ""));
+    links.replaceChildren(new Option("使っている箇所", ""));
     const symbol = symbols[list.value];
     if (!symbol) return;
     for (const [row, name] of symbol.uses)
@@ -160,7 +160,7 @@ function sourceTools() {
     source.oninput();
     index();
     error.textContent =
-      "下書きに反映しました。「検証して反映」で曲を更新します。";
+      "下書きを更新しました。曲を更新するには「曲に反映」を押してください。";
   }
   list.onchange = fill;
   links.onchange = () => {
@@ -169,7 +169,7 @@ function sourceTools() {
   command(
     "validateDraft",
     (song) =>
-      (error.textContent = "検証済み　" + song.plan.notes.length + " 音"),
+      (error.textContent = "書き方に問題なし　" + song.plan.notes.length + " 音"),
   );
   command("jumpDef", (_, s) => jump(s.def.row, s.def.end));
   command("findNote", (song) => {

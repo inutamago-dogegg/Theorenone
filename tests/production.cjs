@@ -28,7 +28,7 @@ const root=path.join(process.env.LOCALAPPDATA,"Theorenone","validation")
    const [dl]=await Promise.all([p.waitForEvent("download"),p.click(k)])
    await dl.saveAs(path.join(root,file))
  }
- await save('#save','layers.theo')
+ require('node:fs').writeFileSync(path.join(root,'layers.theo'),await require('./save-request.cjs')(p))
  await p.click('#fresh')
  await p.setInputFiles('#file',path.join(root,'layers.theo'))
  await p.waitForFunction(()=>model.tracks.length===16)

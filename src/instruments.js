@@ -909,6 +909,24 @@ function insertPanel(target, current, select) {
 }
 
 let stopPalette = () => {};
+function applyComparison(lines, target, factor, amount, place) {
+  if (!Number.isInteger(amount) || amount < -24 || amount > 12 || !amount)
+    throw Error("変更量を確認してください");
+  if (factor === "gain") {
+    if (target.inserts?.length >= 16) throw Error("エフェクトに空きがありません");
+    lines.splice(target.end, 0, "  processor gain " + amount + " 0");
+    return;
+  }
+  const places = place ? [place] : target.places;
+  for (const item of places) {
+    if (item.section) throw Error("小節を指定した配置で音域を変更できます");
+    const transpose = (item.transpose ?? 0) + amount;
+    if (Math.abs(transpose)>127) throw Error("音域を超えています");
+    const line = placeText({...item,transpose},item.bar);
+    if (item.implicit) lines.splice(item.row,0,"  "+line);
+    else patch(lines,item.row,line);
+  }
+}
 function voicePalette(target, current, index) {
   const box = $("voicePalette"),
     selected = $("soundChoice"),
@@ -971,7 +989,7 @@ function voicePalette(target, current, index) {
       search.value = "";
       refreshChoices();
       selected.value = choices().length - 1;
-      notice("音色を登録しました。素材と設定ファイルはこのPCを参照します");
+      notice("音色を登録しました。素材と設定ファイルはこのPCから読み込みます");
     }
   });
   action("deleteSound", () => {
@@ -1011,14 +1029,27 @@ function voicePalette(target, current, index) {
       throw Error("登録内容が不正です");
     lines.splice(target.end, 0, ...body.map((line) => "  " + line));
   }
-  $("testFactor").onchange = () => {
-    $("chooseSound").disabled = $("testFactor").value !== "voice";
+  function describeComparison() {
     stopPalette();
-  };
+    const factor = $("testFactor").value, amount = Number($("testAmount").value);
+    const gain = factor === "gain";
+    const label = (target.meta?.display_name || target.name) +
+      (!gain && onlyHere ? "「"+p.name+"」" : "全体");
+    $("chooseSound").textContent = factor === "voice" ? "選択音色を適用" :
+      label + (gain ? "の音量を" : "の音域を") + Math.abs(amount) +
+      (gain ? " dB" : "半音") + (amount < 0 ? "下げる" : "上げる");
+    const section = factor === "pitch" && (onlyHere ? [p] : target.places).some(item => item.section);
+    if (section) $("chooseSound").textContent = "セクション配置は音域の試聴のみ";
+    $("chooseSound").disabled = section || (factor !== "voice" && (!amount || !$("testAmount").checkValidity()));
+  }
+  $("testFactor").onchange = $("testAmount").oninput = describeComparison;
+  describeComparison();
   action("chooseSound", () => {
-    const item = pick();
+    const factor = $("testFactor").value;
     stopPalette();
-    if (edit((lines) => apply(lines, item))) soundPanel();
+    if (factor === "pitch" && model.plan.freezes[index]) throw Error("フリーズを解除してください");
+    if (edit(lines => factor === "voice" ? apply(lines,pick()) :
+      applyComparison(lines,target,factor,Number($("testAmount").value),onlyHere ? p : null))) soundPanel();
   });
   action("stopSound", stopPalette);
   for (const id of ["soundOriginal", "soundCandidate"])
@@ -1075,7 +1106,7 @@ function voicePalette(target, current, index) {
       level.gain.value = factor === "gain" ? 10 ** (amount / 20) : 1;
       node.connect(level).connect(outputNode());
       node.start();
-      notice((id === "soundCandidate" ? "候補" : "現在の音色") + "を試聴中");
+      notice((id === "soundCandidate" ? "変更案" : "変更前") + "を試聴中");
     });
 }
 

@@ -8,6 +8,7 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - "tests/model.cjs"
+      - "tests/native-*"
       - ".github/workflows/test.yml"
   workflow_dispatch:
 
@@ -37,3 +38,12 @@ jobs:
         run: cargo test --release --locked
       - name: Clippy
         run: cargo clippy --release --locked -- -D warnings
+      - name: 本物の保存画面の試験
+        timeout-minutes: 5
+        run: |
+          cargo build --release --locked
+          # 管理者で動くWindowsでは、画面へつなぐ設定を環境変数から読まないことがある。
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Force -Path $key | Out-Null
+          Set-ItemProperty -Path $key -Name theorenone.exe -Value "--remote-debugging-port=9333"
+          node tests/native-save.cjs

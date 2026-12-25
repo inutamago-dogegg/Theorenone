@@ -35,6 +35,7 @@ const { chromium } = require("playwright"),
     await p.waitForTimeout(200);
     assert.equal(await p.innerText("#refClock"), pos);
     await p.click("#refLoop");
+    if (!(await p.isVisible("#monoRef"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#monoRef");
     await p.click("#listen");
     assert(await p.evaluate(() => audition.loop));
@@ -66,10 +67,13 @@ const { chromium } = require("playwright"),
     assert(await p.evaluate(() => audition?.loop));
     await p.setViewportSize({width:1440,height:900});
     const originalBounds = await p.evaluate(() => [$("refStart").value,$("refEnd").value]);
+    if (!(await p.isVisible("#refMoment"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#refMoment");
     await p.waitForFunction(() => audition?.loop && +$("refEnd").value - +$("refStart").value <= 3.001);
+    if (!(await p.isVisible("#refBack"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#refBack");
     assert.deepEqual(await p.evaluate(() => [$("refStart").value,$("refEnd").value]),originalBounds);
+    if (!(await p.isVisible("#pinReference"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#pinReference");
     const aligned = await p.locator("#waveform").boundingBox();
     const clip = await p.locator(".clip.active").boundingBox();

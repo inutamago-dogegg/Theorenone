@@ -126,3 +126,13 @@ R12 の追加確認は [参考曲の検索](VALIDATION.md#参考曲の検索) �
 |U10|テーマ設定の切替と保存|themes、contrast|
 |U11|reference.js の比較と好みの記録。作曲支援の有用性は利用者判断|preferences、comparison|
 |U12|index.html の操作部と review.js のグループ比較・部分採用|themes、review、approval|
+
+## 毎日の作曲
+
+アプリを閉じて cargo build --release --locked の後に node tests/save-server.cjs で保存先と送信元の制限を確認する。起動中の本体には node tests/save-server.cjs --shared で接続し、書き込みを避けて通信制限のみ確認する。Edge の操作試験は node tests/workflow-ui.cjs で保存と開く通信を受け、本物のダイアログを開かない。自動試験は node tests/workflow.cjs、node tests/model.cjs、cargo test --release --locked を実行する。
+
+1. 各OSで新規、保存、編集、上書き、別名保存を行い、ファイル内容と印を確認する。外部編集・権限不足・取消で画面が残ること。同名、削除済み、未保存の曲を一覧で確認し、.theopack の同梱内容を再読込する。
+2. 1/16グリッドで1/4を置く。右端を動かし次の音で同じ長さを確認。移動・伸縮中にEscを押し、離した後も選択、音、履歴を確認。最後の音を消すと案内が戻る。
+3. 依頼文で改行、変換、例の選択、Ctrl+Enter、方式の再表示、編集範囲と固定の変更を確認する。
+4. 音量と移調を試聴して適用し、対象外が変わらず1回で取り消せること。複数案の一部を外し案名と件数を確認する。
+5. ソースを退避して戻し、復元、容量不足を確認する。狭い幅で参考曲の「…」を開き、曲頭・曲末の繰り返し時刻と再生範囲を照合する。旧名「3秒ループ」をCtrl+Kで検索する。

@@ -22,6 +22,32 @@ const KEYS: &str = "for(const T of [KeyboardEvent,MouseEvent]){const g=Object.ge
 fn folder() -> PathBuf {
     crate::library::root().parent().unwrap().to_owned()
 }
+pub fn documents() -> Option<PathBuf> {
+    std::env::home_dir().map(|home| home.join("Documents"))
+}
+pub fn song_path(dir: &std::path::Path, name: Option<&str>) -> Option<PathBuf> {
+    let dialog = rfd::FileDialog::new().set_directory(dir);
+    if let Some(name) = name {
+        dialog
+            .add_filter(
+                "Theorenone",
+                &[if name.ends_with(".theopack") {
+                    "theopack"
+                } else {
+                    "theo"
+                }],
+            )
+            .set_file_name(name)
+            .save_file()
+    } else {
+        dialog
+            .add_filter("Theorenone", &["theo", "theopack"])
+            .add_filter("楽曲", &["theo"])
+            .add_filter("素材付き", &["theopack"])
+            .add_filter("すべてのファイル", &["*"])
+            .pick_file()
+    }
+}
 pub fn alert(text: &str) {
     eprintln!("{text}");
     rfd::MessageDialog::new()
