@@ -909,7 +909,6 @@ function draw(selectionOnly = false, geometryOnly = false) {
   p = tr.places[pi];
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
-  syncBoard();
   $("focusSummary").textContent = [tr.meta?.display_name || tr.name, p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
@@ -926,6 +925,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
     $(id).hidden = $(id).disabled = original === null;
   for (let id of ["compare", "fresh", "open"])
     $(id).disabled = original !== null;
+  syncBoard();
   displayPlayback();
   for (let id of [
     "add",

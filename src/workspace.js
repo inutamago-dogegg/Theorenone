@@ -484,6 +484,7 @@ function showPanel(d) {
       d.querySelector(".boardGrid")?.remove();
       $("boardTrack")?.remove();
       $("resetBoard")?.remove();
+      $("boardCompare")?.remove();
     }
     collectPanel(d);
     if (document.body.classList.contains("splitDock")) {
@@ -775,7 +776,9 @@ function finishPanelEdit() {
 }
 function syncBoard() {
   const grid = $("studio")?.querySelector(".boardGrid");
-  if (!grid || !$("studio").open || grid.choice === p) return;
+  if (!grid || !$("studio").open) return;
+  $("boardCompare").disabled = $("compare").disabled;
+  if (grid.choice === p) return;
   grid.choice = p;
   const selector = $("boardTrack");
   selector.replaceChildren();
@@ -830,7 +833,14 @@ function allPanels() {
     }
     d.scrollTop = 0;
   };
-  d.append(selector, reset, grid);
+  const startComparison = document.createElement("button");
+  startComparison.id = "boardCompare";
+  startComparison.textContent = $("compare").textContent;
+  startComparison.onclick = () => {
+    d.close();
+    $("compare").click();
+  };
+  d.append(selector, reset, startComparison, grid);
   reset.id = "resetBoard";
   showPanel(d);
   d.scrollTop = 0;
