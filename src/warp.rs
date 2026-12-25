@@ -27,7 +27,7 @@ pub fn prepare(r: &Region) -> Result<(PathBuf, u32, u32), String> {
             length,
             length
         );
-        let result = crate::worker_command("ffmpeg.exe")
+        let result = crate::worker_command(crate::FFMPEG)
             .args([
                 "-nostdin",
                 "-v",
