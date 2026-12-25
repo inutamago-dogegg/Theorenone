@@ -7,7 +7,18 @@ use std::{
     time::{Duration, Instant},
 };
 pub fn root() -> PathBuf {
-    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_else(|| ".".into()))
+    let folder = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::home_dir().map(|p| p.join("Library/Application Support"))
+    } else {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::home_dir().map(|p| p.join(".local/share")))
+    };
+    folder
+        .unwrap_or_else(|| ".".into())
         .join("Theorenone")
         .join("assets")
 }
@@ -202,6 +213,9 @@ fn isolated_plugin_survives_restart_until_explicit_reset() {
 }
 
 pub fn worker_python() -> Result<PathBuf, String> {
+    if !cfg!(windows) {
+        return Err("この機能は今のところWindows版だけで使えます".into());
+    }
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let folder = executable.parent().ok_or("実行フォルダを取得できません")?;
     let local = folder.join(".venv/Scripts/python.exe");

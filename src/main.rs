@@ -1,5 +1,11 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
+const FFMPEG: &str = if cfg!(windows) {
+    "ffmpeg.exe"
+} else {
+    "ffmpeg"
+};
 fn worker_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut command = std::process::Command::new(program);
     #[cfg(windows)]
     {
@@ -9,6 +15,10 @@ fn worker_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command
     command
 }
 
+#[cfg(windows)]
+mod desktop;
+#[cfg(not(windows))]
+#[path = "desktop_unix.rs"]
 mod desktop;
 mod performance;
 mod separate;
@@ -764,9 +774,14 @@ fn main() {
     }
     std::thread::spawn(move || serve(server, host));
     if let Err(error) = desktop::run(host) {
-        desktop::alert(&format!(
-            "画面を初期化できません。Microsoft Edge WebView2 Runtimeを確認してください。\n{error}"
-        ));
+        let hint = if cfg!(windows) {
+            "Microsoft Edge WebView2 Runtimeを確認してください。"
+        } else if cfg!(target_os = "linux") {
+            "WebKitGTK 4.1を確認してください。"
+        } else {
+            ""
+        };
+        desktop::alert(&format!("画面を初期化できません。{hint}\n{error}"));
         std::process::exit(1);
     }
 }

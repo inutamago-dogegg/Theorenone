@@ -1,0 +1,151 @@
+name: release
+
+# Cargo.tomlの版番号を上げてmainに入れると、3つのOSの配布版を作ってReleasesに出す。
+# Macの実行は1分あたりWindowsの約6倍を無料枠から使うため、番号が変わらないマージでは作らない。
+on:
+  push:
+    branches: [main]
+    paths: ["Cargo.toml"]
+  # 配布の仕組みを変えたプルリクエストでは、作れることだけを確かめて公開しない。
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "tools/package.*"
+      - "src/desktop_unix.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.read.outputs.tag }}
+      build: ${{ steps.read.outputs.build }}
+      publish: ${{ steps.read.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        run: |
+          tag="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          build=true
+          publish=false
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+              echo "$tag は公開済みです" >> "$GITHUB_STEP_SUMMARY"
+              build=false
+            else
+              publish=true
+            fi
+          fi
+          printf 'tag=%s\nbuild=%s\npublish=%s\n' "$tag" "$build" "$publish" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      # macOS 11以降で動く形にする。
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Linuxの部品
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-dev
+      - name: 曲データの試験
+        run: node tests/model.cjs
+      - name: Rustの試験
+        run: cargo test --release --locked
+      # test.ymlはWindowsだけを見るので、ほかのOSの警告はここで調べる。
+      - name: Clippy
+        if: runner.os != 'Windows'
+        run: cargo clippy --release --locked -- -D warnings
+      - name: ビルド
+        run: cargo build --release --locked
+      - name: 配布版を作る(Windows)
+        if: runner.os == 'Windows'
+        run: |
+          ./tools/package.ps1 -SkipBuild
+          $version = '${{ needs.version.outputs.tag }}'.TrimStart('v')
+          Move-Item target/Theorenone-win-x64.zip "target/Theorenone-$version-windows-x64.zip"
+      - name: 配布版を作る(Mac・Linux)
+        if: runner.os != 'Windows'
+        run: ./tools/package.sh
+      - name: 配布版を開いて応答を確かめる
+        shell: bash
+        run: |
+          mkdir -p target/check/disk
+          case "$RUNNER_OS" in
+            Windows)
+              7z x -otarget/check target/Theorenone-*-windows-x64.zip >/dev/null
+              app=target/check/Theorenone-win-x64/theorenone.exe ;;
+            macOS)
+              hdiutil attach -quiet -mountpoint target/check/disk target/Theorenone-*.dmg
+              app=target/check/disk/Theorenone.app/Contents/MacOS/theorenone ;;
+            Linux)
+              tar xzf target/Theorenone-*-linux-*.tar.gz -C target/check
+              app=$(ls target/check/*/theorenone) ;;
+          esac
+          "$app" --headless &
+          pid=$!
+          curl -sS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:17846/health | grep Theorenone
+          kill $pid
+      # Macは手元で試せないので、窓が出た画面を残す。
+      - name: 窓を開いて画面を残す(Mac)
+        if: runner.os == 'macOS'
+        run: |
+          open target/check/disk/Theorenone.app
+          sleep 8
+          curl -sS http://127.0.0.1:17846/health | grep Theorenone
+          screencapture -x target/mac-window.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ runner.os }}
+          path: |
+            target/Theorenone-*.zip
+            target/Theorenone-*.dmg
+            target/Theorenone-*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          name: mac-window
+          path: target/mac-window.png
+          retention-days: 3
+
+  publish:
+    needs: [version, build]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          path: dist
+          merge-multiple: true
+      - name: Releasesに出す
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Theorenone ${TAG#v}" \
+            --generate-notes --notes-file .github/release-notes.md
