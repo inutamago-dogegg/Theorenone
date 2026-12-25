@@ -41,18 +41,18 @@ const { chromium } = require("playwright"),
     await p.click("#chooseSample");
     assert(await p.locator("#refFile").isVisible());
     await p.click("[data-view=Arrange]");
-    for (const id of ["save", "midi", "wav"]) {
+    const saved = await require("./save-request.cjs")(p);
+    assert(saved.toString().includes("mix 95 -20"));
+    for (const id of ["midi", "wav"]) {
       const [download] = await Promise.all([
         p.waitForEvent("download"),
         p.click("#" + id),
       ]);
       const data = fs.readFileSync(await download.path());
-      if (id === "save") assert(data.toString().includes("mix 95 -20"));
-      else
-        assert.equal(
-          data.toString("ascii", 0, 4),
-          id === "midi" ? "MThd" : "RIFF",
-        );
+      assert.equal(
+        data.toString("ascii", 0, 4),
+        id === "midi" ? "MThd" : "RIFF",
+      );
     }
     assert.deepEqual(errors, []);
     console.log("inspector, 11 panels plus reference and AI and file exports OK");

@@ -261,7 +261,7 @@ function referencePanel(expanded = true) {
 <div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" aria-label="保存済みの参考曲"></select><button id="refManage" aria-expanded="false" title="検索と登録解除">管理</button><button id="library" aria-expanded="false">詳細</button></div>
 <div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">類似順</button><button id="deleteRef">登録解除</button></div>
 <div class="refPlayer">
-<div class="refReadout"><button id="refMoment" title="今の2秒前から1秒後まで原速で繰り返す">3秒ループ</button><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
+<div class="refReadout"><button id="refMoment" title="今の2秒前から1秒後まで原速で繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで区間選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
@@ -334,6 +334,52 @@ function referencePanel(expanded = true) {
     b.title = title;
     b.setAttribute("aria-label", title);
   }
+  const more = document.createElement("button"), overflow = document.createElement("div");
+  more.textContent = "…";
+  more.setAttribute("aria-label","参考曲のその他の操作");
+  overflow.id = "refOverflow";
+  overflow.setAttribute("popover","auto");
+  more.setAttribute("popovertarget",overflow.id);
+  const transport = $("refLoop").parentElement, readout = $("refMoment").parentElement;
+  transport.append(more, overflow);
+  const movable = [$("monoRef"), $("refVolume").parentElement, $("pinReference"), $("refBack"), $("refMoment")];
+  const slots = movable.map(el => {
+    const slot = document.createComment("");
+    el.before(slot);
+    return slot;
+  });
+  function positionOverflow() {
+    const button = more.getBoundingClientRect();
+    const menu = overflow.getBoundingClientRect();
+    const left = Math.min(button.right - menu.width, innerWidth - menu.width - 4);
+    const top = Math.min(button.bottom + 4, innerHeight - menu.height - 4);
+    overflow.style.left = Math.max(4, left) + "px";
+    overflow.style.top = Math.max(4, top) + "px";
+  }
+  function fitReference() {
+    if (overflow.matches(":popover-open")) return positionOverflow();
+    if (!readout.clientWidth) return;
+    movable.forEach((el,i) => slots[i].after(el));
+    more.hidden = true;
+    for (const el of movable) {
+      if (el.hidden) continue;
+      if (readout.scrollWidth <= readout.clientWidth && transport.parentElement.scrollWidth <= transport.parentElement.clientWidth && getComputedStyle(el).display !== "none") continue;
+      more.hidden = false;
+      overflow.prepend(el);
+    }
+  }
+  const sizeObserver = new ResizeObserver(fitReference);
+  sizeObserver.observe(transport.parentElement);
+  sizeObserver.observe(readout);
+  new MutationObserver(fitReference).observe($("refBack"),{attributes:true,attributeFilter:["hidden"]});
+  overflow.addEventListener("toggle", () => {
+    if (overflow.matches(":popover-open")) window.addEventListener("resize", positionOverflow);
+    else window.removeEventListener("resize", positionOverflow);
+    fitReference();
+  });
+  overflow.addEventListener("click",e=>{
+    if (e.target.closest("button")) overflow.hidePopover();
+  });
   icon("stopRef", "stop", "停止");
   icon("refLoop", "repeat", "区間リピート");
   icon("listenMidi", "play", "MIDIを試聴");
@@ -512,6 +558,8 @@ function referencePanel(expanded = true) {
     $("refEnd").dispatchEvent(new Event("change"));
     const first=Math.max(a,center-88200),last=Math.min(b,center+44100);
     setBounds(first,last);
+    $("momentRange").textContent = (first/44100).toFixed(2)+"〜"+(last/44100).toFixed(2)+"秒";
+    fitReference();
     repeating=true;
     $("refLoop").setAttribute("aria-pressed","true");
     $("analyze").click();
@@ -523,6 +571,7 @@ function referencePanel(expanded = true) {
     stopSample();
     $("refEnd").dispatchEvent(new Event("change"));
     setBounds(...previous.bounds);
+    $("momentRange").textContent = "";
     repeating=previous.repeating;
     $("refLoop").setAttribute("aria-pressed",repeating);
     anchorRange=previous.anchorRange;
@@ -1063,6 +1112,7 @@ function referencePanel(expanded = true) {
     }
   }
   function setBounds(a, b) {
+    $("momentRange").textContent = "";
     drawRaw(a,b);
     anchorRange = null;
     alignWave();
@@ -1206,6 +1256,7 @@ function referencePanel(expanded = true) {
     }
     previousRanges.length=0;
     $("refBack").hidden=true;
+    $("momentRange").textContent = "";
     buffer = audio;
     partMemory.restore(buffer, ref?.parts);
     key = ref?.key;
@@ -1635,7 +1686,7 @@ function referencePanel(expanded = true) {
     while (model.progressions.some((g) => g.name === "reference" + i)) i++;
     const name = "reference" + i;
     if (edit((l) => l.push("chords " + name + " {", "  " + text, "}")))
-      notice(name + " を追加しました。楽曲設計のコード進行で参照できます");
+      notice(name + " を追加しました。楽曲設計のコード進行で使えます");
   });
   run("bringTempo", () => {
     if (!$("refTempo").value) throw Error("BPMを入力してください");

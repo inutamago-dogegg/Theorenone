@@ -1218,7 +1218,7 @@ function parse(source) {
     for (let p of tr.places) {
       row = p.row;
       p.clip = tr.clips.find((x) => x.name === p.name);
-      check(p.clip, "参照先がありません");
+      check(p.clip, "指定したクリップがありません");
       if (p.holds) {
         for (const h of p.holds) {
           const matches = p.clip.notes.filter((n) => n.start === h.at);

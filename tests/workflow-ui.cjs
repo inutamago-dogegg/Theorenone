@@ -1,0 +1,251 @@
+const {chromium} = require("playwright");
+const assert = require("node:assert/strict");
+const root = "http://127.0.0.1:17846";
+(async () => {
+  const browser = await chromium.launch({channel:"msedge", args:["--mute-audio"]});
+  const errors = [];
+  try {
+    const page = await browser.newPage({viewport:{width:1366,height:850},serviceWorkers:"block"});
+    page.setDefaultTimeout(12000);
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("dialog", dialog => dialog.dismiss());
+    const click = id => page.click("#"+id);
+    const score = () => page.evaluate(()=>src);
+    const rows = page.locator("#recentRows button");
+    const drafts = rows.filter({hasText:"下書き"});
+    const writes = [];
+    let failure = false, files = [], body;
+    // Install before navigation. Unknown song requests must never reach native dialogs.
+    await page.route("**/songs/**", async route => {
+      const request = route.request(), action = new URL(request.url()).pathname;
+      const bytes = request.postDataBuffer(), split = bytes.indexOf(10);
+      const meta = JSON.parse(bytes.subarray(0,split).toString());
+      if (action === "/songs/list") return route.fulfill({json:files});
+      const file = {id:"a",name:"曲.theo",path:"C:/Music/曲.theo",time:1234567890000};
+      if (action === "/songs/open")
+        return route.fulfill({body:JSON.stringify({...file,version:"opened"})+"\n"+body});
+      if (action !== "/songs/save") return route.abort();
+      writes.push(meta);
+      if (failure) return route.fulfill({status:400,body:"ほかで変更されました"});
+      body = bytes.subarray(split+1).toString();
+      const warning = writes.length===1 ? "「最近の曲」を更新できませんでした" : "";
+      return route.fulfill({body:JSON.stringify({...file,version:String(writes.length),warning})+"\n"});
+    });
+    await page.goto(root);
+    await page.setViewportSize({width:980,height:760});
+    await page.setInputFiles("#refFile",require("node:path").join(__dirname,"../src/tick.wav"));
+    await page.waitForSelector("#refLane:not(.expanded) #referenceDesk.loaded");
+    const rail = await page.locator("#aiRail").boundingBox();
+    for (const id of ["prompt","execute"]) {
+      const box = await page.locator("#"+id).boundingBox();
+      assert(box && box.y >= rail.y && box.y + box.height <= Math.min(760,rail.y+rail.height),
+        id+" must fit inside the bottom AI panel");
+    }
+    const more = page.locator("[popovertarget=refOverflow]");
+    await more.click();
+    const menu = page.locator("#refOverflow:popover-open");
+    await menu.waitFor();
+    for (const width of [980,920]) {
+      if (width !== 980) await page.setViewportSize({width,height:760});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      const button = await more.boundingBox(), popup = await menu.boundingBox();
+      const gap = popup.y - button.y - button.height;
+      assert(gap >= 0 && gap <= 8, "menu must open just below the button");
+      assert(Math.abs(popup.x + popup.width - button.x - button.width) <= 1, "menu right edge");
+      assert(popup.x >= 0 && popup.y >= 0 && popup.x + popup.width <= width && popup.y + popup.height <= 760);
+    }
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({width:1366,height:850});
+
+    const recent = async () => {
+      const response = page.waitForResponse("**/songs/list");
+      await click("recent");
+      await response;
+      await page.waitForFunction(()=>!!$("recentRows").textContent);
+    };
+    await recent();
+    assert.match(await page.innerText("#recentRows"), /最近の曲はありません/);
+    await page.keyboard.press("Escape");
+    assert(!await page.isVisible("#recentList"));
+    const x = (await page.locator("#fresh").boundingBox()).x;
+    await page.fill("#title","曲");
+    assert.equal(await page.innerText("#dirty"),"●");
+    const save = async (key="Control+s") => {
+      const count = writes.length;
+      const response = page.waitForResponse("**/songs/save");
+      await page.keyboard.press(key);
+      await response;
+      await page.waitForFunction(()=>!saving);
+      assert.equal(writes.length,count+1);
+    };
+    await save();
+    assert.equal(body,await score());
+    assert.equal(writes[0].id,undefined);
+    assert.match(await page.innerText("#status"),/最近の曲/);
+    assert.equal(await page.textContent("#dirty"),"");
+    assert.equal(await page.getAttribute("#title","title"),"C:/Music/曲.theo");
+    assert.equal((await page.locator("#fresh").boundingBox()).x,x);
+    await save();
+    assert.equal(writes[1].version,"1");
+    assert.equal(writes[1].id,"a");
+    await save("Control+Shift+s");
+    assert.equal(writes[2].id,undefined);
+    await page.fill("#title","途中");
+    failure=true;
+    await save();
+    assert.equal(await page.inputValue("#title"),"途中");
+    assert.equal(await page.innerText("#dirty"),"●");
+    failure=false;
+    await click("fresh");
+    for(let i=0;i<3;i++){
+      await recent();
+      assert.equal(await drafts.count(),1);
+      await drafts.first().click();
+      assert.equal(await page.inputValue("#title"),"途中");
+      await click("fresh");
+    }
+    await recent();
+    await drafts.first().click();
+    await save();
+    files=[{id:"a",name:"曲.theo",time:1234567890000},{id:"b",name:"不明.theo",missing:true}];
+    await recent();
+    await rows.filter({hasText:"不明.theo"}).waitFor();
+    assert(await rows.filter({hasText:"不明.theo"}).isDisabled());
+    assert.equal(await drafts.count(),0);
+    await page.mouse.click(2,2);
+    assert(!await page.isVisible("#recentList"));
+    await click("open");
+    await page.waitForFunction(()=>activeFile?.version==="opened");
+    await save();
+    assert.equal(writes.at(-1).version,"opened");
+    await click("code");
+    await page.fill("#source","未完成");
+    await click("revert");
+    assert.equal(await page.inputValue("#source"),await score());
+    await click("restoreDraft");
+    assert.equal(await page.inputValue("#source"),"未完成");
+    await click("close");
+    await click("fresh");
+    await recent();
+    await drafts.first().click();
+    assert.equal(await page.inputValue("#source"),"未完成");
+    await click("close");
+    await save();
+    await recent();
+    assert.equal(await drafts.count(),1);
+    await click("closeRecent");
+    await click("fresh");
+    await page.fill("#title","容量不足");
+    await page.evaluate(()=>{
+      const storage=window.localStorage;
+      Object.defineProperty(window,"localStorage",{configurable:true,value:new Proxy(storage,{
+        get(target,key){
+          const value=target[key];
+          return typeof value==="function" ? value.bind(target) : value;
+        },
+        set(target,key,value){
+          if (key==="songDrafts") throw new DOMException("full","QuotaExceededError");
+          target[key]=value;
+          return true;
+        }
+      })});
+    });
+    await click("fresh");
+    assert.equal(await page.inputValue("#title"),"Untitled");
+    await recent();
+    assert(await page.evaluate(()=>!!temporaryDrafts));
+    await drafts.filter({hasText:"容量不足"}).click();
+    assert.equal(await page.inputValue("#title"),"容量不足");
+    await page.evaluate(()=>{localStorage.clear()});
+    await page.reload();
+    await page.evaluate(()=>{
+      const old={name:"以前の下書き",text:blank,time:1234567890000};
+      localStorage.songDrafts=JSON.stringify([old,old,old]);
+    });
+    await recent();
+    assert.equal(await drafts.count(),1);
+    await drafts.first().click();
+    await click("fresh");
+    await recent();
+    assert.equal(await drafts.count(),1);
+    await click("closeRecent");
+    const roll=await page.locator("#roll").boundingBox();
+    assert.match(await page.locator("label:has(#noteLength)").innerText(),/音の長さ/);
+    assert.equal(await page.inputValue("#noteLength"),"960");
+    await page.mouse.click(roll.x+62,roll.y+roll.height/2);
+    const note=page.locator(".note").first();
+    const initial=await score();
+    assert.equal(await page.evaluate(()=>c.notes[0].len),960);
+    const drag=async(resize,cancel)=>{
+      const b=await note.boundingBox();
+      const start=b.x+(resize?b.width-3:12);
+      await page.mouse.move(start,b.y+8);
+      await page.mouse.down();
+      await page.mouse.move(start+40,b.y+8,{steps:4});
+      const moving=await note.boundingBox();
+      assert(resize ? moving.width>b.width : moving.x>b.x);
+      if(cancel) await page.keyboard.press("Escape");
+      await page.mouse.up();
+    };
+    const depth=await page.evaluate(()=>past.length);
+    for(const resize of [true,false]){
+      await drag(resize,true);
+      assert.equal(await score(),initial);
+      assert.equal(await page.evaluate(()=>past.length),depth);
+      assert(await page.locator(".note.sel").isVisible());
+      assert.equal(await page.inputValue("#noteLength"),"960");
+    }
+    await drag(true,false);
+    assert.equal(await page.inputValue("#noteLength"),"1440");
+    await page.mouse.click(roll.x+202,roll.y+roll.height/2+20);
+    assert.equal(await page.evaluate(()=>c.notes.at(-1).len),1440);
+    await page.selectOption("#snap","1/32");
+    assert.equal(await page.inputValue("#noteLength"),"1440");
+    for(const theme of ["","indigo","fire","moon"]){
+      await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);
+      const style=await page.evaluate(()=>{
+        const field=$("prompt"), css=getComputedStyle(field), input=getComputedStyle($("modelName"));
+        return [css.backgroundColor===input.backgroundColor,css.fontFamily===input.fontFamily,
+          css.color!==css.backgroundColor,field.offsetHeight<2*parseFloat(css.lineHeight)];
+      });
+      assert.deepEqual(style,[true,true,true,true],theme);
+    }
+    await page.selectOption("#engine",{index:1});
+    assert.match(await page.getAttribute("#prompt","placeholder"),/伴奏/);
+    await page.fill("#prompt","途中");
+    await page.press("#prompt","Enter");
+    assert.equal(await page.inputValue("#prompt"),"途中\n");
+    assert(await page.locator("#prompt").evaluate(el=>el.offsetHeight>2*parseFloat(getComputedStyle(el).lineHeight)));
+    await page.click(".examples summary");
+    await page.locator(".examples button").first().click();
+    assert.equal(await page.inputValue("#prompt"),"途中\n");
+    await page.reload();
+    assert.equal(await page.evaluate(()=>$("engine").selectedIndex),1);
+    assert.deepEqual(await page.locator("#requestTrack span").allTextContents(),["変えてよい範囲","残すもの"]);
+    await click("requestTrack");
+    assert(await page.isVisible("#editScope"));
+    await page.selectOption("#engine",{index:0});
+    await page.fill("#prompt","音量を65");
+    await page.press("#prompt","Control+Enter");
+    await page.waitForFunction(()=>original!==null);
+    await click("cancel");
+    for(const mode of ["gain","pitch"]){
+      const before=await score();
+      await click("sound");
+      await page.click('[data-sound="3"]');
+      if(!await page.isVisible("#testFactor")) await page.click("#voicePalette summary");
+      await page.selectOption("#testFactor",mode);
+      await page.fill("#testAmount","99");
+      assert(await page.isDisabled("#chooseSound"));
+      await page.fill("#testAmount","-6");
+      assert.match(await page.innerText("#chooseSound"),mode==="gain"?/6 dB/:/6半音/);
+      await click("chooseSound");
+      assert.notEqual(await score(),before);
+      await page.keyboard.press("Escape");
+      await click("undo");
+      assert.equal(await score(),before);
+    }
+    assert.deepEqual(errors,[]);
+    console.log("Workflow UI passed");
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1});

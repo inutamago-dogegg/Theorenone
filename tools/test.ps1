@@ -8,7 +8,7 @@ try {
     if ($LASTEXITCODE) { throw "Rust tests failed" }
     cargo clippy --release --locked -- -D warnings
     if ($LASTEXITCODE) { throw "Clippy failed" }
-    $cases = @("model","editor","chord-edit","source-tools","control","freeze","routing","automation","modulation","inserts","ports","insert-ui","palette","sound-index","preview","metronome","bundle-state","monitor","regions","functions","recovery","media-recovery","commands","discovery","devices","exchange","preferences","overrides","rates","review","variants","selection","performance","definitions","time","approval","layout","dock-modes","board","popout","themes","contrast","perf")
+    $cases = @("model","workflow","save-server","workflow-ui","inspector","editor","chord-edit","source-tools","control","freeze","routing","automation","modulation","inserts","ports","insert-ui","palette","sound-index","preview","metronome","bundle-state","monitor","regions","functions","recovery","media-recovery","commands","discovery","devices","exchange","preferences","overrides","rates","review","variants","selection","performance","definitions","time","approval","layout","dock-modes","board","popout","themes","contrast","perf")
     if ($Plugins) { & ./tests/vst-bus.ps1; $cases += @("studio","integrity","separation") }
     if ($Fixtures) {
         $cases += @("fixtures","midi-controls","midi-reference","parts","sampler-play","timbre","reference-formats","soundfont","comparison","meters","musicxml","production")
@@ -16,7 +16,8 @@ try {
     }
     foreach ($case in $cases) {
         Write-Host "Running $case"
-        node "tests/$case.cjs"
+        if ($case -eq "save-server") { node tests/save-server.cjs --shared }
+        else { node "tests/$case.cjs" }
         if ($LASTEXITCODE) { throw "$case failed" }
     }
     Write-Host "Passed $($cases.Count) suites"

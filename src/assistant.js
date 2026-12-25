@@ -118,10 +118,26 @@ let requestDraft = "";
 function assistantUI() {
   const box = document.createElement("div");
   box.innerHTML =
-    '<b id="requestTrack"></b><select aria-label="入力方式" id="engine"><option>コマンド</option><option>ローカルAI</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文、ミキサー数値と候補名をローカルの互換 API に送信します。</small></div><div class="requestLine"><input id="prompt" aria-label="編集内容" placeholder="音量を70、残響を20"><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer"></p>';
+    '<select aria-label="入力方式" id="engine"><option>コマンド</option><option>ローカルAI</option></select><div id="modelSettings" hidden><p>127.0.0.1 ポート <input type="number" id="port" value="1234"> モデル <input id="modelName"></p><small>依頼文、ミキサー数値と候補名をローカルの互換 API に送信します。</small></div><button id="requestTrack" style="white-space:normal;text-align:left"></button><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="Ctrl+Enterで実行"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer"></p>';
   $("changes").before(box);
-  $("requestTrack").textContent =
-    (tr.meta?.display_name || tr.name) + " / " + p.name;
+  const range = editScope?.range ?? [p.start,p.stop];
+  const bars = Math.floor(model.grid.number(range[0]))+"〜"+(Math.ceil(model.grid.number(range[1]))-1)+"小節";
+  const track = tr.meta?.display_name || tr.name;
+  const scope = editScope ? editScope.track+" "+(editScope.label || editScope.clip || "") : "曲全体";
+  const keep = protection ? protection.name+"の音符と時間" : editScope ? "範囲外" : "指定なし";
+  for (const [label,value] of [["変えてよい範囲",scope],["残すもの",keep]]) {
+    const heading = document.createElement("span"), detail = document.createElement("strong");
+    heading.textContent = label;
+    detail.textContent = value;
+    $("requestTrack").append(heading,detail);
+  }
+  const selection = document.createElement("small");
+  selection.textContent = track+"　"+bars;
+  $("requestTrack").before(selection);
+  $("requestTrack").onclick = () => {
+    $("scopeOptions").open = true;
+    $("editScope").focus();
+  };
   $("aiOptions").insertAdjacentHTML(
     "beforeend",
     ' <button id="explain">変更点を説明</button> <button id="suggest">比較する</button>',
@@ -139,21 +155,41 @@ function assistantUI() {
   }
   const field = $("prompt");
   field.value = requestDraft;
-  field.oninput = () => (requestDraft = field.value);
+  field.oninput = () => {
+    requestDraft = field.value;
+    field.style.height = "auto";
+    if (field.value) field.style.height = field.scrollHeight + 2 + "px";
+  };
+  field.oninput();
   field.onkeydown = (e) => {
-    if (e.key === "Enter" && !e.isComposing) {
+    if (e.key === "Enter" && e.ctrlKey && !e.isComposing) {
       e.preventDefault();
       $("execute").click();
     }
   };
   for (const example of box.querySelectorAll(".examples button"))
     example.onclick = () => {
-      field.value = requestDraft = example.textContent;
+      if (field.value) return field.focus();
+      field.value = example.textContent;
+      field.oninput();
       field.focus();
       field.select();
     };
-  $("engine").onchange = () =>
-    ($("modelSettings").hidden = !$("engine").selectedIndex);
+  const engine = $("engine");
+  engine.selectedIndex = localStorage.requestEngine === "ai" ? 1 : 0;
+  engine.onchange = () => {
+    const ai = !!engine.selectedIndex;
+    $("modelSettings").hidden = !ai;
+    field.placeholder = ai ? "9〜12小節の伴奏を広げたい。メロディーはそのまま" : "音量を70、残響を20";
+    try { localStorage.requestEngine = ai ? "ai" : "command"; } catch {}
+    field.oninput();
+  };
+  engine.onchange();
+  for (const key of ["modelName","port"]) {
+    const input = $(key);
+    input.value = localStorage["assistant."+key] ?? input.value;
+    input.oninput = () => { localStorage["assistant."+key] = input.value; };
+  }
   $("answer").textContent = lastExplanation;
   for (let action of ["explain", "suggest", "execute"])
     click(action, async () => {

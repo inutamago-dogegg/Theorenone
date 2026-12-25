@@ -146,7 +146,7 @@ async function importDAW(file) {
     )
   )
     throw Error(
-      "拍子変更・秒基準・反復・参照クリップは展開してから読み込んでください",
+      "拍子変更・秒基準・反復・共有クリップは展開してから読み込んでください",
     );
   const val = (el, key, def) =>
     el?.hasAttribute(key) ? Number(el.getAttribute(key)) : def;
