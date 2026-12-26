@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 let step = "Edge 起動";
@@ -13,7 +14,7 @@ const limit = setTimeout(() => {
     page.setDefaultTimeout(20000);
     page.on("pageerror", e => console.error(e));
     step = "17846 に接続";
-    await page.goto("http://127.0.0.1:17846");
+    await page.goto(require("./app.cjs").url);
     const source = await page.evaluate(() => {
       update(blank.replace("bars 4", "bars 4\n    unit 1/8\n    C4 |"));
       window.events = [];

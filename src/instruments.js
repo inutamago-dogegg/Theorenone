@@ -915,8 +915,8 @@ function stopVoiceSample() {
 }
 function bindVoiceSample(menu, pick, before = menu) {
   const label = document.createElement("label");
-  label.style.display = "block";
-  label.innerHTML = '<input type="checkbox" data-voice-sample>選んだら鳴らす';
+  label.style.cssText = "display:flex;align-items:center;gap:6px;margin:4px 0";
+  label.innerHTML = '<input type="checkbox" data-voice-sample style="flex:none;width:auto;margin:0">選んだら鳴らす';
   before.before(label);
   const toggle = label.firstChild;
   toggle.checked = localStorage.voiceSample !== "off";

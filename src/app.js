@@ -1313,7 +1313,8 @@ function draw(selectionOnly = false, geometryOnly = false) {
             const insert = edge != null;
             box.style.transform = insert ? "" : "translateX(" + (dest - q.start) / bar * barWidth + "px)";
             if (!drop.error && !drop.changes.size) return hint.remove();
-            hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + "px";
+            // Keep the line clear of the playhead at the start of the song.
+            hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + (edge === 0 ? 3 : 0) + "px";
             hint.style.borderLeft = insert ? "3px solid #d34b16" : "";
             label.textContent = drop.error || ((insert ? "挿入" : "移動") +
               (t.automation?.length ? "　オートメーションは元の位置に残ります" : ""));
