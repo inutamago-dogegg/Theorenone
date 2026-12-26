@@ -19,6 +19,26 @@ vm.runInContext(`
     for (const v of [-1, 151, 0.5]) assert.throws(() => parse(songVolumeText(song, v)));
   }
 `, context);
+// Peak hold must run without a mounted mixer and ignore skipped blocks.
+vm.runInContext(`
+  const mini = {classList:{toggle(_, on){ mini.red = on; }}, setAttribute(){}};
+  const $ = id => id === "songMeter" ? mini : null;
+  let songIdentity = 1;
+  const data = {when:0, start:1, master:[
+    [0, [], [10, 10]], [44100, [], [.5, .5]],
+    [44200, [], [10 ** (14.9/20), 0]], [44300, [], [0, 0]]
+  ]};
+  drawSongPeak(data, 44100);
+  assert.equal(mini.red, false);
+  drawSongPeak(data, 44300);
+  assert.equal(mini.red, true);
+  assert(mini.title.includes("+14.9 dB"));
+  drawSongPeak(null, 0);
+  assert.equal(mini.red, true);
+  songIdentity++;
+  drawSongPeak(null, 0);
+  assert.equal(mini.red, false);
+`, context);
 if (process.argv.includes("--model-only")) {
   console.log("song-volume model OK");
   return;
@@ -45,6 +65,14 @@ const { chromium } = require("playwright");
       await p.setViewportSize({ width, height:800 });
       assert(await p.evaluate(() => {
         const rack = $("rack"), panel = $("songVolume");
+        const part = rack.firstElementChild;
+        for (const selector of [".stripMeters", "input"]) {
+          const a = panel.querySelector(selector).getBoundingClientRect();
+          const b = part.querySelector(selector).getBoundingClientRect();
+          if (Math.abs(a.top-b.top) > 1 || Math.abs(a.height-b.height) > 1 ||
+              Math.abs((a.left-panel.getBoundingClientRect().left) -
+                       (b.left-part.getBoundingClientRect().left)) > 1) return false;
+        }
         rack.scrollLeft = 0;
         const right = panel.getBoundingClientRect().right;
         rack.scrollLeft = rack.scrollWidth;
@@ -52,8 +80,22 @@ const { chromium } = require("playwright");
           right <= innerWidth && panel.scrollWidth <= panel.clientWidth;
       }));
     }
-    await p.click("#play");
     const warning = p.locator("#songVolume button");
+    const normalHeight = (await warning.boundingBox()).height;
+    const mini = p.locator("#songMeter");
+    await p.click('[data-view="Arrange"]');
+    await mini.press("Enter");
+    assert(await warning.isVisible());
+    await p.click('[data-view="Arrange"]');
+    await p.click("#play");
+    await p.waitForSelector("#songMeter.overload");
+    assert(await warning.isHidden());
+    await mini.click();
+    assert(await warning.isVisible());
+    assert.match(await warning.innerText(), /^音が大きすぎます\n\+\d+\.\d dB$/);
+    assert.equal((await warning.boundingBox()).height, normalHeight);
+    assert.deepEqual(await p.evaluate(() => [document.querySelector("#songVolume button"), $("songMeter")]
+      .map(el => getComputedStyle(el).backgroundColor)), ["rgb(167, 25, 36)", "rgb(167, 25, 36)"]);
     await p.waitForFunction(() => $("songVolume").textContent.includes("音が大きすぎます"));
     const ticket = await p.evaluate(() => generation);
     const box = await p.locator("#songVolume input").boundingBox();
@@ -66,9 +108,12 @@ const { chromium } = require("playwright");
     await p.mouse.up();
     assert.equal(await p.evaluate(() => playing && generation), ticket);
     assert.match(await warning.innerText(), /音が大きすぎます/);
+    assert(await mini.evaluate(el => el.classList.contains("overload")));
     await warning.click();
     await p.waitForTimeout(150);
     assert.doesNotMatch(await warning.innerText(), /音が大きすぎます/);
+    assert.equal(await p.locator("#songMeter.overload, #songVolume .overload").count(), 0);
+    assert.equal((await warning.boundingBox()).height, normalHeight);
     assert.equal(await p.evaluate(() => parse(src).plan.song_volume), 0);
     await p.click("#undo");
     assert.equal(await p.evaluate(() => src), old);

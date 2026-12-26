@@ -4,7 +4,8 @@ if (process.argv.includes("--audio-model")) {
   const context = vm.createContext({ window: { addEventListener() {} }, ti: 0,
     TextDecoder, preOutputMeters: new WeakMap(), model: {},
     generation: 1, playing: true, alternate: null, listeningRange: null,
-    nodes: [], playbackBus: {}, setTimeout(fn) { context.run = fn; return 1; },
+    nodes: [], playbackBus: {}, clearTimeout() { context.run = null; },
+    setTimeout(fn, delay) { context.delay = delay; context.run = fn; return 1; },
     $: () => ({ dataset: {}, setAttribute() {} }),
     ctx: { currentTime: 4, createGain() { return {
       gain: {setValueAtTime() {}, linearRampToValueAtTime() {}}, connect() {} }; },
@@ -73,14 +74,16 @@ if (process.argv.includes("--audio-model")) {
     assert.equal(pending.length, 1);
     pending.shift()();
     await wet.done;
-    assert.equal(nodes[0], current);
-    assert.equal(current.end, undefined);
+    assert.notEqual(nodes[0], current);
+    assert.equal(nodes[0].effect.sound, pass);
+    assert.equal(context.delay, 0);
     const volume = await begin();
     fx.compare(true);
     vm.runInContext("draggingVolume = 17; liveEffects.changed()", context);
     pending.shift()();
     await volume.done;
-    assert.equal(nodes[0], current);
+    assert.equal(nodes[0].effect.sound.song_volume, 42);
+    const intermediate = nodes[0];
     ctx.currentTime = 4.1;
     const latest = await begin();
     pending.shift()();
@@ -89,7 +92,7 @@ if (process.argv.includes("--audio-model")) {
     assert.equal(nodes[0].meterData.master[0][2][0], 17);
     assert.equal(nodes[0].meterData.peaks[0][1][0][1], 0);
     assert.equal(nodes[0].startTime[1], nodes[0].startTime[0]-3);
-    assert.equal(current.end, nodes[0].startTime[0]+.01);
+    assert.equal(intermediate.end, nodes[0].startTime[0]+.01);
     fx.compare(false);
     assert.equal(fx.plan(pass).song_volume, 17);
     assert.equal(fx.plan(pass).channels[0].send, 80);
@@ -121,13 +124,36 @@ if (process.argv.includes("--audio-model")) {
     await beforeDrag.done;
     assert.equal(nodes[0].end, undefined);
     ctx.currentTime = 4.2;
+    for (const value of [74, 79, 82, 87]) {
+      const previous = nodes[0], expected = +send.value;
+      const step = await begin();
+      send.value = String(value);
+      send.oninput();
+      ctx.currentTime += .06;
+      pending.shift()();
+      await step.done;
+      assert.equal(nodes.length, 1);
+      assert.notEqual(nodes[0], previous);
+      assert.equal(nodes[0].effect.sound.channels[0].send, expected);
+      assert.equal(previous.end, nodes[0].startTime[0]+.01);
+      assert.equal(context.delay, 0);
+    }
     const drag = await begin();
     pending.shift()();
     await drag.done;
     assert.equal(nodes.length, 1);
     assert.equal(nodes[0].meterData.master[0][2][0], 35);
-    assert.equal(nodes[0].meterData.peaks[0][1][0][1], 73);
+    assert.equal(nodes[0].meterData.peaks[0][1][0][1], 87);
+    send.value = "93";
+    send.oninput();
+    const cancelled = await begin();
     send.onpointercancel();
+    pending.shift()();
+    await cancelled.done;
+    const restored = await begin();
+    pending.shift()();
+    await restored.done;
+    assert.equal(nodes[0].effect.sound.channels[0].send, 80);
     vm.runInContext("draggingVolume = 17; liveEffects.changed()", context);
     // A pending loop head belongs to the transport while it is rebuilding.
     const head = nodes[0];
@@ -198,7 +224,7 @@ const {chromium} = require("playwright");
     assert.equal(after.replace(/fx 1234 13 \d+ /,"fx 1234 13 21 "),before[0]);
     for (const id of ["beforeEffect","afterEffect"]) {
       await page.click("#"+id);
-      assert(await page.isVisible("#liveEffects #songVolume input"));
+      assert.equal(await page.locator("#liveEffects #songVolume").count(), 0);
       assert.equal(await page.evaluate(()=>generation),before[2]);
     }
     await page.click("#undo");

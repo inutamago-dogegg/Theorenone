@@ -252,6 +252,9 @@ function diagnostics() {
   $("filterLog").oninput = $("logLevel").onchange = renderLog;
   renderLog();
 }
+function stripVolumeRows(value, prefix = "") {
+  return `<p></p><div class="stripMeters"><meter aria-label="${prefix}左ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter><meter aria-label="${prefix}右ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter></div><small>音量</small><p><input aria-label="${prefix}音量" type="range" min="0" max="150" value="${value}"><output>${value}</output></p>`;
+}
 function mixView() {
   let rack = $("rack");
   rack.replaceChildren();
@@ -262,11 +265,8 @@ function mixView() {
     strip.innerHTML =
       "<b>" +
       t.name +
-      '</b><p></p><div class="stripMeters"><meter aria-label="左ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter><meter aria-label="右ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter></div><small>音量</small><p><input aria-label="音量" type="range" min="0" max="150" value="' +
-      t.gain +
-      '"><output>' +
-      t.gain +
-      '</output></p><small>定位</small><p><input aria-label="定位" type="range" min="-100" max="100" value="' +
+      "</b>" + stripVolumeRows(t.gain) +
+      '<small>定位</small><p><input aria-label="定位" type="range" min="-100" max="100" value="' +
       t.pan +
       '"><output>' +
       t.pan +
@@ -1032,7 +1032,6 @@ function initWorkspace() {
 }
 
 function drawStripPeaks() {
-  if (baseView() !== "Mix" && !liveEffects.visible()) return;
   const now = ctx?.currentTime ?? 0;
   const node = nodes.find(
     (n) =>
@@ -1049,7 +1048,7 @@ function drawStripPeaks() {
   const values = new Map(
     audible?.peaks.findLast(([at]) => at <= frame)?.[1] ?? [],
   );
-  document.querySelectorAll("#rack .stripMeters").forEach((pair, i) => {
+  document.querySelectorAll("#rack .strip:not(#songVolume) .stripMeters").forEach((pair, i) => {
     const v = values.get(i) ?? [0, 0];
     for (let k = 0; k < 2; k++) {
       const meter = pair.children[k],
