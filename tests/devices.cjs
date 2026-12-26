@@ -11,6 +11,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
    Object.defineProperty(navigator,"requestMIDIAccess",{value:async()=>({inputs:new Map([[input.id,input]])})})
    preview=async()=>{}
  })
+ await p.uncheck('#playIn')
  await p.click('#console')
  assert.match(await p.textContent("#bufferTime"),/5\.33 ms/)
  await p.evaluate(()=>logStatus("mock error","Error"))

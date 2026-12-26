@@ -643,7 +643,7 @@ function isolatedText(clip, name) {
     "  }",
   ];
 }
-function writeOverrides(items, transform, additions = []) {
+function overrideText(items, transform, additions = []) {
   const map = new Map((p.overrides ?? []).map((x) => x.split("=")));
   const encode = (n) =>
     n
@@ -663,8 +663,11 @@ function writeOverrides(items, transform, additions = []) {
     map.set("extra" + serial++, encode(n));
   }
   const next = { ...p, overrides: [...map].map(([k, v]) => k + "=" + v) };
+  return placeText(next, p.bar);
+}
+function writeOverrides(items, transform, additions = []) {
   selected = -1;
-  return replace(p.row, placeText(next, p.bar));
+  return replace(p.row, overrideText(items, transform, additions));
 }
 
 function absolutePitch(name) {
