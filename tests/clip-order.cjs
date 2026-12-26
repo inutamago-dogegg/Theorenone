@@ -37,7 +37,8 @@ const deadline = setTimeout(() => {
       assert(box, step);
       const x = await lane.evaluate((el, n) => el.getBoundingClientRect().left + trackWidth + n * barWidth, beat);
       const y = box.y + box.height / 2;
-      await page.mouse.move(box.x + box.width / 2, y);
+      // 短いクリップでは中央にメモのボタンが重なるので、名前の側をつかむ。
+      await page.mouse.move(box.x + 10, y);
       await page.mouse.down();
       await page.mouse.move(x, y, { steps: 5 });
       assert.match(await hint.innerText(), new RegExp(mode + ".*オートメーション"), step);
@@ -54,6 +55,10 @@ const deadline = setTimeout(() => {
       [2, 1, "挿入", original.replace("at B use part1 fill=loop", "at C use part1 fill=loop")
         .replace("at bar 3", "at bar 2")],
       [0, 2, "挿入", original.replace("at B use", "at A use").replace("at bar 1", "at bar 2")],
+      // ほかのクリップの上なら、線に合わせなくても近い側の端に入る。
+      [2, 1.3, "挿入", original.replace("at B use part1 fill=loop", "at C use part1 fill=loop")
+        .replace("at bar 3", "at bar 2")],
+      [0, 1.7, "挿入", original.replace("at B use", "at A use").replace("at bar 1", "at bar 2")],
       [0, 5.5, "移動", original.replace("at bar 1", "at bar 6")],
     ]) {
       step = mode + " " + index;

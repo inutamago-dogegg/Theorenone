@@ -1307,7 +1307,12 @@ function draw(selectionOnly = false, geometryOnly = false) {
               Math.round((ev.clientX - e.clientX) / barWidth),
             );
             const x = ev.clientX - el.getBoundingClientRect().left - trackWidth;
-            const edge = edges.find(at => Math.abs(at / bar * barWidth - x) <= 6);
+            const under = x / barWidth * bar;
+            const over = t.places.find(y => y !== q && y.start <= under && under < y.stop);
+            // Anywhere on another clip inserts on its nearer side, so the target is never a thin line.
+            const edge = over
+              ? under < (over.start + over.stop) / 2 ? over.start : over.stop
+              : edges.find(at => Math.abs(at / bar * barWidth - x) <= 6);
             const dest = delta ? model.grid.at(Math.floor(q.bar) + delta) : q.start;
             drop = clipDrop(t.places, q, edge, dest);
             const insert = edge != null;
@@ -1519,7 +1524,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;
   bindVoiceSample($("voice"), () => ({ voice: $("voice").selectedIndex, zones: tr.zones }),
-    $("voice").closest(".trackFields"));
+    $("voice").closest(".trackFields").nextElementSibling);
   if (tr.vst) {
     const bank = tr.vst.plugin.match(/^sf2:(\d+):(\d+)$/),
       stateId = tr.vst.state,
