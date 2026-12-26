@@ -86,7 +86,7 @@ async function wav(page, bars) {
     function clip(parts, voice, start) {
       const q = parts[voice].clips.find(c => c.start === start * bar);
       assert(q, voice + " " + (start+1) + "小節目");
-      return lane(voice).locator(".clip").filter({hasText:new RegExp("^" + q.name + "$")});
+      return lane(voice).locator(".clip").filter({hasText:new RegExp("^" + q.name + "＋")});
     }
     async function drag(x, y, to) {
       await page.mouse.move(x,y);

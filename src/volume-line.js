@@ -56,6 +56,7 @@ if (typeof document !== "undefined") {
     #arr .clip.narrow.active { overflow:visible; z-index:2; font-size:0; }
     #arr .clip.narrow.active .fadeOut { left:max(15px, calc(100% - 14px)); right:auto; }
     #arr .clip.narrow.active .intent { top:16px; left:15px; right:auto; width:15px; max-width:none; height:15px; padding:0; }
+    #arr .clip.short:not(.narrow) .intent.empty { max-width:18px; padding:0 2px; text-overflow:clip; }
     #arr .clip.narrow:not(.active) .intent { visibility:hidden; }
   `;
   document.head.append(style);
@@ -369,6 +370,8 @@ function volumeLine(el, track, index) {
   el.querySelectorAll(".clip").forEach((box,j)=>{
     const place = track.places[j];
     box.classList.toggle("narrow",parseFloat(box.style.width)<46);
+    // The empty memo button must not cover the middle, where a clip is grabbed.
+    box.classList.toggle("short",parseFloat(box.style.width)<150);
     for (const incoming of [true,false]) {
       const handle = document.createElement("button");
       handle.className = incoming ? "fadeIn" : "fadeOut";

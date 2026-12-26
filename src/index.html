@@ -2072,7 +2072,9 @@
     #listening .listenGhost, #noteLayer .listenGhost {outline:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 55%,transparent)}
 
     /* 曲の操作と、選択範囲に対する操作 */
-    body {font-variant-numeric:tabular-nums;}
+    body {font-variant-numeric:tabular-nums;user-select:none;}
+    /* Only text worth copying can be selected; a missed drag must not mark the labels. */
+    body :is(dialog,pre,output,input,textarea,#aiContent) {user-select:text;}
     header strong {font:700 18px "Segoe UI",sans-serif;letter-spacing:0}
     body :is(button,input,select) {box-shadow:none;border-radius:3px;}
     body :is(header, .tools, footer) button:not(.on):not(:hover):not(:focus-visible) {
