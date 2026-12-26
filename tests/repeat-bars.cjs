@@ -1,0 +1,68 @@
+if (require("./app.cjs").standalone(module)) return;
+const { chromium } = require("playwright"), assert = require("node:assert/strict");
+(async () => {
+  const browser = await chromium.launch({channel:"msedge", headless:true,
+    args:["--mute-audio","--disable-background-networking","--disable-extensions","--no-first-run"]});
+  try {
+    const page = await browser.newPage({viewport:{width:1366,height:800}});
+    page.setDefaultTimeout(5000);
+    await page.goto(require("./app.cjs").url);
+    const source = await page.evaluate(() => {
+      const part = name => trackText(name).replace("bars 4","bars 4\n    C4:1/4");
+      update(["tempo 120","meter 4/4",part("Lead"),part("Bass").replace("Keys","Bass"),
+        part("Kit").replace("Keys","Drums")].join("\n"));
+      select(0,0);
+      return src;
+    });
+    const score = () => page.evaluate(() => src);
+    const press = key => page.keyboard.press(key);
+    const ruler = page.locator("#arr .ruler");
+    const drag = async () => {
+      const box = await ruler.boundingBox();
+      const [left,w] = await page.evaluate(() => [trackWidth, barWidth]);
+      await page.mouse.move(box.x+left+2,box.y+12);
+      await page.mouse.down();
+      await page.mouse.move(box.x+left+4*w-2,box.y+12,{steps:8});
+      await page.mouse.up();
+    };
+    const range = page.locator("#barRange");
+    await ruler.locator("span").nth(1).click();
+    assert.equal(await page.evaluate(()=>tick),3840);
+    assert.equal(await range.count(),0);
+    await drag();
+    assert.equal(await page.evaluate(()=>tick),3840);
+    assert.equal(await page.textContent("#repeatRange"),"この4小節をもう一回");
+    await press("Escape");
+    assert.equal(await range.count(),0);
+    await drag();
+    await page.locator("#arr .clip").first().click();
+    assert.equal(await range.count(),0);
+    await drag();
+    await page.click("#repeatRange");
+    assert.deepEqual(await page.evaluate(()=>[p.bar,model.plan.end,model.plan.notes.length]),[5,30720,6]);
+    await press("Control+d");
+    assert.deepEqual(await page.evaluate(()=>[p.bar,model.plan.end,model.plan.notes.length]),[9,46080,9]);
+    await press("Control+z");
+    await press("Control+z");
+    assert.equal(await score(),source);
+    await page.focus("#title");
+    await press("Control+d");
+    assert.equal(await score(),source);
+    await page.evaluate(()=>document.activeElement.blur());
+    await press("Control+d");
+    assert.equal(await page.evaluate(()=>model.plan.end),30720);
+    await press("Control+z");
+    await page.evaluate(()=>update(src.replace("use part1","use part1 scale=150")));
+    assert.equal(await page.textContent("#repeatBars"),"この6小節をもう一回");
+    const pinned = await score();
+    await page.evaluate(()=>$("pinReference").setAttribute("aria-pressed","true"));
+    await press("Control+d");
+    assert.equal(await score(),pinned);
+    await page.evaluate(()=>$("pinReference").setAttribute("aria-pressed","false"));
+    await page.click("#play");
+    await page.waitForFunction(()=>playing && tick>0);
+    await press("Control+d");
+    assert.deepEqual(await page.evaluate(()=>[playing,model.plan.end]),[true,46080]);
+    console.log("repeat-bars OK");
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});
