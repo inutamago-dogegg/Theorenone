@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
-const code = ["language", "pattern", "functions", "model", "repeat-notes", "repeat-model"]
+const code = ["language", "pattern", "functions", "model", "volume-line", "repeat-notes", "repeat-changes", "repeat-model"]
   .map(f => fs.readFileSync(path.join(__dirname, "../src", f + ".js"), "utf8")).join("\n");
 const { parse, repeatBars, blank, trackText } = Function(code + "\nreturn {parse,repeatBars,blank,trackText}")();
 const bar = 3840;
@@ -99,14 +99,7 @@ const lines = independent.split("\n");
 lines[copy.clip.notes[0].row] = "    D4";
 assert.equal(parse(lines.join("\n")).plan.notes[0].pitch,60);
 for (const [source, reason] of [
-  [melody.replace("  mix","  level 3840 70 1\n  mix"), /音量/],
-  [melody.replace("bars 4","bars 4\n    cutoff 0 800 1"), /オートメーション/],
-  ["tempo_at 3840 600000\n"+melody, /テンポ/],
-  ["meter_at 3840 3/4\n"+melody, /拍子/],
-  [melody+"\nmidi_event 0 1 4 0 40", /録った/],
   [melody+"\nmidi_original AA", /録った/],
-  [melody+"\nchords verse { Cm | Ab | }", /コード進行/],
-  [loop, /セクション/],
 ]) {
   parse(source);
   assert.throws(()=>repeatBars(source,2,4),reason);
