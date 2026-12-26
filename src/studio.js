@@ -403,6 +403,7 @@ function soundPanel() {
     }
   }
   const defs = $("voiceDefinition");
+  bindVoiceSample(defs, () => ({ voice: target.voice, vst: model.soundDefs.get(defs.value) }));
   for (const [name, d] of model.soundDefs)
     defs.add(
       new Option(
@@ -468,6 +469,9 @@ function soundPanel() {
   });
   let fontId;
   const presetSelect = $("program");
+  bindVoiceSample(presetSelect, () => fontId && ({
+    voice: target.voice, vst: { plugin: "sf2:" + presetSelect.value, state: fontId },
+  }));
   const oldFont = target.vst?.plugin.match(/^sf2:(\d+):(\d+)$/);
   if (oldFont) {
     fontId = target.vst.state;
@@ -2204,6 +2208,38 @@ const placeDefaults = {
   invert: null,
   reverse: 0,
 };
+function clipDrop(places, moving, edge, destination) {
+  const length = moving.stop - moving.start;
+  const changes = new Map();
+  for (const item of places) {
+    let start = item.start;
+    if (edge == null) {
+      if (item === moving) start = destination;
+    } else if (item === moving) {
+      start = edge > moving.start ? edge - length : edge;
+    } else if (start >= edge && start < moving.start) start += length;
+    else if (start > moving.start && start < edge) start -= length;
+    if (start === item.start) continue;
+
+    const bar = model.grid.number(start);
+    const section = item.section && model.arrangement.sections.find(
+      s => s.begin <= start && start < s.stop,
+    );
+    if (section && (item.fill === "none" || section.stop - start === item.stop - item.start ||
+        (item.fill === "trim" && section.stop - start >= (item.clip.span ?? item.clip.bars * model.bar)))) {
+      const offset = start === section.begin ? "" : " + " + (start - section.begin) + "/3840";
+      changes.set(item, "at " + section.name + offset + " use " + item.name + " fill=" + item.fill);
+    } else if (start < 0 || !Number.isInteger(bar) ||
+        (item.section && item.stop - item.start !== (item.clip.span ?? item.clip.bars * model.bar))) {
+      return { error: "この位置ではクリップの長さを保てません" };
+    } else {
+      changes.set(item, item.section || item.implicit ? placeText(item, bar) :
+        model.lines[item.row].trim().replace(/^((?:at )?bar )\d+/, "$1" + bar));
+    }
+  }
+  return { changes };
+}
+
 function placeText(place, bar) {
   const fields = ["at bar", bar, "use", place.name];
   for (const [k, v] of Object.entries(placeDefaults)) {

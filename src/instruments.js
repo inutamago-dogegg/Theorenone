@@ -229,7 +229,7 @@ function sendArticulation(notes, track) {
   if (notes.length && track.keyswitch != null)
     notes.unshift([0, 0.025, track.keyswitch, 100]);
 }
-async function renderVoices(plan) {
+async function renderVoices(plan, auditionBank = null) {
   plan = pedalPlayback(plan);
   if (!plan.instruments?.some(Boolean)) return plan;
   let next = {
@@ -257,7 +257,7 @@ async function renderVoices(plan) {
     );
     if (v.mainGain === 0 && !returns.length) continue;
     if (!events.length) continue;
-    if (!enabledStates.has(stateKey(v)))
+    if (!(sf2 && auditionBank && v.state === auditionBank) && !enabledStates.has(stateKey(v)))
       throw Error(
         v.plugin +
           " を音源・素材で有効化してください。復旧モードでは内蔵音源を使えます",
@@ -908,7 +908,33 @@ function insertPanel(target, current, select) {
   });
 }
 
-let stopPalette = () => {};
+let stopPalette = () => {}, voiceSample, palettePlaying = false;
+function stopVoiceSample() {
+  voiceSample?.node?.stop();
+  voiceSample = null;
+}
+function bindVoiceSample(menu, pick, before = menu) {
+  const label = document.createElement("label");
+  label.style.cssText = "display:flex;align-items:center;gap:6px;margin:4px 0";
+  label.innerHTML = '<input type="checkbox" data-voice-sample style="flex:none;width:auto;margin:0">音色を選んだら鳴らす';
+  before.before(label);
+  const toggle = label.firstChild;
+  toggle.checked = localStorage.voiceSample !== "off";
+  toggle.onchange = () => {
+    localStorage.voiceSample = toggle.checked ? "on" : "off";
+    for (const box of document.querySelectorAll("[data-voice-sample]"))
+      box.checked = toggle.checked;
+    if (!toggle.checked) stopVoiceSample();
+  };
+  menu.addEventListener("change", () => {
+    stopVoiceSample();
+    if (!toggle.checked || playing || palettePlaying || menu.selectedIndex < 0) return;
+    const item = pick();
+    if (!item) return;
+    voiceSample = { item };
+    preview(voices[item.voice] === "Drums" ? 38 : 60, 96, null, 0, item.voice, voiceSample);
+  });
+}
 function applyComparison(lines, target, factor, amount, place) {
   if (!Number.isInteger(amount) || amount < -24 || amount > 12 || !amount)
     throw Error("変更量を確認してください");
@@ -981,7 +1007,10 @@ function voicePalette(target, current, index) {
     if (!item) throw Error("音色を選択してください");
     return item;
   };
+  bindVoiceSample(selected, pick);
   stopPalette = () => {
+    stopVoiceSample();
+    palettePlaying = false;
     ticket++;
     node?.stop();
     node = null;
@@ -1133,6 +1162,8 @@ function voicePalette(target, current, index) {
           if (n.pitch < 0 || n.pitch > 127) throw Error("音域を超えています");
         }
       }
+      palettePlaying = true;
+      try {
       const wav = await request("audio/" + start + "/" + to, {
         ...plan,
         notes,
@@ -1150,8 +1181,13 @@ function voicePalette(target, current, index) {
       const level = ctx.createGain();
       level.gain.value = factor === "gain" && !bars ? 10 ** (amount / 20) : 1;
       node.connect(level).connect(outputNode());
+      node.onended = () => { if (ticket === job) palettePlaying = false; };
       node.start();
       notice((id === "soundCandidate" ? "変更案" : "変更前") + "を試聴中");
+      } catch (e) {
+        if (ticket === job) palettePlaying = false;
+        throw e;
+      }
     });
 }
 
@@ -1239,11 +1275,12 @@ function soundIndex(current, plugins) {
         visible.push(item);
       }
     }
-    [...voices.map((name) => ({ name })), ...getList("voiceLibrary")].forEach(
-      ({ name, vst }, voice) =>
+    [...voices.map((name, voice) => ({ name, voice })), ...getList("voiceLibrary")].forEach(
+      (sound, voice) =>
         add({
           voice,
-          path: "音色 / " + name + (vst ? " / " + vst.plugin : ""),
+          sound,
+          path: "音色 / " + sound.name + (sound.vst ? " / " + sound.vst.plugin : ""),
         }),
     );
     for (const chain of getList("insertChains"))
@@ -1301,7 +1338,9 @@ function soundIndex(current, plugins) {
   };
   search.oninput = refresh;
   menu.onchange = show;
+  bindVoiceSample(menu, () => visible[menu.selectedIndex]?.sound);
   $("indexStop").onclick = () => {
+    stopVoiceSample();
     stop();
     report.textContent = "停止しました";
   };
