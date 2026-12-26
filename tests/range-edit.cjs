@@ -93,6 +93,44 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await key("Delete");
     assert.equal(await band.count(),0);
     await undo();
+    // Selecting notes with the range still visible must route keys to the roll.
+    await drag(2.02,2.98);
+    await key("Control+a");
+    assert.equal(await band.count(),1);
+    assert.equal(await page.evaluate(()=>selectedNotes().length),8);
+    await key("Control+c");
+    assert.equal(await page.evaluate(()=>localCopy.notes.length),8);
+    await key("Delete");
+    assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>t.performance?.length??0)),[0,8,8]);
+    await undo();
+    await drag(2.02,2.98);
+    await page.locator("#grid .key").first().click();
+    assert.equal(await band.count(),0);
+    assert.equal(await score(),base);
+    for (const op of ["Control+c","Control+x"]) {
+      await drag(2.02,2.98);
+      await key(op);
+      const saved=await score();
+      await page.evaluate(()=>{
+        update(src.replaceAll("vel=67","vel=95"));
+        seek(0);
+      });
+      const edited=await score();
+      assert.notEqual(saved,edited);
+      await reset();
+      await drag(2.02,2.98);
+      await key("Control+v");
+      assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>
+        [t.performance.find(n=>n.start===0).vel, t.performance.some(n=>n.vel===95)])),
+        Array(3).fill([61,true]));
+      await key("Control+z");
+      assert.equal(await score(),edited);
+      await key("Control+z");
+      assert.equal(await score(),saved);
+      if (op==="Control+x") await key("Control+z");
+      assert.equal(await score(),base);
+      await reset();
+    }
     await page.click("#play");
     await page.waitForFunction(()=>playing && tick>0);
     await drag(2.02,2.98);

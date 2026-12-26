@@ -109,4 +109,80 @@ assert.equal(repeatBars(simple,1,2),simple.replace("\n}",
   parse(simple).plan.notes[0].vel+")\n  }\n  at bar 2 use part2\n}"));
 const anchored=melody.replace("bar 1 use part1","intro + 1/8 use part1")+structure;
 assert.equal(notes(change(anchored,"delete",2,3))[0][0],480);
+// Clipboard data survives a new parse, including edits to the copied bars.
+for (const op of ["copy","cut"]) {
+  const editor=rangeEditor();
+  const before=editor(full,op,2,3).source;
+  const changed=before.replaceAll("F4:","A4:").replaceAll("D4:","B4:")
+    .replaceAll("a".repeat(32),"b".repeat(32)).replaceAll(" G |"," Dm |")
+    .replace(/level \d+ \d+ /g,s=>s.replace(/\d+ $/,"80 "))
+    .replace(/tempo_at (\d+) \d+/g,"tempo_at $1 650000");
+  const pasted=editor(changed,"paste",1,2,2).source;
+  const after=parse(pasted), dest=parse(changed);
+  const duration=(s,x)=>timeline(s.plan).seconds(x+1)-timeline(s.plan).seconds(x);
+  assert.deepEqual(notes(pasted).map(n=>n[1]),op==="cut"?[60,62,64,69]:[60,62,71,64,69]);
+  assert.ok(after.plan.regions.some(r=>r.id==="a".repeat(32) && r.start===4000));
+  if(op==="copy") assert.ok(after.plan.regions.some(r=>r.id==="b".repeat(32) && r.start===7840));
+  assert.match(pasted,op==="cut"?/C \| G \| Am/:/C \| G \| Dm/);
+  assert.ok(after.arrangement.markers.some(m=>m.tick===bar && m.name.startsWith("cue")));
+  assert.ok(after.arrangement.sections.some(s=>s.begin===bar && s.name.startsWith("verse")));
+  for (let x=0;x<after.plan.end;x+=47) {
+    const copied=bar<=x && x<2*bar, origin=copied?orig:dest, y=x>=2*bar?x-bar:x;
+    assert.ok(Math.abs(read(after)(x)-read(origin)(y))<.011,"level "+x);
+    assert.ok(Math.abs(duration(after,x)-duration(origin,y))<1e-8,"tempo "+x);
+  }
+  const again=editor(pasted,"paste",1,2,1).source;
+  assert.equal(notes(again)[0][1],62);
+}
+function pasteAfter(source,changed,first=2,last=3,at=1) {
+  const e=rangeEditor();
+  e(source,"copy",first,last);
+  return e(changed,"paste",1,2,at).source;
+}
+const restoredMeter=parse(pasteAfter(meter,melody,2,4));
+assert.deepEqual([1,2,3].map(i=>restoredMeter.grid.at(i+1)-restoredMeter.grid.at(i)),[2880,2880,3840]);
+const plain=parse(pasteAfter(melody,melody.replace("tempo 120","tempo 100")));
+assert.equal(timeline(plain.plan).seconds(bar),2);
+assert.ok(Math.abs(timeline(plain.plan).seconds(2*bar)-4.4)<1e-8);
+const bass=trackText("Bass").replace("bars 4","bars 4\n    at 1/1 A2");
+const duo=melody+"\n"+bass;
+const swapped="tempo 120\nmeter 4/4\n"+bass+"\n"+trackText("New").replace("bars 4","bars 4\n    C5")+
+  "\n"+melody.slice(melody.indexOf("track ")).replace("D4:","B4:");
+const band=parse(pasteAfter(duo,swapped));
+assert.deepEqual(band.tracks.map(t=>t.performance.find(n=>n.start===0)?.pitch),[45,undefined,62]);
+assert.equal(band.tracks[1].performance[0].start,bar);
+const retry=rangeEditor();
+retry(duo,"copy",2,3);
+assert.throws(()=>retry(melody,"paste",1,2,1),/Bass/);
+assert.throws(()=>retry(duo.replace("Bass","Low"),"paste",1,2,1),/Bass/);
+assert.throws(()=>retry(blank.replace("Track_01","New"),"paste",1,2,1),/Track_01.*Bass/);
+assert.equal(retry(swapped,"paste",1,2,1).source.includes("track Bass"),true);
+const offset=blank.replace("bars 4","bars 1\n    D4").replace("bar 1 use part1","bar 2 use part1 offset=480");
+assert.equal(notes(pasteAfter(offset,blank))[0][0],480);
+const constant=parse(pasteAfter(withTrack("level 4200 30 1"),melody));
+assert.equal(read(constant)(10),.3);
+assert.equal(read(constant)(bar+10),1);
+const movedFade=pasteAfter(fade,melody,1,2,2);
+assert.match(movedFade,/fade-in 3840 7680 480/);
+const localAfter=parse(pasteAfter(local,melody));
+assert.ok(Math.abs(read(localAfter)(400)-read(parse(local))(bar+400))<.011);
+const afterMidi=parse(pasteAfter(midi,midi.replace("4100","4200")));
+assert.deepEqual(afterMidi.plan.controls.slice(0,2).map(e=>[e[0],e[4]]),[[260,127],[bar,0]]);
+const afterVst=parse(pasteAfter(vst,vst.replace("2500","2000")));
+assert.deepEqual(afterVst.tracks[0].parameters.slice(0,3).map(p=>[p.tick,p.value]),[[0,.05],[260,.25],[bar,.05]]);
+const afterDrums=parse(pasteAfter(drums,drums.replace("x.xx","x...")));
+assert.equal(afterDrums.plan.notes.filter(n=>n.start<bar).length,4);
+assert.equal(afterDrums.plan.notes.filter(n=>n.start>=bar).length,8);
+assert.match(pasteAfter(manual,manual.replace("C3 E3 G3","C3 G3")),/override bar 1 \{\s*voicing \[C3 E3 G3\]/);
+const noMap=parse(pasteAfter(full,melody));
+assert.ok(noMap.arrangement.markers.some(m=>m.tick===0 && m.name==="cue"));
+assert.equal(noMap.progressions[0].text.trim().replace(/\s/g,""),"G|");
+const emptyCopy=rangeEditor();
+const removedAll=emptyCopy(melody,"cut",1,5).source;
+assert.equal(emptyCopy(removedAll,"paste",1,2,1).source,melody);
+const pasteRetry=rangeEditor();
+const cutDuo=pasteRetry(duo,"cut",2,3).source;
+assert.throws(()=>pasteRetry(cutDuo.replace("Bass","Low"),"paste",1,2,1),/Bass/);
+assert.equal(parse(pasteRetry(cutDuo.replace("F4:","A4:"),"paste",1,2,1).source)
+  .tracks[1].performance[0].pitch,45);
 console.log("range-model OK");
