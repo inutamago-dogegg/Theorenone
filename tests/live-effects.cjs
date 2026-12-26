@@ -1,0 +1,216 @@
+const assert = require("node:assert/strict");
+if (process.argv.includes("--audio-model")) {
+  const vm = require("node:vm"), fs = require("node:fs");
+  const context = vm.createContext({ window: { addEventListener() {} }, ti: 0,
+    TextDecoder, preOutputMeters: new WeakMap(), model: {},
+    generation: 1, playing: true, alternate: null, listeningRange: null,
+    nodes: [], playbackBus: {}, setTimeout(fn) { context.run = fn; return 1; },
+    $: () => ({ dataset: {}, setAttribute() {} }),
+    ctx: { currentTime: 4, createGain() { return {
+      gain: {setValueAtTime() {}, linearRampToValueAtTime() {}}, connect() {} }; },
+      createBufferSource() { return { connect(gain) { return gain; },
+        stop(at) { this.end = at; },
+        start(at, offset) { this.startTime = [at, offset]; } }; } },
+    prepareInstruments: x => x, safeAudioPlan: x => x, msg: assert.fail,
+  });
+  vm.runInContext(fs.readFileSync(require.resolve("../src/song-volume.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(require.resolve("../src/live-effects.js"), "utf8") +
+    "\nthis.fx = liveEffects;", context);
+  const pending = [];
+  context.request = (path, input) => new Promise(resolve => {
+    assert.equal(path, "audio/0/3840/levels");
+    pending.push(() => {
+      const bytes = Buffer.from(JSON.stringify([[0, [[0, input.channels[0].send]], [input.song_volume ?? 100, 0]]]));
+      const packet = new ArrayBuffer(4 + bytes.length);
+      new DataView(packet).setUint32(0, bytes.length, true);
+      new Uint8Array(packet, 4).set(bytes);
+      resolve(packet);
+    });
+  });
+  context.ctx.decodeAudioData = async () => ({duration:2});
+  const {fx, ctx, nodes} = context;
+  for (const [kind, values, zero] of [
+    ["fx", [1531,21,37,65,1,1], [22000,0,0,0,0,0]],
+    ["tone", [1,2,3,-15,4,12,150,2], [0,0,0,-18,1,10,120,0]],
+  ]) {
+    const original = Object.freeze(values);
+    for (const [index,value] of zero.entries()) {
+      const expected = original.map((v,i)=>i===index ? value : v);
+      assert.equal(fx.effectLine(kind, original, index, value), [kind,...expected].join(" "));
+      assert.equal(fx.effectLine(kind, zero, index, value), "");
+    }
+  }
+  const pass = context.model.plan = {notes:[], zones:[], channels:[{track:0,send:80}, {track:1,drive:22}], inserts:[[1],[2]]};
+  const old = ctx.createBufferSource();
+  old.meterData = {when:3, start:3.5};
+  old.stop = at => old.end = at;
+  nodes.push(old);
+  fx.attach(old, pass, pass, 0, 3840, {tick:x=>x, seconds:x=>x});
+  fx.compare(true);
+  assert.equal(fx.plan(pass).channels.find(c=>c.track===0).send,0);
+  assert.equal(fx.plan(pass).channels.find(c=>c.track===1).drive,22);
+  assert.equal(pass.channels[0].send,80);
+  (async () => {
+    const begin = async () => {
+      const done = context.run();
+      await Promise.resolve();
+      assert.equal(pending.length, 1);
+      return {done};
+    };
+    const first = await begin();
+    pending.shift()();
+    await first.done;
+    assert.equal(nodes.length,1);
+    const [at,offset] = nodes[0].startTime;
+    assert.equal(offset, at-3);
+    assert.equal(old.end,at+.01);
+    fx.compare(false);
+    assert.equal(fx.plan(pass), pass);
+    const current = nodes[0];
+    const wet = await begin();
+    vm.runInContext("draggingVolume = 42; liveEffects.changed()", context);
+    await context.run(); // Still busy. No second writer.
+    assert.equal(pending.length, 1);
+    pending.shift()();
+    await wet.done;
+    assert.equal(nodes[0], current);
+    assert.equal(current.end, undefined);
+    const volume = await begin();
+    fx.compare(true);
+    vm.runInContext("draggingVolume = 17; liveEffects.changed()", context);
+    pending.shift()();
+    await volume.done;
+    assert.equal(nodes[0], current);
+    ctx.currentTime = 4.1;
+    const latest = await begin();
+    pending.shift()();
+    await latest.done;
+    assert.equal(nodes.length, 1);
+    assert.equal(nodes[0].meterData.master[0][2][0], 17);
+    assert.equal(nodes[0].meterData.peaks[0][1][0][1], 0);
+    assert.equal(nodes[0].startTime[1], nodes[0].startTime[0]-3);
+    assert.equal(current.end, nodes[0].startTime[0]+.01);
+    fx.compare(false);
+    assert.equal(fx.plan(pass).song_volume, 17);
+    assert.equal(fx.plan(pass).channels[0].send, 80);
+    // Drive the actual send control while a volume render is waiting.
+    const controls = new Map();
+    function element() {
+      return {dataset:{}, setAttribute(){}, append(){}, nextElementSibling:{},
+        checkValidity:()=>true, firstChild:{append(){}}, lastChild:{append(){},lastChild:{append(){}}}};
+    }
+    context.$ = id => {
+      if (!controls.has(id)) controls.set(id, element());
+      return controls.get(id);
+    };
+    Object.assign(context, {
+      document:{createElement:element}, tr:{end:0}, paintFader(){}, click(){}, showA:false,
+      parse:text=>({...context.model,plan:{...pass,channels:[{track:0,send:+text.trim().split(" ")[3]}]}}),
+    });
+    context.model.lines = [];
+    const send = context.$("send");
+    send.type = "range";
+    fx.bind();
+    const beforeDrag = await begin();
+    send.value = "61";
+    send.oninput();
+    vm.runInContext("draggingVolume = 35; liveEffects.changed()", context);
+    send.value = "73";
+    send.oninput();
+    pending.shift()();
+    await beforeDrag.done;
+    assert.equal(nodes[0].end, undefined);
+    ctx.currentTime = 4.2;
+    const drag = await begin();
+    pending.shift()();
+    await drag.done;
+    assert.equal(nodes.length, 1);
+    assert.equal(nodes[0].meterData.master[0][2][0], 35);
+    assert.equal(nodes[0].meterData.peaks[0][1][0][1], 73);
+    send.onpointercancel();
+    vm.runInContext("draggingVolume = 17; liveEffects.changed()", context);
+    // A pending loop head belongs to the transport while it is rebuilding.
+    const head = nodes[0];
+    head.loopPlan = pass;
+    head.meterData.when = head.meterData.start = 5;
+    const inFlight = await begin();
+    head.rebuilding = true;
+    context.model.plan = {...pass, notes:[{start:0,len:240}]};
+    pending.shift()();
+    await inFlight.done;
+    assert.equal(nodes[0], head);
+    assert.equal(head.end, undefined);
+    const nextPass = context.model.plan;
+    const sound = fx.plan(nextPass);
+    assert.equal(sound.notes.length, 1);
+    assert.equal(sound.song_volume, 17);
+    assert.equal(sound.channels[0].send, 80);
+    // With output FX the two sets of peaks come from different packets.
+    context.preOutputMeters.set(sound, {...pass, channels:[{send:33}]});
+    const packet = context.renderEffectChunk(sound, 0, 3840, {tick:x=>x,seconds:x=>x}, sound);
+    assert.equal(pending.length, 2);
+    pending.pop()();
+    pending.pop()();
+    const {master, peaks} = await packet;
+    assert.equal(master[0][2][0], 17);
+    assert.equal(peaks[0][1][0][1], 33);
+    console.log("live FX timing, bypass, overlapping volume, loop and meters OK");
+  })().catch(e => { console.error(e); process.exitCode=1; });
+  return;
+}
+if (require("./app.cjs").standalone(module)) return;
+const {chromium} = require("playwright");
+(async () => {
+  const browser = await chromium.launch({channel:"msedge",headless:true,args:["--mute-audio"]});
+  try {
+    const page = await browser.newPage({viewport:{width:1366,height:800}});
+    page.setDefaultTimeout(7000);
+    await page.goto(require("./app.cjs").url);
+    await page.click("#soundPads button");
+    await page.click("#newtrack");
+    await page.evaluate(() => {
+      select(0,0);
+      edit(l=>l.splice(tr.end,0,"  fx 1234 13 21 39 1 1","  tone 1 2 3 -14 4 12 140 2"));
+      loop = true;
+    });
+    await page.click('[data-view="Mix"]');
+    await page.getByRole("button",{name:"FX",exact:true}).first().click();
+    await page.click("#play");
+    await page.waitForFunction(()=>playing && nodes.length && anchor !== null);
+    const before = await page.evaluate(()=>[src,past.length,generation]);
+    const box = await page.locator("#send").boundingBox();
+    const drag = async () => {
+      await page.mouse.move(box.x+box.width*.21,box.y+box.height/2);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width*.8,box.y+box.height/2,{steps:8});
+    };
+    await drag();
+    await page.waitForFunction(()=>nodes.some(n=>n.effect?.sound.channels.some(c=>c.track===0 && c.send>60)));
+    assert.deepEqual(await page.evaluate(()=>[src,past.length,generation]),before);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.equal(await page.inputValue("#send"),"21");
+    await drag();
+    await page.mouse.up();
+    assert.deepEqual(await page.evaluate(()=>[playing,past.length,generation]),[true,before[1]+1,before[2]]);
+    const after = await page.evaluate(()=>src);
+    assert.match(after,/fx 1234 13 [6789]\d 39 1 1/);
+    assert.equal(after.replace(/fx 1234 13 \d+ /,"fx 1234 13 21 "),before[0]);
+    for (const id of ["beforeEffect","afterEffect"]) {
+      await page.click("#"+id);
+      assert(await page.isVisible("#liveEffects #songVolume input"));
+      assert.equal(await page.evaluate(()=>generation),before[2]);
+    }
+    await page.click("#undo");
+    assert.equal(await page.evaluate(()=>src),before[0]);
+    await page.setViewportSize({width:980,height:720});
+    await page.evaluate(()=>select(1,0));
+    assert.equal(await page.inputValue("#send"),"0");
+    assert(await page.isVisible("#play"));
+    assert(await page.isVisible("#timeline"));
+    assert(await page.evaluate(()=>$("liveEffects").scrollWidth <= $("liveEffects").clientWidth));
+    await page.click('[data-view="Arrange"]');
+    await page.click("#fx");
+    assert(await page.isVisible("#liveEffects"));
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e); process.exitCode=1;});

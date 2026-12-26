@@ -94,7 +94,7 @@ function update(next, record = true, keepPlaying = false) {
   tick = mapPosition(model, parsed, tick);
   model = parsed;
   if (volumeOnly) {
-    setSongLevel(parsed.plan.song_volume ?? 100);
+    liveEffects.changed();
     keepPlaying = true;
   }
   tick = Math.min(tick, model.plan.end);
@@ -841,6 +841,7 @@ async function start(experiment = null, switching = false, turn = null) {
         });
         continue;
       }
+      if (pending) pending.rebuilding = true;
       const from = pending ? lo : cursor;
       const loopHead = repeat && !experiment && when != null && from === lo;
       if (loopHead && pass !== model.plan) {
@@ -848,29 +849,14 @@ async function start(experiment = null, switching = false, turn = null) {
         prepared = await prepareInstruments(safeAudioPlan(pass));
         if (ticket !== generation) return;
       }
-      const strips = preOutputMeters.get(prepared);
       const to = Math.min(hi, Math.round(speed.tick(speed.seconds(from) + 2)));
-      const path = "audio/" + from + "/" + to;
-      const renderSong = songRenderer(path, {
-        ...prepared,
-        notes: prepared.notes.filter(
-          (n) =>
-            n.start < to &&
-            (pass.zones.length > 0 ||
-              n.start + n.len >
-                (pass.channels.length
-                  ? speed.tick(Math.max(0, speed.seconds(from) - 2))
-                  : from)),
-        ),
-      });
-      const [audio, packet] = await Promise.all([
-        renderSong(model.plan.song_volume ?? 100),
-        strips ? request(path + "/levels", strips) : null,
-      ]);
+      const live = !experiment && !turn;
+      const sound = live ? liveEffects.plan(pass) : pass;
+      const input = sound === pass ? prepared : await liveEffects.prepare(sound);
+      const { buffer, peaks, master } = await renderEffectChunk(input, from, to, speed, sound);
       if (ticket !== generation) return;
-      const peaks = packet ? songPacket(packet).peaks : audio.peaks;
-      const buffer = audio.buffer;
-      const node = songSource(audio, renderSong, ticket);
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
       let skip = 0;
       if (!when) {
         anchor = when = ctx.currentTime + 0.03;
@@ -902,14 +888,17 @@ async function start(experiment = null, switching = false, turn = null) {
           return Math.min(hi, songSpeed.tick(seconds));
         };
       }
-      node.connect(playbackBus);
+      if (live) liveEffects.attach(node, pass, sound, from, to, speed);
+      else node.connect(playbackBus);
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
       if (loopHead) node.loopPlan = pass;
-      node.meterData = { when: pending ? pending.meterData.when : when - skip, peaks };
+      // when is frame zero, even when playback starts partway into the buffer.
+      const zero = pending ? pending.meterData.when : when - skip;
+      node.meterData = { when: zero, peaks, master, start: pending ? Math.max(ctx.currentTime, zero) : when };
       if (pending) {
         // Keep the previous buffer playing until its replacement is ready.
-        const at = Math.max(ctx.currentTime, pending.meterData.when);
+        const at = node.meterData.start;
         pending.loopPlan = null;
         pending.stop(at);
         node.start(at, at - pending.meterData.when);
@@ -1101,7 +1090,7 @@ function select(i, j, keepPosition = false) {
     ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
-  if (keepPosition || alternate) return;
+  if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start);
   $("timeline").scrollLeft = Math.max(
     0,
@@ -1222,6 +1211,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
     catch(err) { msg(err.message); }
   }
   gridNotes=gridClip.notes;
+  liveEffects.follow();
   $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
