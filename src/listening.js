@@ -276,8 +276,9 @@ function setupListening() {
       // Keep the current audio pass intact. The key already sounds via preview().
       if(!update(lines.join("\n"),true,true)) return false;
       const roll=$("roll"), top=25+(127-n.pitch)*20;
-      if(top<roll.scrollTop+25 || top+20>roll.scrollTop+roll.clientHeight)
-        roll.scrollTop=top+10-roll.clientHeight/2;
+      // Move only as far as needed so the other parts stay in view.
+      if(top<roll.scrollTop+25) roll.scrollTop=top-45;
+      else if(top+20>roll.scrollTop+roll.clientHeight) roll.scrollTop=top+40-roll.clientHeight;
       entered.push({before,start:n.start});
       if(entered.length>100) entered.shift();
       return true;

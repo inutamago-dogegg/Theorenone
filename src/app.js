@@ -2052,7 +2052,7 @@ function piano(ruler) {
         });
       }
       if (added) {
-        $("listening").moveInput(n.start);
+        $("listening").moveInput(n.start + n.len);
         preview(pitch);
       }
       return;

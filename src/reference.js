@@ -371,6 +371,13 @@ function referencePanel(expanded = true) {
   const sizeObserver = new ResizeObserver(fitReference);
   sizeObserver.observe(transport.parentElement);
   sizeObserver.observe(readout);
+  const title = $("refTrack");
+  function fitTitle() {
+    title.style.visibility = title.scrollWidth > title.clientWidth ? "hidden" : "";
+  }
+  new ResizeObserver(fitTitle).observe(title);
+  new MutationObserver(fitTitle).observe(lane, {attributes:true,attributeFilter:["class"]});
+  new MutationObserver(fitTitle).observe(title, {childList:true});
   new MutationObserver(fitReference).observe($("refBack"),{attributes:true,attributeFilter:["hidden"]});
   overflow.addEventListener("toggle", () => {
     if (overflow.matches(":popover-open")) window.addEventListener("resize", positionOverflow);
