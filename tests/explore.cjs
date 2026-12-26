@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
 (async () => {
@@ -7,7 +8,7 @@ const assert = require("node:assert/strict");
     p.setDefaultTimeout(7000);
     const errors=[];
     p.on("pageerror",e=>errors.push(e.message));
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     const source=()=>p.evaluate(()=>src);
     assert.equal(await p.locator("#aiRail #listening").count(),0);
     assert(await p.isVisible("#rollDesk #soundPads"));

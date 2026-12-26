@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
 p.setDefaultTimeout(12000)
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 await p.click("#render");await p.check("#monitorBounce")
 await p.fill("#fromFrame","0");await p.fill("#toFrame","44100")
 const start=Date.now()

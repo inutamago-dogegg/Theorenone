@@ -128,9 +128,15 @@ node tests/exchange.cjs
 
 外部編集では inspect で得た source を編集し、元の revision を付けて `node tools/control.mjs --check-file song.theo REVISION` で検査します。同じ引数で --propose-file を使うと1件の変更として送ります。承認なしの場合はその場で反映されます。セッションの接続と権限は画面で設定します。
 
-起動中のアプリに対して `./tools/test.ps1` で基本試験をまとめて実行できます。-Fixtures は検証素材と FFmpeg、-Plugins はローカル音源が必要です。両方指定すると Vital のレンダーも確認します。
+### 起動と試験の分離（0.3.1）
 
-ブラウザー試験にはサーバーと Edge が必要です。studio.cjs は VST3 ワーカーとインストール済みプラグインを前提とします。
+普段の起動は下書きや設定を保つため、常に17846番を使います。すでに開いている窓は最小化中も前に戻します。数秒待っても開けない場合は、表示されたアプリを閉じて「もう一度試す」を選びます。名前が分からない場合も再試行できます。「詳しく」で番号とエラーを確認できます。同じ場所から起動した窓のない Theorenone が応答しているときだけ「終わらせて開く」を選べます。
+
+`cargo build --release --locked` 後、単独なら `node tests/editor.cjs`、一括なら `node tests/run.cjs model save-server editor codex-assist`。基本試験全体は `./tools/test.ps1` でビルドから実行します。試験は17946番と一時フォルダを使い、終了時に片付けます。一括では同じアプリで順に実行し、各180秒で打ち切り、最後に合否と秒数を表示します。試験用の Codex は自動で有効になります。`THEORENONE_PORT` はアプリの `--headless` 起動時だけ有効です。
+
+素材は本人のデータとは別に準備し、`THEORENONE_FIXTURES` に試験素材のフォルダを指定します。ファイルを一時領域へコピーして使います。-Fixtures は検証素材と FFmpeg、-Plugins はローカル音源が必要です。両方指定すると Vital のレンダーも確認します。
+
+ブラウザー試験には Playwright と Edge が必要です。studio.cjs は VST3 ワーカーとインストール済みプラグインを前提とします。
 
 [受け入れ例と実装の対応](tests/ACCEPTANCE.md) ／ [試験データ、出典、確認範囲](tests/VALIDATION.md) ／ [実装要件と引き継ぎ](Theorenone-Implementation-Kit/README.md)
 

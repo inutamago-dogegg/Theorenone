@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 
@@ -9,7 +10,7 @@ const assert = require("node:assert/strict");
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.goto("http://127.0.0.1:17846");
+    await page.goto(require("./app.cjs").url);
     const score = () => page.evaluate(() => src);
     assert.equal(await page.textContent("#emptyPlayback"), "音は鳴りません");
     await page.click("#metronome");

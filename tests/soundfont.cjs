@@ -1,5 +1,6 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict"),path=require("node:path"),fs=require("node:fs")
-const dir=path.join(process.env.LOCALAPPDATA,"Theorenone","validation")
+const dir=path.join(process.env.THEORENONE_FIXTURES)
 const bytes=(...items)=>Buffer.concat(items.map(x=>Buffer.isBuffer(x)?x:Buffer.from(x)))
 function word(...values){const b=Buffer.alloc(2*values.length);values.forEach((v,i)=>b.writeUInt16LE(v,i*2));return b}
 const dword=x=>word(x&65535,x>>>16)
@@ -19,7 +20,7 @@ chunk("shdr",name("Fixture"),dword(0),dword(44100),dword(64),dword(44000),dword(
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 await p.setInputFiles("#file",path.join(dir,"roundtrip.theo"))
 await p.waitForFunction(()=>model.plan.notes.length===2076)
 await p.click("#sound")

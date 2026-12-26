@@ -1,9 +1,10 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
 const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await browser.newPage()
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 const beats=await p.evaluate(()=>{
 const grid=meterGrid(4,4,[[3840,6,8]])
 return [...grid.beatsBetween(1,3840),...grid.beatsBetween(3840,5280)]

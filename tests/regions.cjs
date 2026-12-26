@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 ;(async()=>{
@@ -5,7 +6,7 @@ const assert=require('node:assert/strict')
  try{
  const p=await browser.newPage()
  p.setDefaultTimeout(15000)
- await p.goto('http://127.0.0.1:17846')
+ await p.goto(require("./app.cjs").url)
  const size=await p.evaluate(async()=>{
    const key=await storeAudio(new AudioBuffer({numberOfChannels:2,length:44100,sampleRate:44100}))
    if(!edit(lines=>lines.splice(tr.end,0,'  region '+key+' 0 0 44100 0 0 1 80 150 2')))throw Error($('status').textContent)

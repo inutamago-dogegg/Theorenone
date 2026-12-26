@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   path = require("node:path"),
   assert = require("node:assert/strict");
@@ -9,16 +10,14 @@ const { chromium } = require("playwright"),
   try {
     const p = await b.newPage();
     p.setDefaultTimeout(25000);
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     const original = await p.evaluate(() => src);
     await p.click("#library");
     await p.click("#midiSource summary");
     await p.setInputFiles(
       "#refMidi",
       path.join(
-        process.env.LOCALAPPDATA,
-        "Theorenone",
-        "validation",
+        process.env.THEORENONE_FIXTURES,
         "Op126-timing.mid",
       ),
     );

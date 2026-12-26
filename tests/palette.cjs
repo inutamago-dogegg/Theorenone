@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
 const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
@@ -5,7 +6,7 @@ try{
 const page=await browser.newPage()
 page.on("pageerror",e=>console.error(e.message));page.setDefaultTimeout(20000)
 
-await page.goto("http://127.0.0.1:17846")
+await page.goto(require("./app.cjs").url)
 const source=await page.evaluate(()=>{update(blank.replace("bars 4","bars 4\n    unit 1/8\n    C4 |"));return src})
 await page.click("#sound")
 await page.click('[data-sound="3"]')

@@ -1,12 +1,13 @@
+if (require("./app.cjs").standalone(module)) return;
 // Structural load regression using only the CC0 performance, unchanged pitch and elapsed timing.
 const {chromium}=require("playwright"),assert=require("node:assert/strict"),path=require("node:path")
-const root=path.join(process.env.LOCALAPPDATA,"Theorenone","validation")
+const root=path.join(process.env.THEORENONE_FIXTURES)
 ;(async()=>{
  const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
  try{
  const p=await b.newPage()
  p.setDefaultTimeout(180000)
- await p.goto("http://127.0.0.1:17846")
+ await p.goto(require("./app.cjs").url)
  await p.setInputFiles('#file',path.join(root,'roundtrip.theo'))
  await p.waitForFunction(()=>model.plan.notes.length===2076)
  const state=await p.evaluate(()=>{

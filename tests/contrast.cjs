@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 (async () => {
@@ -8,7 +9,7 @@ const { chromium } = require("playwright"),
   try {
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
     p.setDefaultTimeout(10000);
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     await p.locator(".row button[aria-label='ミュート']").first().click();
     await p.click("#play");
     await p.hover("#stop");
