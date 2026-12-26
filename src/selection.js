@@ -6,6 +6,12 @@ function selectedNotes() {
     (n) => noteGroup.has(noteKey(n)) || noteKey(n) === selected,
   );
 }
+function clearNoteSelection() {
+  if (selected===-1 && !noteGroup.size) return;
+  noteGroup.clear();
+  selected = -1;
+  draw(true);
+}
 function toggleNote(n) {
   if (selected !== -1) noteGroup.add(selected);
   let id = noteKey(n);
@@ -107,9 +113,7 @@ function editKey(e) {
     return true;
   }
   if (e.code === "Escape" && notes.length) {
-    noteGroup.clear();
-    selected = -1;
-    draw();
+    clearNoteSelection();
     return true;
   }
   if (e.ctrlKey && (e.code === "KeyC" || e.code === "KeyX")) {
@@ -132,26 +136,7 @@ function editKey(e) {
         localCopy.notes,
         Math.max(0, Math.round((tick - p.start) / p.factor / step()) * step()),
       );
-    else {
-      const clone = localCopy.clip.slice(),
-        name = unique(),
-        j = tr.places.length;
-      patch(
-        clone,
-        0,
-        "clip " +
-          name +
-          (localCopy.generated ? " = " + localCopy.generated : " {"),
-      );
-      if (p.implicit) clone.unshift("  at bar 1 use " + c.name);
-      const at = Math.floor(model.grid.number(tick));
-      if (
-        edit((l) =>
-          l.splice(tr.end, 0, ...clone, "  at bar " + at + " use " + name),
-        )
-      )
-        select(ti, j);
-    }
+    else if (!notes.length) clipEdit.run("paste");
     return true;
   }
   if (e.ctrlKey && e.code === "KeyD") {
