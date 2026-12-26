@@ -195,7 +195,8 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   past = []; future = [];
   stop();
   $("refLane").resetSong?.();
-  requestDraft = "";
+  requestDraft = codexReply()?.prompt ?? localStorage.getItem("codex.draft."+draftKey) ?? "";
+  localStorage.removeItem("codex.draft."+draftKey);
   assistantHistory.length = 0;
   $("inspect").removeAttribute("data-target");
   $("aiContent").replaceChildren();
@@ -393,6 +394,7 @@ function download(data, ext, title = $("title").value) {
 }
 let songIdentity = 0, activeFile = JSON.parse(localStorage.activeSong || "null"), saving = false;
 let draftKey = localStorage.songDraftKey || activeFile?.id || crypto.randomUUID();
+requestDraft = codexReply()?.prompt ?? localStorage.getItem("codex.draft."+draftKey) ?? "";
 let temporaryDrafts;
 function songDrafts() {
   if (temporaryDrafts) return temporaryDrafts;
@@ -420,7 +422,7 @@ function keepSongDraft() {
   const draft = $("editor").open ? $("source").value : localStorage.draft;
   const base = $("editor").open ? draftBase : localStorage.base;
   const pending = draft != null && draft !== src;
-  if (!songChanged() && !pending) return true;
+  if (!songChanged() && !pending && !(codexJob?.key === draftKey && !activeFile)) return true;
   const history = songDrafts(), name = $("title").value;
   const old = history.find(d => d.key === draftKey);
   if (old && old.name === name && old.text === src && old.draft === (pending ? draft : undefined))
@@ -442,6 +444,7 @@ function removeSavedDraft(text, file) {
     pending.file = activeFile;
   }
   if (pending || remaining.length !== history.length) storeDrafts(remaining);
+  moveCodexReply(draftKey, file.id);
   draftKey = file.id;
 }
 function songChanged() {
