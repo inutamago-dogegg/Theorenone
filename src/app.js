@@ -90,8 +90,13 @@ function update(next, record = true, keepPlaying = false) {
         "編集中に曲が変わりました。下書きを控えて再読込してください";
     else $("error").textContent = "";
   }
+  const volumeOnly = songVolumeOnly(model, parsed);
   tick = mapPosition(model, parsed, tick);
   model = parsed;
+  if (volumeOnly) {
+    setSongLevel(parsed.plan.song_volume ?? 100);
+    keepPlaying = true;
+  }
   tick = Math.min(tick, model.plan.end);
   persist();
   draw();
@@ -831,7 +836,7 @@ async function start(experiment = null, switching = false, turn = null) {
       const strips = preOutputMeters.get(prepared);
       const to = Math.min(hi, Math.round(speed.tick(speed.seconds(from) + 2)));
       const path = "audio/" + from + "/" + to;
-      const audioJob = request(path + (strips ? "" : "/levels"), {
+      const renderSong = songRenderer(path, {
         ...prepared,
         notes: prepared.notes.filter(
           (n) =>
@@ -843,20 +848,14 @@ async function start(experiment = null, switching = false, turn = null) {
                   : from)),
         ),
       });
-      const [packet, audio] = await Promise.all(
-        strips
-          ? [request(path + "/levels", strips), audioJob]
-          : [audioJob, null],
-      );
+      const [audio, packet] = await Promise.all([
+        renderSong(model.plan.song_volume ?? 100),
+        strips ? request(path + "/levels", strips) : null,
+      ]);
       if (ticket !== generation) return;
-      const offset = 4 + new DataView(packet).getUint32(0, true);
-      const peaks = JSON.parse(
-        new TextDecoder().decode(new Uint8Array(packet, 4, offset - 4)),
-      );
-      const buffer = await ctx.decodeAudioData(audio ?? packet.slice(offset));
-      if (ticket !== generation) return;
-      let node = ctx.createBufferSource();
-      node.buffer = buffer;
+      const peaks = packet ? songPacket(packet).peaks : audio.peaks;
+      const buffer = audio.buffer;
+      const node = songSource(audio, renderSong, ticket);
       let skip = 0;
       if (!when) {
         anchor = when = ctx.currentTime + 0.03;
@@ -892,7 +891,7 @@ async function start(experiment = null, switching = false, turn = null) {
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
       if (loopHead) node.loopPlan = pass;
-      node.meterData = { when: pending ? pending.meterData.when : when, peaks };
+      node.meterData = { when: pending ? pending.meterData.when : when - skip, peaks };
       if (pending) {
         // Keep the previous buffer playing until its replacement is ready.
         const at = Math.max(ctx.currentTime, pending.meterData.when);

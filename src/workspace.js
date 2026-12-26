@@ -314,6 +314,7 @@ function mixView() {
     }
     rack.append(strip);
   });
+  mountSongVolume(rack);
 }
 function floatPanel(d, rect) {
   d.classList.toggle("floating", !!rect);
@@ -1038,6 +1039,7 @@ function drawStripPeaks() {
       now < n.meterData.when + n.buffer.duration,
   );
   const frame = node ? (now - node.meterData.when) * 44100 : 0;
+  drawSongPeak(node, frame);
   const values = new Map(
     node?.meterData.peaks.findLast(([at]) => at <= frame)?.[1] ?? [],
   );
