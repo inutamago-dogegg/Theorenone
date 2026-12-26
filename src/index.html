@@ -1880,6 +1880,10 @@
     #refLane #pinReference { padding:1px 5px; font-size:11px; background:transparent; color:#d6f2fa; border-color:#60919b; }
     #refLane #pinReference[aria-pressed=true] { color:#102634; background:#89dfcf; }
     #referenceDesk:not(.loaded) #pinReference { display:none; }
+    #alternate, #refTone, #turnStatus, #momentRange { white-space:nowrap; font-size:11px; flex:none; }
+    #turnStatus:empty { display:none; }
+    #turnStatus { color:white; font-weight:bold; }
+    #referenceDesk #alternate[aria-pressed=true] { background:#79e2ce; color:#092d36; font-weight:bold; }
     #refLane.listening .refPlayer { box-shadow:inset 3px 0 #60e3c2; }
     #refLane.listening #refTrack:before { content:"再生中　"; color:#89dfcf; }
     #refLane:not(.expanded) .refReadout { justify-content:flex-start; }
@@ -2023,7 +2027,7 @@
       body:not(.withDock) #aiRail {align-items:flex-start;}
     }
     #referenceDesk:not(.loaded) #refMoment {display:none}
-    #referenceDesk :is(#refMoment,#refBack) { font-size:11px; padding:1px 4px; white-space:nowrap; color:white; border-color:#688393; background:#183647; }
+    #referenceDesk :is(#refMoment,#refBack,#alternate,#refTone) { font-size:11px; padding:1px 4px; white-space:nowrap; color:white; border-color:#688393; background:#183647; }
     #refOverflow { position:fixed; inset:auto; margin:0; width:max-content; box-sizing:border-box; max-width:calc(100vw - 8px); max-height:calc(100vh - 8px); overflow:auto; background:#183647; color:white; padding:10px; border:1px solid #688393; }
     #refOverflow:popover-open { display:grid; gap:6px; }
     #refLane #referenceDesk #refOverflow #monoRef {display:block;}
@@ -2196,6 +2200,7 @@
     ><button id="stop" title="停止">■</button><span id="emptyPlayback" role="status"></span
     ><button id="metronome" title="再生中に拍を鳴らす">メトロノーム</button
     ><button id="loop">区間ループ</button><output id="pos">001.01.000</output
+    ><span id="turnStatus" role="status"></span
     ><small>BPM</small
     ><input id="tempo" type="number" min="15" max="600" step="any" /><select
       id="beatUnit"

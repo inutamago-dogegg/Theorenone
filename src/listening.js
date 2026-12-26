@@ -163,8 +163,8 @@ function setupListening() {
   enabled.checked=localStorage.playIn!=="off";
   let position=0, target, chord, writing=false;
   const entered=[];
-  function canEnter() {
-    return enabled.checked && !expanded && original===null && !review && !listeningRange &&
+  function canEnter(releasing = false) {
+    return (releasing || !alternate?.reference) && enabled.checked && !expanded && original===null && !review && !listeningRange &&
       !$("editor").open && !compareNode;
   }
   function paintInput() {
@@ -299,7 +299,7 @@ function setupListening() {
       const remaining=loop ? p.stop-tick : Infinity;
       const at=tick, clip=[songIdentity,ti,pi].join("/"), factor=p.factor, clock=speed, time=ctx.currentTime;
       return ()=>{
-        if(clip!==[songIdentity,ti,pi].join("/") || !canEnter()) return;
+        if(clip!==[songIdentity,ti,pi].join("/") || !canEnter(true)) return;
         const elapsed=clock.tick(clock.seconds(at)+ctx.currentTime-time)-at;
         const held=Math.max(1,Math.round(Math.min(remaining,elapsed)/factor));
         n.len=elapsed>=remaining && rounded<limit ? limit-start : Math.min(limit-start,held);

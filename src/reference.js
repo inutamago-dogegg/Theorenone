@@ -261,7 +261,7 @@ function referencePanel(expanded = true) {
 <div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" aria-label="保存済みの参考曲"></select><button id="refManage" aria-expanded="false" title="検索と登録解除">管理</button><button id="library" aria-expanded="false">詳細</button></div>
 <div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">類似順</button><button id="deleteRef">登録解除</button></div>
 <div class="refPlayer">
-<div class="refReadout"><button id="refMoment" title="今の2秒前から1秒後まで原速で繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
+<div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで原速で繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで区間選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
@@ -462,13 +462,21 @@ function referencePanel(expanded = true) {
     }
   }
   idle();
-  function playFrom(at) {
+  function filtered(source, mode) {
+    if (mode !== "low" && mode !== "high") return source;
+    const filter = source.context.createBiquadFilter();
+    filter.type = mode === "low" ? "lowpass" : "highpass";
+    filter.frequency.value = mode === "low" ? 200 : 2000;
+    return source.connect(filter);
+  }
+  function playFrom(at, turn = null) {
+    if (!turn && alternate) stop();
     const switchFromSong = playing;
     if (playing) stop();
     const [left, right] = range(),
       a = left / 44100,
       b = right / 44100;
-    stopSample();
+    if (!turn) stopSample();
     unlock();
     if (switchFromSong && anchorRange) {
       const ratio = (tick-anchorRange.start)/(anchorRange.stop-anchorRange.start);
@@ -478,27 +486,32 @@ function referencePanel(expanded = true) {
     const node = ctx.createBufferSource();
     audition = node;
     node.buffer = buffer;
+    const output = filtered(node, $("refTone").value);
     if (monoMode) {
       const m = ctx.createGain();
       m.channelCount = 1;
       m.channelCountMode = "explicit";
-      node.connect(m).connect(monitor());
-    } else node.connect(monitor());
+      output.connect(m).connect(monitor());
+    } else output.connect(monitor());
     live = { a, b };
     lane.classList.add("listening");
-    node.loop = repeating;
+    node.loop = repeating && !turn;
     node.loopStart = a;
     node.loopEnd = b;
     node.onended = () => {
       if (audition === node) {
         audition = null;
         idle();
+        if (turn && alternate === turn) {
+          turn.reference = false;
+          start(null, false, {start:p.start, stop:p.stop, next:() => turn.next()});
+        }
       }
     };
     started = ctx.currentTime;
-    if (repeating) node.start(0, cursor);
+    if (node.loop) node.start(0, cursor);
     else node.start(0, cursor, b - cursor);
-    icon("listen", "pause", "一時停止");
+    if (!turn) icon("listen", "pause", "一時停止");
     clockRef();
   }
   function relocate(at) {
@@ -626,6 +639,7 @@ function referencePanel(expanded = true) {
       e.stopPropagation();
   });
   const stopSample = () => {
+    if (alternate) return stop();
     compareTicket++;
     comparison = null;
     bandJob++;
@@ -645,6 +659,60 @@ function referencePanel(expanded = true) {
     gainNode?.disconnect();
   };
   canvas.stopReference = stopSample;
+  const alternateButton = $("alternate");
+  lane.paintAlternate = () => {
+    let selected = false;
+    if (buffer) {
+      try {
+        const [a,b] = range();
+        selected = a > 0 || b < buffer.length;
+      } catch {}
+    }
+    if (!selected && alternateButton.hidden && !alternate) return;
+    const first = Math.floor(model.grid.number(p.start));
+    const last = Math.ceil(model.grid.number(p.stop)) - 1;
+    const bars = first === last ? first : first + "〜" + last;
+    const label = alternate ? (alternate.reference ? "参考曲" : "自分の曲") + "の番" : "";
+    $("turnStatus").textContent = label;
+    const text = alternate ? "交互を止める（今は" + label + "）" : "自分の曲の" + bars + "小節と交互に聴く";
+    if (alternateButton.hidden === !selected && alternateButton.textContent === text) return;
+    alternateButton.hidden = !selected;
+    alternateButton.setAttribute("aria-pressed", String(!!alternate));
+    alternateButton.textContent = text;
+    fitReference();
+  };
+  run("alternate", () => {
+    if (alternate) return stop();
+    const savedTick = tick, savedPosition = position();
+    stopSample();
+    stop();
+    alternate = {
+      cancel() {
+        alternate = null;
+        stopSample();
+        tick = savedTick;
+        relocate(savedPosition);
+      },
+      next() {
+        this.reference = true;
+        try {
+          playFrom(null, this);
+          displayPlayback();
+        } catch (e) {
+          stop();
+          notice(e.message);
+        }
+      }
+    };
+    alternate.next();
+  });
+  $("refTone").onchange = () => {
+    if (live) {
+      const at = position();
+      if (alternate) { audition.stop(); audition = null; idle(); }
+      playFrom(at, alternate);
+    }
+  };
   // Pin the two boundaries in the time ruler. Audio keeps its native speed.
   let anchorRange = null;
   function alignWave() {
@@ -671,6 +739,7 @@ function referencePanel(expanded = true) {
     if (anchorRange) $("timeline").scrollLeft = anchorRange.start*barWidth/model.bar;
   });
   canvas.pauseReference = () => {
+    if (alternate) return stop();
     if (!audition) return;
     const at = position();
     if (live && anchorRange) {
@@ -1125,6 +1194,7 @@ function referencePanel(expanded = true) {
       field.dataset.frame = frame;
       field.oninput = () => delete field.dataset.frame;
     }
+    lane.paintAlternate();
   }
   function range() {
     if (!buffer) throw Error("素材を開いてください");
@@ -1276,6 +1346,7 @@ function referencePanel(expanded = true) {
   const partMemory = setupParts(() => buffer, range, run, stopSample, monitor);
   midiReference(run, stopSample, monitor);
   $("refFile").openAudio = async (f, action) => {
+    if (alternate) stop();
     const version = ++loadId;
     const bytes = await f.arrayBuffer();
     if (version !== loadId || canvas !== $("waveform")) return;
@@ -1322,6 +1393,7 @@ function referencePanel(expanded = true) {
       anchorRange = null;
       alignWave();
       stopSample();
+      lane.paintAlternate();
       analysis = null;
       serial++;
       task?.abort();
@@ -1337,6 +1409,7 @@ function referencePanel(expanded = true) {
   run("analyze", () => analyze());
   run("stopRef", stopSample);
   run("listen", () => {
+    if (alternate) stop();
     if (live) {
       const at = position();
       stopSample();
@@ -1375,12 +1448,7 @@ function referencePanel(expanded = true) {
         const offline = new OfflineAudioContext(2, size, 44100),
           source = offline.createBufferSource();
         source.buffer = src;
-        if (mode === "low" || mode === "high") {
-          const filter = offline.createBiquadFilter();
-          filter.type = mode === "low" ? "lowpass" : "highpass";
-          filter.frequency.value = mode === "low" ? 200 : 2000;
-          source.connect(filter).connect(offline.destination);
-        } else source.connect(offline.destination);
+        filtered(source, mode).connect(offline.destination);
         source.start(0, start / 44100);
         const audio = await offline.startRendering(),
           l = audio.getChannelData(0),
