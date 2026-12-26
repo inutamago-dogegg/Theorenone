@@ -2,7 +2,6 @@ if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"), assert=require("node:assert/strict");
 const fs=require("node:fs");
 
-// 刻みと繰り返しの画面が揃ったら、ここで行とボタンの探し方を合わせる。
 function rhythm(page) {
   return {
     async hit(name,bar,beat) {
@@ -16,7 +15,7 @@ function rhythm(page) {
     },
     spread:()=>page.getByRole("button",{name:/最後まで|刻みを広げる/}).click(),
     async repeat() {
-      await page.keyboard.press("Control+d");
+      await page.click("#repeatBars");
       await page.locator(".lane").nth(2).locator(".clip").last().click();
     }
   };
