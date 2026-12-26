@@ -21,6 +21,14 @@ exports.standalone = mod => {
 function fail(error) { console.error(error); process.exitCode = 1; }
 
 exports.run = async (files, args = []) => {
+  const restart = files.find(f => path.basename(f) === "keep-played.cjs");
+  if (restart && !args.length) {
+    const other = files.filter(f => f !== restart);
+    if (other.length) await exports.run(other);
+    for (const mode of ["kill","close"])
+      for (const delay of ["0","5000"]) await exports.run([restart], [mode,delay]);
+    return;
+  }
   if (process.env.THEORENONE_PORT !== undefined && process.env.THEORENONE_PORT !== port ||
       process.env.THEORENONE_TEST_DIR !== undefined) throw Error("Unsafe test environment");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "theo-test-"));
@@ -51,12 +59,11 @@ exports.run = async (files, args = []) => {
       const file = path.join(dir, "round.theo");
       fs.writeFileSync(path.join(root,"recent-songs.json"), JSON.stringify([file]));
     }
-    app = spawn(path.resolve("target/release/theorenone" + (process.platform === "win32" ? ".exe" : "")),
-      ["--headless"], {env, windowsHide:true, stdio:["pipe","ignore","inherit"]});
+    if (!restart) app = exports.launch(env);
     let failure;
-    app.on("error", e => failure = e);
-    app.on("exit", () => { failure = Error("Test app stopped"); child?.kill(); });
-    for (let i=0; ; i++) {
+    app?.on("error", e => failure = e);
+    app?.on("exit", () => { failure = Error("Test app stopped"); child?.kill(); });
+    for (let i=0; app; i++) {
       if (interrupted) break;
       if (failure) throw failure;
       if (i === 60) throw Error("Test app unavailable");
@@ -65,11 +72,13 @@ exports.run = async (files, args = []) => {
       await wait(100);
     }
     for (const filename of files) {
+      fs.rmSync(path.join(root, "draft.json"), {force:true});
       if (interrupted) break;
       if (failure) throw failure;
       if (path.basename(filename) === "save-server.cjs") fs.writeFileSync(path.join(dir, "round.theo"), "before");
       const start = Date.now();
-      console.log("Running", path.basename(filename));
+      const label = [path.basename(filename), ...args].join(" ");
+      console.log("Running", label);
       child = spawn(process.execPath, [filename,...args], {env,windowsHide:true,stdio:["ignore","inherit","inherit","ipc"]});
       let expired = false;
       const timer = setTimeout(() => { expired = true; child.kill(); }, 180000);
@@ -77,7 +86,7 @@ exports.run = async (files, args = []) => {
       child = null;
       const status = expired ? "TIMEOUT" : code === 0 ? "PASS" : "FAIL";
       if (status !== "PASS") process.exitCode = 1;
-      results.push([status,path.basename(filename),((Date.now()-start)/1000).toFixed(2)+"s"].join(" "));
+      results.push([status,label,((Date.now()-start)/1000).toFixed(2)+"s"].join(" "));
     }
   } finally {
     if (results.length) console.log(results.join("\n"));
@@ -89,3 +98,5 @@ exports.run = async (files, args = []) => {
     fs.rmSync(dir,{recursive:true,force:true,maxRetries:4});
   }
 };
+exports.launch = env => spawn(path.resolve("target/release/theorenone" + (process.platform === "win32" ? ".exe" : "")),
+  ["--headless"], {env, windowsHide:true, stdio:["pipe","ignore","inherit"]});
