@@ -320,6 +320,7 @@ function setupListening() {
     } finally { writing=false; }
   }
   box.playIn=(pitch,vel,midi=false,typing=false)=>{
+    repeatSelection.clear();
     if(!canEnter() || (midi && $("aiContent").contains(document.activeElement))) return;
     if(playing && tick<p.start) {
       status.textContent="まだクリップの手前です。";

@@ -11,7 +11,7 @@ const repeatSelection = (() => {
   const bars = () => range ?? [Math.floor(model.grid.number(p.start)), Math.ceil(model.grid.number(p.stop))];
   const x = bar => trackWidth + model.grid.at(bar) / model.bar * barWidth;
   button.style.cssText = "position:absolute;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
-  const actions = rangeActions(arr,action,button,()=>range,choose,clear,x,commit);
+  const actions = rangeActions(arr,band,action,button,()=>range,choose,clear,x,commit);
   function position() {
     const offset = $("timeline").scrollLeft;
     if (!range) {
@@ -22,7 +22,8 @@ const repeatSelection = (() => {
     actions.position();
   }
   function draw() {
-    if (range && range.song !== model) range = null;
+    if (range && (range.song !== model || selected!==-1 || noteGroup.size)) range = null;
+    actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
     button.hidden = !!range;
@@ -34,13 +35,12 @@ const repeatSelection = (() => {
       position();
       return;
     }
-    band.style.left = x(first) + "px";
-    band.style.width = x(last) - x(first) + "px";
     arr.append(band);
     arr.querySelector(".ruler").append(actions.group);
     position();
   }
   function choose(first, last) {
+    clearNoteSelection();
     range = Object.assign([first, last], { song: model });
     draw();
   }
@@ -94,5 +94,5 @@ const repeatSelection = (() => {
     if (!e.repeat) run();
     return true;
   }
-  return { draw, key };
+  return { draw, key, clear };
 })();

@@ -6,6 +6,12 @@ function selectedNotes() {
     (n) => noteGroup.has(noteKey(n)) || noteKey(n) === selected,
   );
 }
+function clearNoteSelection() {
+  if (selected===-1 && !noteGroup.size) return;
+  noteGroup.clear();
+  selected = -1;
+  draw(true);
+}
 function toggleNote(n) {
   if (selected !== -1) noteGroup.add(selected);
   let id = noteKey(n);
@@ -107,9 +113,7 @@ function editKey(e) {
     return true;
   }
   if (e.code === "Escape" && notes.length) {
-    noteGroup.clear();
-    selected = -1;
-    draw();
+    clearNoteSelection();
     return true;
   }
   if (e.ctrlKey && (e.code === "KeyC" || e.code === "KeyX")) {

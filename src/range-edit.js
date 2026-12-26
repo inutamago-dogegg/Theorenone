@@ -1,4 +1,4 @@
-function rangeActions(arr,action,button,get,choose,clear,x,commit) {
+function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   const edit = rangeEditor();
   const timeline = document.getElementById("timeline");
   const group = document.createElement("div");
@@ -30,52 +30,90 @@ function rangeActions(arr,action,button,get,choose,clear,x,commit) {
   const menu = document.createElement("form");
   menu.id = "rangeMenu";
   menu.style.cssText = "position:fixed;z-index:10000;background:var(--panel);color:var(--ink);padding:5px;border:1px solid var(--edge)";
-  menu.innerHTML = '<input type="number" min="1" max="10000" required aria-label="空ける小節数" style="width:65px"> <button>ここに小節を空ける</button>';
+  menu.innerHTML = '<input type="number" min="1" max="10000" required aria-label="空ける小節数" style="width:65px"> <button>小節を空ける</button>';
   const input = menu.firstChild;
-  menu.onkeydown = e=>{ if (e.key==="Escape") { e.preventDefault(); menu.remove(); } };
+  let menuSong, insertAt;
+  function closeMenu() {
+    if (!menuSong) return;
+    menuSong = null;
+    menu.remove();
+    line.remove();
+  }
+  menu.onkeydown = e=>{
+    if (e.key==="Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenu();
+    }
+  };
   const number = client=>model.grid.number(Math.max(0,Math.round(
     (client-arr.getBoundingClientRect().left-trackWidth)*model.bar/barWidth)));
   arr.addEventListener("contextmenu",e=>{
     if (!e.target.closest(".ruler") || e.target.closest("button")) return;
     e.preventDefault();
+    if (drag) return;
     const at = Math.floor(number(e.clientX));
+    menuSong = model;
+    insertAt = at;
+    showLine(at);
     document.body.append(menu);
     input.value = "4";
     menu.style.left = Math.max(0,Math.min(innerWidth-menu.offsetWidth,e.clientX))+"px";
     menu.style.top = Math.max(0,Math.min(innerHeight-menu.offsetHeight,e.clientY))+"px";
     menu.onsubmit = ev=>{
       ev.preventDefault();
-      menu.remove();
-      run("space",at,input.valueAsNumber);
+      const valid = menuSong===model;
+      closeMenu();
+      if (valid) run("space",at,input.valueAsNumber);
     };
     input.focus();
     input.select();
   });
   menu.addEventListener("focusout",e=>{
-    if (e.relatedTarget && !menu.contains(e.relatedTarget)) menu.remove();
+    if (e.relatedTarget && !menu.contains(e.relatedTarget)) closeMenu();
   });
   const line = document.createElement("div");
   line.id = "rangeDrop";
   line.style.cssText = "position:absolute;inset-block:0;pointer-events:none;z-index:8;border-left:3px solid var(--accent,#d34b16)";
+  function showLine(at) {
+    line.style.left = x(at)+"px";
+    arr.append(line);
+  }
+  const handle = band.cloneNode();
+  handle.id = "rangeHandle";
+  Object.assign(handle.style,{zIndex:"1",pointerEvents:"auto",cursor:"grab"});
+  handle.title = "ドラッグで全部のパートの小節を移動";
   let drag, suppress;
+  function sync(ruler) {
+    if (menuSong && menuSong!==model) closeMenu();
+    if (menuSong) showLine(insertAt);
+    if (drag && drag.song!==model) endDrag();
+    const range = get();
+    if (!range) return handle.remove();
+    band.style.left = handle.style.left = x(range[0])+"px";
+    band.style.width = handle.style.width = x(range[1])-x(range[0])+"px";
+    if (handle.parentNode!==ruler) ruler.append(handle);
+  }
+  window.addEventListener("blur",()=>{
+    closeMenu();
+    if (drag) cancel();
+  });
   document.addEventListener("pointerdown",e=>{
     suppress = false;
     if (menu.contains(e.target)) return;
-    menu.remove();
+    closeMenu();
     if (group.contains(e.target) || e.target===button) return;
     const ruler = e.target.closest("#arr .ruler");
-    const lane = e.target.closest("#arr .lane");
-    if (e.button!==0 || e.target.closest("button,input,select,textarea") ||
-        (!ruler && !lane) || e.clientX<arr.getBoundingClientRect().left+trackWidth) {
-      if (!(ruler && e.button===2)) clear();
-      return;
-    }
-    const old = get(), start = number(e.clientX);
-    const moving = old && start>=old[0] && start<old[1];
-    if (!moving && !ruler) return clear();
-    if (e.target.closest("[contenteditable=true]")) return;
-    drag = {old,start,moving,x:e.clientX,id:e.pointerId,clip:e.target.closest(".clip"),song:model};
-    (ruler || lane).setPointerCapture(e.pointerId);
+    // Let the original clip or piano-roll handler receive this same press.
+    if (!ruler) return clear();
+    if (e.button!==0 || e.target.closest("button,input,select,textarea,[contenteditable=true]") ||
+        e.clientX<arr.getBoundingClientRect().left+trackWidth) return;
+    const moving = e.target===handle;
+    const capture = moving ? handle : ruler;
+    drag = {old:get(),start:number(e.clientX),moving,x:e.clientX,id:e.pointerId,capture,song:model};
+    if (moving) handle.style.cursor = "grabbing";
+    else if (selectedNotes().length) drag.notes = {selected,group:[...noteGroup]};
+    capture.setPointerCapture(e.pointerId);
     e.stopPropagation();
     e.preventDefault();
     document.activeElement?.blur();
@@ -87,35 +125,40 @@ function rangeActions(arr,action,button,get,choose,clear,x,commit) {
     const pos = number(Math.min(e.clientX,arr.getBoundingClientRect().right));
     if (drag.moving) {
       drag.at = Math.min(Math.ceil(model.grid.number(model.plan.end)),Math.round(pos));
-      line.style.left = x(drag.at)+"px";
-      arr.append(line);
+      showLine(drag.at);
     } else {
       const first = Math.floor(Math.min(pos,drag.start));
       choose(first,Math.max(first+1,Math.ceil(Math.max(pos,drag.start))));
     }
   });
-  function cancel() {
-    line.remove();
-    suppress = true;
+  function endDrag() {
     const before = drag;
     drag = null;
-    if (before?.old && before.song===model) choose(...before.old);
-    else clear();
+    handle.style.cursor = "grab";
+    if (before.capture.hasPointerCapture(before.id)) before.capture.releasePointerCapture(before.id);
+    line.remove();
+    suppress = true;
+    return before;
+  }
+  function cancel() {
+    const before = endDrag();
+    if (before.old && before.song===model) choose(...before.old);
+    else {
+      clear();
+      if (before.notes && before.moved && before.song===model) {
+        selected = before.notes.selected;
+        for (const key of before.notes.group) noteGroup.add(key);
+        draw(true);
+      }
+    }
   }
   document.addEventListener("pointercancel",()=>{ if (drag) cancel(); });
   document.addEventListener("pointerup",e=>{
     if (!drag || e.pointerId!==drag.id) return;
-    const d = drag;
-    drag = null;
-    line.remove();
-    suppress = true;
+    const d = endDrag();
     if (d.song!==model) return;
     if (d.moved) {
       if (d.moving) run("move",d.at);
-    } else if (d.clip) {
-      const lane = d.clip.closest(".lane");
-      clear();
-      select([...arr.querySelectorAll(".lane")].indexOf(lane),[...lane.querySelectorAll(".clip")].indexOf(d.clip));
     } else {
       if (d.old) seek(model.grid.at(Math.floor(d.start)));
       else {
@@ -129,8 +172,9 @@ function rangeActions(arr,action,button,get,choose,clear,x,commit) {
   },true);
   function key(e) {
     if (e.code==="Escape" && (drag || get() || menu.isConnected)) {
-      menu.remove();
-      if (drag) cancel(); else clear();
+      if (menu.isConnected) closeMenu();
+      else if (drag) cancel();
+      else clear();
       return true;
     }
     if (!get() || drag || e.shiftKey || e.altKey || e.metaKey || selectedNotes().length) return false;
@@ -140,5 +184,5 @@ function rangeActions(arr,action,button,get,choose,clear,x,commit) {
     if (!e.repeat) run(op);
     return true;
   }
-  return {group,position,key};
+  return {group,position,key,sync};
 }
