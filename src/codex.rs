@@ -170,7 +170,7 @@ fn run(data: &[u8], work: &PathBuf) -> Result<Vec<u8>, String> {
     let out = drain(child.stdout.take().unwrap());
     let err = drain(child.stderr.take().unwrap());
     let start = Instant::now();
-    let limit = Duration::from_secs(if fake() { 3 } else { 180 });
+    let limit = Duration::from_secs(if fake() { 8 } else { 180 });
     let result = loop {
         if STOP.load(Ordering::SeqCst) || CLOSED.load(Ordering::SeqCst) {
             break Err("cancel");
