@@ -115,6 +115,58 @@ function mixProposal(t, values, reason) {
 }
 const assistantHistory = [];
 let requestDraft = "";
+const excludedTracks = new Set(), chosenTracks = new Set();
+const trackAliases = [
+  ["melody","メロディ","メロディー","主旋律","旋律","メロ"],
+  ["bass","ベース"], ["drums","drum","ドラム","ドラムス"],
+  ["piano","ピアノ"], ["guitar","ギター"], ["vocal","vocals","ボーカル","ヴォーカル"],
+  ["accompaniment","backing","伴奏"], ["strings","ストリングス"],
+];
+function requestedTracks(text, tracks, chosen = new Set()) {
+  const names = new Map(), keep = new Set(), choices = new Set();
+  const normalize = s => s.normalize("NFKC").toLowerCase();
+  for (const t of tracks) {
+    for (const label of [t.name,t.meta?.display_name].filter(Boolean)) {
+      const key = normalize(label).trim();
+      if (!key) continue;
+      const group = trackAliases.find(a => a.includes(key.replace(/[ _-]*\d+$/, "")));
+      for (const word of [key,...(group ?? [])]) {
+        if (!names.has(word)) names.set(word,new Set());
+        names.get(word).add(t.name);
+      }
+    }
+  }
+  const words = [...names.keys()].sort((a,b)=>b.length-a.length)
+    .map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  if (!words.length) return {keep,choices};
+  const token = new RegExp("(?<![a-z0-9_])(?:"+words.join("|")+")(?![a-z0-9_])","gu");
+  for (const clause of normalize(text).split(/[。,.、!！?？\n]/)) {
+    const matches = [...clause.matchAll(token)];
+    let pending = [];
+    for (const [i,m] of matches.entries()) {
+      pending.push(m[0]);
+      const tail = clause.slice(m.index+m[0].length,matches[i+1]?.index).trim();
+      if (/^(?:と|や|も|・|&|及び)$/.test(tail)) continue;
+      if (/^(?:(?:だけ|は|を|に|も|には|の|って)\s*)*(?:そのまま|変えない|変えず|残す|残して|触らない|触らず|変更しない|維持して|固定して)(?!で?は?な[いく]|じゃな|必要は?な|なくていい)/.test(tail)) {
+        for (const word of pending) {
+          const ids = names.get(word);
+          const selected = [...ids].filter(id=>chosen.has(id));
+          if (selected.length) selected.forEach(id=>keep.add(id));
+          else for (const id of ids) (ids.size===1 ? keep : choices).add(id);
+        }
+      }
+      pending = [];
+    }
+  }
+  return {keep,choices};
+}
+
+function manualTracks(lock) {
+  return lock?.manual ?? (lock?.name ? [lock.name] : []);
+}
+function setProtection(manual,keep) {
+  protection = manual.length || keep.length ? {manual,keep} : null;
+}
 function updateExecute() {
   const codex = $("engine").selectedIndex && $("provider").value === "codex";
   const button = $("execute");
@@ -126,16 +178,15 @@ function updateExecute() {
 function assistantUI() {
   const box = document.createElement("div");
   box.innerHTML =
-    '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo">依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div></div><button id="requestTrack" style="white-space:normal;text-align:left"></button><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="Ctrl+Enterで変更案を作る"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer" role="status"></p><div id="codexState"></div>';
+    '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo">依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div></div><div id="requestTrack" role="group"></div><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="Ctrl+Enterで変更案を作る"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer" role="status"></p><div id="codexState"></div>';
   box.hidden = !!review;
   $("changes").before(box);
   const range = editScope?.range ?? [p.start,p.stop];
   const bars = Math.floor(model.grid.number(range[0]))+"〜"+(Math.ceil(model.grid.number(range[1]))-1)+"小節";
   const track = tr.meta?.display_name || tr.name;
   const scope = editScope ? editScope.track+" "+(editScope.label || editScope.clip || "") : "曲全体";
-  const keep = protection ? protection.name+"の音符と時間" : editScope ? "範囲外" : "指定なし";
-  for (const [label,value] of [["変えてよい範囲",scope],["残すもの",keep]]) {
-    const heading = document.createElement("span"), detail = document.createElement("strong");
+  for (const [label,value] of [["変えてよい範囲",scope],["残すもの",""]]) {
+    const heading = document.createElement("span"), detail = document.createElement(value ? "button" : "strong");
     heading.textContent = label;
     detail.textContent = value;
     $("requestTrack").append(heading,detail);
@@ -163,9 +214,47 @@ function assistantUI() {
     $("aiContent").append(log);
   }
   const field = $("prompt");
+  function showProtection() {
+    if (review) return;
+    const manual = manualTracks(protection);
+    const {keep,choices} = requestedTracks(requestDraft,model.tracks,chosenTracks);
+    for (const name of excludedTracks) keep.delete(name);
+    setProtection(manual,[...keep]);
+    const row = $("requestTrack").lastElementChild;
+    row.replaceChildren();
+    function add(name,choose) {
+      const button = document.createElement("button");
+      button.textContent = name + (choose ? " ＋" : keep.has(name) ? " ×" : " の音符と時間 ×");
+      button.title = name + (choose ? "を残す" : "の固定を解除");
+      button.onclick = e => {
+        e.stopPropagation();
+        if (choose) {
+          chosenTracks.add(name);
+          excludedTracks.delete(name);
+        } else {
+          chosenTracks.delete(name);
+          excludedTracks.add(name);
+        }
+        setProtection(manual.filter(n=>choose || n!==name),[]);
+        controlPanel();
+      };
+      row.append(button);
+    }
+    for (const name of new Set([...manual,...keep])) add(name,false);
+    if (choices.size) {
+      row.append("どのトラックか選んでください");
+      for (const name of choices) add(name,true);
+    }
+    if (!row.childNodes.length) row.textContent = editScope ? "範囲外" : "指定なし";
+  }
   field.value = requestDraft;
   field.oninput = () => {
+    if (field.value !== requestDraft) {
+      excludedTracks.clear();
+      chosenTracks.clear();
+    }
     requestDraft = field.value;
+    showProtection();
     field.style.height = "auto";
     if (field.value) field.style.height = field.scrollHeight + 2 + "px";
   };
@@ -228,7 +317,7 @@ function assistantUI() {
         if (engine.selectedIndex && provider.value === "codex")
           return await askCodex(prompt, action);
         button.disabled = true;
-        const current = readMix(t),
+        const lock = protection, current = readMix(t),
           target = p,
           local = !!$("engine").selectedIndex;
         let response = $("engine").selectedIndex
@@ -244,7 +333,7 @@ function assistantUI() {
               explanation: "",
             };
         if (
-          base !== revision ||
+          base !== revision || JSON.stringify(lock) !== JSON.stringify(protection) ||
           tr !== t ||
           p !== target ||
           local !== !!$("engine").selectedIndex ||
@@ -311,8 +400,11 @@ let lastExplanation = "";
 function protect(base, result, lock = protection) {
   if (!lock) return;
   const modelA = parse(base),
-    modelB = parse(result),
-    name = lock.name;
+    modelB = parse(result);
+  for (const name of new Set([...manualTracks(lock),...(lock.keep ?? [])]))
+    checkTrack(modelA, modelB, name, lock.keep?.includes(name));
+}
+function checkTrack(modelA, modelB, name, whole) {
   const trackOf = (m) => m.tracks.find((t) => t.name === name);
   if (!trackOf(modelA) || !trackOf(modelB)) throw Error("保護対象がありません");
   const shape = (m) => {
@@ -335,6 +427,7 @@ function protect(base, result, lock = protection) {
       ]),
     ]);
     return JSON.stringify([
+      whole ? m.lines.slice(track.row,track.end+1) : null,
       notes,
       track.harmony ?? [],
       track.octave,
@@ -347,7 +440,7 @@ function protect(base, result, lock = protection) {
     ]);
   };
   if (shape(modelA) !== shape(modelB))
-    throw Error(name + " の固定音符・時間に波及するため反映できません");
+    throw Error(name + (whole ? " は保護されているため変更できません" : " の固定音符・時間に波及するため反映できません"));
 }
 let protection = null;
 

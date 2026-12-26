@@ -241,12 +241,14 @@ function controlPanel() {
     $("changes").before(back);
   }
   let lock = document.createElement("button");
-  lock.textContent = protection
-    ? protection.name + " の固定を解除"
+  lock.textContent = manualTracks(protection).includes(tr.name)
+    ? tr.name + " の固定を解除"
     : "このトラックの音符・時間を固定";
   lock.disabled = original !== null;
   lock.onclick = () => {
-    protection = protection ? null : { name: tr.name };
+    const manual = manualTracks(protection);
+    setProtection(manual.includes(tr.name) ? manual.filter(n=>n!==tr.name) : [...manual,tr.name],
+      protection?.keep ?? []);
     controlPanel();
   };
   $("scopeOptions").append(lock);
