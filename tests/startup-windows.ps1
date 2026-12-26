@@ -22,12 +22,13 @@ function Start-Workspace([switch]$Headless) {
     $owned.Add($p)
     return $p
 }
-function Wait-Until($test, $label) {
+# 渡した処理からは、ここの変数も見える。呼ぶ側の変数を隠さない名前にする。
+function Wait-Until($waitCheck, $waitName) {
     for ($i=0; $i -lt 150; $i++) {
-        if (& $test) { return }
+        if (& $waitCheck) { return }
         Start-Sleep -Milliseconds 200
     }
-    throw "Timeout $label"
+    throw "Timeout $waitName"
 }
 function Test-Server($number,$p) {
     try {
