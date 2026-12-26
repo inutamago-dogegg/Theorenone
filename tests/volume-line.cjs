@@ -110,6 +110,56 @@ vm.runInContext("("+function check(){
     assert.equal(levels(back(shift(returned))).length,levels(returned).length);
     assert.deepEqual(levels(move(source,s=>s.replace("bars 1","bars 2"))),levels(source));
   }
+  const data = lanes.flatMap(name=>[0,5000,12680,19200].map((tick,i)=>
+    [name,tick,(name==="cutoff" ? [20,13793,22000,800] : [10,73,20,90])[i],i===1?1:0].join(" ")));
+  for (const id of ["a%20b p","a%20b q","c p"])
+    [0,5000,12680,19200].forEach((t,i)=>data.push("vst_point "+id+" "+t+" "+[123,7543,2123,9999][i]));
+  const multi=parse(song.replace("at bar 1 use part1",data.join("\n  ")+"\n  at bar 2 use part1"));
+  const curves = score => {
+    const tr=score.tracks[0];
+    return [...lanes.map((_,i)=>tr.automation.filter(p=>p.lane===i)),
+      ...["a b:p","a b:q","c:p"].map(k=>tr.parameters.filter(p=>p.id+":"+p.param===k).map(p=>({...p,curve:1})))];
+  };
+  assert.deepEqual(curves(move(multi,s=>s.replace("bars 1","bars 2"))),curves(multi));
+  for (const mode of ["move","copy","link"]) {
+    const result=mode==="move" ? shift(multi) : move(multi,s=>s.replace("at bar 2 use part1",
+      "at bar 2 use part1\n  "+(mode==="link" ? "at bar 4 use part1" :
+        "clip part2 {\n    bars 1\n  }\n  at bar 4 use part2")),multi.tracks[0].places[0]);
+    const after=curves(result);
+    curves(multi).forEach((list,i)=>{
+      for (let t=0;t<20000;t+=7) {
+        if (mode==="move" && t>=3840 && t<7680) continue;
+        const source=t>=11520 && t<15360 ? t-7680 : t;
+        const tolerance=i===4 ? .51 : i>=5 ? 0 : .0051;
+        assert(Math.abs(at(list,source)-at(after[i],t))<=tolerance,mode+" lane "+i+" tick "+t);
+      }
+    });
+  }
+  const flat=make(["4000 100 0","5000 100 1"]);
+  let current=flat;
+  for (let n=0;n<5;n++) {
+    current=back(shift(current));
+    assert.deepEqual(levels(current),levels(flat));
+  }
+  const duplicate=move(flat,s=>s.replace("at bar 2 use part1","at bar 2 use part1\n  at bar 4 use part1"),flat.tracks[0].places[0]);
+  current=duplicate;
+  for (let n=0;n<4;n++) {
+    current=move(move(current,s=>s.replace("at bar 4","at bar 6")),s=>s.replace("at bar 6","at bar 4"));
+    assert.deepEqual(levels(current),levels(duplicate));
+  }
+  assert.equal(fixedAutomation(multi.tracks[0]),"");
+  assert.match(fixedAutomation({modulators:[{name:"pulse"}]}),/周期変調「pulse」/);
+  const pulse=make(["0 100 1","4000 70 1","5100 100 1","6000 100 1"]);
+  current=pulse;
+  for (const [from,to] of [[2,4],[4,6],[6,3],[3,2]]) {
+    current=move(current,s=>s.replace("at bar "+from,"at bar "+to));
+    assert.equal(levels(current).length,4);
+  }
+  assert.deepEqual(levels(current),levels(pulse));
+  const late=parse(song.replace("at bar 1 use part1","vst_point synth switch 4100 1234\n  at bar 2 use part1"));
+  const lateMove=shift(late);
+  assert.deepEqual(lateMove.tracks[0].parameters.map(p=>[p.tick,p.value]),[[7680,.1234],[11780,.1234]]);
+  assert.deepEqual(back(lateMove).tracks[0].parameters,late.tracks[0].parameters);
   const pair=make(["0 100 1","4000 70 1","7840 30 1","15360 100 0"]);
   const two=parse(pair.lines.join("\n").replace("at bar 2 use part1","at bar 2 use part1\n  at bar 3 use part1"));
   const swap=move(two,s=>s.replace(/at bar ([23])/g,(_,n)=>"at bar "+(5-n)));
@@ -237,11 +287,12 @@ const {chromium}=require("playwright");
     await undo();
     assert.equal(await score(),original);
     const collision=await page.evaluate(()=>{
-      if (!update(src.replace("at bar 1 use part1","level 120 72 0\n  level 3960 25 0\n  at bar 1 use part1"))) throw Error("collision");
+      if (!update(src.replace("at bar 1 use part1","room_send 120 35 1\n  level 120 72 0\n  level 3960 25 0\n  at bar 1 use part1"))) throw Error("collision");
       return src;
     });
     await drag(lane.locator(".clip"),90);
     assert.match(await score(),/level 3960 72 0/);
+    assert.match(await score(),/room_send 3960 35 1/);
     await undo();
     assert.equal(await score(),collision);
     await page.evaluate(()=>{ $("bar").value="2"; $("bar").dispatchEvent(new Event("change")); });
