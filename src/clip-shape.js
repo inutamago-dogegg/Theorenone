@@ -40,7 +40,8 @@ const clipShape = (() => {
     return entry.style = ";--shape:url('data:image/svg+xml,"+svg+"')";
   }
   function label(box, name) {
-    box.title = box.title ? name + "　" + box.title : name;
+    // The selection alone can change too; the name is added once.
+    if (box.dataset.clipName == null) box.title = box.title ? name + "　" + box.title : name;
     box.dataset.clipName = name;
     if (parseFloat(box.style.width) < 70) box.classList.add("compactName");
   }
