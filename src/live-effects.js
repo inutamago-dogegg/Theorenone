@@ -121,7 +121,6 @@ const liveEffects = (() => {
 
   function visible() { return !!$("liveEffects"); }
   function compare(before) {
-    if (before && (alternate || listeningRange)) return msg("曲の通常再生中に聴き比べられます");
     dry = before;
     $("effectAB").dataset.mode = dry ? "dry" : "wet";
     for (const id of ["beforeEffect", "afterEffect"])
@@ -131,7 +130,6 @@ const liveEffects = (() => {
   function close() {
     if (!visible()) return;
     cancel?.();
-    stopFxCompare();
     if (dry) compare(false);
     $("liveEffects").remove();
     $("effectsTab").setAttribute("aria-pressed", "false");
@@ -139,12 +137,11 @@ const liveEffects = (() => {
   }
   function mount(title, html) {
     cancel?.();
-    stopFxCompare();
     target = tr;
     place = p;
     const studio = $("studio");
     if (studio.open && studio.querySelector(".boardGrid")) {
-      panel(title, html);
+      panel(title, effectStyle + html);
       if (!studio.effectClose) {
         studio.effectClose = () => {
           if (!visible() && dry) { dry = false; changed(); }
@@ -170,7 +167,6 @@ const liveEffects = (() => {
     $("effectAB").prepend(Object.assign(document.createElement("strong"), {
       textContent: trackLabel(tr) + "　",
     }));
-    $("beforeEffect").title = "選んだパートの処理を外して聴く。停止中は最大30秒";
 
     $("modTools").before($("effectRoute"));
     for (const id of open) if ($(id)) $(id).open = true;
@@ -184,7 +180,7 @@ const liveEffects = (() => {
 
   function effectLine(kind, current, index, value) {
     const values = current.slice();
-    values[index] = value;
+    if (index !== undefined) values[index] = value;
     const zero = kind === "fx" ? defaults : neutral;
     return values.every((v, i) => v === zero[i]) ? "" : [kind, ...values].join(" ");
   }
@@ -195,10 +191,15 @@ const liveEffects = (() => {
     const eq = tone ? [...tone.eq, tone.threshold, tone.ratio, tone.attack,
       tone.release, tone.makeup] : neutral;
     const knobs = $("knobs");
-    knobs.innerHTML = '<div class="effectSliders"></div><div class="effectTone"><strong>3帯域 EQ ・ コンプレッサー</strong> <button id="toneReset">EQ・圧縮を解除</button><div></div></div>';
+    knobs.innerHTML = `
+      <div id="effectSound"><strong>響き</strong></div>
+      <div id="effectEq"><strong>EQ</strong> <button id="eqReset">EQ を解除</button></div>
+      <div id="effectComp"><strong>コンプレッサー</strong> <button id="compReset">圧縮を解除</button></div>`;
     function source(kind, index, value) {
+      return replaceLine(kind, effectLine(kind, kind === "fx" ? fx : eq, index, value));
+    }
+    function replaceLine(kind, text) {
       const lines = model.lines.slice(), old = track[kind];
-      const text = effectLine(kind, kind === "fx" ? fx : eq, index, value);
       if (old) patch(lines, old.row, text);
       else if (text) lines.splice(track.end, 0, "  " + text);
       return lines.join("\n");
@@ -218,20 +219,28 @@ const liveEffects = (() => {
       }
       changed();
     }
-    function control(input, kind, index, initial) {
+    function control(input, kind, index, initial, peer) {
       const check = input.type === "checkbox", range = input.type === "range";
       function display(v) {
         if (check) input.checked = !!v;
         else input.value = v;
-        if (range) {
-          input.nextElementSibling.value = v;
-          paintFader(input);
-        }
+        if (range) paintFader(input);
+      }
+      function sync(value) {
+        if (!peer) return;
+        peer.value = value;
+        if (peer.type === "range") paintFader(peer);
       }
       display(initial);
       let cancelled = false;
       input.onpointerdown = () => { cancelled = false; };
-      input.onkeydown = e => { if (e.key !== "Escape") cancelled = false; };
+      input.onkeydown = e => {
+        if (e.key !== "Escape") cancelled = false;
+        if (input.type === "number" && e.key === "Enter") {
+          e.preventDefault();
+          input.blur();
+        }
+      };
       input.oninput = () => {
         if (cancelled) return display(initial);
         if (check || track !== tr) return;
@@ -239,10 +248,11 @@ const liveEffects = (() => {
           cancelled = true;
           cancel = previewPlan = null;
           display(initial);
+          sync(initial);
           changed();
         };
         if (!input.value || !input.checkValidity()) return;
-        if (range) input.nextElementSibling.value = input.value;
+        sync(input.value);
         if (playing && !alternate && !listeningRange && !showA) {
           previewPlan = parse(source(kind, index, +input.value)).plan;
           changed();
@@ -261,34 +271,52 @@ const liveEffects = (() => {
         if (track === tr) display(initial);
       };
     }
-    ["ローパス Hz", "ドライブ", "残響", "ディレイ"].forEach((label, i) => {
-      const line = document.createElement("label");
-      line.innerHTML = label + '<input type="range" id="' + keys[i] +
-        '" min="' + (i ? 0 : 20) + '" max="' + (i ? 100 : 22000) + '"><output></output>';
-      knobs.firstChild.append(line);
-      control($(keys[i]), "fx", i, fx[i]);
-    });
-    for (const i of [4, 5]) control($(keys[i]), "fx", i, fx[i]);
-    [["低域 dB",-18,18],["中域 dB",-18,18],["高域 dB",-18,18],
-      ["しきい値 dB",-60,0],["比率 : 1",1,20],["アタック ms",1,200],
-      ["リリース ms",5,2000],["補正 dB",-12,24]].forEach(([label,min,max], i) => {
-        const line = document.createElement("label");
-        line.innerHTML = label + '<input type="number" min="' + min + '" max="' + max + '">';
-        knobs.lastChild.lastChild.append(line);
-        control(line.lastChild, "tone", i, eq[i]);
-      });
-    for (const [button, kind] of [["toneReset","tone"],["removeFx","fx"]]) {
-      $(button).disabled = !track[kind];
-      click(button, () => {
-        const lines = model.lines.slice();
-        patch(lines, track[kind].row, "");
-        commit(lines.join("\n"));
-      });
+    function row(group, kind, index, id, label, min, max, slider = true) {
+      const line = document.createElement("div");
+      line.className = "effectRow";
+      const limits = ' min="' + min + '" max="' + max + '"';
+      line.innerHTML = '<label for="' + id + 'Value">' + label + '</label>' +
+        (slider ? '<input type="range" id="' + id + '" aria-label="' + label + '"' + limits + '>' : '') +
+        '<input type="number" id="' + id + 'Value"' + limits + '>';
+      $(group).append(line);
+      const range = slider ? $(id) : null, field = $(id + "Value");
+      const initial = (kind === "fx" ? fx : eq)[index];
+      if (range) control(range, kind, index, initial, field);
+      control(field, kind, index, initial, range);
     }
+    ["ローパス Hz", "ドライブ", "残響", "ディレイ"].forEach((label, i) =>
+      row("effectSound", "fx", i, keys[i], label, i ? 0 : 20, i ? 100 : 22000));
+    for (const i of [4, 5]) control($(keys[i]), "fx", i, fx[i]);
+    [["eqLow","低域 dB",-18,18],["eqMid","中域 dB",-18,18],["eqHigh","高域 dB",-18,18],
+      ["compressThreshold","しきい値 dB",-60,0],["compressRatio","比率 : 1",1,20],
+      ["compressAttack","アタック ms",1,200],["compressRelease","リリース ms",5,2000],
+      ["compressMakeup","補正 dB",-12,24]].forEach(([id,label,min,max], i) =>
+        row(i < 3 ? "effectEq" : "effectComp", "tone", i, id, label, min, max, i < 5));
+    for (const [id, from, to] of [["eqReset",0,3],["compReset",3,8]]) {
+      const reset = eq.map((v,i) => i >= from && i < to ? neutral[i] : v);
+      $(id).disabled = reset.every((v,i) => v === eq[i]);
+      click(id, () => commit(replaceLine("tone", effectLine("tone", reset))));
+    }
+    $("removeFx").disabled = !track.fx && !tone;
+    click("removeFx", () => {
+      const lines = model.lines.slice();
+      if (track.fx) patch(lines, track.fx.row, "");
+      if (tone) patch(lines, tone.row, "");
+      commit(lines.join("\n"));
+    });
     $("effectAB").dataset.mode = dry ? "dry" : "wet";
     $("beforeEffect").setAttribute("aria-pressed", String(dry));
     $("afterEffect").setAttribute("aria-pressed", String(!dry));
-    click("stopEffect", () => { stopFxCompare(); compare(false); });
+    for (const id of ["beforeEffect", "afterEffect"]) click(id, () => {
+      if (track !== tr) return msg("ミキサーを開き直してください");
+      if (alternate || listeningRange || original !== null)
+        return msg("曲の通常再生中に聴き比べられます");
+      compare(id === "beforeEffect");
+      if (!playing) {
+        stopPalette();
+        start();
+      }
+    });
   }
   window.addEventListener("keydown", e => {
     if (e.key === "Escape" && cancel) {
@@ -309,14 +337,14 @@ const effectStyle = `<style>
   #liveEffects summary { cursor:pointer; padding:5px 0 }
   #effectAB { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:6px }
   #effectAB strong { max-width:100%; overflow-wrap:anywhere }
-  #effectAB [aria-pressed=true] { background:var(--accent); color:#111 }
-  #liveEffects #knobs { display:grid; grid-template-columns:minmax(218px,2fr) minmax(0,3fr); gap:14px }
-  .effectSliders label { display:grid; grid-template-columns:82px minmax(0,1fr) 43px;
-    gap:5px; align-items:center; min-height:32px }
-  #liveEffects .effectSliders input { width:100%; margin:0 }
-  .effectSliders output { text-align:right; font-variant-numeric:tabular-nums }
-  .effectTone > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,154px),1fr)); gap:4px 10px; margin-top:5px }
-  .effectTone label { display:flex; align-items:center; justify-content:space-between; gap:3px }
-  #liveEffects .effectTone input { width:60px }
-  @container (max-width:570px) { #liveEffects #knobs { grid-template-columns:1fr; gap:6px } }
+  #effectAB [aria-pressed=true] { background:var(--accent); color:var(--on) }
+  #knobs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr)); gap:8px 12px }
+  #knobs > div { min-width:0 }
+  #knobs strong, #effectAB strong { font-size:inherit }
+  #knobs strong { display:inline-flex; align-items:center; min-height:32px }
+  #knobs button { font-size:inherit; padding:2px 6px }
+  #knobs .effectRow { display:grid; grid-template-columns:82px minmax(0,1fr) 72px;
+    gap:5px; align-items:center; min-height:30px }
+  #knobs .effectRow input { width:100%; min-width:0; margin:0; box-sizing:border-box }
+  #knobs input[type=number] { grid-column:3; text-align:right; font-variant-numeric:tabular-nums }
 </style>`;

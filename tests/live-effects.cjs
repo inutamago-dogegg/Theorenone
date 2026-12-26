@@ -180,7 +180,62 @@ if (process.argv.includes("--audio-model")) {
     const {master, peaks} = await packet;
     assert.equal(master[0][2][0], 17);
     assert.equal(peaks[0][1][0][1], 33);
-    console.log("live FX timing, bypass, overlapping volume, loop and meters OK");
+    const edits = [];
+    const score = ["  fx 1234 13 21 39 1 1", "  tone 1 2 3 -14 4 12 140 2", "  level 0 80 1"];
+    Object.assign(context, {
+      playing:false, original:null, src:score.join("\n"),
+      click:(id,fn)=>context.$(id).onclick=fn,
+      patch:vm.runInNewContext(fs.readFileSync(require.resolve("../src/model.js"), "utf8") + "\npatch"),
+      update:(text,record,keep)=>{ assert(record && keep); edits.push(text); return false; },
+      stopPalette(){}, start(){ context.playing=true; context.starts++; }, starts:0,
+      tr:{fx:{row:0,lowpass:1234,drive:13,send:21,delay:39,mono:true,invert:true},
+        tone:{row:1,eq:[1,2,3],threshold:-14,ratio:4,attack:12,release:140,makeup:2}},
+    });
+    context.model.lines = score;
+    const field = context.$("eqLowValue"), slider = context.$("eqLow");
+    field.type = "number";
+    slider.type = "range";
+    fx.bind();
+    field.value = "-9";
+    field.oninput();
+    assert.equal(+slider.value,-9);
+    field.onpointercancel();
+    assert.deepEqual([+field.value,+slider.value],[1,1]);
+    slider.value = "5";
+    slider.oninput();
+    assert.equal(+field.value,5);
+    assert.equal(edits.length,0);
+    slider.onchange();
+    assert.deepEqual(edits,[context.src.replace("tone 1 ", "tone 5 ")]);
+    context.$("eqReset").onclick();
+    context.$("compReset").onclick();
+    context.$("removeFx").onclick();
+    assert.deepEqual(edits.slice(1),[
+      context.src.replace("tone 1 2 3", "tone 0 0 0"),
+      context.src.replace("-14 4 12 140 2", "-18 1 10 120 0"),
+      "  \n  \n" + score[2],
+    ]);
+    context.$("beforeEffect").onclick();
+    assert.equal(fx.plan(pass).channels[0].send,0);
+    context.$("afterEffect").onclick();
+    assert.equal(context.starts,1);
+    assert.equal(fx.plan(pass).channels[0].send,80);
+    context.playing = false;
+    context.$("afterEffect").onclick();
+    assert.equal(context.starts,2);
+    context.playing = false;
+    const notices = [];
+    context.msg = text => notices.push(text);
+    for (const key of ["original","alternate","listeningRange"]) {
+      context[key] = {};
+      context.$("beforeEffect").onclick();
+      context.$("afterEffect").onclick();
+      context[key] = null;
+    }
+    assert.equal(notices.length,6);
+    assert.equal(context.starts,2);
+    assert.equal(fx.plan(pass).channels[0].send,80);
+    console.log("live FX timing, bypass, overlapping volume, loop, meters and controls OK");
   })().catch(e => { console.error(e); process.exitCode=1; });
   return;
 }
@@ -201,9 +256,14 @@ const {chromium} = require("playwright");
     });
     await page.click('[data-view="Mix"]');
     await page.getByRole("button",{name:"FX",exact:true}).first().click();
-    await page.click("#play");
+    await page.evaluate(()=>seek(480));
+    await page.click("#beforeEffect");
     await page.waitForFunction(()=>playing && nodes.length && anchor !== null);
+    assert.equal(await page.evaluate(()=>origin),480);
+    assert.equal(await page.getAttribute("#beforeEffect","aria-pressed"),"true");
+    await page.click("#afterEffect");
     const before = await page.evaluate(()=>[src,past.length,generation]);
+    await page.locator("#send").scrollIntoViewIfNeeded();
     const box = await page.locator("#send").boundingBox();
     const drag = async () => {
       await page.mouse.move(box.x+box.width*.21,box.y+box.height/2);
@@ -229,14 +289,47 @@ const {chromium} = require("playwright");
     }
     await page.click("#undo");
     assert.equal(await page.evaluate(()=>src),before[0]);
-    await page.setViewportSize({width:980,height:720});
+    for (const width of [1366,980]) {
+      await page.setViewportSize({width,height:720});
+      assert(await page.evaluate(()=>{
+        const box = $("liveEffects");
+        return box.scrollWidth <= box.clientWidth &&
+          [...box.querySelectorAll(".effectRow")].every(row=>row.scrollWidth <= row.clientWidth) &&
+          [...box.querySelectorAll("#knobs strong")].every(h=>
+            getComputedStyle(h).fontSize === getComputedStyle($("effectAB").querySelector("strong")).fontSize);
+      }));
+    }
+    for (const id of ["lowpass","drive","send","delay","eqLow","eqMid","eqHigh","compressThreshold","compressRatio"]) {
+      const value = await page.inputValue("#"+id);
+      const field = page.locator("#"+id+"Value");
+      const next = id==="lowpass" ? "2000" : id==="compressThreshold" ? "-22" : "7";
+      await field.fill(next);
+      assert.equal(await page.inputValue("#"+id),next);
+      await field.press("Escape");
+      assert.equal(await field.inputValue(),value);
+      assert.equal(await page.inputValue("#"+id),value);
+      assert.equal(await page.evaluate(()=>src),before[0]);
+    }
+    for (const [id,expected] of [
+      ["eqReset","tone 0 0 0 -14 4 12 140 2"],
+      ["compReset","tone 1 2 3 -18 1 10 120 0"],
+      ["removeFx",null],
+    ]) {
+      await page.click("#"+id);
+      if (expected) assert((await page.evaluate(()=>src)).includes(expected));
+      else assert(await page.evaluate(()=>!tr.fx && !tr.tone));
+      await page.click("#undo");
+      assert.equal(await page.evaluate(()=>src),before[0]);
+    }
     await page.evaluate(()=>select(1,0));
     assert.equal(await page.inputValue("#send"),"0");
     assert(await page.isVisible("#play"));
     assert(await page.isVisible("#timeline"));
     assert(await page.evaluate(()=>$("liveEffects").scrollWidth <= $("liveEffects").clientWidth));
+    await page.click("#beforeEffect");
     await page.click('[data-view="Arrange"]');
     await page.click("#fx");
     assert(await page.isVisible("#liveEffects"));
+    assert.equal(await page.getAttribute("#afterEffect","aria-pressed"),"true");
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e); process.exitCode=1;});
