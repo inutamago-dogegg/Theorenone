@@ -1,5 +1,47 @@
 // One-based bars, exclusive end. Work only on a private parse until everything fits.
+function takeBars(parts, first, last) {
+  const result = [];
+  let at = 1;
+  for (const part of parts) {
+    const to = at + part.size;
+    const start = Math.max(first, at), size = Math.min(last, to) - start;
+    if (size > 0) result.push({...part, from:part.from + (start-at), size});
+    at = to;
+  }
+  return result;
+}
+function removeBars(parts, first, last) {
+  return [...takeBars(parts,1,first), ...takeBars(parts,last,Infinity)];
+}
+function insertBars(parts, at, fragment) {
+  return [...takeBars(parts,1,at), ...fragment, ...takeBars(parts,at,Infinity)];
+}
+// Resolve the order once, before rewriting the meter or any events.
+function barSlices({grid,plan},parts) {
+  let at = 1, dest = 0, gapEnd = 0;
+  const slices = [];
+  for (const part of parts) {
+    const {from,size,empty} = part;
+    part.at = at;
+    if (empty) {
+      const previousEnd = slices.at(-1)?.[1] ?? 0;
+      const [,n,d] = plan.meters.findLast(m=>m[0]<previousEnd) ?? [0,plan.beats,plan.denominator];
+      dest += size*n*3840/d;
+      gapEnd = dest;
+    } else {
+      const lo = grid.at(from), hi = grid.at(from+size);
+      slices.push([lo,hi,dest-lo]);
+      dest += hi-lo;
+    }
+    at += size;
+  }
+  return {slices,gapEnd};
+}
 function repeatBars(source, first, last) {
+  const parts = [{from:1,size:Infinity}];
+  return writeBars(source,first,last,insertBars(parts,last,takeBars(parts,first,last)),true);
+}
+function writeBars(source, first, last, parts, repeat = false) {
   const song = parse(source);
   const { lines, grid, bar, plan, arrangement } = song;
   const count = last - first, begin = grid.at(first), end = grid.at(last);
@@ -9,8 +51,13 @@ function repeatBars(source, first, last) {
   }
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || count <= 0)
     stop("もう一度小節を選んでください");
-  const nextGrid = repeatMeter(song, begin, end);
-  repeatScoreEvents(song, begin, end, stop);
+  const {slices,gapEnd} = barSlices(song,parts);
+  const edit = repeat ? null : rangeLayout(song,parts,slices,gapEnd,stop);
+  if (plan.original && plan.controls == null)
+    stop("録った演奏のペダルや音色の変化が元のファイルにしかありません");
+  const {grid:nextGrid,bar:outputBar} = repeatMeter(song,slices);
+  if (edit) edit.score(outputBar);
+  else repeatScoreEvents(song, begin, end, stop);
   const used = new Set(source.match(/[\wぁ-龥ー-]+/g));
   function fresh(stem) {
     let name, serial = 1;
@@ -19,14 +66,15 @@ function repeatBars(source, first, last) {
     return name;
   }
   const inside = at => begin <= at && at < end;
-  const position = repeatSections(song, first, last, nextGrid, fresh);
-  const time = repeatTempo(song, begin, end);
+  const position = edit ? edit.sections(nextGrid,fresh) : repeatSections(song, first, last, nextGrid, fresh);
+  const time = repeatTempo(song,slices);
   for (const t of song.tracks) {
     if (t.vst && t.vst.freeze !== "-") stop("音声に固定したトラックの固定を解除してください");
     const extra = [];
-    repeatBacking(song, t, begin, end, extra, fresh, stop);
-    repeatControls(song, t, begin, end, extra, stop);
-    for (const d of t.designs ?? []) {
+    if (edit) edit.track(t,extra,fresh);
+    else repeatBacking(song, t, begin, end, extra, fresh, stop, slices);
+    repeatControls(song, t, begin, end, extra, stop, slices, edit);
+    if (!edit) for (const d of t.designs ?? []) {
       const memo = (a, b) => "design " + JSON.stringify([a, b, ...d.values]);
       if (d.from >= last)
         patch(lines, d.row, memo(d.from + count, d.to + count));
@@ -38,14 +86,18 @@ function repeatBars(source, first, last) {
         extra.push(memo(Math.max(first, d.from) + count, Math.min(last - 1, d.to) + count));
       }
     }
-    for (const r of t.regions ?? []) {
+    if (!edit) for (const r of t.regions ?? []) {
       const moved = lines[r.row].replace(/(region\s+\S+\s+)\d+/, (_, prefix) => prefix + (r.start + width));
       if (inside(r.start)) extra.push(moved.trim());
       else if (r.start >= end) lines[r.row] = moved;
     }
-    const writeNote = repeatNoteWriter(t, end, width, time);
+    const writeNote = edit ? edit.note : repeatNoteWriter(t, end, width, time);
     for (const p of t.places) {
       const notes = [...placedNotes(p, bar, () => {})];
+      if (edit) {
+        edit.place(p,piece,extra,notes);
+        continue;
+      }
       const anchor = p.section && arrangement.sections.find(s=>s.name===p.section);
       if (p.start >= end) {
         if (anchor && anchor.begin < end) patch(lines,p.row,piece(p.start,p.stop,width));
@@ -56,18 +108,18 @@ function repeatBars(source, first, last) {
       if (anchor && anchor.begin >= end && p.stop <= end) patch(lines,p.row,piece(p.start,p.stop,0));
       if (p.stop <= begin) continue;
       // Write what actually plays, including local edits and each loop iteration.
-      function piece(a, b, shift) {
+      function piece(a, b, shift, limit) {
         const name = fresh("part"), length = b - a;
-        if (length > 1024 * bar)
+        if (length > 1024 * outputBar)
           stop("1024小節を超える配置は分けられません");
-        extra.push("clip " + name + " {", "  bars " + Math.ceil(length / bar));
-        if (length % bar) extra.push("  span " + length);
+        extra.push("clip " + name + " {", "  bars " + Math.ceil(length / outputBar));
+        if (length % outputBar) extra.push("  span " + length);
         for (const point of t.clipPoints ?? [])
           if (point.tick >= a && point.tick < b && p.clip.automation?.some(q => q.row === point.row))
             extra.push("  " + repeatPoint(point, point.tick - a));
         for (const n of notes)
           if (a <= n.start && n.start < b)
-            extra.push("  " + writeNote(n, a, shift));
+            extra.push("  " + writeNote(n, a, shift, limit));
         extra.push("}");
         return "at " + position(p,a,shift) + " use " + name;
       }
@@ -79,10 +131,11 @@ function repeatBars(source, first, last) {
       } else if (p.implicit) extra.push("at bar 1 use " + p.name);
       extra.push(piece(Math.max(begin, p.start), Math.min(end, p.stop), width));
     }
+    edit?.finish(extra,fresh);
     if (extra.length) lines[t.end] = "  " + extra.join("\n  ") + "\n" + lines[t.end];
   }
   const result = lines.join("\n");
-  if (result === source) stop("繰り返したいクリップのある小節を選んでください");
+  if (repeat && result === source) stop("繰り返したいクリップのある小節を選んでください");
   try {
     const next = parse(result);
     for (const t of next.tracks)
@@ -91,7 +144,8 @@ function repeatBars(source, first, last) {
   }
   catch (err) {
     if (/フェード|音量の点/.test(err.message)) stop("フェードと音量の点が重なります。線を開いて調整してください");
-    stop("この長さや音の並びでは繰り返せません。範囲を短くしてください");
+    stop(repeat ? "この長さや音の並びでは繰り返せません。範囲を短くしてください" :
+      "この長さや音の並びでは小節を編集できません。範囲を短くしてください");
   }
   return result;
 }
