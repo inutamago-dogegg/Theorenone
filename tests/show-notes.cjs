@@ -39,7 +39,7 @@ const roll = {clientWidth:300,clientHeight:125,clientTop:0,clientLeft:0,
   getBoundingClientRect:()=>({top:0,left:0}),
   get scrollTop(){return top},set scrollTop(value){writes++;top=value}};
 const env = {songIdentity:0,ti:0,pi:0,tr:lead,model:{tracks:[lead,bass]},
-  liveKeys:new Map(),playing:false,gridNotes:[{}],rowHeight:20,pitchRow:()=>3,
+  drumRows:null,liveKeys:new Map(),playing:false,gridNotes:[{}],rowHeight:20,pitchRow:()=>3,
   $:id=>id==="roll"?roll:{children:[{getBoundingClientRect:()=>box(180)}]}};
 vm.runInNewContext(require("node:fs").readFileSync(require.resolve("../src/show-notes.js"),"utf8"),env);
 function open(i,explicit=false) {
@@ -111,5 +111,21 @@ const {chromium} = require("playwright");
       await clips.nth(3).click();
       assert(await page.evaluate(()=>$("otherNotes").childElementCount>0));
     }
+    // An empty drum clip must show its rows, also right after the voice changes.
+    const rowsVisible=()=>page.evaluate(()=>{
+      const r=$("roll").getBoundingClientRect(), keys=[...document.querySelectorAll("#grid .key")];
+      return keys.length<20 && [keys[0],keys.at(-1)].every(k=>{
+        const b=k.getBoundingClientRect(); return b.top>=r.top && b.bottom<=r.bottom+1;
+      });
+    });
+    await page.evaluate(()=>update(["tempo 120","meter 4/4",trackText("Lead").replace("bars 4","bars 4\n    C4:1/4"),
+      trackText("Empty")].join("\n")));
+    await clips.nth(1).click();
+    await page.locator("#inspect select").first().selectOption({label:"Drums"});
+    assert(await rowsVisible());
+    await clips.nth(0).click();
+    assert(await visible());
+    await clips.nth(1).click();
+    assert(await rowsVisible());
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,6 +1,6 @@
 // Selection is resolved after draw has clamped both indices and built the drum rows.
 function changedPlace(before, now) {
-  if (!before || before.song !== now.song || before.i !== now.i || before.j !== now.j) return true;
+  if (!before || before.song !== now.song || before.i !== now.i || before.j !== now.j || before.drums !== now.drums) return true;
   const a = before.track, b = now.track;
   if (a === b) return false;
   // A rename alone keeps the same slot. A swap leaves the old name elsewhere.
@@ -39,16 +39,18 @@ function noteScroll(view, boxes, height) {
 
 let lastNotePlace;
 function showSelectedNotes(explicit, center) {
-  const now = { song: songIdentity, i: ti, j: pi, track: tr, tracks: model.tracks };
+  const now = { song: songIdentity, i: ti, j: pi, track: tr, tracks: model.tracks, drums: !!drumRows };
   const before = lastNotePlace;
   lastNotePlace = now;
   if (!changedPlace(before, now) || liveKeys.size || (playing && !explicit)) return;
   const roll = $("roll");
   if (roll.clientHeight <= 25 || roll.clientWidth <= 54) return;
   if (!gridNotes.length) {
+    // Every drum row is worth seeing before the first hit; they start at the top.
+    if (now.drums) return void (roll.scrollTop = 0);
     if (center != null && pitchRow(center) >= 0)
       roll.scrollTop = 25 + (pitchRow(center)+.5) * rowHeight - roll.clientHeight/2;
-    else if (!before) roll.scrollTop = 25 + 67 * rowHeight - roll.clientHeight/2;
+    else if (!before || before.drums) roll.scrollTop = 25 + 67 * rowHeight - roll.clientHeight/2;
     return;
   }
   const bounds = roll.getBoundingClientRect();
