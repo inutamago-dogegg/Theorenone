@@ -2140,6 +2140,9 @@
       body nav {gap:3px;padding-inline:6px;}
       body nav :is(button,input,select) {padding-inline:5px;font-size:12px;}
       body nav #pos {font-size:17px;padding-inline:4px;}
+      /* The notice sits under the clock so it takes no width of its own. */
+      #transport #emptyPlayback:not(:empty) {width:0;margin-right:-3px;align-self:flex-end;text-indent:4px;font-size:10px;line-height:12px;}
+      #transport #emptyPlayback:not(:empty) + #pos {align-self:flex-start;line-height:20px;}
     }
 
     #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
@@ -2242,9 +2245,10 @@
   <nav id="transport" aria-label="再生とテンポ">
     <button id="undo" title="元に戻す">↶</button><button id="redo" title="やり直す">↷</button
     ><button id="home" title="曲の先頭へ">|◀</button><button id="play">▶</button
-    ><button id="stop" title="停止">■</button><span id="emptyPlayback" role="status"></span
+    ><button id="stop" title="停止">■</button
     ><button id="metronome" title="再生中に拍を鳴らす">メトロノーム</button
-    ><button id="loop">区間ループ</button><output id="pos">001.01.000</output
+    ><button id="loop">区間ループ</button><span id="emptyPlayback" role="status"></span
+    ><output id="pos">001.01.000</output
     ><span id="turnStatus" role="status"></span
     ><small>BPM</small
     ><input id="tempo" type="number" min="15" max="600" step="any" /><select
