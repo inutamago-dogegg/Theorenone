@@ -1,5 +1,4 @@
 function panel(title, body) {
-  stopFxCompare();
   stopPalette();
   const d = $("studio");
 
@@ -1379,72 +1378,6 @@ function harmonyPanel() {
   });
 }
 
-let compareNode = null,
-  fxJob = 0;
-function stopFxCompare() {
-  fxJob++;
-  compareNode?.stop();
-  compareNode = null;
-}
-function fxCompare() {
-  const target = tr;
-  const holder = $("effectAB");
-  if (!liveEffects.visible()) $("studio").addEventListener("close", stopFxCompare, { once: true });
-  click("stopEffect", stopFxCompare);
-  for (const id of ["beforeEffect", "afterEffect"])
-    click(id, async () => {
-      try {
-        if (target !== tr) throw Error("ミキサーを開き直してください");
-        if (playing) return liveEffects.compare(id === "beforeEffect");
-        stop();
-        stopPalette();
-        unlock();
-        const ticket = fxJob;
-        const track = ti,
-          plan = model.plan,
-          from = p.start,
-          tm = timeline(plan);
-        const to = Math.min(p.stop, Math.ceil(tm.tick(tm.seconds(from) + 30)));
-        const dry = id === "beforeEffect";
-        const copy = {
-          ...plan,
-          inserts: plan.inserts.map((v, i) => (dry && i === track ? [] : v)),
-          channels: plan.channels.map((c) =>
-            !dry || c.track !== track
-              ? c
-              : {
-                  ...c,
-                  tone: undefined,
-                  sidechain: undefined,
-                  drive: 0,
-                  send: 0,
-                  delay: 0,
-                  mono: false,
-                  invert: false,
-                  lowpass: 22000,
-                  automation: [],
-                  modulators: [],
-                  aux: undefined,
-                },
-          ),
-        };
-        const wav = await request("audio/" + from + "/" + to, copy);
-        const buffer = await ctx.decodeAudioData(wav);
-        if (fxJob !== ticket || target !== tr || holder !== $("effectAB"))
-          return;
-        compareNode = ctx.createBufferSource();
-        compareNode.buffer = buffer;
-        compareNode.connect(outputNode());
-        compareNode.start();
-        holder.dataset.mode = dry ? "dry" : "wet";
-        notice(
-          dry ? "選択トラックの処理前を試聴中" : "選択トラックの処理後を試聴中",
-        );
-      } catch (e) {
-        notice(e.message);
-      }
-    });
-}
 function fxPanel(lane = 0, relative = false) {
   if (!Number.isInteger(lane)) lane = 0;
   let fx = tr.fx ?? { lowpass: 22000, drive: 0, send: 0, delay: 0 };
@@ -1452,7 +1385,7 @@ function fxPanel(lane = 0, relative = false) {
     "ミキサー　/　" + trackLabel(tr),
     `
 
- <div id="effectAB"><button id="beforeEffect" title="トラックの処理を外して最大30秒試聴。バスとマスターは共通">A 処理前</button> <button id="afterEffect">B 処理後</button> <button id="stopEffect">試聴停止</button></div>
+ <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button></div>
  <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
@@ -1460,7 +1393,7 @@ function fxPanel(lane = 0, relative = false) {
 減衰 % <input id="duckDepth" type="number" min="0" max="100"></p>
 <p id="routeInfo"></p><details><summary>追加センド ／ リターン</summary>出力先バスの手前から分岐。音源・素材で送信先バスに FX を挿入できます。<p><select id="auxBus"></select>量 % <input type="number" id="auxAmount" min="0" max="100" value="25"><button id="setAux">追加・更新</button></p><div id="auxRows"></div></details><button id="routeApply">経路を反映</button></details>
 <div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
- <p><button id="removeFx">FX を解除</button></p>
+ <p><button id="removeFx" title="響き、EQ、コンプレッサーを外します。出力経路、オートメーション、変調、挿入プラグインは残ります">エフェクトをすべて外す</button></p>
  <details id="modTools"><summary>マクロ・周期変調</summary>
 <p>トラックのマクロ <select id="macroName"></select> <input id="macroAmount" type="range" min="0" max="100"><output id="macroReadout"></output><button id="writeMacro">マクロ反映</button><button id="dropMacro">解除</button></p>
 <p>選択レーンに適用</p>
@@ -1556,7 +1489,6 @@ function fxPanel(lane = 0, relative = false) {
     )
       fxPanel();
   });
-  fxCompare();
   liveEffects.bind();
   modulationPanel(lane);
   $("lane").selectedIndex = lane;
