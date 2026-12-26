@@ -256,6 +256,10 @@ const stepScores=new WeakMap();
 function stepScore() {
   return stepTrackScore(model,tr);
 }
+function drumPart(song,t) {
+  return voices[t.voice] === "Drums" || !!t.drumGrid ||
+    song.patterns.some(x => x.name === t.apply && x.steps);
+}
 function stepTrackScore(model,tr) {
   const pattern=model.patterns.find(x=>x.name===tr.apply && x.steps);
   if(!pattern) return model;

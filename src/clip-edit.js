@@ -7,9 +7,7 @@ function clipPasteReason(copy,song,target) {
   const source = copy.snapshot;
   if (source.name===target.name) return "";
   if (source.follow || target.follow) return "自動伴奏のないパート同士で貼り付けてください";
-  const drums = (s,t)=>voices[t.voice]==="Drums" || t.drumGrid ||
-    s.patterns.some(x=>x.name===t.apply && x.steps);
-  if (!!drums(source.song,source)!==!!drums(song,target))
+  if (drumPart(source.song,source)!==drumPart(song,target))
     return "ドラム同士か、音程のあるパート同士で貼り付けてください";
   if (placedNotes(copy,source.song.bar,()=>{}).next().done)
     return source.regions?.length ? "音声素材は音符として貼り付けられません" : "コピー元に音符がありません";
