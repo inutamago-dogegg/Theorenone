@@ -65,7 +65,7 @@ if (typeof document !== "undefined") {
 // together by annotating only points made with a corner handle.
 const fadeTag = /\s+\/\/ fade-(in|out) (\d+) (\d+) (\d+)$/;
 function fixedAutomation(track) {
-  return track.automation?.some(p=>p.lane !== 0 || !fadeTag.test(model.lines[p.row]));
+  return track.automation?.some(p=>p.lane !== 0);
 }
 
 function movePlacement(lines,place,bar) {
@@ -74,7 +74,7 @@ function movePlacement(lines,place,bar) {
   else patch(lines,place.row,text);
 }
 
-function arrangeFades(song, before, track, copy, extra) {
+function arrangeFades(song, before, track, copy, extra, allowEdited=false) {
   const clock = timeline(song.plan);
   const groups = new Map(), manual = [], remove = [];
   for (const p of track.combined ?? track.automation ?? []) {
@@ -117,7 +117,10 @@ function arrangeFades(song, before, track, copy, extra) {
   if (previous.size !== remove.length || remove.some(p=>{
     const old = previous.get(p.tick);
     return !old || old.value !== p.value || old.curve !== p.curve;
-  })) throw Error("フェードの点が編集されています。点を残し、配置の変更を取り消しました");
+  })) {
+    if (allowEdited) return null;
+    throw Error("フェードの点が編集されています。点を残し、配置の変更を取り消しました");
+  }
   if (copy) for (const f of [...fades])
     if (before.places[f.index]===copy) fades.push({...f,index:track.places.length-1});
   if (extra) {
@@ -138,7 +141,8 @@ function arrangeFades(song, before, track, copy, extra) {
 function placementScore(before,lines,copy,extra) {
   const song = parse(lines.join("\n"));
   const track = song.tracks.find(t=>t.name===before.name);
-  const {add,remove} = arrangeFades(song,before,track,copy,extra);
+  const {add,remove} = (!extra && moveVolume(song,before,track,copy)) ||
+    arrangeFades(song,before,track,copy,extra);
   const deleted = new Set(remove.map(p=>p.row));
   const kept = (track.automation ?? []).filter(p=>p.lane===0 && !deleted.has(p.row));
   for (const row of deleted) lines[row] = null;
@@ -150,7 +154,7 @@ function placementScore(before,lines,copy,extra) {
 }
 
 function editPlacement(track,change,copy=null,extra=null) {
-  if (!extra && !track.automation?.some(p=>fadeTag.test(model.lines[p.row]))) return edit(change);
+  if (!extra && !track.automation?.some(p=>p.lane===0)) return edit(change);
   const lines = model.lines.slice();
   change(lines);
   try {
@@ -200,11 +204,21 @@ function volumeLine(el, track, index) {
     draw();
   };
   row.querySelector(".voiceTag").after(toggle);
-  const readout = document.createElement("small");
-  readout.style.cssText = "position:absolute;top:50px;left:12px;white-space:nowrap";
+  const readout = document.createElement("div");
+  readout.className = "volumeScale";
+  readout.style.cssText = "position:absolute;top:39px;left:-5px;right:0;height:68px;background:inherit;color:inherit;font-size:12px;line-height:16px;text-align:right;padding-right:12px";
   row.append(readout);
   const clipRows = new Set(levels(track.clipPoints).map(p=>p.row));
-  const label = () => readout.textContent = open ? (clipRows.size ? "◇ 同じクリップに反映" : "0〜200% × 音量 " + track.gain) : "";
+  function label(value) {
+    readout.hidden = !open && value === undefined;
+    readout.replaceChildren();
+    for (const v of value === undefined ? [2,1,0] : [value]) {
+      const mark = document.createElement("span");
+      mark.style.cssText = "position:absolute;right:12px;top:"+(52-26*v)+"px";
+      mark.textContent = Math.round(v*100)+"%";
+      readout.append(mark);
+    }
+  }
   label();
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -257,7 +271,7 @@ function volumeLine(el, track, index) {
       return msg("同じ位置に音量の点があります。元の点を残しました");
     if (add.length) visibleVolumes.add(track.name);
     const tag = old && model.lines[old.row].match(fadeTag)?.[0];
-    const saved = edit(lines => {
+    edit(lines => {
       if (tag) for (const p of own) {
         if (lines[p.row].endsWith(tag)) lines[p.row] = lines[p.row].slice(0,-tag.length);
       }
@@ -270,7 +284,6 @@ function volumeLine(el, track, index) {
         lines.splice(next?.row ?? track.end,0,"  level "+a.tick+" "+Math.round(a.value*100)+" "+a.curve);
       }
     });
-    if (saved && tag) msg("手で直したフェードの点は、曲のこの位置に残ります");
   }
   function drag(e, preview, commit) {
     e.stopPropagation();
@@ -328,7 +341,7 @@ function volumeLine(el, track, index) {
     };
     drag(e,ev=>{
       const a = point(ev);
-      readout.textContent = Math.round(a.value*100)+"% × 音量 "+track.gain;
+      label(a.value);
       if (old && clipRows.has(old.row)) a.row = old.row;
       paint([...points.filter(p=>p!==old),a].sort((a,b)=>a.tick-b.tick));
     },ev=>{
@@ -363,7 +376,8 @@ function volumeLine(el, track, index) {
           try {
             const fade = changes(ev);
             const preview = fade ? arrangeFades(model,track,track,null,fade) : null;
-            readout.textContent = fade ? (incoming ? "フェードイン" : "フェードアウト") : "";
+            label();
+            readout.hidden = false;
             if (!open && !svg.isConnected) {
               el.style.height = "108px";
               el.append(svg);
@@ -371,7 +385,7 @@ function volumeLine(el, track, index) {
             paint(preview?.points ?? points);
           } catch {
             paint(points);
-            readout.textContent = "音や点が重なります";
+            label();
           }
         },ev=>{
           try {

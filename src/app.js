@@ -1389,7 +1389,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
             hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + (edge === 0 ? 3 : 0) + "px";
             hint.style.borderLeft = insert ? "3px solid #d34b16" : "";
             label.textContent = drop.error || ((insert ? "挿入" : "移動") +
-              (fixedAutomation(t) ? "　手で置いたオートメーションは元の位置に残ります" : ""));
+              (fixedAutomation(t) ? "　音量以外のパートのオートメーションは元の位置に残ります" : ""));
             el.append(hint);
             label.style.position = "absolute";
             label.style.right = hint.getBoundingClientRect().left + label.offsetWidth > $("timeline").getBoundingClientRect().right ? "3px" : "";
