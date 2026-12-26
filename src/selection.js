@@ -132,26 +132,7 @@ function editKey(e) {
         localCopy.notes,
         Math.max(0, Math.round((tick - p.start) / p.factor / step()) * step()),
       );
-    else {
-      const clone = localCopy.clip.slice(),
-        name = unique(),
-        j = tr.places.length;
-      patch(
-        clone,
-        0,
-        "clip " +
-          name +
-          (localCopy.generated ? " = " + localCopy.generated : " {"),
-      );
-      if (p.implicit) clone.unshift("  at bar 1 use " + c.name);
-      const at = Math.floor(model.grid.number(tick));
-      if (
-        edit((l) =>
-          l.splice(tr.end, 0, ...clone, "  at bar " + at + " use " + name),
-        )
-      )
-        select(ti, j);
-    }
+    else if (!notes.length) clipEdit.run("paste");
     return true;
   }
   if (e.ctrlKey && e.code === "KeyD") {

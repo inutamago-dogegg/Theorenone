@@ -16,7 +16,8 @@ async function call(data){
 const change=z.object({line:z.number().int().positive(),before:z.array(z.string()),after:z.array(z.string()),purpose:z.string(),group:z.string().optional()})
 if(process.argv[2]==='--mcp'){
  const server=new McpServer({name:'theorenone',version:'0.1.0'})
- const base=z.string(),changes=z.array(change)
+ const clip=z.object({action:z.enum(["split","duplicate","paste","delete","rename"]),track:z.string(),placement:z.number().int().positive(),tick:z.number().int().nonnegative().optional(),name:z.string().optional()})
+ const base=z.string(),changes=z.union([z.array(change),clip])
  for(let [method,inputSchema] of Object.entries({inspect:{},freeze_status:{},freeze:{base,track:z.string(),preview:z.boolean().optional()},unfreeze:{base,track:z.string(),preview:z.boolean().optional()},export_status:{},export_cancel:{base,id:z.string()},export:{base,game:z.boolean().optional(),master:z.boolean().optional(),intro:z.boolean().optional(),rate:z.number().int().optional(),stem:z.number().int().optional(),formats:z.array(z.enum(["wav","flac","mp3","ogg","aiff","aac","m4a"])).optional(),from:z.number().int().optional(),to:z.number().int().optional(),dry:z.boolean().optional(),tail:z.boolean().optional()},validate:{base,changes},propose:{base,changes,name:z.string().optional(),alternatives:z.array(z.object({name:z.string(),changes})).max(7).optional(),preview:z.boolean().optional()},compare:{base,side:z.enum(['A','B'])},transport:{base,play:z.boolean().optional(),tick:z.number().int().optional()},undo:{base},redo:{base}})){
  server.registerTool('theorenone_'+method,{description:'Local editor '+method+'. Use inspect revision as base. Line numbers are one-based in the original source. Never change approval mode.',inputSchema},async data=>{
  try{return {content:[{type:'text',text:JSON.stringify(await call({...data,method}))}]}}

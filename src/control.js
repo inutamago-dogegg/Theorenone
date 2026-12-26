@@ -50,7 +50,7 @@ function compileChanges(base, changes, scope = editScope, lock = protection) {
   return { result, count: parsed.plan.notes.length, parsed };
 }
 function operate(data) {
-  const { method, base, changes } = data;
+  const { method, base } = data;
   if (method === "inspect")
     return {
       methods,
@@ -106,6 +106,7 @@ function operate(data) {
   }
   if (!["propose", "validate"].includes(method))
     throw Error("許可されていない操作です");
+  const changes = clipProposal(src,data.changes);
   const next = compileChanges(src, changes);
   const others = data.alternatives ?? [];
   if (!Array.isArray(others) || others.length > 7)
@@ -114,11 +115,12 @@ function operate(data) {
     ? [
         { name: String(data.name ?? "案 1"), summary: data.summary, changes },
         ...others.map((v, i) => {
-          compileChanges(src, v.changes);
+          const changes = clipProposal(src,v.changes);
+          compileChanges(src, changes);
           return {
             name: String(v.name ?? "案 " + (i + 2)).slice(0, 100),
             summary: v.summary,
-            changes: v.changes,
+            changes,
           };
         }),
       ]

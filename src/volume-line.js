@@ -140,6 +140,7 @@ function arrangeFades(song, before, track, copy, extra, allowEdited=false) {
 }
 
 function placementScore(before,lines,copy,extra) {
+  if (before.keepCurves) return lines.join("\n");
   const song = parse(lines.join("\n"));
   const track = song.tracks.find(t=>t.name===before.name);
   const movement = !extra && moveVolume(song,before,track,copy);
@@ -163,11 +164,11 @@ function placementScore(before,lines,copy,extra) {
   return lines.filter(line=>line!==null).join("\n");
 }
 
-function editPlacement(track,change,copy=null,extra=null) {
-  if (!extra && !track.automation?.length && !track.parameters?.length) return edit(change);
-  const lines = model.lines.slice();
-  change(lines);
+function editPlacement(track,change,copy=null,extra=null,song=model) {
+  if (song===model && !copy?.snapshot && !extra && !track.automation?.length && !track.parameters?.length) return edit(change);
+  const lines = song.lines.slice();
   try {
+    change(lines);
     const next = placementScore(track,lines,copy,extra);
     if (extra) visibleVolumes.add(track.name);
     return update(next);
