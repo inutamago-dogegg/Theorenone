@@ -13,7 +13,7 @@ function optionSummary(option) {
 }
 function trackChanges(base, proposal) {
   const changed = [], same = [];
-  const names = new Set([...base.tracks, ...proposal.tracks].map(t => t.name));
+  const tracks = new Map([...base.tracks, ...proposal.tracks].map(t => [t.name,t]));
   function content(song) {
     const notes = song.tracks.map(() => []);
     for (const n of song.plan.notes)
@@ -23,9 +23,9 @@ function trackChanges(base, proposal) {
     ]));
   }
   const before = content(base), after = content(proposal);
-  for (const name of names) {
+  for (const [name,track] of tracks) {
     const list = before.get(name) === after.get(name) ? same : changed;
-    list.push(name);
+    list.push(trackLabel(track));
   }
   return "変更　" + (changed.join("、") || "なし") +
     "\nそのまま　" + (same.join("、") || "なし");
@@ -187,7 +187,7 @@ function proposalSummary() {
     b.style.borderLeft = "5px solid " + color(i);
     b.textContent =
       (old ? (different ? "↔ " : "追従 ") : "＋ ") +
-      t.name +
+      trackLabel(t) +
       (t.follow ? " ／ " + t.follow : "");
     b.onclick = () => {
       if (showA) compare(false);

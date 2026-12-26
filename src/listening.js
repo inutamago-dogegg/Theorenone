@@ -7,7 +7,9 @@ function setupListening() {
       <details id="listenHistory" hidden><summary>適用履歴</summary><div></div></details>
       <button id="closeTrial" title="変更を破棄して閉じる">閉じる</button></div>
     <div id="firstSound">
+      <button id="lowerKeys" title="1オクターブ下げる (Z)">◀ Z</button>
       <div id="soundPads"></div>
+      <button id="higherKeys" title="1オクターブ上げる (X)">X ▶</button>
       <div class="listenLine"><button id="rest" title="音の長さだけ進む">休み</button>
         <label><input type="checkbox" id="playIn">鳴らした音を入れる</label></div>
     </div>
@@ -86,11 +88,11 @@ function setupListening() {
       low=Math.min(low,pitch,after);
       high=Math.max(high,pitch,after);
     }
-    if ((high-low+1)*20 > roll.clientHeight-25) {
+    if ((pitchRow(low)-pitchRow(high)+1)*rowHeight > roll.clientHeight-25) {
       low=Math.min(n.pitch,other.pitch);
       high=Math.max(n.pitch,other.pitch);
     }
-    const top=25+(127-high)*20, bottom=45+(127-low)*20;
+    const top=25+pitchRow(high)*rowHeight, bottom=25+rowHeight+pitchRow(low)*rowHeight;
     const x=54+n.start*zoom/960;
     if(top<roll.scrollTop+25 || bottom>roll.scrollTop+roll.clientHeight)
       roll.scrollTop=(top+bottom-roll.clientHeight-25)/2;
@@ -164,7 +166,10 @@ function setupListening() {
   let position=0, target, chord, writing=false;
   const entered=[];
   function canEnter(releasing = false) {
-    return (releasing || !alternate?.reference) && enabled.checked && !expanded && original===null && !review && !listeningRange &&
+    return enabled.checked && playable(releasing);
+  }
+  function playable(releasing=false) {
+    return (releasing || !alternate?.reference) && !expanded && original===null && !review && !listeningRange &&
       !$("editor").open && !compareNode;
   }
   function paintInput() {
@@ -231,7 +236,27 @@ function setupListening() {
     $("undo").click();
     return true;
   };
+  box.applyVoice=(live=false)=>{
+    const voice=chosenVoice();
+    if(voice===tr.voice) return;
+    const lines=model.lines.slice(), before=src;
+    changeVoice(lines,voice);
+    writing=true;
+    try {
+      // Notes already sounding must change at once; a key press keeps the pass running.
+      if(update(lines.join("\n"),true,live)) {
+        entered.push({before,voice:true,live});
+        if(entered.length>100) entered.shift();
+      }
+    } finally { writing=false; }
+  };
   box.undoInput=next=>{
+    const last=entered.findLast(item=>!item.rest);
+    if(last?.voice && last.before===next) {
+      entered.splice(entered.lastIndexOf(last),1);
+      writing=true;
+      return last.live;
+    }
     while(entered.at(-1)?.rest) entered.pop();
     if(!entered.length || entered.at(-1).before!==next) return false;
     chord=null;
@@ -253,7 +278,8 @@ function setupListening() {
         return false;
       }
     }
-    const lines=model.lines.slice(), before=src;
+    const lines=model.lines.slice(), voice=chosenVoice();
+    if(voice!==tr.voice) changeVoice(lines,voice);
     const local=onlyHere || p.overrides;
     if(local) {
       const text=overrideText([],null,[n]);
@@ -270,21 +296,28 @@ function setupListening() {
         else patch(lines,c.size,"bars "+bars);
       }
     }
+    if(voice!==tr.voice) {
+      try { parse(lines.join("\n")); }
+      catch(e) { msg(e.message); return false; }
+      box.applyVoice(true);
+      if(tr.voice!==voice) return false;
+    }
+    const before=src;
     selected=-1;
     writing=true;
     try {
       // Keep the current audio pass intact. The key already sounds via preview().
       if(!update(lines.join("\n"),true,true)) return false;
-      const roll=$("roll"), top=25+(127-n.pitch)*20;
+      const roll=$("roll"), top=25+pitchRow(n.pitch)*rowHeight;
       // Move only as far as needed so the other parts stay in view.
-      if(top<roll.scrollTop+25) roll.scrollTop=top-45;
-      else if(top+20>roll.scrollTop+roll.clientHeight) roll.scrollTop=top+40-roll.clientHeight;
+      if(top<roll.scrollTop+25) roll.scrollTop=top-25-rowHeight;
+      else if(top+rowHeight>roll.scrollTop+roll.clientHeight) roll.scrollTop=top+2*rowHeight-roll.clientHeight;
       entered.push({before,start:n.start});
       if(entered.length>100) entered.shift();
       return true;
     } finally { writing=false; }
   }
-  box.playIn=(pitch,vel,midi=false)=>{
+  box.playIn=(pitch,vel,midi=false,typing=false)=>{
     if(!canEnter() || (midi && $("aiContent").contains(document.activeElement))) return;
     if(playing && tick<p.start) {
       status.textContent="まだクリップの手前です。";
@@ -296,7 +329,7 @@ function setupListening() {
     const written=pitch-(p.transpose??0);
     const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
     n.len=Math.min(n.len,limit-start);
-    if(playing && midi) {
+    if(playing && (midi || typing)) {
       const remaining=loop ? p.stop-tick : Infinity;
       const at=tick, clip=[songIdentity,ti,pi].join("/"), factor=p.factor, clock=speed, time=ctx.currentTime;
       return ()=>{
@@ -316,32 +349,124 @@ function setupListening() {
       advance(group.end);
     };
   };
-  function pads() {
-    const group = $("soundPads");
-    group.replaceChildren();
-    const entries = drum ? [["キック",36],["スネア",38],["ハット",42],["タム",45],["手拍子",39],["ライド",51]] :
-      ["ド","レ","ミ","ファ","ソ","ラ","シ","ド"].map((s,i)=>[s,(tr.voice===3 ? 36 : 60)+[0,2,4,5,7,9,11,12][i]]);
-    group.classList.toggle("hits",drum);
-    entries.forEach(([name,pitch])=>{
-      const pad = document.createElement("button");
-      pad.textContent = name;
-      pad.title = name+" "+label(pitch);
-      pad.onpointerdown = e=>{
-        if(e.button!==0) return;
+  const pads=$("soundPads"), lower=$("lowerKeys"), higher=$("higherKeys");
+  const octaves=new Map(), held=new Map();
+  let song, base, drums;
+  function release(code,tap=false) {
+    const pad=held.get(code);
+    if(!pad) return;
+    held.delete(code);
+    if(![...held.values()].includes(pad)) pad.removeAttribute("aria-pressed");
+    if(![...held.values()].some(p=>p.dataset.pitch===pad.dataset.pitch))
+      $("grid").querySelectorAll(".pitch")[pitchRow(+pad.dataset.pitch)]?.classList.remove("pressed");
+    const pending=liveKeys.get(code);
+    if(tap && pending && !pending.node) pending.tap=true;
+    releaseKey(code);
+  }
+  function silence() {
+    for(const code of held.keys()) release(code);
+  }
+  let watching;
+  function watch() {
+    watching=null;
+    if(!held.size) return;
+    if(!playable() || document.querySelector("dialog[open]:not(.docked)") || !pads.getClientRects().length)
+      return silence();
+    watching=requestAnimationFrame(watch);
+  }
+  function press(code,pad) {
+    if(held.has(code)) return;
+    const pitch=Number(pad.dataset.pitch), pending={};
+    if(!watching) watching=requestAnimationFrame(watch);
+    held.set(code,pad);
+    pad.setAttribute("aria-pressed","true");
+    $("grid").querySelectorAll(".pitch")[pitchRow(pitch)]?.classList.add("pressed");
+    liveKeys.set(code,pending);
+    preview(pitch,96,{key:code,pending},0,chosenVoice());
+    pending.release=box.playIn(pitch,96,false,code.startsWith("Key"));
+  }
+  window.addEventListener("blur",silence);
+  window.addEventListener("keyup",e=>release(e.code,true),true);
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden) silence(); });
+  box.typePlay=e=>{
+    if(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !/^Key[A-Z]$/.test(e.code) ||
+       e.target.isContentEditable || e.target.closest?.("input,select,textarea,[role=textbox]") ||
+       document.querySelector("dialog[open]:not(.docked)") || !playable() ||
+       !pads.getClientRects().length || shortcutTarget(e)) return false;
+    const move=!drums && (e.code==="KeyZ" ? lower : e.code==="KeyX" ? higher : null);
+    const pad=pads.querySelector('[data-code="'+e.code+'"]');
+    if(!move && !pad) return false;
+    e.preventDefault();
+    if(!e.repeat && !pad?.disabled) {
+      if(move) move.click();
+      else press(e.code,pad);
+    }
+    return true;
+  };
+  function shift(amount) {
+    octaves.set(ti,base+amount);
+    box.syncPads();
+    $("roll").scrollTop=(127-base-12)*rowHeight-($("roll").clientHeight-25)/2;
+    paintParts();
+  }
+  lower.onclick=()=>shift(-12);
+  higher.onclick=()=>shift(12);
+  box.syncPads=()=>{
+    if(song!==songIdentity) {
+      song=songIdentity;
+      octaves.clear();
+    }
+    const voice=chosenVoice();
+    drums=voices[voice]==="Drums" || (voice===tr.voice && drumTrack(tr));
+    base=octaves.get(ti) ?? (voice===3 ? 36 : 60);
+    const layout=[song,ti,drums,base,!!externalKit()].join("/");
+    if(pads.dataset.layout===layout) return;
+    pads.dataset.layout=layout;
+    pads.replaceChildren();
+    lower.hidden=higher.hidden=drums;
+    lower.disabled=base===0;
+    higher.disabled=base===120;
+    pads.classList.toggle("hits",drums);
+    const whites=[0,2,4,5,7,9,11];
+    const entries=drums ? drumPads.map(([name,pitch])=>[externalKit()?label(pitch):name,pitch]) :
+      Array.from({length:25},(_,i)=>[["ド","レ","ミ","ファ","ソ","ラ","シ"][whites.indexOf(i%12)],base+i])
+        .sort(([a],[b])=>Number(!a)-Number(!b));
+    entries.forEach(([name,pitch],i)=>{
+      const pad=document.createElement("button");
+      const letter=drums ? "ASDFGH"[i] : "AWSEDFTGYHUJK"[pitch-base];
+      pad.dataset.pitch=pitch;
+      pad.disabled=pitch>127;
+      pad.title=drums ? name : label(pitch);
+      pad.setAttribute("aria-label",pad.title);
+      if(!name) {
+        pad.className="sharp";
+        const pos=whites.filter(n=>n<pitch%12).length+(pitch-base>=12 ? 7 : 0);
+        pad.style.left=pos*100/15+"%";
+      }
+      if(letter) {
+        pad.dataset.code="Key"+letter;
+        const hint=document.createElement("small");
+        hint.setAttribute("aria-hidden","true");
+        hint.textContent=letter;
+        pad.append(hint);
+      }
+      if(name) pad.append(name+(!drums && pitch%12===0 ? Math.floor(pitch/12)-1 : ""));
+      pad.onpointerdown=e=>{
+        if(e.button!==0 || pad.disabled) return;
         pad.setPointerCapture(e.pointerId);
-        preview(pitch);
-        const release=box.playIn(pitch,96);
-        pad.onlostpointercapture=()=>release?.();
+        press("pad"+e.pointerId,pad);
       };
-      pad.onclick = e=>{
+      pad.onlostpointercapture=e=>release("pad"+e.pointerId,true);
+      pad.onclick=e=>{
         if(e.detail) return;
-        preview(pitch);
+        preview(pitch,96,null,0,chosenVoice());
         box.playIn(pitch,96)?.();
       };
-      group.append(pad);
+      pads.append(pad);
     });
-  }
+  };
   function trialText(changed) {
+    const base=stepScore(), p=base.tracks[ti].places[pi];
     if (p.section || p.blockEnd != null || p.holds || !Number.isInteger(p.bar))
       throw Error("この配置形式はピアノロールで編集してください");
     if (tr.vst?.freeze && tr.vst.freeze !== "-") throw Error("フリーズを解除してから試してください");
@@ -349,7 +474,7 @@ function setupListening() {
     const value = n => [n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0].join(":");
     for (const [i,n] of changed) overrides.set(notes[i].localKey,value(n));
     const text = placeText({...p,overrides:[...overrides].map(([k,v])=>k+"="+v)},p.bar);
-    const lines = model.lines.slice();
+    const lines = base.lines.slice();
     if (p.implicit) lines.splice(p.row,0,"  "+text);
     else patch(lines,p.row,text);
     const source = lines.join("\n");
@@ -421,8 +546,8 @@ function setupListening() {
       $("noteLayer").children[i]?.classList.add("listenOriginal");
       const ghost=document.createElement("i");
       ghost.className="listenGhost";
-      Object.assign(ghost.style,{left:54+n.start*zoom/960+"px",top:25+(127-n.pitch)*20+"px",
-        width:Math.max(4,n.len*zoom/960)+"px",height:(4+14*n.vel/127)+"px"});
+      Object.assign(ghost.style,{left:54+n.start*zoom/960+"px",top:25+pitchRow(n.pitch)*rowHeight+"px",
+        width:drumRows?step()*zoom/960:Math.max(4,n.len*zoom/960)+"px",height:Math.max(1,(rowHeight-1)*(.22+.74*n.vel/127))+"px"});
       $("noteLayer").append(ghost);
     }
   }
@@ -510,17 +635,14 @@ function setupListening() {
     discard();
     place=p; selection=nextSelection;
     if(original!==null) return show(false);
-    drum=voices[tr.voice]==="Drums" || model.patterns.some(x=>x.name===tr.apply && x.steps);
-    notes=(p.overrides?p.clip:localNotes(p,()=>{})).notes;
+    drum=drumTrack(tr);
+    const entry=gridClip===c ? p : stepScore().tracks[ti].places[pi];
+    notes=(entry.overrides?entry.clip:localNotes(entry,()=>{})).notes;
     const selectedItems=new Set(selectedNotes());
-    picked=notes.map((_,i)=>i).filter(i=>!selectedItems.size||selectedItems.has(c.notes[i]));
-    $("listenScope").textContent=(tr.meta?.display_name || tr.name)+(notes.length?"　"+(selectedItems.size?"選択中 ":"")+picked.length+"音":"");
+    picked=notes.map((_,i)=>i).filter(i=>!selectedItems.size||selectedItems.has(gridNotes[i]));
+    $("listenScope").textContent=trackLabel(tr)+(notes.length?"　"+(selectedItems.size?"選択中 ":"")+picked.length+"音":"");
     show(expanded);
-    const layout=drum?"drum":tr.voice===3?"bass":"keys";
-    if ($("soundPads").dataset.layout!==layout) {
-      $("soundPads").dataset.layout=layout;
-      pads();
-    }
+    box.syncPads();
     $("hearOriginal").textContent=notes.length?"変更前":"再生";
     $("hearTrial").hidden=!notes.length;
     mix.value="all";

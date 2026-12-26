@@ -1,0 +1,100 @@
+if (require("./app.cjs").standalone(module)) return;
+const {chromium}=require("playwright"), assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"msedge",headless:true,
+    args:["--mute-audio","--disable-background-networking","--disable-extensions","--no-first-run"]});
+  try {
+    const p=await browser.newPage({viewport:{width:1366,height:800}});
+    p.setDefaultTimeout(5000);
+    const errors=[];
+    p.on("pageerror",e=>errors.push(e.message));
+    await p.goto(require("./app.cjs").url);
+    const point=async(pitch,col)=>p.evaluate(([pitch,col])=>{
+      const r=$("grid").getBoundingClientRect();
+      return [r.left+54+(col+.5)*step()*zoom/960,r.top+25+(pitchRow(pitch)+.5)*rowHeight];
+    },[pitch,col]);
+    const tap=async(...args)=>p.mouse.click(...await point(...args));
+    const notes=()=>p.evaluate(()=>c.notes.map(n=>[n.start,n.pitch,n.len,n.vel]));
+    await p.evaluate(()=>{
+      update(blank.replace("Keys","Drums").replace("bars 4","bars 4\n    at 1/1 C2:1/4(vel=70)\n    at 2/1 D#5:1/4"));
+      select(0,0);
+    });
+    assert.deepEqual(await p.locator(".pitch .key").allTextContents(),["D#5 75","ライド","タム","ハット","手拍子","スネア","キック"]);
+    assert(!await p.isVisible("#steps"));
+    await tap(36,0);
+    assert.deepEqual((await notes()).at(-1),[0,36,240,88]);
+    await p.click('[data-vel="116"]');
+    assert.equal(await p.locator(".note.loud").count(),1);
+    await p.click('[data-vel="50"]');
+    assert.equal(await p.inputValue("#vel"),"50");
+    await tap(36,0);
+    assert.equal((await notes()).length,2);
+    await p.keyboard.press("Control+z");
+    await p.mouse.move(...await point(42,0));
+    await p.mouse.down();
+    await p.mouse.move(...await point(42,4));
+    await p.mouse.up();
+    assert.equal((await notes()).length,8);
+    await p.keyboard.press("Control+z");
+    assert.equal((await notes()).length,3);
+    await p.click("#extendDrums");
+    assert.deepEqual((await notes()).filter(n=>n[1]===36).map(n=>n[3]),[70,50,50,50]);
+    await p.keyboard.press("Control+z");
+    assert.equal((await notes()).length,3);
+    await p.click("#extendDrums");
+    await p.evaluate(()=>$("roll").scrollLeft=850);
+    await tap(36,48);
+    assert.deepEqual((await notes()).filter(n=>n[1]===36).map(n=>n[0]),[3840,0,7680]);
+    await p.evaluate(()=>{
+      update(blank.replace("Keys","Drums").replace("bars 4","bars 1"));
+      select(0,0);
+      $("loop").click();
+      $("play").click();
+    });
+    await p.waitForFunction(()=>anchor!=null && tick>0);
+    await p.evaluate(()=>{window.ticket=generation;window.bus=playbackBus});
+    for(const count of [1,0]){
+      await tap(38,1);
+      assert.equal((await notes()).length,count);
+      await p.waitForFunction(()=>nodes.some(n=>n.loopPlan===model.plan));
+      assert(await p.evaluate(()=>playing && generation===ticket && playbackBus===bus));
+    }
+    await p.evaluate(()=>{
+      stop();
+      $("loop").click();
+      const kit=name=>trackText(name).replace("Keys","Drums");
+      update("tempo 120\nmeter 4/4\n"+kit("Kit").replace("at bar 1 use part1","at bar 1 use part1\n  at bar 5 use part1")+"\n"+kit("Other").replace("bars 4","bars 4\n    D2:1/4"));
+      select(0,0);
+    });
+    await p.selectOption("#snap","1/8");
+    await tap(36,0);
+    await tap(38,2);
+    await p.click('[data-vel="116"]');
+    await tap(42,1);
+    await p.click('[data-vel="50"]');
+    assert.match(await p.innerText("#extendDrums"),/共有/);
+    await p.click("#extendDrums");
+    assert.equal(await p.evaluate(()=>tr.places[1].clip.notes.length),12);
+    await p.click("#rowMinus");
+    await p.click("#minus");
+    assert(await p.evaluate(()=>{
+      const note=$("noteLayer").firstChild;
+      return note.offsetWidth===step()*zoom/960 && note.offsetTop===25+pitchRow(36)*rowHeight &&
+        $("otherNotes").firstChild.offsetTop===25+pitchRow(38)*rowHeight+Math.floor(rowHeight/5);
+    }));
+    for(const width of [1366,980]){
+      await p.setViewportSize({width,height:800});
+      await p.screenshot({path:"docs/images/play-and-extend/drums-"+width+".png"});
+    }
+    await p.focus("#rest");
+    await p.keyboard.press("a");
+    await p.locator('#soundPads [data-pitch="38"]').click();
+    await p.evaluate(()=>$("listening").playIn(57,95,true)?.());
+    assert.deepEqual((await notes()).slice(-3).map(n=>n[1]),[36,38,57]);
+    assert(await p.evaluate(()=>[...$("noteLayer").children].every((el,i)=>el.offsetTop===25+pitchRow(c.notes[i].pitch)*rowHeight)));
+
+
+    assert.deepEqual(errors,[]);
+    console.log("drum-grid OK");
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

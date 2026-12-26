@@ -1,7 +1,7 @@
 {
   "name": "theorenone",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "scripts": {
     "test": "cargo build --release --locked && node tests/model.cjs && cargo test --release --locked",
     "mcp": "node tools/control.mjs --mcp"

@@ -643,8 +643,8 @@ function isolatedText(clip, name) {
     "  }",
   ];
 }
-function overrideText(items, transform, additions = []) {
-  const map = new Map((p.overrides ?? []).map((x) => x.split("=")));
+function overrideText(items, transform, additions = [], place = p) {
+  const map = new Map((place.overrides ?? []).map((x) => x.split("=")));
   const encode = (n) =>
     n
       ? [
@@ -662,8 +662,8 @@ function overrideText(items, transform, additions = []) {
     while (map.has("extra" + serial)) serial++;
     map.set("extra" + serial++, encode(n));
   }
-  const next = { ...p, overrides: [...map].map(([k, v]) => k + "=" + v) };
-  return placeText(next, p.bar);
+  const next = { ...place, overrides: [...map].map(([k, v]) => k + "=" + v) };
+  return placeText(next, place.bar);
 }
 function writeOverrides(items, transform, additions = []) {
   selected = -1;

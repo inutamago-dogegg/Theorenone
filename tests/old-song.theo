@@ -1,0 +1,38 @@
+tempo 120
+meter 4/4
+tempo_at 3840 600000
+track Lead {
+  instrument "Keys"
+  mix 80 0 0 0
+  clip phrase {
+    bars 1
+    C4:1/4 Eb4:1/4
+  }
+  at bar 1 use phrase
+  at bar 2 use phrase
+}
+track Beat {
+  instrument "Drums"
+  apply beat
+  mix 80 0 0 0
+  clip rhythm {
+    bars 2
+  }
+  at bar 1 use rhythm
+}
+track Harmony {
+  instrument "Keys"
+  follow changes
+  mix 60 0 0 0
+  clip backing {
+    bars 2
+  }
+  at bar 1 use backing
+}
+pattern beat {
+  steps 4
+  kick x...
+}
+chords changes {
+  i | iv
+}
