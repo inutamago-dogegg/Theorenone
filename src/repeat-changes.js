@@ -31,8 +31,9 @@ function repeatControls(song, track, begin, end, extra, stop, slices, edit) {
     groups.get(p.lane).push({...p,edge:!local.has(p) && isMoveEdge(lines[p.row],p),local:local.has(p)});
     if (!local.has(p)) lines[p.row] = "";
   }
+  edit?.completeLanes(track,groups);
   for (const points of groups.values()) {
-    if (points.every(p=>p.value===points[0].value)) {
+    if (!edit?.mixed && points.every(p=>p.value===points[0].value)) {
       // A constant point inside the cut can also set the value outside it.
       if (edit && !points.some(p=>slices.some(([lo,hi])=>lo<=p.tick && p.tick<hi)))
         output.push({...points[0],tick:0,edge:true,local:false});
@@ -63,7 +64,7 @@ function repeatControls(song, track, begin, end, extra, stop, slices, edit) {
           if (start && !start.local) start.curve = 0;
         }
       }
-      if (lo && !points.some(p=>p.tick===lo)) {
+      if ((lo || edit?.mixed) && !points.some(p=>p.tick===lo)) {
         if (points.at(-1).tick < lo) output.push({...points.at(-1),tick:lo+shift,curve:1,edge:true,local:false});
         if (points[0].tick > lo) output.push({...points[0],tick:lo+shift,curve:1,edge:true,local:false});
       }
@@ -74,9 +75,13 @@ function repeatControls(song, track, begin, end, extra, stop, slices, edit) {
     }
     for (const part of slices) slice(...part);
   }
-  const manual = output.filter(p=>p.lane===0).sort((a,b)=>a.tick-b.tick);
+  const changes = edit ? edit.controls(track,output,fades,slices) :
+    {points:output,edges:[...fades.values()].map(tag=>({tag,slices}))};
+  if (!changes) return;
+  const {points:combined,edges} = changes;
+  const manual = combined.filter(p=>p.lane===0).sort((a,b)=>a.tick-b.tick);
   const tagged = new Map();
-  for (const [,kind,x,y,z] of fades.values()) {
+  for (const {tag:[,kind,x,y,z],slices} of edges) {
     const incoming = kind === "in", edge = incoming ? +x : +y-1;
     const at = incoming ? +x + +z : +y - z;
     for (const [lo,hi,shift] of slices) {
@@ -93,14 +98,15 @@ function repeatControls(song, track, begin, end, extra, stop, slices, edit) {
       }
     }
   }
-  output.push(...tagged.values());
+  combined.push(...tagged.values());
   const mark = p=>p.edge ? " // move-edge "+pointText(p) : "";
-  for (const lane of new Set(output.map(p=>p.lane))) {
+  for (const lane of new Set(combined.map(p=>p.lane))) {
     // Compare the values that will be written, not their unrounded samples.
     const scale = lanes[lane]==="cutoff" ? 1 : 100;
-    const line = output.filter(p=>p.lane===lane).map(p=>({...p,value:Math.round(p.value*scale)/scale}));
+    const line = combined.filter(p=>p.lane===lane).map(p=>({...p,value:Math.round(p.value*scale)/scale}));
     for (const p of pruneEdges(line)) if (!p.local) extra.push(repeatPoint(p)+(p.tag ?? mark(p)));
   }
+  if (edit) return edit.parameters(extra,mark);
   const params = new Map();
   for (const p of track.parameters ?? []) {
     const key = JSON.stringify([p.id,p.param]);
@@ -109,10 +115,6 @@ function repeatControls(song, track, begin, end, extra, stop, slices, edit) {
   }
   for (const list of params.values()) {
     list.sort((a,b)=>a.tick-b.tick);
-    if (edit) {
-      edit.parameters(list,track,extra,mark);
-      continue;
-    }
     const added = [];
     const write = (p,tick)=>added.push({...p,tick});
     for (const p of list) if (p.tick>=begin) {
@@ -133,23 +135,23 @@ function repeatControls(song, track, begin, end, extra, stop, slices, edit) {
 // Use the actual tempo staircase, including the samples of a cut ramp.
 function repeatTempo(song, slices) {
   const {plan,lines,tempoPoints} = song;
-  if (!tempoPoints.length) return timeline(plan);
+  const mixed = slices.some(([,,,owner])=>owner && owner!==song);
+  if (!tempoPoints.length && !mixed) return timeline(plan);
   // Keep editable ramps unless an insertion boundary cuts one.
   const cuts = slices.flatMap(([lo,hi])=>[lo,hi]);
-  const cut = tempoPoints.some((p,i)=>p.shape && cuts.some(tick=>
+  const cut = mixed || tempoPoints.some((p,i)=>p.shape && cuts.some(tick=>
     (tempoPoints[i-1]?.tick ?? 0)<tick && tick<=p.tick));
-  const points = cut ? plan.tempos : tempoPoints;
-  const at = tick => plan.tempos.findLast(p=>p.tick<=tick) ?? {us:Math.floor(60000000/plan.bpm)};
   const tempos = [];
-  for (const [tick,hi,shift] of slices) {
-    const p = at(tick);
-    const initial = !tick && !shift;
+  for (const [tick,hi,shift,owner=song] of slices) {
+    const points = cut ? owner.plan.tempos : owner.tempoPoints;
+    const p = owner.plan.tempos.findLast(q=>q.tick<=tick) ?? {us:Math.floor(60000000/owner.plan.bpm)};
+    const initial = !tick && !shift && owner===song;
     if (!initial && !points.some(q=>q.tick===tick)) tempos.push({...p,shape:undefined,tick:tick+shift});
     for (const q of points)
       if (q.tick>=tick && q.tick<hi) tempos.push({...q,shape:!initial && q.tick===tick?undefined:q.shape,tick:q.tick+shift});
   }
   for (const p of tempoPoints) lines[p.row]="";
-  lines[tempoPoints[0].row]=tempos.map(p=>"tempo_at "+p.tick+" "+p.us+(!cut && p.shape?" "+p.shape:"")+
+  lines[tempoPoints[0]?.row ?? lines.length]=tempos.map(p=>"tempo_at "+p.tick+" "+p.us+(!cut && p.shape?" "+p.shape:"")+
     (p.unit && p.unit!=="1/4"?" "+p.unit:"")).join("\n");
   const initial = plan.tempos[0];
   if (!cut && initial?.tick===0 && tempos[0]?.tick!==0) tempos.unshift(initial);
@@ -160,13 +162,15 @@ function repeatTempo(song, slices) {
 
 function repeatMeter(song, slices) {
   const {plan,lines,meterRows,grid} = song;
-  if (!meterRows.length) return {grid,bar:song.bar};
+  if (!meterRows.length && !slices.some(([,,,s])=>s && (s.meterRows.length ||
+      s.plan.beats!==plan.beats || s.plan.denominator!==plan.denominator))) return {grid,bar:song.bar};
   const meters = [];
-  for (const [tick,hi,shift] of slices) {
-    const [,n,d] = plan.meters.findLast(m=>m[0]<=tick) ?? [0,plan.beats,plan.denominator];
+  for (const [tick,hi,shift,owner=song] of slices) {
+    const source = owner.plan;
+    const [,n,d] = source.meters.findLast(m=>m[0]<=tick) ?? [0,source.beats,source.denominator];
     // Explicit even for the same signature: a change can end a short bar.
-    if (tick || shift) meters.push([tick+shift,n,d]);
-    for (const [at,num,den] of plan.meters)
+    if (tick || shift || owner!==song) meters.push([tick+shift,n,d]);
+    for (const [at,num,den] of source.meters)
       if ((at>tick || !tick && !shift && !at) && at<hi) meters.push([at+shift,num,den]);
   }
   // The conductor requires a positive tick for every subsequent meter.
@@ -177,7 +181,7 @@ function repeatMeter(song, slices) {
     patch(lines,row,"meter "+beats+"/"+denominator);
   }
   for (const row of meterRows) lines[row]="";
-  lines[meterRows[0]]=meters.map(([tick,n,d])=>"meter_at "+tick+" "+n+"/"+d).join("\n");
+  lines[meterRows[0] ?? lines.length]=meters.map(([tick,n,d])=>"meter_at "+tick+" "+n+"/"+d).join("\n");
   return {grid:meterGrid(beats,denominator,meters),bar:beats*3840/denominator};
 }
 
