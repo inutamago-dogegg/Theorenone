@@ -640,8 +640,13 @@ async function request(path, plan) {
 for (let ext of ["wav", "midi"])
   click(ext, async () => {
     try {
+      if (ext === "wav" && lastBounce?.state === "running" && $("wav").dataset.cancel) {
+        lastBounce.cancelled = true;
+        return msg("書き出しを中止中…");
+      }
       msg("書き出し中…");
-      download(await request(ext, model.plan), ext === "wav" ? ".wav" : ".mid");
+      if (ext === "wav") return exportAudio(model, { tail: true }, "wav");
+      download(await request(ext, model.plan), ".mid");
       msg("書き出しました");
     } catch (e) {
       msg(e.message);
