@@ -157,10 +157,14 @@ function moveLine(song,track,slices,points,remove,lane,edited) {
       }
     }
   }
-  // Only discard generated points. Include clip-local neighbours in the test.
   const neighbours = (track.clipPoints ?? []).filter(p=>p.lane===lane);
+  return {add:pruneEdges([...add,...neighbours]).filter(p=>!local.has(p.tick)),remove};
+}
+
+// Only discard generated points. Include clip-local neighbours in the test.
+function pruneEdges(points) {
   const kept = [];
-  for (const p of [...add,...neighbours].sort((a,b)=>a.tick-b.tick)) {
+  for (const p of [...points].sort((a,b)=>a.tick-b.tick)) {
     while (kept.at(-1)?.edge) {
       const a = kept.at(-2), b = kept.at(-1);
       const flat = (!a || a.value===b.value) && b.value===p.value;
@@ -171,5 +175,5 @@ function moveLine(song,track,slices,points,remove,lane,edited) {
     kept.push(p);
   }
   while (kept.length>1 && kept.at(-1).edge && kept.at(-1).value===kept.at(-2).value) kept.pop();
-  return {add:kept.filter(p=>!local.has(p.tick)),remove};
+  return kept;
 }
