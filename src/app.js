@@ -209,6 +209,8 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   editScope = null;
   lastAutomatic = null;
   protection = null;
+  excludedTracks.clear();
+  chosenTracks.clear();
   lastExplanation = "";
   automatic = false;
   controlLabel();
