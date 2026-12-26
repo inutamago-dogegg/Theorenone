@@ -261,7 +261,7 @@ function referencePanel(expanded = true) {
 <div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" aria-label="保存済みの参考曲"></select><button id="refManage" aria-expanded="false" title="検索と登録解除">管理</button><button id="library" aria-expanded="false">詳細</button></div>
 <div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">類似順</button><button id="deleteRef">登録解除</button></div>
 <div class="refPlayer">
-<div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで原速で繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
+<div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで区間選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
@@ -342,7 +342,22 @@ function referencePanel(expanded = true) {
   more.setAttribute("popovertarget",overflow.id);
   const transport = $("refLoop").parentElement, readout = $("refMoment").parentElement;
   transport.append(more, overflow);
-  const movable = [$("monoRef"), $("refVolume").parentElement, $("pinReference"), $("refBack"), $("refMoment")];
+  const speed = referenceSpeed(readout, switchSpeed => {
+    if (switchSpeed && live) playFrom(position(), alternate, true);
+    fitReference();
+    return buffer;
+  });
+  const marks = referenceMarks(readout, canvas, () => key, saveRange, list, ref => {
+    rememberRange();
+    $("refEnd").dispatchEvent(new Event("change"));
+    setBounds(ref.a,ref.b);
+    repeating=true;
+    $("refLoop").setAttribute("aria-pressed","true");
+    playFrom(ref.a/44100);
+    analyze(ref).catch(e=>notice(e.message));
+  });
+  const movable = [$("monoRef"), $("refVolume").parentElement, $("pinReference"), $("refBack"), $("refMoment"),
+    $("refMarks"), $("refTone"), $("momentRange"), $("refClock"), $("alternate"), $("keepRange")];
   const slots = movable.map(el => {
     const slot = document.createComment("");
     el.before(slot);
@@ -445,9 +460,7 @@ function referencePanel(expanded = true) {
   }
   function position() {
     if (!live) return cursor;
-    const { a, b } = live,
-      t = ctx.currentTime - started + cursor - a;
-    return a + (repeating ? t % (b - a) : Math.min(t, b - a));
+    return referencePosition(live,cursor,ctx.currentTime-started);
   }
   function clockRef() {
     if (!buffer || !canvas.isConnected) return;
@@ -476,23 +489,23 @@ function referencePanel(expanded = true) {
     filter.frequency.value = mode === "low" ? 200 : 2000;
     return source.connect(filter);
   }
-  function playFrom(at, turn = null) {
+  function playFrom(at, turn = null, switching = false) {
     if (!turn && alternate) stop();
     const switchFromSong = playing;
     if (playing) stop();
     const [left, right] = range(),
       a = left / 44100,
       b = right / 44100;
-    if (!turn) stopSample();
+    const previous = switching ? audition : null;
+    if (!turn && !switching) stopSample();
     unlock();
     if (switchFromSong && anchorRange) {
       const ratio = (tick-anchorRange.start)/(anchorRange.stop-anchorRange.start);
       at = a + ratio*(b-a);
     }
-    cursor = at >= a && at < b ? at : a;
+    const offset = at >= a && at < b ? at : a;
     const node = ctx.createBufferSource();
-    audition = node;
-    node.buffer = buffer;
+    node.buffer = speed.audio ?? buffer;
     const output = filtered(node, $("refTone").value);
     if (monoMode) {
       const m = ctx.createGain();
@@ -500,11 +513,10 @@ function referencePanel(expanded = true) {
       m.channelCountMode = "explicit";
       output.connect(m).connect(monitor());
     } else output.connect(monitor());
-    live = { a, b };
-    lane.classList.add("listening");
+    const rate = speed.rate;
     node.loop = repeating && !turn;
-    node.loopStart = a;
-    node.loopEnd = b;
+    node.loopStart = a/rate;
+    node.loopEnd = Math.min(node.buffer.duration,b/rate);
     node.onended = () => {
       if (audition === node) {
         audition = null;
@@ -515,9 +527,18 @@ function referencePanel(expanded = true) {
         }
       }
     };
-    started = ctx.currentTime;
-    if (node.loop) node.start(0, cursor);
-    else node.start(0, cursor, b - cursor);
+    const when = ctx.currentTime;
+    if (node.loop) node.start(when, offset/rate);
+    else node.start(when, offset/rate, (b - offset)/rate);
+    if (switching) {
+      cancelAnimationFrame(animation);
+      previous.stop(when);
+    }
+    cursor = offset;
+    started = when;
+    audition = node;
+    live = { a, b, rate, loop:node.loop };
+    lane.classList.add("listening");
     if (!turn) icon("listen", "pause", "一時停止");
     clockRef();
   }
@@ -661,6 +682,8 @@ function referencePanel(expanded = true) {
     idle();
   };
   canvas.cleanup = () => {
+    speed.reset();
+    marks.dispose();
     stopSample();
     task?.abort();
     gainNode?.disconnect();
@@ -675,6 +698,7 @@ function referencePanel(expanded = true) {
         selected = a > 0 || b < buffer.length;
       } catch {}
     }
+    marks.select(selected);
     if (!selected && alternateButton.hidden && !alternate) return;
     const first = Math.floor(model.grid.number(p.start));
     const last = Math.ceil(model.grid.number(p.stop)) - 1;
@@ -720,7 +744,7 @@ function referencePanel(expanded = true) {
       playFrom(at, alternate);
     }
   };
-  // Pin the two boundaries in the time ruler. Audio keeps its native speed.
+  // Pin the two boundaries in the time ruler.
   let anchorRange = null;
   function alignWave() {
     const pinned = anchorRange && !lane.classList.contains("expanded");
@@ -730,8 +754,8 @@ function referencePanel(expanded = true) {
     $("pinReference").setAttribute("aria-pressed", String(!!anchorRange));
     $("pinReference").textContent = anchorRange ? "固定を解除" : "クリップに固定";
     $("pinReference").title = anchorRange
-      ? "自曲 " + model.grid.number(anchorRange.start) + " 小節からの表示に対応。再生速度は原速"
-      : "参考曲の波形を選択クリップの幅に合わせて表示（原速）";
+      ? "自曲 " + model.grid.number(anchorRange.start) + " 小節からの表示に対応"
+      : "参考曲の波形を選択クリップの幅に合わせて表示";
   }
   lane.alignWave = alignWave;
   lane.resetSong = () => {
@@ -919,6 +943,8 @@ function referencePanel(expanded = true) {
     notice("音量・左右の差・判明したテンポが近い順です");
   };
   function list(distance) {
+    marks.draw();
+    fitReference();
     let query = $("searchRef").value.toLowerCase();
     $("refList").replaceChildren(new Option("保存済みの参考曲", ""));
     const shelf = $("refShelf");
@@ -948,7 +974,7 @@ function referencePanel(expanded = true) {
       shelf.append(row);
       $("refList").add(
         new Option(
-          ref.name + "　" + time(ref.a / 44100) + " – " + time(ref.b / 44100),
+          ref.name + "　" + (ref.rangeName ? ref.rangeName+"　" : "") + time(ref.a / 44100) + " – " + time(ref.b / 44100),
           ref.uuid,
         ),
       );
@@ -1202,6 +1228,8 @@ function referencePanel(expanded = true) {
       field.oninput = () => delete field.dataset.frame;
     }
     lane.paintAlternate();
+    marks.draw(a,b);
+    fitReference();
   }
   function range() {
     if (!buffer) throw Error("素材を開いてください");
@@ -1334,6 +1362,9 @@ function referencePanel(expanded = true) {
     previousRanges.length=0;
     $("refBack").hidden=true;
     $("momentRange").textContent = "";
+    stopSample();
+    if (!key || key !== ref?.key) speed.reset();
+    marks.close();
     buffer = audio;
     partMemory.restore(buffer, ref?.parts);
     key = ref?.key;
@@ -1513,10 +1544,19 @@ function referencePanel(expanded = true) {
       };
       comparison(side);
     });
-  run("saveRef", async () => {
+  run("saveRef", () => saveRange(false));
+  async function saveRange(quick) {
     let [a, b] = range();
-    if (!analysis) throw Error("再解析してから登録してください");
-    key ??= await storeAudio(buffer);
+    if (!analysis && !quick) throw Error("再解析してから登録してください");
+    const source=buffer, id=key ?? await storeAudio(buffer);
+    if (source!==buffer || !canvas.isConnected) return;
+    key=id;
+    if (range().some((v,i)=>v!==[a,b][i])) throw Error("範囲が変わりました。もう一度残してください");
+    if (quick) {
+      const existing=getList("references").find(r=>r.key===key && r.a===a && r.b===b);
+      if (existing) return existing;
+    }
+    const data=analysis ?? {};
     let item = {
       key,
       name: fileName,
@@ -1531,22 +1571,23 @@ function referencePanel(expanded = true) {
       method: $("analysisMode").value,
       estimates,
       estimated: {
-        harmony: analysis.harmony,
-        root: analysis.root,
-        bpm: analysis.bpm,
-        offset: analysis.offset,
-        algorithm: analysis.algorithm,
-        confidence: analysis.confidence,
+        harmony: data.harmony,
+        root: data.root,
+        bpm: data.bpm,
+        offset: data.offset,
+        algorithm: data.algorithm,
+        confidence: data.confidence,
       },
-      profile: analysis.profile,
-      rms: analysis.rms,
-      width: analysis.width,
+      profile: data.profile,
+      rms: data.rms,
+      width: data.width,
     };
     if (saveList("references", [item, ...getList("references")])) {
       list();
-      notice("原音の位置と区間を登録しました");
+      if (!quick) notice("原音の位置と区間を登録しました");
+      return item;
     }
-  });
+  }
   run("deleteRef", () => {
     saveList(
       "references",
