@@ -120,7 +120,8 @@ fn handle_in(
     }
     let body = parts.next().unwrap_or_default();
     let save = action == "save";
-    if !save && action != "open" {
+    let preview = action == "preview" && meta["id"].is_string();
+    if !save && action != "open" && !preview {
         return Err(io::Error::other("操作が不明です"));
     }
     let ext = if meta["packed"] == true {
@@ -185,7 +186,7 @@ fn handle_in(
         content = fs::read(&path)?;
         &content
     };
-    if matches!(kind.as_str(), "theo" | "theopack") {
+    if !preview && matches!(kind.as_str(), "theo" | "theopack") {
         list.retain(|p| p != &path);
         list.insert(0, path.clone());
         let persist = || -> io::Result<()> {
@@ -208,6 +209,21 @@ fn handle_in(
     }
     Ok(out)
 }
+#[test]
+fn preview_does_not_update_history() {
+    let path = std::env::temp_dir().join(format!("{}.theo", uuid::Uuid::new_v4()));
+    let index = path.with_extension("json");
+    fs::write(&path, b"song").unwrap();
+    let mut session = vec![path.clone()];
+    let data = json!({"id":id(&path)}).to_string();
+    let out = handle_in("preview", data.as_bytes(), &index, &mut session).unwrap();
+    assert!(out.ends_with(b"\nsong"));
+    assert!(!index.exists());
+    assert_eq!(session.len(), 1);
+    assert!(handle_in("preview", b"{}", &index, &mut session).is_err());
+    fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn save_safety() {
     let a = std::env::temp_dir().join(format!("theo-{}.theo", std::process::id()));
