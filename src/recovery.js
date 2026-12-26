@@ -1,8 +1,58 @@
 let rescueInPlace = false;
+let diskVersion = 0, draftVersion = Number(localStorage.draftVersion) || 0;
+function diskDraft(data = "") {
+  const req = new XMLHttpRequest();
+  req.open("POST", "/songs/draft", false);
+  req.setRequestHeader("X-Theorenone", "1");
+  req.overrideMimeType("text/plain;charset=utf-8");
+  req.send(data);
+  if (req.status !== 200) throw Error(req.responseText);
+  return req.responseText;
+}
+function saveDraft(score, pending) {
+  const version = ++draftVersion;
+  try {
+    const result = diskDraft(JSON.stringify({ base: diskVersion, version, score, pending }));
+    if (result === "conflict") {
+      msg("別の画面で下書きが変わりました。この曲は別のファイルに保存してください");
+      return;
+    }
+    diskVersion = version;
+  } catch {
+    msg("下書きをパソコンに残せません。ファイルに保存してください");
+  }
+  mirrorDraft(score, pending, version);
+}
+function mirrorDraft(score, pending, version) {
+  localStorage.score = score;
+  if (pending) localStorage.pendingComparison = pending;
+  else localStorage.removeItem("pendingComparison");
+  localStorage.draftVersion = version;
+}
 function rejectedScore() {
   return rescueInPlace ? localStorage.score : localStorage.rejectedSource;
 }
 function restoreScore() {
+  try {
+    const draft = JSON.parse(diskDraft());
+    diskVersion = draft.version ?? 0;
+    if (diskVersion > draftVersion) {
+      parse(draft.score);
+      draftVersion = diskVersion;
+      try {
+        if (localStorage.score) {
+          try { parse(localStorage.score); }
+          catch { localStorage.rejectedSource = localStorage.score; }
+        }
+        mirrorDraft(draft.score, draft.pending, diskVersion);
+      } catch {
+        rescueInPlace = true;
+      }
+      return draft.score;
+    }
+  } catch {
+    // Keep the browser copy available if the disk copy cannot be read.
+  }
   const text = localStorage.score || blank;
   try {
     parse(text);
