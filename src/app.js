@@ -57,7 +57,7 @@ function persist() {
     msg("自動保存できません。ファイルに保存してください");
   }
 }
-function update(next, record = true) {
+function update(next, record = true, keepPlaying = false) {
   if (showA) {
     msg("編集するには B を選択してください");
     draw();
@@ -79,6 +79,7 @@ function update(next, record = true) {
   if (original === null && src !== next) revision = crypto.randomUUID();
   if (original === null && src !== next)
     snapshot(src, $("title").value).catch((e) => msg(e.message));
+  const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
   noteGroup.clear();
   src = next;
   markSong();
@@ -97,7 +98,8 @@ function update(next, record = true) {
   persist();
   draw();
   $("designRows")?.refreshDesign?.();
-  refresh();
+  if (!keepPlaying && !undoInput) refresh();
+  else playbackBus?.wake?.();
   return true;
 }
 function edit(fn) {
@@ -719,6 +721,7 @@ function playbackInfo() {
   };
 }
 function displayPlayback() {
+  $("listening").paintInput?.();
   const state = playbackInfo(),
     active = !!state.side;
   document.body.classList.toggle("comparing", active);
@@ -749,6 +752,7 @@ function displayPlayback() {
 }
 let listeningRange = null;
 function stop() {
+  if (playing && !listeningRange) $("listening").followInput?.();
   stopVoiceSample();
   listeningRange = null;
   $("listening").stopped?.();
@@ -770,6 +774,7 @@ function refresh() {
 }
 function seek(v) {
   tick = clamp(v, 0, model.plan.end);
+  $("listening").seekInput?.();
   refresh();
 }
 async function start(experiment = null, switching = false) {
@@ -802,25 +807,38 @@ async function start(experiment = null, switching = false) {
         await (await fetch("/tick.wav")).arrayBuffer(),
       );
     if (ticket !== generation) return;
-    const prepared = await prepareInstruments(safeAudioPlan(plan));
-    const strips = preOutputMeters.get(prepared);
+    let pass = plan, prepared = await prepareInstruments(safeAudioPlan(pass));
     while (playing && ticket === generation) {
-      if (when > ctx.currentTime + 1) {
-        await new Promise((r) => setTimeout(r, 60));
+      // Only a future loop head can be stale: the 2s render exceeds the 1s lookahead.
+      const pending = loop && !experiment && nodes.find(n =>
+        n.loopPlan && n.loopPlan !== model.plan && n.meterData.when > ctx.currentTime);
+      if (!pending && when > ctx.currentTime + 1) {
+        await new Promise(resolve => {
+          const timer = setTimeout(resolve, 60);
+          playbackBus.wake = () => { clearTimeout(timer); resolve(); };
+        });
         continue;
       }
-      let to = Math.min(hi, Math.round(speed.tick(speed.seconds(cursor) + 2)));
-      const path = "audio/" + cursor + "/" + to;
+      const from = pending ? lo : cursor;
+      const loopHead = loop && !experiment && when != null && from === lo;
+      if (loopHead && pass !== model.plan) {
+        pass = model.plan;
+        prepared = await prepareInstruments(safeAudioPlan(pass));
+        if (ticket !== generation) return;
+      }
+      const strips = preOutputMeters.get(prepared);
+      const to = Math.min(hi, Math.round(speed.tick(speed.seconds(from) + 2)));
+      const path = "audio/" + from + "/" + to;
       const audioJob = request(path + (strips ? "" : "/levels"), {
         ...prepared,
         notes: prepared.notes.filter(
           (n) =>
             n.start < to &&
-            (plan.zones.length > 0 ||
+            (pass.zones.length > 0 ||
               n.start + n.len >
-                (plan.channels.length
-                  ? speed.tick(Math.max(0, speed.seconds(cursor) - 2))
-                  : cursor)),
+                (pass.channels.length
+                  ? speed.tick(Math.max(0, speed.seconds(from) - 2))
+                  : from)),
         ),
       });
       const [packet, audio] = await Promise.all(
@@ -860,6 +878,7 @@ async function start(experiment = null, switching = false) {
         playbackBus = next;
         const songSpeed = speed, first = origin, began = anchor;
         next.song = model;
+        next.end = hi;
         next.position = time => {
           let seconds = songSpeed.seconds(first) + Math.max(0, time - began);
           const low = songSpeed.seconds(lo), high = songSpeed.seconds(hi);
@@ -870,7 +889,16 @@ async function start(experiment = null, switching = false) {
       node.connect(playbackBus);
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
-      node.meterData = { when, peaks };
+      if (loopHead) node.loopPlan = pass;
+      node.meterData = { when: pending ? pending.meterData.when : when, peaks };
+      if (pending) {
+        // Keep the previous buffer playing until its replacement is ready.
+        const at = Math.max(ctx.currentTime, pending.meterData.when);
+        pending.loopPlan = null;
+        pending.stop(at);
+        node.start(at, at - pending.meterData.when);
+        continue;
+      }
       node.start(when, skip);
       if (experiment) $("listening").ready(experiment.name);
       if (metronome) scheduleClicks(skip ? origin : cursor, to, when);
@@ -956,6 +984,7 @@ click("stop", () => {
   $("waveform")?.stopReference?.();
   stop();
   tick = loop ? p.start : 0;
+  $("listening").followInput();
 });
 click("home", () => seek(loop ? p.start : 0));
 click("loop", () => {
@@ -983,7 +1012,8 @@ function clock() {
   drawLevels();
   drawStripPeaks();
   if (playing && anchor != null) {
-    const end = listeningRange?.end ?? (loop ? p.stop : model.plan.end);
+    // A live edit can extend the score beyond the audio already scheduled.
+    const end = playbackBus.end;
     tick = playbackBus.position(ctx.currentTime);
     if (!loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
@@ -2005,19 +2035,20 @@ function piano(ruler) {
     if (!el) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
       let n = { start: Math.floor(x / unit / s) * s, pitch, len: inputLength(), vel: 96 };
-      if (onlyHere || p.overrides) {
-        if (writeOverrides([], null, [n])) preview(pitch);
-        return;
-      }
-      selected = c.end;
-      if (
-        edit((l) => {
+      let added;
+      if (onlyHere || p.overrides) added = writeOverrides([], null, [n]);
+      else {
+        selected = c.end;
+        added = edit((l) => {
           if (c.generated) return detachClip(l, [...c.notes, n]);
           if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
           l.splice(c.end, 0, "    " + noteText(n));
-        })
-      )
+        });
+      }
+      if (added) {
+        $("listening").moveInput(n.start);
         preview(pitch);
+      }
       return;
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
@@ -2105,6 +2136,11 @@ document.onkeydown = (e) => {
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
   )
     return;
+  if (e.key === "Backspace" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
+      $("listening").backstep?.()) {
+    e.preventDefault();
+    return;
+  }
   if (editKey(e)) {
     e.preventDefault();
     return;
