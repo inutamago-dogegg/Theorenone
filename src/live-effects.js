@@ -57,11 +57,15 @@ const liveEffects = (() => {
     const gain = ctx.createGain();
     node.connect(gain).connect(playbackBus);
     node.effect = { pass, sound, from, to, clock, gain, ticket: generation };
-    if (sound !== plan(pass)) schedule();
+    if (sound !== plan(pass)) schedule(0);
   }
-  function schedule() {
+  function schedule(delay = 32) {
+    if (!delay && timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
     if (!timer && playing && !alternate && !listeningRange)
-      timer = setTimeout(repaint, 32);
+      timer = setTimeout(repaint, delay);
   }
   function changed() {
     versions = new WeakMap();
@@ -80,10 +84,12 @@ const liveEffects = (() => {
         const input = await prepare(sound);
         const { buffer, peaks, master } = await renderEffectChunk(input, part.from, part.to, part.clock, sound);
         if (generation !== part.ticket || !nodes.includes(old) || old.effect !== part || old.rebuilding || old.loopPlan === null) continue;
-        if (sound !== plan(part.pass)) continue;
+        // busy serializes renders for this source. Keep audible progress during
+        // a drag, unless the user has already returned to the playing sound.
+        if (plan(part.pass) === part.sound) continue;
         const when = old.meterData.when;
         const start = old.meterData.start;
-        const at = Math.max(start, ctx.currentTime + .015);
+        const at = Math.max(start + (old.meterData.previous ? .01 : 0), ctx.currentTime + .015);
         const offset = at - when;
         if (offset + .01 >= buffer.duration) continue;
         const next = ctx.createBufferSource();
@@ -158,7 +164,6 @@ const liveEffects = (() => {
         b.setAttribute("aria-pressed", "false");
     }
     const box = $("liveEffects");
-    $("songVolume")?.remove();
     const scroll = box.scrollTop;
     const open = [...box.querySelectorAll("details[open][id]")].map(d => d.id);
     box.innerHTML = effectStyle + html;
@@ -167,7 +172,6 @@ const liveEffects = (() => {
     }));
     $("beforeEffect").title = "選んだパートの処理を外して聴く。停止中は最大30秒";
 
-    mountSongVolume($("effectAB"));
     $("modTools").before($("effectRoute"));
     for (const id of open) if ($(id)) $(id).open = true;
     queueMicrotask(() => { if (box.isConnected) box.scrollTop = scroll; });

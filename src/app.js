@@ -1024,6 +1024,7 @@ function updateSoundingTracks() {
   }
   $("arr").querySelectorAll(".lane").forEach((row,i)=>row.classList.toggle("sounding",active.has(i)));
 }
+$("songMeter").onclick = () => workspace("Mix");
 function clock() {
   drawLevels();
   drawStripPeaks();

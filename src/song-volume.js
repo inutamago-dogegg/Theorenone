@@ -25,35 +25,25 @@ function mountSongVolume(rack) {
     draggingVolume = null;
     liveEffects.changed();
   }
-  if (peakSong !== songIdentity) {
-    peakSong = songIdentity;
-    heldPeak = 0;
-  }
   const panel = document.createElement("div");
   panel.id = "songVolume";
   panel.className = "strip";
-  panel.style.cssText = "position:sticky;right:0;margin-left:auto;flex:none;z-index:1;border-left:2px solid var(--edge);padding:8px";
-  panel.innerHTML = `<b>全体</b>
-    <button type="button" title="最大値をリセット" style="display:block;width:140px;white-space:normal;margin:3px 0"></button>
-    <div>左 <meter aria-label="全体 左" min="-60" max="6" value="-60" style="width:115px"></meter></div>
-    <div>右 <meter aria-label="全体 右" min="-60" max="6" value="-60" style="width:115px"></meter></div>
-    <label>音量 <output></output><br><input aria-label="全体の音量" type="range" min="0" max="150" style="width:135px"></label>`;
-  if (rack.id === "effectAB") {
-    panel.className = "";
-    panel.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:6px";
-  }
+  panel.style.cssText = "position:sticky;right:0;margin-left:auto;flex:none;z-index:1;border-top:6px solid var(--accent)";
+  const initial = model.plan.song_volume ?? 100;
+  panel.innerHTML = "<b>全体</b>" + stripVolumeRows(initial, "全体の") +
+    '<button type="button" title="最大値をリセット"><span></span><br><span></span></button>';
+  panel.querySelector("p").textContent = "マスター出力";
   rack.append(panel);
   const slider = panel.querySelector("input"), output = panel.querySelector("output");
-  const initial = model.plan.song_volume ?? 100;
   slider.disabled = showA;
   slider.value = initial;
-  output.value = initial + "%";
+  output.value = initial;
   paintFader(slider);
   let cancelled = false;
   slider.onpointerdown = () => { cancelled = false; };
   slider.oninput = () => {
     if (cancelled) { slider.value = initial; return; }
-    output.value = slider.value + "%";
+    output.value = slider.value;
     draggingVolume = +slider.value;
     liveEffects.changed();
   };
@@ -66,7 +56,7 @@ function mountSongVolume(rack) {
   function cancelDrag() {
     cancelled = true;
     slider.value = initial;
-    output.value = initial + "%";
+    output.value = initial;
     paintFader(slider);
     draggingVolume = null;
     liveEffects.changed();
@@ -85,20 +75,31 @@ function mountSongVolume(rack) {
 }
 
 function showSongPeak(panel) {
-  const button = panel.querySelector("button");
   const loud = heldPeak >= 1;
-  button.style.background = loud ? "#ae2028" : "";
-  button.style.color = loud ? "white" : "";
-  button.textContent = (loud ? "音が大きすぎます " : "最大 ") +
-    (heldPeak ? (20 * Math.log10(heldPeak)).toFixed(1) : "−∞") + " dB";
+  const db = heldPeak ? (20 * Math.log10(heldPeak)).toFixed(1) : "−∞";
+  const value = (heldPeak > 1 ? "+" : "") + db + " dB";
+  const notice = loud ? "音が大きすぎます" : "最大";
+  const mini = $("songMeter");
+  mini.classList.toggle("overload", loud);
+  mini.title = "出力レベル（左・右）／曲全体の最大値 " + value + (loud ? "（音が大きすぎます）" : "") + "。ミキサーを開く";
+  mini.setAttribute("aria-label", mini.title);
+  if (!panel) return;
+  const button = panel.querySelector("button");
+  button.classList.toggle("overload", loud);
+  button.firstElementChild.textContent = notice;
+  button.lastElementChild.textContent = value;
 }
 
 function drawSongPeak(data, frame) {
   const panel = $("songVolume");
-  if (!panel) return;
+  if (peakSong !== songIdentity) {
+    peakSong = songIdentity;
+    heldPeak = 0;
+    showSongPeak(panel);
+  }
   const row = data?.master.findLast(([at]) => at <= frame);
   const pair = row?.[2] ?? [0, 0];
-  panel.querySelectorAll("meter").forEach((meter, i) => {
+  panel?.querySelectorAll("meter").forEach((meter, i) => {
     meter.value = 20 * Math.log10(Math.max(0.001, pair[i]));
   });
   // A slow paint can span multiple blocks. Retain short peaks between paints.

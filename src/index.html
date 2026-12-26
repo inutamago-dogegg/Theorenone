@@ -434,6 +434,11 @@
       padding: 12px;
       overflow: auto;
     }
+    #songVolume button {width:100%;margin:3px 0;white-space:nowrap;line-height:1.4;font-size:13px;}
+    #songMeter {display:grid;flex:none;padding:1px 5px;grid-template-rows:repeat(2,10px);align-content:center;}
+    #songMeter meter {height:10px;pointer-events:none;}
+    #songVolume button.overload, #songMeter.overload {background:#a71924;color:#fff;border-color:#ff8585;}
+    #songMeter.overload meter::-webkit-meter-optimum-value {background:#ff5962;}
     .strip input {
       width: 95px;
     }
@@ -2290,26 +2295,20 @@
   <footer>
     <span id="status"></span>
     <div class="spacer"></div>
-    <div style="display: grid">
+    <button type="button" id="songMeter" aria-label="出力レベル（左・右）。ミキサーを開く">
       <meter
         min="-60"
         max="0"
-        low="-12"
-        high="-3"
-        optimum="-30"
         id="peak0"
         value="-60"
       ></meter
       ><meter
         min="-60"
         max="0"
-        low="-12"
-        high="-3"
-        optimum="-30"
         id="peak1"
         value="-60"
       ></meter>
-    </div>
+    </button>
     <button id="commands">検索 Ctrl K</button
     ><button id="console">ログ</button><span id="count"></span>
   </footer>
