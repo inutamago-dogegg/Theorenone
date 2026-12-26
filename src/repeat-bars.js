@@ -66,6 +66,7 @@ const repeatSelection = (() => {
     catch (e) { return msg(e.message); }
     if (next.source===src || !update(next.source, true, true)) return;
     const {first,last} = next;
+    if (op==="name") return choose(first,last);
     const at = model.grid.at(first), until = model.grid.at(last);
     let i = ti;
     const copied = q => q.start >= at && q.start < until;
