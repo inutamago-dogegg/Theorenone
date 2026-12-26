@@ -747,6 +747,7 @@ fn html() -> &'static [u8] {
         embed!("selection", "selection.js");
         embed!("commands", "commands.js");
         embed!("listening", "listening.js");
+        embed!("volume-line", "volume-line.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text
