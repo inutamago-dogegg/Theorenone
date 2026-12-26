@@ -121,6 +121,16 @@ assert.equal(paste(snapped.song,saved,snapped).start,10*bar);
 for (const score of [pair.replace("Track_01","Renamed"),"tempo 120\nmeter 4/4\n"+target])
   assert.deepEqual(performance(paste(parse(score),saved).track),performance(first.track));
 assert.equal(paste(source,save(base)).notice,"");
+// A new instrument renames the part, but it is still where the clip came from.
+const solo=parse(melody);
+for (const text of [melody.replace("Track_01","Lead").replace("Keys","Sine"),
+    melody.replace("Track_01","Lead")+"\n"+target]) {
+  const song=parse(text), t=song.tracks[0], copy=save(solo);
+  assert.equal(clipPasteAt(copy,song,t,false,0,null),copy.stop);
+  const next=edit(song,"paste",copy.stop,copy);
+  assert.deepEqual(next.tracks[0].places.map(q=>q.start),[0,6*bar]);
+  assert.ok(next.tracks[0].automation.some(x=>x.tick===6*bar+900 && x.value===.91));
+}
 const kit=parse(blank.replace("Keys","Drums").replace("Track_01","Kit"));
 assert.throws(()=>paste(kit,saved),/ドラム/);
 assert.throws(()=>paste(source,save(parse(text.replace("Keys","Drums")))),/ドラム/);

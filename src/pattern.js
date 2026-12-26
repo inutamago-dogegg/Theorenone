@@ -260,6 +260,18 @@ function drumPart(song,t) {
   return voices[t.voice] === "Drums" || !!t.drumGrid ||
     song.patterns.some(x => x.name === t.apply && x.steps);
 }
+// Changing the instrument renames a part. Its own slot still identifies it, but
+// only while no part was removed and the others kept their order.
+function matchParts(copy,song) {
+  const names = new Set(copy.tracks.map(t => t.name));
+  const at = copy.tracks.map(t => song.tracks.findIndex(q => q.name === t.name));
+  const inPlace = song.tracks.length >= copy.tracks.length && at.every((n,i) => n < 0 || n === i);
+  return copy.tracks.map((t,i) => {
+    if (at[i] >= 0) return song.tracks[at[i]];
+    const slot = song.tracks[i];
+    return inPlace && !names.has(slot.name) && drumPart(song,slot) === drumPart(copy,t) ? slot : null;
+  });
+}
 function stepTrackScore(model,tr) {
   const pattern=model.patterns.find(x=>x.name===tr.apply && x.steps);
   if(!pattern) return model;

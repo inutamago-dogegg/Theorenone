@@ -65,21 +65,11 @@ function rangeSources(song,parts,stop) {
     if (!part.snapshot) return {...part,owner:song};
     if (!parsed.has(part.snapshot)) {
       const copy = parse(part.snapshot);
-      const names = new Set(copy.tracks.map(t=>t.name));
-      const missing = [];
-      const inPlace = song.tracks.length>=copy.tracks.length &&
-        copy.tracks.every((t,i)=>[-1,i].includes(song.tracks.findIndex(q=>q.name===t.name)));
-      copy.tracks.forEach((t,i)=>{
-        if (song.tracks.some(q=>q.name===t.name)) return;
-        // Changing the instrument renames a part. Its own slot still identifies it,
-        // but only while no part was removed and the others kept their order.
-        const slot = song.tracks[i];
-        if (inPlace && !names.has(slot.name) &&
-            drumPart(song,slot)===drumPart(copy,t)) t.name = slot.name;
-        else missing.push(t);
-      });
+      const targets = matchParts(copy,song);
+      const missing = copy.tracks.filter((t,i)=>!targets[i]);
       if (missing.length) stop("貼り付け先に「"+missing.map(t=>t.meta?.display_name || t.name).join("」「")+
         "」がありません。パートの名前を戻すか、同じ名前のパートを追加してください");
+      copy.tracks.forEach((t,i)=>{ t.name = targets[i].name; });
       parsed.set(part.snapshot,copy);
     }
     return {...part,owner:parsed.get(part.snapshot)};

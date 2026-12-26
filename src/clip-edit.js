@@ -3,9 +3,14 @@ function clipSnapshot(song, track, place) {
   return { ...place, snapshot: { ...track, song } };
 }
 
+function samePart(copy,song,track) {
+  const {song:source,name} = copy.snapshot;
+  return matchParts(source,song)[source.tracks.findIndex(t=>t.name===name)]?.name===track.name;
+}
+
 function clipPasteReason(copy,song,target) {
   const source = copy.snapshot;
-  if (source.name===target.name) return "";
+  if (samePart(copy,song,target)) return "";
   if (source.follow || target.follow) return "自動伴奏のないパート同士で貼り付けてください";
   if (drumPart(source.song,source)!==drumPart(song,target))
     return "ドラム同士か、音程のあるパート同士で貼り付けてください";
@@ -17,7 +22,7 @@ function clipPasteReason(copy,song,target) {
 function clipPasteAt(copy,song,track,manual,tick,last) {
   if (manual) return Math.round(tick);
   if (last?.song===song && last.copy===copy && last.track===track) return last.stop;
-  return copy.snapshot.name===track.name ? copy.stop : copy.start;
+  return samePart(copy,song,track) ? copy.stop : copy.start;
 }
 
 // Convert one external operation to a normal reviewable source change.
@@ -69,7 +74,7 @@ function pasteParameter(source,id,param,start,stop,offset,initial,event) {
 
 function clipChange(song,track,place,action,at,copy,name) {
   const {bar,grid} = song;
-  const cross = action==="paste" && copy.snapshot.name!==track.name;
+  const cross = action==="paste" && !samePart(copy,song,track);
   if (cross) {
     const why = clipPasteReason(copy,song,track);
     if (why) throw Error(why);
