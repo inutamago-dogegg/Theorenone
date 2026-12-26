@@ -749,6 +749,7 @@ function displayPlayback() {
 }
 let listeningRange = null;
 function stop() {
+  stopVoiceSample();
   listeningRange = null;
   $("listening").stopped?.();
   stopFxCompare();
@@ -888,7 +889,7 @@ async function start(experiment = null, switching = false) {
     }
   }
 }
-async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice) {
+async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice, sample = null) {
   let length = live ? 7680 : 720;
   unlock();
   try {
@@ -910,10 +911,29 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
           voice,
       })),
     };
+    if (sample) {
+      const { zones = [], vst } = sample.item;
+      plan.zones = zones.map(z => ({ ...z, track: ti }));
+      if (vst) {
+        plan.tempos = [];
+        plan.regions = [];
+        plan.instruments = [];
+        plan.instruments[ti] = { ...vst, freeze: "-", parameters: vst.defaults };
+        if (vst.plugin.startsWith("sf2:")) {
+          plan = await renderVoices(safeAudioPlan(plan), vst.state);
+          if (sample !== voiceSample) return;
+        }
+      }
+    }
     let node = ctx.createBufferSource();
     node.buffer = await ctx.decodeAudioData(
       await request("audio/0/" + length, plan),
     );
+    if (sample) {
+      if (sample !== voiceSample || playing) return;
+      sample.node = node;
+      node.onended = () => { if (sample === voiceSample) voiceSample = null; };
+    }
     if (live) {
       const { pending, key } = live;
       if (liveKeys.get(key) !== pending) return;
@@ -927,7 +947,8 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     } else node.connect(outputNode());
     node.start();
   } catch (e) {
-    msg(e.message);
+    if (!sample) msg(e.message);
+    else if (sample === voiceSample) notice(e.message);
   }
 }
 click("play", () => (playing ? stop() : start()));
@@ -1496,6 +1517,8 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("fx", fxPanel);
   click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;
+  bindVoiceSample($("voice"), () => ({ voice: $("voice").selectedIndex, zones: tr.zones }),
+    $("voice").closest(".trackFields"));
   if (tr.vst) {
     const bank = tr.vst.plugin.match(/^sf2:(\d+):(\d+)$/),
       stateId = tr.vst.state,
@@ -1540,6 +1563,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     $("voice").onchange();
   }
   function hearTone(voice) {
+    stopVoiceSample();
     if (!model.plan.notes.some(x=>x.track===ti && x.start>=p.start && x.start<p.stop))
       return preview(n?.pitch ?? c.notes[0]?.pitch ?? 60, 96, null, 0, voice);
     const plan = {...model.plan, notes:model.plan.notes.map(x=>x.track===ti ? {...x,voice} : x)};
@@ -1548,6 +1572,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("testTone", () => hearTone($("voice").selectedIndex));
   click("baseTone", () => hearTone(tr.voice));
   click("resetTone", () => {
+    stopVoiceSample();
     if (listeningRange?.name.startsWith("音色 ")) stop();
     $("voice").selectedIndex = tr.voice;
     $("voice").onchange();
