@@ -2057,6 +2057,15 @@
     #refLane:not(.expanded) .refReadout { overflow-x:auto; scrollbar-width:none; gap:4px; }
     #refLane:not(.expanded) #refClock { font-size:11px; }
     #refLane #refMoment { flex-shrink:0; color:#93ebd9; }
+    #refLane :is(#refSpeed,#keepRange,#cancelSpeed,.refMark,#refMarks) {
+      flex:none; font-size:11px; padding:1px 4px; white-space:nowrap;
+    }
+    #refLane .refMark { position:absolute; top:0; height:15px; line-height:11px;
+      background:#183647; color:white; border:1px solid #93ebd9; overflow:hidden; text-overflow:ellipsis; }
+    #rangeNames { background:var(--panel); color:inherit; border:1px solid var(--edge);
+      position:fixed; inset:auto; margin:0; padding:6px; max-height:45vh; overflow:auto; }
+    #rangeNames > div { display:flex; gap:5px; margin:3px; }
+    #rangeNames button { max-width:300px; white-space:normal; overflow-wrap:anywhere; }
 
     #listenPlot .candidate {fill-opacity:.84;}
     .note.listenOriginal {outline:2px dashed var(--warning);opacity:.65}
@@ -2404,6 +2413,7 @@
   <script src="/instruments.js"></script>
   <script src="/live-effects.js"></script>
   <script src="/studio.js"></script>
+  <script src="/slow-reference.js"></script>
   <script src="/reference.js"></script>
   <script src="/recovery.js"></script>
   <script src="/project.js"></script>
