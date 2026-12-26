@@ -21,7 +21,7 @@ const deadline = setTimeout(() => {
     const original = await page.evaluate(() => {
       const song = blank.replace("bars 4", "bars 1\n    C4")
         .replace("at bar 1 use part1", [
-          "level 3840 75 1", "at bar 1 use part1", "at B use part1 fill=loop",
+          "room_send 3840 75 1", "at bar 1 use part1", "at B use part1 fill=loop",
           "at bar 3 use part1 transpose=2",
         ].join("\n  ")) + "\n" + trackText("Other") +
         "\narrangement {\n section A 1bars\n section B 1bars\n section C 1bars\n}";
