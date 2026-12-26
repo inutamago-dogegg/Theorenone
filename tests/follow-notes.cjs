@@ -44,13 +44,16 @@ enabled.checked=false;
 env.followInputNotes(0,10,[120]);
 assert.equal(roll.writes,1);
 enabled.checked=true;
+// A wheel turn just before playing must not hide the note that was played.
 env.followUntil=20;
 env.followInputNotes(0,10,[120]);
-assert.equal(roll.scrollTop,600);
+assert.equal(roll.scrollTop,50);
 assert.equal(roll.scrollLeft,0);
 env.followUntil=0;
+roll.scrollTop=600;
 vm.runInNewContext("draggingRoll=true",env);
 env.followInputNotes(0,10,[120]);
+assert.equal(roll.scrollTop,600);
 assert.equal(roll.writes,2);
 // Exercise the actual step-entry handlers with only the score update and DOM stubbed.
 const source=fs.readFileSync(require.resolve("../src/listening.js"),"utf8");

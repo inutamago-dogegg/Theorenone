@@ -26,7 +26,7 @@ function followInputNotes(start, next, pitches = []) {
   // During recording only the playback clock owns horizontal scrolling.
   if (playing || !$("playIn").checked) return;
   const roll = $("roll");
-  const rows = performance.now() < followUntil || draggingRoll ? [] :
+  const rows = draggingRoll ? [] :
     pitches.map(pitchRow).filter(row => row >= 0);
   const {left, top} = inputScroll(roll, rows, rowHeight, start * zoom / 960, next * zoom / 960);
   if (left !== roll.scrollLeft || top !== roll.scrollTop) roll.scrollTo(left, top);

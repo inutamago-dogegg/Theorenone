@@ -180,7 +180,9 @@ function setupListening() {
       $("grid").append(line);
     }
     line.hidden=rest.disabled=playing || !canEnter();
+    // At the end of a clip the line stays inside the grid, where it can be scrolled to.
     line.style.left=54+position*zoom/960+"px";
+    line.style.marginLeft=position>=(c.span??c.bars*model.bar) ? "-3px" : "";
   }
   box.paintInput=paintInput;
   function snapped(at) {
