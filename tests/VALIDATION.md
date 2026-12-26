@@ -35,12 +35,11 @@
 |[Beethoven, Bagatelles Op. 126、Michael Bednarek による MIDI](https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_Bagatelles_Op._126.mid)|Beethoven-Op126.mid|0B739DC72B18BC1B1B4E6725F4612718529A5C43C04ED1800F1955BBB56B002E|
 |[Chopin, Nocturne Op. 55 No. 2、Xuan He 演奏、Musopen](https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne-op-55-no-2.ogg)|Chopin-Op55-2.ogg|677344DC8AF8C4A6BEA0ACD2B59CDA290776A06BD7DDE92DD7DC2E149CA5C8B6|
 
-上記を %LOCALAPPDATA%\Theorenone\validation に置く。README の Python と Playwright の準備後、サーバーを起動して実行する。出力先の roundtrip.* と Op126-timing.mid はテスト専用で毎回更新される。
+上記を専用フォルダに置き、その絶対パスを THEORENONE_FIXTURES に指定する。retime.py で Op126-timing.mid を用意してから実行する。一括試験内で生成した roundtrip.* はその試験内だけで共有する。
 
 ```powershell
 .venv/Scripts/python.exe tests/retime.py
-node tests/fixtures.cjs
-.venv/Scripts/python.exe tests/verify_midi.py
+node tests/run.cjs fixtures midi-controls midi-reference
 ```
 
 - 全曲の7,520音の読み込みを確認。原曲の先頭約285秒から、実時間を変えずにテンポと tick を変換して3点のテンポイベントを持つ試験データを作る。全音符の発音と離鍵時刻を変換前と比較する。

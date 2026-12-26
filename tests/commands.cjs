@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),assert=require('node:assert/strict')
 ;(async()=>{
  const browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
  try{
  const p=await browser.newPage()
  p.setDefaultTimeout(10000)
- p.on('pageerror',e=>console.log('PAGE',e.message));await p.goto('http://127.0.0.1:17846')
+ p.on('pageerror',e=>console.log('PAGE',e.message));await p.goto(require("./app.cjs").url)
  await p.keyboard.press('Control+k')
  await p.fill('#commandSearch','ログ')
  await p.locator('#commandList p button').nth(1).click()

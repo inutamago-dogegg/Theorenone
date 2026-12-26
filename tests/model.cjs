@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const context=vm.createContext({assert})
 for(let file of ['language','pattern','functions','model'])vm.runInContext(fs.readFileSync('src/'+file+'.js','utf8'),context)

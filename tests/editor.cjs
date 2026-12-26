@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 (async () => {
@@ -12,7 +13,7 @@ const { chromium } = require("playwright"),
     page.setDefaultTimeout(20000);
     let errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("http://127.0.0.1:17846");
+    await page.goto(require("./app.cjs").url);
     let click = (id) => page.click("#" + id),
       state = () =>
         page.evaluate(() => model.plan.notes.map((n) => [n.start, n.len]));

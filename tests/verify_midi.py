@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import mido
 
-root=Path(os.environ["LOCALAPPDATA"])/"Theorenone"/"validation"
+root=Path(os.environ["THEORENONE_FIXTURES"])
 
 def inspect(file):
     midi=mido.MidiFile(root/file)

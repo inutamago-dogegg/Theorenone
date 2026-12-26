@@ -289,3 +289,23 @@ pub fn run(host: &str) -> std::result::Result<(), Box<dyn std::error::Error>> {
         Ok(())
     }
 }
+
+pub fn conflict(message: &str, details: &str, finish: bool) -> crate::startup::Action {
+    use crate::startup::Action;
+    let script = include_str!("startup-dialog.ps1");
+    match crate::worker_command("powershell.exe")
+        .args(["-NoProfile", "-STA", "-Command", script])
+        .env("THEO_MESSAGE", message)
+        .env("THEO_DETAILS", details)
+        .env("THEO_FINISH", finish.to_string())
+        .output()
+    {
+        Ok(out) if out.stdout.starts_with(b"Retry") => Action::Retry,
+        Ok(out) if finish && out.stdout.starts_with(b"Yes") => Action::Finish,
+        Ok(out) if out.stdout.starts_with(b"Cancel") => Action::Close,
+        _ => {
+            alert(message);
+            Action::Close
+        }
+    }
+}

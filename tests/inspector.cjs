@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
   fs = require("node:fs");
@@ -11,7 +12,7 @@ const { chromium } = require("playwright"),
     p.setDefaultTimeout(12000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     assert(
       await p.evaluate(
         () => $("inspect").scrollWidth === $("inspect").clientWidth,

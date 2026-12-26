@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
   fs = require("node:fs"),
@@ -11,7 +12,7 @@ const { chromium } = require("playwright"),
     const p = await browser.newPage({ viewport: { width: 1500, height: 960 } });
     p.on("pageerror", (e) => console.log("ERROR", e.message));
     p.setDefaultTimeout(20000);
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     await p.click("#library");
     await p.setInputFiles("#refFile", process.env.THEO_REFERENCE);
     await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));

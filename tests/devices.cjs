@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),assert=require('node:assert/strict')
 ;(async()=>{
  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
  try{
  const p=await browser.newPage()
  p.setDefaultTimeout(15000)
- await p.goto("http://127.0.0.1:17846")
+ await p.goto(require("./app.cjs").url)
  await p.evaluate(()=>{
    const input={id:"fake",name:"Test",state:"connected",open:async()=>{},close:async()=>{}}
    Object.defineProperty(navigator,"requestMIDIAccess",{value:async()=>({inputs:new Map([[input.id,input]])})})
