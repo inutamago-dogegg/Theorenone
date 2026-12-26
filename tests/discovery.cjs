@@ -23,21 +23,25 @@ const { chromium } = require("playwright"),
       edit((lines) => lines.splice(tr.end, 0, "  level 0 0 0"));
       return src;
     });
+    await p.evaluate(() => { seek(0); loop = true; });
     await p.click("#fx");
     for (const [id, mode] of [
       ["beforeEffect", "dry"],
       ["afterEffect", "wet"],
     ]) {
       await p.click("#" + id);
-      await p.waitForFunction((m) => $("effectAB").dataset.mode === m, mode);
+      await p.waitForFunction(m => playing && $("effectAB").dataset.mode === m &&
+        nodes.some(n => n.effect?.from === p.start && n.effect.sound === liveEffects.plan(n.effect.pass)), mode);
       assert.equal(
         await p.evaluate(() =>
-          compareNode.buffer.getChannelData(0).some((x) => x !== 0),
+          nodes.find(n => n.effect?.from === p.start && n.effect.sound === liveEffects.plan(n.effect.pass))
+            .buffer.getChannelData(0).some((x) => x !== 0),
         ),
         mode === "dry",
       );
     }
-    await p.click("#stopEffect");
+    await p.click("#stop");
+    assert.equal(await p.evaluate(() => playing), false);
     assert.equal(await p.evaluate(() => src), before);
     console.log("intent search and effect A/B OK");
   } finally {

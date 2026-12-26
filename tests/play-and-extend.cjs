@@ -85,7 +85,7 @@ async function exportAudio(page,label) {
     await page.setViewportSize({width:1366,height:800});
     await exportAudio(page,"全体");
     for (const [i,name] of ["Keys","Bass","Drums"].entries()) {
-      const solo=page.locator(".lane .row").nth(i).locator("button").nth(1);
+      const solo=page.locator(".lane .row").nth(i).getByRole("button",{name:"ソロ",exact:true});
       await solo.click();
       assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>t.solo)),[0,1,2].map(j=>+(i===j)));
       assert.deepEqual(await page.evaluate(()=>[...new Set(model.plan.notes.map(n=>n.track))]),[i]);

@@ -90,8 +90,13 @@ function update(next, record = true, keepPlaying = false) {
         "編集中に曲が変わりました。下書きを控えて再読込してください";
     else $("error").textContent = "";
   }
+  const volumeOnly = songVolumeOnly(model, parsed);
   tick = mapPosition(model, parsed, tick);
   model = parsed;
+  if (volumeOnly) {
+    liveEffects.changed();
+    keepPlaying = true;
+  }
   tick = Math.min(tick, model.plan.end);
   persist();
   draw();
@@ -650,8 +655,13 @@ async function request(path, plan) {
 for (let ext of ["wav", "midi"])
   click(ext, async () => {
     try {
+      if (ext === "wav" && lastBounce?.state === "running" && $("wav").dataset.cancel) {
+        lastBounce.cancelled = true;
+        return msg("書き出しを中止中…");
+      }
       msg("書き出し中…");
-      download(await request(ext, model.plan), ext === "wav" ? ".wav" : ".mid");
+      if (ext === "wav") return exportAudio(model, { tail: true }, "wav");
+      download(await request(ext, model.plan), ".mid");
       msg("書き出しました");
     } catch (e) {
       msg(e.message);
@@ -767,7 +777,6 @@ function stop(betweenTurns = false) {
   stopVoiceSample();
   listeningRange = null;
   $("listening").stopped?.();
-  stopFxCompare();
   for (const click of clickNodes) click.stop();
   clickNodes.clear();
   stopHardware();
@@ -831,6 +840,7 @@ async function start(experiment = null, switching = false, turn = null) {
         });
         continue;
       }
+      if (pending) pending.rebuilding = true;
       const from = pending ? lo : cursor;
       const loopHead = repeat && !experiment && when != null && from === lo;
       if (loopHead && pass !== model.plan) {
@@ -838,34 +848,13 @@ async function start(experiment = null, switching = false, turn = null) {
         prepared = await prepareInstruments(safeAudioPlan(pass));
         if (ticket !== generation) return;
       }
-      const strips = preOutputMeters.get(prepared);
       const to = Math.min(hi, Math.round(speed.tick(speed.seconds(from) + 2)));
-      const path = "audio/" + from + "/" + to;
-      const audioJob = request(path + (strips ? "" : "/levels"), {
-        ...prepared,
-        notes: prepared.notes.filter(
-          (n) =>
-            n.start < to &&
-            (pass.zones.length > 0 ||
-              n.start + n.len >
-                (pass.channels.length
-                  ? speed.tick(Math.max(0, speed.seconds(from) - 2))
-                  : from)),
-        ),
-      });
-      const [packet, audio] = await Promise.all(
-        strips
-          ? [request(path + "/levels", strips), audioJob]
-          : [audioJob, null],
-      );
+      const live = !experiment && !turn;
+      const sound = live ? liveEffects.plan(pass) : pass;
+      const input = sound === pass ? prepared : await liveEffects.prepare(sound);
+      const { buffer, peaks, master } = await renderEffectChunk(input, from, to, speed, sound);
       if (ticket !== generation) return;
-      const offset = 4 + new DataView(packet).getUint32(0, true);
-      const peaks = JSON.parse(
-        new TextDecoder().decode(new Uint8Array(packet, 4, offset - 4)),
-      );
-      const buffer = await ctx.decodeAudioData(audio ?? packet.slice(offset));
-      if (ticket !== generation) return;
-      let node = ctx.createBufferSource();
+      const node = ctx.createBufferSource();
       node.buffer = buffer;
       let skip = 0;
       if (!when) {
@@ -898,14 +887,17 @@ async function start(experiment = null, switching = false, turn = null) {
           return Math.min(hi, songSpeed.tick(seconds));
         };
       }
-      node.connect(playbackBus);
+      if (live) liveEffects.attach(node, pass, sound, from, to, speed);
+      else node.connect(playbackBus);
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
       if (loopHead) node.loopPlan = pass;
-      node.meterData = { when: pending ? pending.meterData.when : when, peaks };
+      // when is frame zero, even when playback starts partway into the buffer.
+      const zero = pending ? pending.meterData.when : when - skip;
+      node.meterData = { when: zero, peaks, master, start: pending ? Math.max(ctx.currentTime, zero) : when };
       if (pending) {
         // Keep the previous buffer playing until its replacement is ready.
-        const at = Math.max(ctx.currentTime, pending.meterData.when);
+        const at = node.meterData.start;
         pending.loopPlan = null;
         pending.stop(at);
         node.start(at, at - pending.meterData.when);
@@ -1031,6 +1023,7 @@ function updateSoundingTracks() {
   }
   $("arr").querySelectorAll(".lane").forEach((row,i)=>row.classList.toggle("sounding",active.has(i)));
 }
+$("songMeter").onclick = () => workspace("Mix");
 function clock() {
   drawLevels();
   drawStripPeaks();
@@ -1097,7 +1090,7 @@ function select(i, j, keepPosition = false) {
     ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
-  if (keepPosition || alternate) return;
+  if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start);
   $("timeline").scrollLeft = Math.max(
     0,
@@ -1218,6 +1211,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
     catch(err) { msg(err.message); }
   }
   gridNotes=gridClip.notes;
+  liveEffects.follow();
   $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
@@ -1385,7 +1379,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
             hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + (edge === 0 ? 3 : 0) + "px";
             hint.style.borderLeft = insert ? "3px solid #d34b16" : "";
             label.textContent = drop.error || ((insert ? "挿入" : "移動") +
-              (t.automation?.length ? "　オートメーションは元の位置に残ります" : ""));
+              fixedAutomation(t));
             el.append(hint);
             label.style.position = "absolute";
             label.style.right = hint.getBoundingClientRect().left + label.offsetWidth > $("timeline").getBoundingClientRect().right ? "3px" : "";
@@ -1401,7 +1395,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
           box.onpointerup = () => {
             clear();
             if (drop?.error) return msg(drop.error);
-            if (drop?.changes.size && !edit(lines => {
+            if (drop?.changes.size && !editPlacement(t, lines => {
               for (const [item, text] of drop.changes) {
                 if (item.implicit) lines.splice(item.row, 0, "  " + text);
                 else lines[item.row] = lines[item.row].replace(/\S.*/, text);
@@ -1412,6 +1406,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
         };
       });
       decorateTrack(el,t,i);
+      volumeLine(el, t, i);
       for (let r of t.regions ?? []) {
         let m = timeline(plan),
           block = document.createElement("div");
@@ -1701,9 +1696,9 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     };
     $(k).onchange = (e) => mix(tr, { [k]: Number(e.target.value) });
   }
-  $("bar").onchange = (e) => replace(p.row, placeText(p, e.target.value));
+  $("bar").onchange = (e) => editPlacement(tr, lines => movePlacement(lines,p,e.target.value));
   $("bars").onchange = (e) =>
-    edit((lines) => {
+    editPlacement(tr,(lines) => {
       if (c.generated) return detachClip(lines, c.notes, e.target.value);
       if (c.size == null) lines.splice(c.end, 0, "    bars " + e.target.value);
       else patch(lines, c.size, "bars " + e.target.value);
@@ -1746,7 +1741,7 @@ for (let id of ["add", "copy", "link"])
       ),
       j = tr.places.length;
     if (
-      edit((lines) => {
+      editPlacement(tr,(lines) => {
         let copy = [];
         if (id === "add") copy = ["  clip " + name + " {", "    bars 4", "  }"];
         if (id === "copy") {
@@ -1759,7 +1754,7 @@ for (let id of ["add", "copy", "link"])
         }
         if (p.implicit) copy.unshift("  at bar 1 use " + c.name);
         lines.splice(tr.end, 0, ...copy, "  at bar " + at + " use " + name);
-      })
+      }, id === "add" ? null : p)
     )
       select(ti, j);
   });

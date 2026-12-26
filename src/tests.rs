@@ -1,6 +1,7 @@
 use super::*;
 fn fixture() -> Plan {
     Plan {
+        song_volume: None,
         original: String::new(),
         midi_channels: vec![],
         controls: None,

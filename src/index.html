@@ -434,6 +434,12 @@
       padding: 12px;
       overflow: auto;
     }
+    #songVolume button {width:100%;margin:3px 0;white-space:nowrap;line-height:1.4;font-size:13px;}
+    #songMeter {display:grid;flex:none;padding:1px 5px;grid-template-rows:repeat(2,10px);align-content:center;}
+    #songMeter meter {height:10px;pointer-events:none;}
+    #songVolume button.overload, #songMeter.overload {background:#a71924;color:#fff;border-color:#ff8585;}
+    #songMeter.overload meter::-webkit-meter-optimum-value {background:#ff5962;}
+    .strip > b, .strip > p { line-height:20px; }
     .strip input {
       width: 95px;
     }
@@ -2220,7 +2226,7 @@
   </header>
   <div id="workspace" role="group" aria-label="作業画面">
     <button data-view="Arrange">ピアノロール</button
-    ><button data-view="Mix">ミキサー</button><span id="focusSummary"></span>
+    ><button data-view="Mix">ミキサー</button><button id="effectsTab" onclick="fxPanel()">エフェクト</button><span id="focusSummary"></span>
     <button id="code" data-view="Code">ソースを編集</button>
     <button data-view="All">ツール</button>
   </div>
@@ -2290,26 +2296,20 @@
   <footer>
     <span id="status"></span>
     <div class="spacer"></div>
-    <div style="display: grid">
+    <button type="button" id="songMeter" aria-label="出力レベル（左・右）。ミキサーを開く">
       <meter
         min="-60"
         max="0"
-        low="-12"
-        high="-3"
-        optimum="-30"
         id="peak0"
         value="-60"
       ></meter
       ><meter
         min="-60"
         max="0"
-        low="-12"
-        high="-3"
-        optimum="-30"
         id="peak1"
         value="-60"
       ></meter>
-    </div>
+    </button>
     <button id="commands">検索 Ctrl K</button
     ><button id="console">ログ</button><span id="count"></span>
   </footer>
@@ -2397,9 +2397,12 @@
   <script src="/pattern.js"></script>
   <script src="/functions.js"></script>
   <script src="/model.js"></script>
+  <script src="/song-volume.js"></script>
   <dialog id="studio"></dialog>
+  <script src="/export-tail.js"></script>
   <script src="/bounce.js"></script>
   <script src="/instruments.js"></script>
+  <script src="/live-effects.js"></script>
   <script src="/studio.js"></script>
   <script src="/reference.js"></script>
   <script src="/recovery.js"></script>
@@ -2425,8 +2428,12 @@
   <script src="/selection.js"></script>
   <script src="/commands.js"></script>
   <script src="/listening.js"></script>
+  <script src="/repeat-notes.js"></script>
+  <script src="/repeat-changes.js"></script>
   <script src="/repeat-model.js"></script>
   <script src="/repeat-bars.js"></script>
+  <script src="/volume-move.js"></script>
+  <script src="/volume-line.js"></script>
   <script src="/app.js"></script>
   <script src="/source-tools.js"></script>
 </html>
