@@ -24,6 +24,7 @@ mod performance;
 mod separate;
 mod soundfont;
 use base64::{Engine, engine::general_purpose::URL_SAFE};
+mod codex;
 mod control;
 mod encode;
 mod import;
@@ -640,6 +641,9 @@ impl Plan {
 
 mod songs;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if let Some(action) = path.strip_prefix("/codex/") {
+        return codex::handle(action, data);
+    }
     if let Some(action) = path.strip_prefix("/songs/") {
         return songs::handle(action, data).map_err(|e| e.to_string());
     }
@@ -732,6 +736,7 @@ fn html() -> &'static [u8] {
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
         embed!("assistant", "assistant.js");
+        embed!("codex", "codex.js");
         embed!("review", "review.js");
         embed!("control", "control.js");
         embed!("devices", "devices.js");
@@ -777,7 +782,9 @@ fn main() {
         return;
     }
     std::thread::spawn(move || serve(server, host));
-    if let Err(error) = desktop::run(host) {
+    let result = desktop::run(host);
+    codex::shutdown();
+    if let Err(error) = result {
         let hint = if cfg!(windows) {
             "Microsoft Edge WebView2 Runtimeを確認してください。"
         } else if cfg!(target_os = "linux") {
@@ -805,7 +812,9 @@ fn serve(server: Server, host: &'static str) {
                         continue;
                     }
                     let path = req.url().to_owned();
-                    if (path.starts_with("/control/") || path.starts_with("/songs/"))
+                    if (path.starts_with("/codex/")
+                        || path.starts_with("/control/")
+                        || path.starts_with("/songs/"))
                         && (!req
                             .headers()
                             .iter()
@@ -823,7 +832,8 @@ fn serve(server: Server, host: &'static str) {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
                         }
                         _ => {
-                            if (path.starts_with("/songs/") || path.starts_with("/separate/")
+                            if (path.starts_with("/codex/")
+                                || path.starts_with("/songs/") || path.starts_with("/separate/")
                                 || path.starts_with("/native/")
                                 || path.starts_with("/sf2")
                                 || path.starts_with("/voice-state")

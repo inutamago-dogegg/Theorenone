@@ -86,8 +86,11 @@ function sourceTools() {
     links.replaceChildren(new Option("使っている箇所", ""));
     const symbol = symbols[list.value];
     if (!symbol) return;
-    for (const [row, name] of symbol.uses)
-      links.add(new Option(name + " · " + (row + 1) + "行", row));
+    symbol.uses.forEach(([row, name], i) => {
+      const option = new Option(name + " · " + (i + 1) + "か所目", row);
+      option.title = "ソースの" + (row + 1) + "行目";
+      links.add(option);
+    });
   }
   function index() {
     const parsed = parse(source.value),

@@ -7,6 +7,30 @@ function mapPosition(before, after, at) {
   if (!dest) return Math.min(region.begin, after.plan.end);
   return dest.begin + Math.min(at - region.begin, dest.stop - dest.begin - 1);
 }
+function optionSummary(option) {
+  if (option?.summary) return String(option.summary);
+  return [...new Set(option?.changes.map(c => c.purpose).filter(Boolean))].join("、");
+}
+function trackChanges(base, proposal) {
+  const changed = [], same = [];
+  const names = new Set([...base.tracks, ...proposal.tracks].map(t => t.name));
+  function content(song) {
+    const notes = song.tracks.map(() => []);
+    for (const n of song.plan.notes)
+      notes[n.track].push([n.start, n.len, n.pitch, n.vel, n.offsetMs]);
+    return new Map(song.tracks.map((t, i) => [
+      t.name, JSON.stringify([song.lines.slice(t.row, t.end + 1), t.harmony, notes[i]]),
+    ]));
+  }
+  const before = content(base), after = content(proposal);
+  for (const name of names) {
+    const list = before.get(name) === after.get(name) ? same : changed;
+    list.push(name);
+  }
+  return "変更　" + (changed.join("、") || "なし") +
+    "\nそのまま　" + (same.join("、") || "なし");
+}
+const optionTracks = new WeakMap();
 function proposalSummary() {
   if (!review) return;
   const base = parse(original),
@@ -60,7 +84,40 @@ function proposalSummary() {
         notice(e.message);
       }
     };
-    heading.append(menu);
+    menu.hidden = true;
+    const list = document.createElement("div");
+    list.className = "ideas";
+    if (review.prompt) {
+      const request = document.createElement("span");
+      request.textContent = review.prompt;
+      list.append(request);
+    }
+    review.options.forEach((option, i) => {
+      const selected = i === review.choice;
+      const card = document.createElement("button");
+      card.disabled = menu.disabled;
+      card.setAttribute("aria-pressed", String(selected));
+      const title = document.createElement("strong");
+      title.textContent = (selected ? "✓ " : "") + option.name;
+      const tracks = document.createElement("span");
+      if (!optionTracks.has(option)) {
+        const full = selected && src === review.expected && review.active.every(Boolean)
+          ? candidate : compileChanges(original, option.changes, review.scope, review.protection).parsed;
+        optionTracks.set(option, trackChanges(base, full));
+      }
+      tracks.textContent = optionTracks.get(option);
+      const summary = optionSummary(option);
+      card.append(title, summary || option.changes.length + "件の変更", tracks);
+      card.onclick = () => {
+        if (selected) return;
+        menu.selectedIndex = i;
+        menu.onchange();
+        dialog.querySelector('.ideas button[aria-pressed="true"]')?.focus();
+      };
+      list.append(card);
+    });
+    list.append(menu);
+    $("aiContent").prepend(list);
   }
   if (review.changes.some((c) => c.group))
     heading.append("同じグループは依存するため一括で切り替えます。");

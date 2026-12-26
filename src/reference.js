@@ -265,13 +265,13 @@ function referencePanel(expanded = true) {
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで区間選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
-<button id="listen" title="再生" aria-label="再生" disabled></button><button id="stopRef" title="停止" aria-label="停止"></button><button id="refLoop" title="区間リピート" aria-label="区間リピート" aria-pressed="false"></button><button id="monoRef" title="モノラル" aria-pressed="false">Mono</button>
+<button id="listen" title="再生" aria-label="再生" disabled></button><button id="stopRef" title="停止" aria-label="停止"></button><button id="refLoop" title="区間リピート" aria-label="区間リピート" aria-pressed="false"></button><button id="monoRef" title="モノラル" aria-pressed="false">モノラル</button>
 <div class="refLevel"><button id="refMute" aria-label="ミュート" title="ミュート" aria-pressed="false"></button><input type="range" min="0" max="100" id="refVolume" aria-label="試聴音量"><output id="refLevel"></output></div></div>
 </div>
 <div id="refShelf"></div><div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">全区間</button><button id="analyze">再解析</button><button id="abortAnalysis" hidden>中止</button></div>
 <div id="metrics" aria-live="polite"></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
-<div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">Tap</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">テンポを適用</button></div>
+<div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">テンポを適用</button></div>
 <div class="refLine"><button id="refGuess">コード推定</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">進行を追加</button></div>
 <div id="guessInfo"></div><details id="refBand"><summary>推定コードを楽器で鳴らす</summary>
 <div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
@@ -284,7 +284,7 @@ function referencePanel(expanded = true) {
 <div class="refLine refSave"><input id="impression" placeholder="区間メモ" aria-label="区間メモ"><button id="saveRef">区間を保存</button></div>
  <details id="midiSource"><summary>参考 MIDI からトラックと範囲を選択</summary>
 <input id="refMidi" type="file" accept=".mid,.midi"><select id="refMidiTrack"></select>
-<p>開始 tick <input type="number" min="0" id="refMidiStart"> 終了 tick（含まない）<input type="number" min="1" id="refMidiEnd"></p>
+<p>開始（四分音符＝960目盛） <input type="number" min="0" id="refMidiStart"> 終了（含まない）<input type="number" min="1" id="refMidiEnd"></p>
 <label><input id="refMidiSeconds" type="checkbox">元の演奏時間を維持</label>
 <p><button id="listenMidi">選択範囲を試聴</button><button id="stopMidi">停止</button><button id="copyMidi">選択クリップのカーソル位置に追加</button></p>
 <output id="midiRangeInfo"></output></details>
@@ -2168,7 +2168,7 @@ function midiReference(run, stopSample, monitor) {
         notes.length +
         " 音 ／ " +
         (tm.seconds(hi) - tm.seconds(lo)).toFixed(2) +
-        " 秒 ／ 960 tick = 四分音符";
+        " 秒 ／ 960目盛 = 四分音符";
     } catch (e) {
       info.textContent = e.message;
     }

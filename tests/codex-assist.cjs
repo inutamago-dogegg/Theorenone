@@ -1,0 +1,152 @@
+const {chromium} = require("playwright"), assert = require("node:assert/strict");
+const url = "http://127.0.0.1:17846";
+(async()=>{
+  const b = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    const page = await b.newPage({viewport:{width:980,height:850}});
+    page.setDefaultTimeout(30000);
+    await page.goto(url);
+    assert.equal(await page.evaluate(()=>codexPost("test").catch(()=>"")), "fake",
+      "Start the headless application with THEORENONE_TEST_CODEX=1");
+    for (const headers of [{Origin:url},{"X-Theorenone":"1"},{"X-Theorenone":"1",Origin:"https://invalid.example"}])
+      assert.equal((await page.request.post(url+"/codex/ask",{headers})).status(),403);
+    const click = id=>page.click("#"+id);
+    await click("control");
+    await page.selectOption("#engine",{index:1});
+    assert.equal(await page.inputValue("#provider"),"codex");
+    await page.selectOption("#provider","local");
+    await page.reload();
+    assert.equal(await page.inputValue("#provider"),"local");
+    await page.selectOption("#provider","codex");
+    async function visibleInRail(...state) {
+      const clipped = await page.evaluate(selectors => {
+        const rail = document.querySelector("#aiRail");
+        const rect = rail.getBoundingClientRect();
+        const left = rect.left + rail.clientLeft, top = rect.top + rail.clientTop;
+        if (rail.scrollTop || rail.scrollLeft) return ["rail scrolled"];
+        return selectors.filter(selector => {
+          const box = rail.querySelector(selector).getBoundingClientRect();
+          return !box.width || !box.height || box.left < left || box.top < top ||
+            box.right > left + rail.clientWidth || box.bottom > top + rail.clientHeight;
+        });
+      }, ["#engine","#provider","#codexInfo","#requestTrack","#prompt","#execute",...state]);
+      assert.deepEqual(clipped,[]);
+    }
+    await visibleInRail();
+    const fits = async () => assert(await page.locator("#aiRail").evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await page.textContent("#execute"),"Codexに頼む");
+    assert.equal(await page.textContent("#codexInfo"),"依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。");
+    assert(await page.locator("#codexInfo").evaluate(el =>
+      el.getBoundingClientRect().top >= document.getElementById("provider").getBoundingClientRect().bottom &&
+      getComputedStyle(el).letterSpacing === "normal"));
+    await fits();
+    const requests=[];
+    page.on("request",r=>{if (r.url()===url+"/codex/ask" && r.postData()!=="busy") requests.push(JSON.parse(r.postData().split("\n").at(-1)));});
+    async function start(text) {
+      await page.fill("#prompt",text);
+      if (text === "two") await visibleInRail();
+      await page.press("#prompt","Control+Enter");
+    }
+    const done = ()=>page.waitForFunction(()=>!codexJob);
+    const reviewReady = async()=>{
+      await done();
+      assert(await page.evaluate(()=>!!review),await page.textContent("#answer"));
+    };
+    await start("two"); await reviewReady();
+    assert.deepEqual(await page.evaluate(()=>[review.options.length,parse(original).tracks[0].gain,tr.gain]),[2,80,60]);
+    const cards = page.locator(".ideas button");
+    const selected = page.locator('.ideas button[aria-pressed="true"]');
+    const fields = "#engine,#provider,#codexInfo,#prompt,.examples,#execute";
+    async function checkIdeas() {
+      assert.equal(await cards.count(),2);
+      assert.equal(await page.textContent("#aiContent > :first-child > span"),"two");
+      assert.equal(await page.isVisible("#variant"),false);
+      assert.equal(await page.locator(fields).evaluateAll(els=>els.every(el=>!el.getClientRects().length)),true);
+      assert(await page.isVisible("#changes"));
+      assert.match(await cards.first().innerText(),/音量60.*伴奏の音量を60にします.*変更　Track_01/s);
+      assert.doesNotMatch(await page.innerText("#changes"),/伴奏の音量/);
+      const [a,b] = await cards.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()));
+      assert(a.bottom <= b.top || a.right <= b.left);
+      await fits();
+    }
+    await checkIdeas();
+    assert.match(await selected.innerText(),/音量60/);
+    await cards.last().click();
+    assert.equal(await page.evaluate(()=>tr.gain),50);
+    await cards.first().press("Enter");
+    assert.equal(await page.evaluate(()=>tr.gain),60);
+    await page.selectOption("#variant",{index:1},{force:true});
+    await page.reload();
+    await page.waitForFunction(()=>review?.choice===1);
+    await checkIdeas();
+    assert.match(await selected.innerText(),/音量50/);
+    await click("accept"); assert.equal(await page.evaluate(()=>tr.gain),50);
+    assert(await page.isVisible("#prompt"));
+    assert.equal(await page.textContent("#execute"),"Codexに頼む");
+    await click("undo");
+    assert.equal(await page.evaluate(()=>tr.gain),80);
+    await start("記号 & echo INJECTED > marker ; $(exit 1) | %PATH%");
+    await reviewReady(); await click("cancel");
+    await start("wait shift");
+    assert(await page.isDisabled("#execute"));
+    assert.equal(await page.textContent("#execute"),"依頼中…");
+    await page.evaluate(()=>update("key D\n"+src));
+    await reviewReady();
+    assert.deepEqual(await page.evaluate(()=>[src.startsWith("key D"),tr.gain]),[true,60]);
+    await click("cancel");
+    await start("wait conflict");
+    await page.evaluate(()=>update(src.replace("mix 80","mix 75")));
+    await done();
+    assert.equal(await page.evaluate(()=>tr.gain),75);
+    await click("retryCodex"); await reviewReady(); await click("cancel");
+    await page.evaluate(()=>{editScope={track:tr.name,field:"gain"};controlPanel()});
+    for (const test of ["outside","repair","protected","broken"]) {
+      if (test==="protected") await page.evaluate(()=>{editScope=null;protection={name:tr.name};controlPanel()});
+      const n=requests.length;
+      await start(test); await done();
+      assert.equal(requests.length-n,2,test);
+      assert.ok(requests.at(-1).correction);
+      if (test==="repair") { await reviewReady(); await click("cancel"); }
+      else {
+        assert.equal(await page.evaluate(()=>original),null);
+        assert.match(await page.textContent("#answer"),/読み取れ/);
+        assert.equal(await page.inputValue("#prompt"),test);
+      }
+    }
+    await page.evaluate(()=>{protection=null;controlPanel()});
+    for (const [test,pattern] of [["login",/ログイン/],["limit",/利用上限/],["network",/通信/],["timeout",/時間内/],["cancel",/やめました/]]) {
+      await start(test==="cancel"?"timeout":test);
+      if (test==="cancel") {
+        await page.waitForTimeout(250);
+        assert.match(await page.textContent("#codexState span"),/\d+秒/);
+        await visibleInRail("#codexState span","#stopCodex");
+        assert.equal(await page.evaluate(()=>codexPost("ask","busy").catch(e=>e.message)),"busy");
+        await click("stopCodex");
+      }
+      await done();
+      assert.match(await page.textContent("#answer"),pattern);
+      await visibleInRail("#answer");
+      assert.equal(await page.inputValue("#prompt"),test==="cancel"?"timeout":test);
+    }
+    const prior=await page.evaluate(()=>[src,draftKey]);
+    await start("wait switch");
+    await page.evaluate(()=>setSong(blank,"other"));
+    await done();
+    assert.deepEqual(await page.evaluate(()=>[tr.gain,original,codexReply()]),[80,null,null]);
+    await page.evaluate(([text,key])=>setSong(text,"first",null,null,key),prior);
+    await click("openCodex"); await reviewReady();
+    assert.equal(await page.evaluate(()=>tr.gain),60);
+    await click("cancel");
+    assert(await page.isVisible("#provider"));
+    await page.evaluate(()=>{
+      update(blank+"\n"+trackText("Melody"));
+      const line=model.tracks[0].mix, before=model.lines[line];
+      operate({method:"propose",base:revision,namedProposal:true,name:"静かに",
+        changes:[{line:line+1,before:[before],after:[before.replace("80","55")],purpose:"音量を下げる"}]});
+    });
+    assert.equal(await cards.count(),1);
+    assert.match(await selected.innerText(),/静かに.*音量を下げる.*変更　Track_01.*そのまま　Melody/s);
+    await fits();
+    console.log("codex-assist OK");
+  } finally { await b.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1});

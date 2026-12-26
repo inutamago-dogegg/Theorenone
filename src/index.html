@@ -1897,6 +1897,22 @@
       body:not(.withDock) #aiRail #requestTrack { grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); margin:2px 0; }
       body:not(.withDock) #aiRail .requestLine { margin:3px 0; padding-top:0; }
       body:not(.withDock) #aiRail .examples { display:none; }
+      body:not(.withDock) #aiContent > div:not([hidden]):has(#modelSettings:not([hidden]) #codexInfo:not([hidden])) {
+        grid-area:1 / 1 / 2 / -1;
+        display:grid;
+        grid-template-columns:1fr 1fr 1fr 50%;
+        gap:2px 6px;
+        align-items:start;
+
+        #modelSettings { display:contents; }
+        > small { align-self:center; }
+        #codexInfo { grid-area:2 / 1 / 3 / 4; margin:0; line-height:1.4; }
+        #requestTrack { grid-area:1 / 4; margin:0; }
+        .requestLine { grid-area:2 / 4 / 4 / 5; margin:0; }
+        #answer, #codexState { grid-column:1 / 4; margin:0; line-height:1.3; }
+        #codexState:empty { display:none; }
+        .examples { display:block; grid-column:1 / -1; order:1; }
+      }
       body:not(.withDock) #aiRail.reviewWide { position:fixed; inset:var(--dockTop) 0 30px; z-index:24; }
     }
     #aiRail .proposalHeader button { margin:2px 1px; }
@@ -2046,6 +2062,15 @@
     #aiRail #answer {line-height:1.6;}
     #aiRail #scopeOptions > summary {font-weight:600;}
     #aiRail #modelSettings {clear:both;}
+    #aiRail #codexInfo:not([hidden]) {display:block; margin:5px 0; letter-spacing:normal; font-weight:400; line-height:1.5;}
+    #aiRail #execute:disabled {opacity:.55; cursor:wait;}
+    #aiRail .ideas {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:5px; margin-bottom:8px; letter-spacing:normal;}
+    #aiRail .ideas button {display:grid; gap:2px; white-space:normal; text-align:left; overflow-wrap:anywhere; padding:6px; font-weight:400;}
+    #aiRail .ideas button[aria-pressed=true] {border-color:var(--accent); box-shadow:inset 3px 0 var(--accent);}
+    #aiRail .ideas strong {color:var(--accent); font-size:14px; line-height:1.4;}
+    #aiRail .ideas > span {grid-column:1/-1;}
+    #aiRail .ideas span {white-space:pre-wrap;}
+    #comparison #accept {min-width:0; overflow:hidden; text-overflow:ellipsis;}
     #aiRail #aiOptions select {flex:1;min-width:95px;}
     #aiRail #explain {border-color:transparent;background:transparent;color:var(--accent);}
     #transport #play.on {background:#f9cd86;}
@@ -2327,6 +2352,7 @@
   <script src="/reference.js"></script>
   <script src="/recovery.js"></script>
   <script src="/project.js"></script>
+  <script src="/codex.js"></script>
   <script src="/assistant.js"></script>
   <script src="/review.js"></script>
   <script src="/control.js"></script>
