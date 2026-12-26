@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs')
 ;(async()=>{
  const b=await chromium.launch({channel:'msedge',args:['--mute-audio']})
  try{
  const p=await b.newPage()
  p.setDefaultTimeout(20000)
- await p.goto('http://127.0.0.1:17846')
+ await p.goto(require("./app.cjs").url)
  await p.click('#render')
  for(const rate of [48000,88200,96000,44100]){
    await p.selectOption('#exportRate',String(rate))

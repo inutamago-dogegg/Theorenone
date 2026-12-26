@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),path=require("node:path"),assert=require("node:assert/strict")
 ;(async()=>{
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
 p.setDefaultTimeout(20000)
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 await p.click("#sound")
 await p.click('[data-sound="4"]')
 
@@ -17,7 +18,7 @@ await p.selectOption("#controlPick","0")
 await p.click("#ctlDelete")
 assert.deepEqual(await p.evaluate(()=>model.plan.controls),[])
 await p.keyboard.press("Escape")
-await p.setInputFiles("#file",path.join(process.env.LOCALAPPDATA,"Theorenone","validation","Op126-timing.mid"))
+await p.setInputFiles("#file",path.join(process.env.THEORENONE_FIXTURES,"Op126-timing.mid"))
 await p.waitForFunction(()=>model.plan.notes.length===2076)
 const result=await p.evaluate(async()=>{
 const plan=model.plan

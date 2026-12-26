@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),fs=require("node:fs"),assert=require("node:assert/strict")
 ;(async()=>{
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
 p.setDefaultTimeout(12000)
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 const spec=fs.readFileSync("Theorenone-Implementation-Kit/Language-Spec.md","utf8")
 const def=spec.match(/chords harmony \{ Cm \| Ab \| Eb \| Bb \| \}/)[0]
 const before=await p.evaluate(def=>{

@@ -1,14 +1,15 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium }=require('playwright')
 const path=require('node:path')
 const assert=require('node:assert/strict')
-const dir=path.join(process.env.LOCALAPPDATA,'Theorenone','validation')
+const dir=path.join(process.env.THEORENONE_FIXTURES)
 ;(async()=>{
  let browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
  try{
  let p=await browser.newPage()
  p.setDefaultTimeout(90000)
  p.on('pageerror',e=>console.error(e.message))
- await p.goto('http://127.0.0.1:17846')
+ await p.goto(require("./app.cjs").url)
  let set=async(id,name)=>p.setInputFiles('#'+id,path.join(dir,name))
  let save=async(id,name)=>{
  let [dl]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)])

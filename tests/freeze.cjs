@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
 p.setDefaultTimeout(10000)
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 const result=await p.evaluate(async()=>{
 const state="1".repeat(32)
 const originalScore=blank.replace("bars 4","bars 4\n    C4").replace("mix 80","vst mock.vst3 "+state+" -\n  mix 80")

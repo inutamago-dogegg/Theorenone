@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
   path = require("node:path");
@@ -10,13 +11,11 @@ const { chromium } = require("playwright"),
     const p = await b.newPage();
     p.setDefaultTimeout(30000);
     p.on("pageerror", (err) => console.log(err.message));
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     await p.setInputFiles(
       "#file",
       path.join(
-        process.env.LOCALAPPDATA,
-        "Theorenone",
-        "validation",
+        process.env.THEORENONE_FIXTURES,
         "roundtrip.theo",
       ),
     );
@@ -29,9 +28,7 @@ const { chromium } = require("playwright"),
     await p.setInputFiles(
       "#refFile",
       path.join(
-        process.env.LOCALAPPDATA,
-        "Theorenone",
-        "validation",
+        process.env.THEORENONE_FIXTURES,
         "Chopin-Op55-2.ogg",
       ),
     );

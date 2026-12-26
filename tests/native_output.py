@@ -37,7 +37,7 @@ class Source(io.BytesIO):
         done.wait(30)
 
 
-root=Path(os.environ["LOCALAPPDATA"])/"Theorenone"/"validation"
+root=Path(os.environ["THEORENONE_FIXTURES"])
 done=threading.Event()
 driver=Memory()
 config=dict(rate=44100,block=512,exclusive=True,device=native.devices(driver)[0],mode="wave")

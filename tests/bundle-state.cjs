@@ -1,6 +1,7 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
-const root="http://127.0.0.1:17846"
+const root=require("./app.cjs").url
 for(const path of ["/voice-state","/voice-state/invalid","/sf2/invalid"]){
 assert.equal((await fetch(root+path)).status,403)
 assert.equal((await fetch(root+path,{method:"POST"})).status,403)

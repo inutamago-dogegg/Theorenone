@@ -3,9 +3,11 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {z} from 'zod'
 const token=process.env.THEORENONE_SESSION
+const port=Number(process.env.THEORENONE_PORT ?? 17846)
+if(!Number.isInteger(port)||port<1||port>65535)throw Error("Invalid THEORENONE_PORT")
 async function call(data){
  if(!token)throw Error('THEORENONE_SESSION を設定してください')
- const r=await fetch('http://127.0.0.1:17846/control/run',{method:'POST',headers:{'X-Theorenone':'1'},body:JSON.stringify({token,data})})
+ const r=await fetch('http://127.0.0.1:'+port+'/control/run',{method:'POST',headers:{'X-Theorenone':'1'},body:JSON.stringify({token,data})})
  if(!r.ok)throw Error(await r.text())
  let result=await r.json()
  if(result.error)throw Error(result.error)

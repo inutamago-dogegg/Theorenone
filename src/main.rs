@@ -753,35 +753,22 @@ fn html() -> &'static [u8] {
     });
     PAGE.as_bytes()
 }
+mod startup;
 mod vst_bus;
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--vst-bus") {
         return vst_bus::worker();
     }
-    let host = "127.0.0.1:17846";
     let headless = std::env::args().any(|s| s == "--headless");
-    if !headless && desktop::activate() {
-        return;
-    }
-    let server = match Server::http(host) {
-        Ok(server) => server,
-        Err(e) => {
-            let text = format!(
-                "ローカルの音響エンジンを起動できません。ポート17846を確認してください。\n{e}"
-            );
-            if headless {
-                eprintln!("{text}");
-            } else if !desktop::activate() {
-                desktop::alert(&text);
-            }
-            std::process::exit(1)
-        }
-    };
+    let Some((server, address)) = startup::open(headless) else { return };
+    let host = address.as_str();
     if headless {
+        startup::watch_parent();
         serve(server, host);
         return;
     }
-    std::thread::spawn(move || serve(server, host));
+    let server_host = address.clone();
+    std::thread::spawn(move || serve(server, &server_host));
     let result = desktop::run(host);
     codex::shutdown();
     if let Err(error) = result {
@@ -796,14 +783,14 @@ fn main() {
         std::process::exit(1);
     }
 }
-fn serve(server: Server, host: &'static str) {
+fn serve(server: Server, host: &str) {
     let server = std::sync::Arc::new(server);
     std::thread::scope(|scope| {
         for _ in 0..4 {
             let server = server.clone();
             scope.spawn(move || {
                 for mut req in server.incoming_requests() {
-                    if req.headers().iter().any(|h| {
+                    if !req.headers().iter().any(|h| h.field.equiv("Host")) || req.headers().iter().any(|h| {
                         (h.field.equiv("Host") && h.value.as_str() != host)
                             || (h.field.equiv("Origin")
                                 && h.value.as_str() != format!("http://{host}"))
@@ -824,8 +811,11 @@ fn serve(server: Server, host: &'static str) {
                         let _ = req.respond(Response::empty(403));
                         continue;
                     }
+                    if path == "/health" {
+                        let _ = req.respond(startup::health());
+                        continue;
+                    }
                     let (mime, body) = match path.as_str() {
-                        "/health" => ("text/plain", b"Theorenone".to_vec()),
                         "/" => ("text/html; charset=utf-8", html().to_vec()),
                         "/tick.wav" => ("audio/wav", include_bytes!("tick.wav").to_vec()),
                         "/analysis.js" => {

@@ -1,3 +1,4 @@
+if (require("../app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),path=require('node:path'),fs=require("node:fs"),assert=require('node:assert/strict')
 ;(async()=>{
  const b=await chromium.launch({channel:'msedge',args:['--mute-audio']})
@@ -5,8 +6,8 @@ const {chromium}=require('playwright'),path=require('node:path'),fs=require("nod
  const p=await b.newPage()
  p.setDefaultTimeout(240000)
  const dir=process.argv[2]
- await p.goto("http://127.0.0.1:17846")
- await p.setInputFiles("#file",path.join(process.env.LOCALAPPDATA,"Theorenone","validation","layers.theo"))
+ await p.goto(require("../app.cjs").url)
+ await p.setInputFiles("#file",path.join(process.env.THEORENONE_FIXTURES,"layers.theo"))
  await p.waitForFunction(()=>model.tracks.length===16)
  await p.click('#render')
  await p.selectOption('#exportRate','48000')

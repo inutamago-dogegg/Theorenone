@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),assert=require('node:assert/strict')
 ;(async()=>{
 let browser=await chromium.launch({channel:'msedge'})
@@ -5,13 +6,13 @@ try{
 let p=await browser.newPage()
 p.setDefaultTimeout(20000)
 p.on('pageerror',e=>console.error(e))
-await p.goto('http://127.0.0.1:17846')
+await p.goto(require("./app.cjs").url)
 let click=id=>p.click('#'+id)
 await click('control');await p.click('#external summary');await click('bridge')
 let token=await p.textContent('#token')
 await p.keyboard.press('Escape')
 const run=async data=>{
- let res=await fetch('http://127.0.0.1:17846/control/run',{method:'POST',headers:{'X-Theorenone':'1'},body:JSON.stringify({token,data})})
+ let res=await fetch(require("./app.cjs").url + "/control/run",{method:'POST',headers:{'X-Theorenone':'1'},body:JSON.stringify({token,data})})
  if(!res.ok)throw Error(await res.text())
  return res.json()
 }
@@ -50,7 +51,7 @@ const {Client}=await import("@modelcontextprotocol/sdk/client/index.js")
 const {StdioClientTransport}=await import("@modelcontextprotocol/sdk/client/stdio.js")
 const client=new Client({name:"Theorenone-tests",version:"1"})
 try{
- await client.connect(new StdioClientTransport({command:process.execPath,args:["tools/control.mjs","--mcp"],env:{THEORENONE_SESSION:token}}))
+ await client.connect(new StdioClientTransport({command:process.execPath,args:["tools/control.mjs","--mcp"],env:{THEORENONE_SESSION:token,THEORENONE_PORT:process.env.THEORENONE_PORT}}))
  const tools=(await client.listTools()).tools.map(t=>t.name)
  assert(!tools.includes('theorenone_approve'))
  const inspect=await client.callTool({name:"theorenone_inspect",arguments:{}})
