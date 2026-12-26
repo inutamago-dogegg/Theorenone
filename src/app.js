@@ -18,6 +18,7 @@ let past = [],
   showA = false,
   historyA,
   zoom = 80,
+  rowHeight = Math.max(1,Math.min(36,parseInt(localStorage.rowHeight)||20)),
   tick = 0,
   loop = false;
 const colors = ["#ce3219", "#154dc7", "#a41c77", "#00754e"];
@@ -970,14 +971,19 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     }
     if (live) {
       const { pending, key } = live;
-      if (liveKeys.get(key) !== pending) return;
+      if (liveKeys.get(key) !== pending) {
+        // A short tap can finish before the preview buffer arrives.
+        if (pending.tap) {
+          node.connect(outputNode());
+          node.start(0,0,0.14);
+        }
+        return;
+      }
       pending.node = node;
       pending.level = ctx.createGain();
       node.connect(pending.level);
       pending.level.connect(outputNode());
-      node.onended = () => {
-        if (liveKeys.get(key) === pending) liveKeys.delete(key);
-      };
+      // Keep the release callback until key-up even if the sample ends first.
     } else node.connect(outputNode());
     node.start();
   } catch (e) {
@@ -1175,7 +1181,7 @@ function compareNotes(unit) {
     const ghost = document.createElement("div");
     ghost.className = "priorNote";
     ghost.style.left = 54 + n.start*unit + "px";
-    ghost.style.top = 25 + (127-n.pitch)*20 + "px";
+    ghost.style.top = 25 + (127-n.pitch) * rowHeight + "px";
     ghost.style.width = Math.max(4,n.len*unit) + "px";
     ghost.textContent = (showA ? "+ " : "− ") + label(n.pitch);
     ghosts.append(ghost);
@@ -1879,6 +1885,21 @@ click("setTempo", () => {
   showPoints();
 });
 
+function zoomRows(direction, y) {
+  const roll=$("roll");
+  if(cancelNoteDrag) return;
+  const step=rowHeight<6 || (rowHeight===6 && direction<0) ? 1 : 2;
+  const next=clamp(rowHeight+direction*step,1,36);
+  const offset=y ?? (roll.clientHeight-25)/2;
+  const top=(roll.scrollTop+offset)*next/rowHeight-offset;
+  if(next===rowHeight) return;
+  localStorage.rowHeight=rowHeight=next;
+  draw();
+  roll.scrollTop=top;
+  paintParts();
+}
+click("rowMinus",()=>zoomRows(-1));
+click("rowPlus",()=>zoomRows(1));
 click("minus", () => {
   zoom = Math.max(12, zoom * 0.75);
   draw();
@@ -1944,7 +1965,7 @@ function syncParts() {
       for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
     }
     if (opening && !c.notes.length && center != null)
-      roll.scrollTop = 35 + (127-center)*20 - roll.clientHeight/2;
+      roll.scrollTop = 25 + (127.5-center) * rowHeight - roll.clientHeight/2;
   }
   paintParts();
 }
@@ -1956,7 +1977,7 @@ function paintParts() {
   const left = roll.scrollLeft, right = left + roll.clientWidth - 54;
   const top = roll.scrollTop, bottom = top + roll.clientHeight - 25;
   let count = 0;
-  for (let i = Math.floor(top/20); i*20 < bottom; i++) {
+  for (let i = Math.floor(top / rowHeight); i * rowHeight < bottom; i++) {
     const row = partRows.get(127-i);
     if (!row) continue;
     let lo = 0, hi = row.length;
@@ -1973,7 +1994,7 @@ function paintParts() {
       if (end <= left) continue;
       const bar = layer.children[count++] ?? layer.appendChild(document.createElement("i"));
       bar.style.left = 54 + x + "px";
-      bar.style.top = 29 + i*20 + "px";
+      bar.style.top = 25 + Math.floor(rowHeight/5) + i * rowHeight + "px";
       bar.style.width = Math.max(2,end-x) + "px";
       bar.title = trackLabel(model.tracks[n.track]);
       bar.style.setProperty("--part", trackPaint(n.track));
@@ -2000,7 +2021,9 @@ function piano(ruler) {
     g.style.setProperty("--" + k, k === "color" ? v : v + "px");
   g.classList.toggle("roleColor", ti < 2 && !tr.meta?.color);
   const isDrums = drumTrack(tr);
-  let signature = [c.bars, model.bar, unit, p.bar, isDrums].join("/");
+  g.style.setProperty("--row",rowHeight+"px");
+  g.classList.toggle("compact",rowHeight<14);
+  let signature = [rowHeight,c.bars, model.bar, unit, p.bar, isDrums].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
     g.innerHTML =
@@ -2011,7 +2034,7 @@ function piano(ruler) {
           '<div class="pitch ' +
           (label(127 - i).includes("#") ? "black" : "") +
           '"><div class="key">' +
-          ((isDrums && Object.keys(drumKeys).find(k => drumKeys[k] === 127-i)) || label(127 - i)) +
+          (rowHeight<14 && (127-i)%12 ? "" : (isDrums && Object.keys(drumKeys).find(k => drumKeys[k] === 127-i)) || label(127 - i)) +
           "</div></div>",
       ).join("") +
       '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
@@ -2026,7 +2049,7 @@ function piano(ruler) {
         '" style="left:' +
         (54 + n.start * unit) +
         "px;top:" +
-        (25 + (127 - n.pitch) * 20) +
+        (25 + (127 - n.pitch) * rowHeight) +
         "px;width:" +
         Math.max(4, n.len * unit) +
         'px">' +
@@ -2043,7 +2066,7 @@ function piano(ruler) {
     let r = g.getBoundingClientRect(),
       x = e.clientX - r.left - 54,
       y = e.clientY - r.top - 25;
-    let pitch = clamp(127 - Math.floor(y / 20), 0, 127),
+    let pitch = clamp(127 - Math.floor(y / rowHeight), 0, 127),
       s = step(),
       max = c.bars * model.bar;
     if (e.target.closest(".ruler"))
@@ -2052,8 +2075,17 @@ function piano(ruler) {
           Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
       );
     if (e.target.closest(".key")) return preview(pitch,96,null,0,chosenVoice());
+    if (y<0 || y>=128*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");
+    // Give thin notes a larger grab area without covering neighbouring notes.
+    if(!el && rowHeight<6 && x>=0 && e.button===0) {
+      for(let dy=1;dy<=Math.floor((7-rowHeight)/2) && !el;dy++)
+        for(const offset of [-dy,dy]) {
+          el=g.ownerDocument.elementFromPoint(e.clientX,e.clientY+offset)?.closest("#noteLayer .note");
+          if(el) break;
+        }
+    }
     if (!el) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
       let n = { start: Math.floor(x / unit / s) * s, pitch, len: inputLength(), vel: 96 };
@@ -2086,7 +2118,7 @@ function piano(ruler) {
     inspect();
     if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
     const beforeDrag = src;
-    let resize = e.target.tagName === "I",
+    let resize = e.target === el.querySelector("i"),
       next = { ...n };
     el.setPointerCapture(e.pointerId);
     el.onpointermove = (ev) => {
@@ -2095,14 +2127,14 @@ function piano(ruler) {
       else {
         next.start = clamp(n.start + delta, 0, max - s);
         next.pitch = clamp(
-          n.pitch - Math.round((ev.clientY - e.clientY) / 20),
+          n.pitch - Math.round((ev.clientY - e.clientY) / rowHeight),
           0,
           127,
         );
       }
       el.style.left = 54 + next.start * unit + "px";
       el.style.width = Math.max(4, next.len * unit) + "px";
-      el.style.top = 25 + (127 - next.pitch) * 20 + "px";
+      el.style.top = 25 + (127 - next.pitch) * rowHeight + "px";
     };
     const release = () => {
       el.onpointermove = el.onpointerup = el.onpointercancel = el.onlostpointercapture = null;
@@ -2144,6 +2176,7 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return cancelNoteDrag();
   }
+  if (!e.defaultPrevented && $("listening").typePlay?.(e)) return;
   if (e.isComposing || e.defaultPrevented || e.target.isContentEditable) return;
   if (e.ctrlKey && e.code === "KeyS" && !e.altKey) {
     const saveAction = shortcutTarget(e);
@@ -2158,6 +2191,7 @@ document.onkeydown = (e) => {
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
   )
     return;
+  if (e.target.closest?.("button,[role=tab]") && ["Space","Enter"].includes(e.code)) return;
   if (e.key === "Backspace" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
       $("listening").backstep?.()) {
     e.preventDefault();
@@ -2193,6 +2227,10 @@ for (let id of ["roll", "timeline"])
     "wheel",
     (e) => {
       followUntil = performance.now() + 4500;
+      if (id === "roll" && (e.ctrlKey || e.altKey)) {
+        e.preventDefault();
+        zoomRows(e.deltaY<0 ? 1 : -1,Math.max(0,e.clientY-$("roll").getBoundingClientRect().top-25));
+      }
       if (id === "timeline" && e.ctrlKey) {
         e.preventDefault();
         let old = barWidth;
@@ -2213,7 +2251,7 @@ click("locate", () => {
   );
 });
 draw();
-if (!partRows.size || c.notes.length) $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
+if (!partRows.size || c.notes.length) $("roll").scrollTop = 25 + 67 * rowHeight - $("roll").clientHeight / 2;
 clock();
 referencePanel(false);
 setupListening();

@@ -1,0 +1,80 @@
+if (require("./app.cjs").standalone(module)) return;
+const {chromium}=require("playwright"), assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"msedge",headless:true,
+    args:["--mute-audio","--disable-background-networking","--disable-extensions","--no-first-run"]});
+  try {
+    const page=await browser.newPage({viewport:{width:1366,height:800}});
+    page.setDefaultTimeout(4000);
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(require("./app.cjs").url);
+    const key=page.keyboard;
+    const notes=()=>page.evaluate(()=>c.notes.map(n=>[n.start,n.pitch]));
+    for(const width of [1366,980]) {
+      await page.setViewportSize({width,height:800});
+      const sizes=await page.evaluate(()=>{
+        const keys=[...$("soundPads").children], r=i=>keys[i].getBoundingClientRect();
+        return [keys.length,r(0).width,r(15).width,$("roll").clientHeight,
+          ...[1,2,4,5,6,8,9,11,12,13].map((n,i)=>Math.abs(r(n).left-r(i+15).left-r(i+15).width/2))];
+      });
+      console.log(width,sizes.slice(0,4));
+      assert(sizes[0]===25 && sizes[1]>=22 && sizes[2]>=14 && sizes.slice(4).every(x=>x<1));
+      await page.screenshot({path:"docs/images/play-and-extend/keys-"+width+".png"});
+    }
+    await page.focus("#rest");
+    await key.press("Space");
+    await key.press("Enter");
+    assert(await page.evaluate(()=>!playing && parseFloat($("stepHead").style.left)===54+2*zoom));
+    await key.press("Backspace");
+    await key.press("Backspace");
+    await key.down("a");
+    await key.down("a");
+    await key.down("w");
+    await key.up("a");
+    await key.up("w");
+    assert.deepEqual(await notes(),[[0,60],[0,61]]);
+    await page.evaluate(()=>{
+      for(const type of ["keydown","keyup"]) document.activeElement.dispatchEvent(
+        new KeyboardEvent(type,{code:"KeyD",key:"Process",isComposing:true,bubbles:true}));
+    });
+    assert.deepEqual((await notes()).at(-1),[960,64]);
+    await page.focus("#prompt");
+    await key.press("s");
+    assert.equal((await notes()).length,3);
+    await page.focus("#rest");
+    await key.press("z");
+    await key.down("a");
+    await key.press("x");
+    await key.up("a");
+    assert.equal((await notes()).at(-1)[1],48);
+    assert(await page.evaluate(()=>!liveKeys.size));
+    await key.press("x");
+    await page.evaluate(()=>{update(src+"\n"+trackText("Low").replace("Keys","Bass"));select(1,0);});
+    assert.equal(await page.getAttribute("#soundPads button","data-pitch"),"36");
+    await page.evaluate(()=>select(0,0));
+    assert.equal(await page.getAttribute("#soundPads button","data-pitch"),"72");
+    await key.down("s");
+    await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
+    assert(await page.evaluate(()=>!liveKeys.size));
+    await key.up("s");
+    await key.down("d");
+    await page.click("#explore");
+    await page.waitForFunction(()=>!liveKeys.size);
+    await key.up("d");
+    await page.click("#closeTrial");
+    await page.evaluate(()=>select(1,0));
+    await page.selectOption("#voice","Drums");
+    await page.focus("#rest");
+    await key.press("s");
+    assert.equal((await notes())[0][1],38);
+    await page.click("#play");
+    await page.waitForFunction(()=>playing && tick>0);
+    await key.down("a");
+    await page.waitForTimeout(120);
+    await key.up("a");
+    await page.click("#stop");
+    assert(await page.evaluate(()=>c.notes.some(n=>n.pitch===36 && n.len>1 && n.len<960)));
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});
