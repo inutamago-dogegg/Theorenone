@@ -68,7 +68,7 @@ pub fn activate() -> bool {
         return false;
     }
     let mut answer = [0];
-    stream.write_all(b"1").is_ok() && stream.read_exact(&mut answer).is_ok() && answer == [b'1']
+    stream.write_all(b"1").is_ok() && stream.read_exact(&mut answer).is_ok() && answer == *b"1"
 }
 pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
     let events = EventLoopBuilder::<()>::with_user_event().build();
