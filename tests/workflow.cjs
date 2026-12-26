@@ -13,8 +13,8 @@ assert.equal(place().len,480);
 fields.noteLength.value="-1";
 assert.equal(place().len,960);
 for(const tagName of ["I","DIV"]){
- const el={style:{},setPointerCapture(){},hasPointerCapture:()=>false};
- Object.assign(ctx,{el,e:{target:{tagName},clientX:0,clientY:0},src:"song",selected:9,past:[],n:{start:0,len:960,pitch:60},max:3840,clamp:(v,l,h)=>Math.min(h,Math.max(l,v)),draw(){el.style={}},document:{}});
+ const el={querySelector:()=>tagName==="I"?ctx.e.target:null,style:{},setPointerCapture(){},hasPointerCapture:()=>false};
+ Object.assign(ctx,{rowHeight:20,el,e:{target:{tagName},clientX:0,clientY:0},src:"song",selected:9,past:[],n:{start:0,len:960,pitch:60},max:3840,clamp:(v,l,h)=>Math.min(h,Math.max(l,v)),draw(){el.style={}},document:{}});
  run("(()=>{"+slice(app,"const beforeDrag = src","\n  };\n}\nclick(\"commands\"")+"})();");
  el.onpointermove({clientX:240,clientY:20});
  assert.equal(tagName==="I"?el.style.width:el.style.left,tagName==="I"?"1200px":"294px");

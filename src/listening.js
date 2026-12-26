@@ -88,11 +88,11 @@ function setupListening() {
       low=Math.min(low,pitch,after);
       high=Math.max(high,pitch,after);
     }
-    if ((high-low+1)*rowHeight > roll.clientHeight-25) {
+    if ((pitchRow(low)-pitchRow(high)+1)*rowHeight > roll.clientHeight-25) {
       low=Math.min(n.pitch,other.pitch);
       high=Math.max(n.pitch,other.pitch);
     }
-    const top=25+(127-high)*rowHeight, bottom=25+rowHeight+(127-low)*rowHeight;
+    const top=25+pitchRow(high)*rowHeight, bottom=25+rowHeight+pitchRow(low)*rowHeight;
     const x=54+n.start*zoom/960;
     if(top<roll.scrollTop+25 || bottom>roll.scrollTop+roll.clientHeight)
       roll.scrollTop=(top+bottom-roll.clientHeight-25)/2;
@@ -308,7 +308,7 @@ function setupListening() {
     try {
       // Keep the current audio pass intact. The key already sounds via preview().
       if(!update(lines.join("\n"),true,true)) return false;
-      const roll=$("roll"), top=25+(127-n.pitch)*rowHeight;
+      const roll=$("roll"), top=25+pitchRow(n.pitch)*rowHeight;
       // Move only as far as needed so the other parts stay in view.
       if(top<roll.scrollTop+25) roll.scrollTop=top-25-rowHeight;
       else if(top+rowHeight>roll.scrollTop+roll.clientHeight) roll.scrollTop=top+2*rowHeight-roll.clientHeight;
@@ -358,7 +358,7 @@ function setupListening() {
     held.delete(code);
     if(![...held.values()].includes(pad)) pad.removeAttribute("aria-pressed");
     if(![...held.values()].some(p=>p.dataset.pitch===pad.dataset.pitch))
-      $("grid").querySelectorAll(".pitch")[127-pad.dataset.pitch]?.classList.remove("pressed");
+      $("grid").querySelectorAll(".pitch")[pitchRow(+pad.dataset.pitch)]?.classList.remove("pressed");
     const pending=liveKeys.get(code);
     if(tap && pending && !pending.node) pending.tap=true;
     releaseKey(code);
@@ -380,7 +380,7 @@ function setupListening() {
     if(!watching) watching=requestAnimationFrame(watch);
     held.set(code,pad);
     pad.setAttribute("aria-pressed","true");
-    $("grid").querySelectorAll(".pitch")[127-pitch]?.classList.add("pressed");
+    $("grid").querySelectorAll(".pitch")[pitchRow(pitch)]?.classList.add("pressed");
     liveKeys.set(code,pending);
     preview(pitch,96,{key:code,pending},0,chosenVoice());
     pending.release=box.playIn(pitch,96,false,code.startsWith("Key"));
@@ -419,7 +419,7 @@ function setupListening() {
     const voice=chosenVoice();
     drums=voices[voice]==="Drums" || (voice===tr.voice && drumTrack(tr));
     base=octaves.get(ti) ?? (voice===3 ? 36 : 60);
-    const layout=[song,ti,drums,base].join("/");
+    const layout=[song,ti,drums,base,!!externalKit()].join("/");
     if(pads.dataset.layout===layout) return;
     pads.dataset.layout=layout;
     pads.replaceChildren();
@@ -428,7 +428,7 @@ function setupListening() {
     higher.disabled=base===120;
     pads.classList.toggle("hits",drums);
     const whites=[0,2,4,5,7,9,11];
-    const entries=drums ? [["キック",36],["スネア",38],["ハット",42],["タム",45],["手拍子",39],["ライド",51]] :
+    const entries=drums ? drumPads.map(([name,pitch])=>[externalKit()?label(pitch):name,pitch]) :
       Array.from({length:25},(_,i)=>[["ド","レ","ミ","ファ","ソ","ラ","シ"][whites.indexOf(i%12)],base+i])
         .sort(([a],[b])=>Number(!a)-Number(!b));
     entries.forEach(([name,pitch],i)=>{
@@ -466,6 +466,7 @@ function setupListening() {
     });
   };
   function trialText(changed) {
+    const base=stepScore(), p=base.tracks[ti].places[pi];
     if (p.section || p.blockEnd != null || p.holds || !Number.isInteger(p.bar))
       throw Error("この配置形式はピアノロールで編集してください");
     if (tr.vst?.freeze && tr.vst.freeze !== "-") throw Error("フリーズを解除してから試してください");
@@ -473,7 +474,7 @@ function setupListening() {
     const value = n => [n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0].join(":");
     for (const [i,n] of changed) overrides.set(notes[i].localKey,value(n));
     const text = placeText({...p,overrides:[...overrides].map(([k,v])=>k+"="+v)},p.bar);
-    const lines = model.lines.slice();
+    const lines = base.lines.slice();
     if (p.implicit) lines.splice(p.row,0,"  "+text);
     else patch(lines,p.row,text);
     const source = lines.join("\n");
@@ -545,8 +546,8 @@ function setupListening() {
       $("noteLayer").children[i]?.classList.add("listenOriginal");
       const ghost=document.createElement("i");
       ghost.className="listenGhost";
-      Object.assign(ghost.style,{left:54+n.start*zoom/960+"px",top:25+(127-n.pitch)*rowHeight+"px",
-        width:Math.max(4,n.len*zoom/960)+"px",height:Math.max(1,(rowHeight-1)*(.22+.74*n.vel/127))+"px"});
+      Object.assign(ghost.style,{left:54+n.start*zoom/960+"px",top:25+pitchRow(n.pitch)*rowHeight+"px",
+        width:drumRows?step()*zoom/960:Math.max(4,n.len*zoom/960)+"px",height:Math.max(1,(rowHeight-1)*(.22+.74*n.vel/127))+"px"});
       $("noteLayer").append(ghost);
     }
   }
@@ -634,10 +635,11 @@ function setupListening() {
     discard();
     place=p; selection=nextSelection;
     if(original!==null) return show(false);
-    drum=voices[tr.voice]==="Drums" || model.patterns.some(x=>x.name===tr.apply && x.steps);
-    notes=(p.overrides?p.clip:localNotes(p,()=>{})).notes;
+    drum=drumTrack(tr);
+    const entry=gridClip===c ? p : stepScore().tracks[ti].places[pi];
+    notes=(entry.overrides?entry.clip:localNotes(entry,()=>{})).notes;
     const selectedItems=new Set(selectedNotes());
-    picked=notes.map((_,i)=>i).filter(i=>!selectedItems.size||selectedItems.has(c.notes[i]));
+    picked=notes.map((_,i)=>i).filter(i=>!selectedItems.size||selectedItems.has(gridNotes[i]));
     $("listenScope").textContent=trackLabel(tr)+(notes.length?"　"+(selectedItems.size?"選択中 ":"")+picked.length+"音":"");
     show(expanded);
     box.syncPads();

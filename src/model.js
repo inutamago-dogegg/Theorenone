@@ -546,6 +546,7 @@ function parse(source) {
           "トラックの構成を確認してください",
         );
         t.end = row;
+        if(lines.slice(t.row,row).some(line=>line.trim()==="// drum grid")) t.drumGrid=true;
         t = null;
       }
     } else if (c) {

@@ -135,6 +135,10 @@ function* accompaniment(events, pattern, key, octave, tm, check) {
   }
 }
 function stepPanel() {
+  if(!hasSteps()) {
+    document.getElementById("tile-ステップ入力")?.closest("details")?.remove();
+    return;
+  }
   panel(
     "ステップ入力　/　" + trackLabel(tr),
     '<div class="panel">分割 <input id="divisions" type="number" min="1" max="128" value="16"><button id="clearSteps">クリア</button><button id="putSteps" class="hot">適用</button><button id="dropSteps">解除</button></div><div id="stepRows" title="クリックで通常 → 強 → 弱 → 空白" style="overflow:auto"></div>',
@@ -235,4 +239,145 @@ function stepPanel() {
       finishPanelEdit();
     else notice($("status").textContent);
   });
+}
+
+const drumPads = [["キック",36],["スネア",38],["ハット",42],["タム",45],["手拍子",39],["ライド",51]];
+const drumNames = new Map([...drumPads,["開ハット",46],["クラッシュ",49],["シェイカー",82]].map(([name,key])=>[key,name]));
+const hasSteps = () => model.patterns.some(x=>x.steps);
+const stepPattern = () => model.patterns.find(x=>x.name===tr.apply && x.steps);
+const externalKit = () => tr.vst || tr.zones?.length;
+const drumName = pitch => (!externalKit() && drumNames.get(pitch)) || label(pitch)+" "+pitch;
+let drumRows;
+const pitchRow = pitch => drumRows ? drumRows.indexOf(pitch) : 127-pitch;
+const rowPitch = i => drumRows ? drumRows[i] : 127-i;
+
+// Steps play once per bar of each placement, outside the clip transforms.
+const stepScores=new WeakMap();
+function stepScore() {
+  const pattern=stepPattern();
+  if(!pattern) return model;
+  if(stepScores.has(tr)) return stepScores.get(tr);
+  const lines=model.lines.slice(), bar=model.bar, hits=drumNotes(pattern,bar);
+  const repeat=span=>{
+    const notes=[];
+    for(let at=0;at<span;at+=bar)
+      for(const n of hits) notes.push({...n,start:at+n.start});
+    return notes;
+  };
+  patch(lines,tr.applyRow,voices[tr.voice]==="Drums"?"":"// drum grid");
+  const written=new Set(), extra=[];
+  for(const [i,q] of tr.places.entries()) {
+    const clip=tr.clips.find(x=>x.name===q.name), span=clip.span??clip.bars*bar;
+    if(span%bar===0 && q.factor===1 && !q.reverse && !q.transpose && q.invert==null &&
+       !q.groove && !q.quantize && !q.swing && !q.timing && !q.duration && !q.strength &&
+       (q.velocity??100)===100 && (q.stop-q.start)%bar===0 && !clip.generated && !q.holds) {
+      if(written.has(clip)) continue;
+      written.add(clip);
+      const body=repeat(span).map(n=>"    "+noteText(n));
+      if(clip.shared) extra.push(...lines.slice(clip.row,clip.end),...body,"  }");
+      else lines[clip.end]=[...body,lines[clip.end]].join("\n");
+      continue;
+    }
+    // Bake transformed notes separately so a shared copy cannot inherit them.
+    let name="beatPart"+i;
+    while(tr.clips.some(x=>x.name===name)) name+="_";
+    const length=q.stop-q.start;
+    const notes=Array.from(placedNotes(q,bar,()=>{}),n=>({...n,start:n.start-q.start}));
+    notes.push(...repeat(length));
+    const size=notes.reduce((end,n)=>Math.max(end,n.start+1),length);
+    extra.push(...isolatedText({...clip,notes,bars:Math.ceil(size/bar),span:size},name));
+    const at=q.section ? lines[q.row].trim().split(/ use /)[0] : "at bar "+q.bar;
+    if(q.implicit) extra.push("  "+at+" use "+name);
+    else patch(lines,q.row,at+" use "+name);
+  }
+  lines.splice(tr.end,0,...extra);
+  const result=parse(lines.join("\n"));
+  const sound=song=>song.plan.notes.map(n=>[n.track,n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0].join("/")).sort().join(" ");
+  if(sound(result)!==sound(model)) throw Error("元の演奏を保てないため、刻みを変更しませんでした");
+  stepScores.set(tr,result);
+  return result;
+}
+
+function drumEdit(remove,add) {
+  if(showA || (!remove.length && !add.length)) return;
+  const before=src;
+  try {
+    const song=stepScore(), place=song.tracks[ti].places[pi];
+    const clip=onlyHere && !place.overrides ? localNotes(place,()=>{}) : place.clip;
+    const lines=song.lines.slice();
+    const drop=new Set(remove.map(n=>clip.notes[gridNotes.indexOf(n)]));
+    if(onlyHere || place.overrides) {
+      const text=overrideText([...drop],()=>null,add,place);
+      if(place.implicit) lines.splice(place.row,0,"  "+text);
+      else patch(lines,place.row,text);
+    } else if(clip.generated) detachClip(lines,[...clip.notes.filter(n=>!drop.has(n)),...add]);
+    else {
+      for(const row of new Set([...drop].map(n=>n.row))) {
+        const keep=clip.notes.filter(n=>n.row===row && !drop.has(n));
+        rewriteNoteRow(lines,clip,row,keep);
+      }
+      lines.splice(clip.end,0,...add.map(n=>"    "+noteText(n)));
+    }
+    selected=-1;
+    if(!update(lines.join("\n"),true,true)) return;
+    lastDrumEdit={before,after:src};
+    if(add.length) {
+      selected=noteKey(c.notes.at(-1));
+      draw();
+    }
+  } catch(e) { msg(e.message); }
+}
+let gridNotes=[], gridClip, lastDrumEdit;
+function drumStroke(e,pitch,unit,hit) {
+  if(e.button!==0) return;
+  const g=$("grid"), size=step(), start=src, target=p;
+  const cells=new Map(), erase=!!hit;
+  const row=new Map();
+  for(const n of gridNotes) if(n.pitch===pitch) row.set(Math.floor(n.start/size),n);
+  let last;
+  const span=gridClip.span??gridClip.bars*model.bar;
+  function paint(ev) {
+    const col=Math.floor((ev.clientX-g.getBoundingClientRect().left-54)/unit/size);
+    if(col<0 || col*size>=span) return;
+    for(let i=Math.min(last??col,col);i<=Math.max(last??col,col);i++) {
+      if(cells.has(i)) continue;
+      const at=i*size;
+      const old=last==null && hit ? hit : row.get(i);
+      if(!!old!==erase) continue;
+      const n=old??{pitch,start:at,len:Math.min(size,span-at),vel:88};
+      cells.set(i,n);
+      if(!erase) preview(pitch,n.vel);
+      const mark=document.createElement("div");
+      mark.className="note stroke";
+      Object.assign(mark.style,{left:54+n.start*unit+"px",top:25+pitchRow(pitch)*rowHeight+"px",width:size*unit+"px",background:erase?"var(--panel)":"var(--color)"});
+      g.append(mark);
+    }
+    last=col;
+  }
+  g.setPointerCapture(e.pointerId);
+  paint(e);
+  g.onpointermove=paint;
+  cancelNoteDrag=g.onpointercancel=g.onlostpointercapture=()=>{
+    g.onpointermove=g.onpointerup=g.onpointercancel=g.onlostpointercapture=cancelNoteDrag=null;
+    if(g.hasPointerCapture(e.pointerId)) g.releasePointerCapture(e.pointerId);
+    g.querySelectorAll(".stroke").forEach(x=>x.remove());
+  };
+  g.onpointerup=()=>{
+    cancelNoteDrag();
+    if(start!==src || target!==p) return;
+    const notes=[...new Set(cells.values())];
+    drumEdit(erase?notes:[],erase?[]:notes);
+  };
+}
+function extendDrums() {
+  const span=gridClip.span??gridClip.bars*model.bar, add=[];
+  const key=n=>n.pitch+"/"+Math.floor(n.start/step());
+  const used=new Set(gridNotes.map(key));
+  for(const n of gridNotes) if(n.start<model.bar)
+    for(let at=n.start+model.bar;at<span;at+=model.bar) {
+      const copy={...n,start:at};
+      if(!used.has(key(copy))) add.push(copy);
+    }
+  if(add.length) drumEdit([],add);
+  else msg("足せる空きマスがありません");
 }
