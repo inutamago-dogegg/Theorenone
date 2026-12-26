@@ -721,6 +721,7 @@ function playbackInfo() {
   };
 }
 function displayPlayback() {
+  $("refLane").paintAlternate?.();
   $("listening").paintInput?.();
   const state = playbackInfo(),
     active = !!state.side;
@@ -731,7 +732,7 @@ function displayPlayback() {
     ? "比較中　" + state.side + (playing ? " を再生中" : " を選択")
     : "";
   $("play").title =
-    (playing ? "停止" : "再生") + (active ? " ・ " + state.side : "");
+    (playing && !alternate ? "停止" : "再生") + (active ? " ・ " + state.side : "");
   $("emptyPlayback").textContent = state.empty
     ? metronome
       ? "拍だけ鳴る"
@@ -750,8 +751,9 @@ function displayPlayback() {
     }
   }
 }
-let listeningRange = null;
-function stop() {
+let listeningRange = null, alternate = null;
+function stop(betweenTurns = false) {
+  if (alternate && betweenTurns !== true) alternate.cancel();
   if (playing && !listeningRange) $("listening").followInput?.();
   stopVoiceSample();
   listeningRange = null;
@@ -770,31 +772,32 @@ function stop() {
   displayPlayback();
 }
 function refresh() {
-  if (playing) start();
+  if (playing && !alternate) start();
 }
 function seek(v) {
   tick = clamp(v, 0, model.plan.end);
   $("listening").seekInput?.();
   refresh();
 }
-async function start(experiment = null, switching = false) {
-  $("waveform")?.pauseReference?.();
+async function start(experiment = null, switching = false, turn = null) {
+  if (!turn) $("waveform")?.pauseReference?.();
   if (switching) {
     generation++;
     $("listening").stopped?.();
-  } else stop();
+  } else stop(!!turn);
   unlock();
   listeningRange = experiment;
   if (experiment) $("listening").started(experiment.name);
   playing = true;
-  $("play").classList.add("on");
-  $("play").textContent = "Ⅱ";
+  $("play").classList.toggle("on", !turn);
+  $("play").textContent = turn ? "▶" : "Ⅱ";
   displayPlayback();
   const ticket = generation,
     plan = experiment?.plan ?? model.plan,
-    lo = experiment?.begin ?? (loop ? p.start : 0),
-    hi = experiment?.end ?? (loop ? p.stop : plan.end);
-  if (experiment) tick = lo;
+    repeat = loop && !turn,
+    lo = turn?.start ?? experiment?.begin ?? (loop ? p.start : 0),
+    hi = turn?.stop ?? experiment?.end ?? (loop ? p.stop : plan.end);
+  if (experiment || turn) tick = lo;
   if (tick < lo || tick >= hi) tick = lo;
   origin = Math.floor(tick);
   speed = timeline(plan);
@@ -810,7 +813,7 @@ async function start(experiment = null, switching = false) {
     let pass = plan, prepared = await prepareInstruments(safeAudioPlan(pass));
     while (playing && ticket === generation) {
       // Only a future loop head can be stale: the 2s render exceeds the 1s lookahead.
-      const pending = loop && !experiment && nodes.find(n =>
+      const pending = repeat && !experiment && nodes.find(n =>
         n.loopPlan && n.loopPlan !== model.plan && n.meterData.when > ctx.currentTime);
       if (!pending && when > ctx.currentTime + 1) {
         await new Promise(resolve => {
@@ -820,7 +823,7 @@ async function start(experiment = null, switching = false) {
         continue;
       }
       const from = pending ? lo : cursor;
-      const loopHead = loop && !experiment && when != null && from === lo;
+      const loopHead = repeat && !experiment && when != null && from === lo;
       if (loopHead && pass !== model.plan) {
         pass = model.plan;
         prepared = await prepareInstruments(safeAudioPlan(pass));
@@ -882,7 +885,7 @@ async function start(experiment = null, switching = false) {
         next.position = time => {
           let seconds = songSpeed.seconds(first) + Math.max(0, time - began);
           const low = songSpeed.seconds(lo), high = songSpeed.seconds(hi);
-          if (loop && seconds >= high) seconds = low + (seconds - low) % (high - low);
+          if (repeat && seconds >= high) seconds = low + (seconds - low) % (high - low);
           return Math.min(hi, songSpeed.tick(seconds));
         };
       }
@@ -899,13 +902,18 @@ async function start(experiment = null, switching = false) {
         node.start(at, at - pending.meterData.when);
         continue;
       }
+      if (turn && to === hi) node.onended = () => {
+        if (ticket !== generation) return;
+        stop(true);
+        turn.next();
+      };
       node.start(when, skip);
       if (experiment) $("listening").ready(experiment.name);
       if (metronome) scheduleClicks(skip ? origin : cursor, to, when);
       when += buffer.duration - skip;
       cursor = to;
       if (to === hi) {
-        if (!loop) break;
+        if (!repeat) break;
         cursor = lo;
       }
     }
@@ -979,8 +987,9 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     else if (sample === voiceSample) notice(e.message);
   }
 }
-click("play", () => (playing ? stop() : start()));
+click("play", () => (playing && !alternate ? stop() : start()));
 click("stop", () => {
+  if (alternate) return stop();
   $("waveform")?.stopReference?.();
   stop();
   tick = loop ? p.start : 0;
@@ -1015,7 +1024,7 @@ function clock() {
     // A live edit can extend the score beyond the audio already scheduled.
     const end = playbackBus.end;
     tick = playbackBus.position(ctx.currentTime);
-    if (!loop && tick >= end) {
+    if (!alternate && !loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
       stop();
     }
@@ -1074,7 +1083,7 @@ function select(i, j, keepPosition = false) {
     ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
-  if (keepPosition) return;
+  if (keepPosition || alternate) return;
   seek(p.start);
   $("timeline").scrollLeft = Math.max(
     0,
