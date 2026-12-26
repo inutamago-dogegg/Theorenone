@@ -1447,7 +1447,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   $("refLane").alignWave?.();
   if (geometryOnly) return;
   inspect();
-  piano(ruler);
+  piano(ruler, selectionOnly);
 }
 function trackLabel(t) {
   if (t.meta?.display_name) return t.meta.display_name;
@@ -1950,23 +1950,21 @@ function rememberLength(len) {
 let cancelNoteDrag, cancelClipDrag;
 const drumTrack = t => voices[t.voice] === "Drums" ||
   model.patterns.some(x => x.name === t.apply && x.steps) || !!t.drumGrid;
-let showParts = localStorage.otherParts !== "off", openedPart, partRows;
+let showParts = localStorage.otherParts !== "off", partRows;
 click("otherParts", () => {
   showParts = !showParts;
   localStorage.otherParts = showParts ? "on" : "off";
   syncParts();
 });
-function syncParts() {
-  const roll = $("roll"), key = [songIdentity, ti, pi].join("/");
-  const opening = key !== openedPart;
-  openedPart = key;
+function syncParts(explicit = false) {
+  let center;
   $("otherParts").classList.toggle("on", showParts);
   $("otherParts").setAttribute("aria-pressed", String(showParts));
   partRows = new Map();
   if (showParts) {
     const include = model.tracks.map((t,i) => i !== ti && drumTrack(t) === !!drumRows);
     const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
-    let first = Infinity, center;
+    let first = Infinity;
     for (const n of model.plan.notes) {
       if (!include[n.track] || n.start >= stop || n.start+n.len <= p.start) continue;
       let pitch = n.pitch - (p.transpose ?? 0);
@@ -1983,9 +1981,8 @@ function syncParts() {
       let lastEnd = 0;
       for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
     }
-    if (opening && !c.notes.length && center != null)
-      roll.scrollTop = 25 + (pitchRow(center)+.5) * rowHeight - roll.clientHeight/2;
   }
+  showSelectedNotes(explicit, center);
   paintParts();
 }
 function paintParts() {
@@ -2023,7 +2020,7 @@ function paintParts() {
 }
 $("roll").addEventListener("scroll", paintParts);
 new ResizeObserver(paintParts).observe($("roll"));
-function piano(ruler) {
+function piano(ruler, explicit) {
   let g = $("grid"),
     unit = zoom / 960;
   g.style.width =
@@ -2091,7 +2088,7 @@ function piano(ruler) {
   g.classList.toggle("emptyClip", !gridNotes.length);
   compareNotes(unit,otherPlace);
   $("listening").sync?.();
-  syncParts();
+  syncParts(explicit);
   g.oncontextmenu = (e) => e.preventDefault();
   g.onpointerdown = (e) => {
     let r = g.getBoundingClientRect(),
@@ -2292,7 +2289,6 @@ click("locate", () => {
   );
 });
 draw();
-if (!partRows.size || c.notes.length) $("roll").scrollTop = 25 + 67 * rowHeight - $("roll").clientHeight / 2;
 clock();
 referencePanel(false);
 setupListening();
