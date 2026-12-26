@@ -2061,7 +2061,8 @@
     #inspect .trackFields > * {min-width:0;}
     #inspect #quickVoice:has(#applyTone:disabled) {display:none;}
     #inspect #intentLine {margin-top:6px;}
-    #listening #firstSound:has(#putFirst:disabled) .listenLine {display:none;}
+    #stepHead {position:absolute;top:25px;bottom:0;border-left:3px dashed var(--accent);pointer-events:none;z-index:7;}
+    #soundPads button {touch-action:none;}
     #refLane:not(.expanded) #referenceDesk:not(.loaded) .refPlayer {display:flex;align-items:center;padding:4px 8px;}
     #refLane:not(.expanded) #referenceDesk:not(.loaded) :is(.refReadout,.refTransport) {display:none;}
     #refLane:not(.expanded) #referenceDesk:not(.loaded) .waveViewport {width:100%;}

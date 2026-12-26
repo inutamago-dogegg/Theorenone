@@ -1,4 +1,4 @@
-// A listening experiment is scoped to one placement. Only Apply updates the score.
+// The keyboard writes notes directly. Listening experiments wait for Apply.
 function setupListening() {
   const box = $("listening");
   box.innerHTML = `
@@ -8,7 +8,8 @@ function setupListening() {
       <button id="closeTrial" title="変更を破棄して閉じる">閉じる</button></div>
     <div id="firstSound">
       <div id="soundPads"></div>
-      <div class="listenLine"><span id="padName"></span><button id="putFirst" disabled>クリップの先頭に追加</button></div>
+      <div class="listenLine"><button id="rest" title="音の長さだけ進む">休み</button>
+        <label><input type="checkbox" id="playIn">鳴らした音を入れる</label></div>
     </div>
     <div id="soundExperiment">
       <div class="listenLine"><select id="listenKind" aria-label="変える要素"></select><output id="listenAmount"></output></div>
@@ -43,8 +44,11 @@ function setupListening() {
     expanded = active && notes.length > 0 && original === null;
     toggle.hidden = !notes.length || original !== null;
     toggle.setAttribute("aria-expanded",String(expanded));
-    box.hidden = original !== null || (!!notes.length && !expanded);
-    $("listenHeader").hidden = !notes.length;
+    box.hidden = original !== null;
+    $("firstSound").hidden = expanded;
+    $("listenHeader").hidden = $("soundExperiment").hidden = !expanded;
+    $("listenButtons").hidden = !expanded && (!!notes.length || (!tr.performance?.length && !tr.regions?.length));
+    paintInput();
     if (!expanded) $("listenHistory").open = false;
   }
   function closeTrial() {
@@ -120,7 +124,7 @@ function setupListening() {
     }
   }
   const unit = 120; // 1/32
-  let place, selection, notes = [], picked = [], draft, first, auditioning = false;
+  let place, selection, notes = [], picked = [], draft, auditioning = false;
   let drum, from = 0, span = 1;
   const saved = () => {
     try {
@@ -155,6 +159,162 @@ function setupListening() {
     });
     $("listenHistory").hidden = !items.length;
   }
+  const enabled=$("playIn"), rest=$("rest");
+  enabled.checked=localStorage.playIn!=="off";
+  let position=0, target, chord, writing=false;
+  const entered=[];
+  function canEnter() {
+    return enabled.checked && !expanded && original===null && !review && !listeningRange &&
+      !$("editor").open && !compareNode;
+  }
+  function paintInput() {
+    let line=$("stepHead");
+    if(!line) {
+      line=document.createElement("div");
+      line.id="stepHead";
+      $("grid").append(line);
+    }
+    line.hidden=rest.disabled=playing || !canEnter();
+    line.style.left=54+position*zoom/960+"px";
+  }
+  box.paintInput=paintInput;
+  function snapped(at) {
+    let local=Math.max(0,(at-p.start)/p.factor);
+    if(p.fill==="loop") local%=c.span??c.bars*model.bar;
+    return Math.round(local/step())*step();
+  }
+  function resetInput(at) {
+    chord=null;
+    entered.length=0;
+    if(!expanded && !auditioning) status.textContent="";
+    position=at;
+    paintInput();
+  }
+  function advance(at) {
+    position=at;
+    paintInput();
+    const roll=$("roll"), x=54+position*zoom/960;
+    if(x>roll.scrollLeft+roll.clientWidth-10 || x<roll.scrollLeft+54)
+      roll.scrollLeft=x-roll.clientWidth/2;
+  }
+  box.moveInput=resetInput;
+  box.seekInput=()=>resetInput(snapped(tick));
+  box.followInput=()=>{ position=snapped(tick); paintInput(); };
+  function syncInput() {
+    const key=JSON.stringify([songIdentity,ti,pi,p.name,selected,...noteGroup,original!==null]);
+    if(!writing && key!==target) {
+      const items=selectedNotes();
+      resetInput(items.length ? Math.max(...items.map(n=>n.start+n.len)) : snapped(tick));
+    } else if(!writing && place!==p) {
+      entered.length=0;
+    }
+    target=key;
+    writing=false;
+    paintInput();
+  }
+  enabled.onchange=()=>{
+    localStorage.playIn=enabled.checked?"on":"off";
+    resetInput(position);
+  };
+  rest.onclick=()=>{
+    if(chord || playing || !canEnter()) return;
+    entered.push({start:position,rest:true});
+    advance(position+inputLength());
+  };
+  box.backstep=()=>{
+    if(!canEnter() || !entered.length) return false;
+    if(entered.at(-1).rest) {
+      advance(entered.pop().start);
+      return true;
+    }
+    if(entered.at(-1).before!==past.at(-1)) return false;
+    $("undo").click();
+    return true;
+  };
+  box.undoInput=next=>{
+    while(entered.at(-1)?.rest) entered.pop();
+    if(!entered.length || entered.at(-1).before!==next) return false;
+    chord=null;
+    position=entered.pop().start;
+    writing=true;
+    return true;
+  };
+  function insert(n) {
+    const end=n.start+n.len, span=c.span??c.bars*model.bar;
+    let bars=c.bars;
+    if(end>span) {
+      if(tr.places.some(q=>q!==p && q.name===p.name)) {
+        status.textContent="共有中のため伸ばせません。共有を解除してください。";
+        return false;
+      }
+      bars=Math.max(bars,Math.ceil(end/model.bar));
+      if(tr.places.some(q=>q!==p && q.start>=p.start && q.start<p.start+bars*model.bar*p.factor)) {
+        status.textContent="後ろのクリップに重なるため伸ばせません。";
+        return false;
+      }
+    }
+    const lines=model.lines.slice(), before=src;
+    const local=onlyHere || p.overrides;
+    if(local) {
+      const text=overrideText([],null,[n]);
+      if(p.implicit) lines.splice(p.row,0,"  "+text);
+      else patch(lines,p.row,text);
+    }
+    if(c.generated && (!local || end>span))
+      detachClip(lines,local?p.clip.notes:[...c.notes,n],bars);
+    else {
+      if(!local) lines.splice(c.end,0,"    "+noteText(n));
+      if(end>span) {
+        if(c.span) patch(lines,c.spanRow,"");
+        if(c.size==null) lines.splice(c.end,0,"    bars "+bars);
+        else patch(lines,c.size,"bars "+bars);
+      }
+    }
+    selected=-1;
+    writing=true;
+    try {
+      // Keep the current audio pass intact. The key already sounds via preview().
+      if(!update(lines.join("\n"),true,true)) return false;
+      const roll=$("roll"), top=25+(127-n.pitch)*20;
+      if(top<roll.scrollTop+25 || top+20>roll.scrollTop+roll.clientHeight)
+        roll.scrollTop=top+10-roll.clientHeight/2;
+      entered.push({before,start:n.start});
+      if(entered.length>100) entered.shift();
+      return true;
+    } finally { writing=false; }
+  }
+  box.playIn=(pitch,vel,midi=false)=>{
+    if(!canEnter() || (midi && $("aiContent").contains(document.activeElement))) return;
+    if(playing && tick<p.start) {
+      status.textContent="まだクリップの手前です。";
+      return;
+    }
+    const limit=playing && loop ? Math.min(c.span??c.bars*model.bar,Math.round((p.stop-p.start)/p.factor)) : Infinity;
+    const rounded=playing?snapped(tick):position;
+    const start=rounded>=limit?0:rounded;
+    const written=pitch-(p.transpose??0);
+    const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
+    n.len=Math.min(n.len,limit-start);
+    if(playing && midi) {
+      const remaining=loop ? p.stop-tick : Infinity;
+      const at=tick, clip=[songIdentity,ti,pi].join("/"), factor=p.factor, clock=speed, time=ctx.currentTime;
+      return ()=>{
+        if(clip!==[songIdentity,ti,pi].join("/") || !canEnter()) return;
+        const elapsed=clock.tick(clock.seconds(at)+ctx.currentTime-time)-at;
+        const held=Math.max(1,Math.round(Math.min(remaining,elapsed)/factor));
+        n.len=elapsed>=remaining && rounded<limit ? limit-start : Math.min(limit-start,held);
+        insert(n);
+      };
+    }
+    if(!insert(n) || playing) return;
+    const group=chord??={held:0,end:start+n.len};
+    group.held++;
+    return ()=>{
+      if(group!==chord || --group.held) return;
+      chord=null;
+      advance(group.end);
+    };
+  };
   function pads() {
     const group = $("soundPads");
     group.replaceChildren();
@@ -165,28 +325,28 @@ function setupListening() {
       const pad = document.createElement("button");
       pad.textContent = name;
       pad.title = name+" "+label(pitch);
-      pad.onclick = ()=>{
-        first = pitch;
-        for (const b of group.children) b.setAttribute("aria-pressed",b===pad);
-        $("padName").textContent = name+"  "+label(pitch);
-        $("putFirst").disabled = false;
+      pad.onpointerdown = e=>{
+        if(e.button!==0) return;
+        pad.setPointerCapture(e.pointerId);
         preview(pitch);
+        const release=box.playIn(pitch,96);
+        pad.onlostpointercapture=()=>release?.();
+      };
+      pad.onclick = e=>{
+        if(e.detail) return;
+        preview(pitch);
+        box.playIn(pitch,96)?.();
       };
       group.append(pad);
     });
   }
-  function trialText(changed,extra) {
+  function trialText(changed) {
     if (p.section || p.blockEnd != null || p.holds || !Number.isInteger(p.bar))
       throw Error("この配置形式はピアノロールで編集してください");
     if (tr.vst?.freeze && tr.vst.freeze !== "-") throw Error("フリーズを解除してから試してください");
     const overrides = new Map((p.overrides??[]).map(x=>x.split("=")));
     const value = n => [n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0].join(":");
     for (const [i,n] of changed) overrides.set(notes[i].localKey,value(n));
-    if (extra) {
-      let i=0;
-      while(overrides.has("extra"+i)) i++;
-      overrides.set("extra"+i,value(extra));
-    }
     const text = placeText({...p,overrides:[...overrides].map(([k,v])=>k+"="+v)},p.bar);
     const lines = model.lines.slice();
     if (p.implicit) lines.splice(p.row,0,"  "+text);
@@ -340,6 +500,7 @@ function setupListening() {
     cursor.style.left=ratio*100+"%";
   };
   box.sync=()=>{
+    syncInput();
     const nextSelection=JSON.stringify([selected,...noteGroup,original!==null]);
     if (place===p && selection===nextSelection) {
       if(expanded && draft) graph(draft.changed);
@@ -354,15 +515,15 @@ function setupListening() {
     picked=notes.map((_,i)=>i).filter(i=>!selectedItems.size||selectedItems.has(c.notes[i]));
     $("listenScope").textContent=(tr.meta?.display_name || tr.name)+(notes.length?"　"+(selectedItems.size?"選択中 ":"")+picked.length+"音":"");
     show(expanded);
-    $("firstSound").hidden=!!notes.length;
+    const layout=drum?"drum":tr.voice===3?"bass":"keys";
+    if ($("soundPads").dataset.layout!==layout) {
+      $("soundPads").dataset.layout=layout;
+      pads();
+    }
     $("hearOriginal").textContent=notes.length?"変更前":"再生";
     $("hearTrial").hidden=!notes.length;
-    $("soundExperiment").hidden=!notes.length;
-    $("listenButtons").hidden=!notes.length && !tr.performance?.length && !tr.regions?.length;
     mix.value="all";
     if (!notes.length) {
-      first=null; pads();
-      $("putFirst").disabled=true; $("padName").textContent="";
       $("hearTrial").disabled=true;
       return;
     }
@@ -371,14 +532,6 @@ function setupListening() {
     kind.replaceChildren(...names.map(k=>new Option(modes[k][0],k)));
     if(expanded) { ideas(); setupMode(); }
   };
-  click("putFirst",()=>{
-    if(first==null || original!==null)return;
-    try {
-      const n={start:0,pitch:first,len:Math.min(480,c.span??model.bar),vel:90};
-      if (update(trialText([],n).source))
-        $("roll").scrollTop=25+(127-n.pitch)*20-$("roll").clientHeight/2;
-    } catch(e) { status.textContent=e.message; }
-  });
   kind.onchange=()=>setupMode();
   slider.oninput=adjust;
   slider.onchange=()=>{ if(draft && mix.value!=="omit") hear(true); };
