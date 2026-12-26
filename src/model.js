@@ -459,6 +459,10 @@ function parse(source) {
       } else arrangementLine(arrangement, line, row, check);
       continue;
     }
+    if (!group && !t && /^bars_name\b/.test(line)) {
+      readBarName(arrangement,line,row,check);
+      continue;
+    }
     if (!group && !t && line === "arrangement {") {
       check(arrangement.row == null);
       arrangement.row = row;
@@ -1102,6 +1106,8 @@ function parse(source) {
   }
   const tempoPoints = tempos,
     grid = meterGrid(beats, denominator, meters);
+  for (const n of arrangement.barNames ?? [])
+    check(grid.at(n.last)<=20000000,"名前を付ける範囲が曲の上限を超えています",n.row);
   tempos = renderTempoPoints(
     bpm,
     initialUs && tempoPoints[0]?.tick !== 0

@@ -9,6 +9,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   del.title = "全部のパートから選んだ小節を消して詰める（Delete）";
   for (const b of [action,del]) b.style.cssText = "height:24px;padding:1px 6px;font-size:12px";
   group.append(action,del);
+  const naming = barNamesUI(arr,group,get,choose,x,commit);
   function position() {
     if (!get()) return;
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth;
@@ -85,6 +86,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   handle.title = "ドラッグで全部のパートの小節を移動";
   let drag, suppress;
   function sync(ruler) {
+    naming.sync(ruler);
     if (menuSong && menuSong!==model) closeMenu();
     if (menuSong) showLine(insertAt);
     if (drag && drag.song!==model) endDrag();
@@ -100,6 +102,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   });
   document.addEventListener("pointerdown",e=>{
     suppress = false;
+    if (naming.press(e)) return;
     if (menu.contains(e.target)) return;
     closeMenu();
     if (group.contains(e.target) || e.target===button) return;
@@ -124,7 +127,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     drag.moved = true;
     const pos = number(Math.min(e.clientX,arr.getBoundingClientRect().right));
     if (drag.moving) {
-      drag.at = Math.min(Math.ceil(model.grid.number(model.plan.end)),Math.round(pos));
+      drag.at = Math.min(naming.end(),Math.round(pos));
       showLine(drag.at);
     } else {
       const first = Math.floor(Math.min(pos,drag.start));

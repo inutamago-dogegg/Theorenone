@@ -1250,6 +1250,8 @@ function draw(selectionOnly = false, geometryOnly = false) {
     tracks.length + " トラック　" + plan.notes.length + " 音";
   let bars = Math.max(12, Math.ceil(plan.end / bar) + 1),
     arr = $("arr");
+  for (const n of model.arrangement.barNames ?? [])
+    bars = Math.max(bars, Math.ceil(model.grid.at(n.last) / bar) + 1);
   arr.style.width = trackWidth + bars * barWidth + "px";
   arr.style.setProperty("--bar", barWidth + "px");
   const ruler = (n, x, w, first) =>
