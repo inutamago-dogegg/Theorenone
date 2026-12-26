@@ -65,7 +65,8 @@ if (typeof document !== "undefined") {
 // together by annotating only points made with a corner handle.
 const fadeTag = /\s+\/\/ fade-(in|out) (\d+) (\d+) (\d+)$/;
 function fixedAutomation(track) {
-  return track.automation?.some(p=>p.lane !== 0);
+  const names = [...new Set(track.modulators?.map(m=>m.name))];
+  return names.length ? "　周期変調「"+names.join("」「")+"」は元の位置に残ります" : "";
 }
 
 function movePlacement(lines,place,bar) {
@@ -141,20 +142,29 @@ function arrangeFades(song, before, track, copy, extra, allowEdited=false) {
 function placementScore(before,lines,copy,extra) {
   const song = parse(lines.join("\n"));
   const track = song.tracks.find(t=>t.name===before.name);
-  const {add,remove} = (!extra && moveVolume(song,before,track,copy)) ||
+  const movement = !extra && moveVolume(song,before,track,copy);
+  const {add,remove} = movement ||
     arrangeFades(song,before,track,copy,extra);
   const deleted = new Set(remove.map(p=>p.row));
+  if (movement && deleted.size) {
+    const rows = [...deleted].sort((a,b)=>a-b);
+    // Reuse the old slots, including those interleaved with placement lines.
+    const text = add.map(p=>"  "+pointText(p)+p.tag);
+    for (const [i,row] of rows.entries()) lines[row] = text[i] ?? null;
+    lines.splice(rows.at(-1)+1,0,...text.slice(rows.length));
+    return lines.filter(line=>line!==null).join("\n");
+  }
   const kept = (track.automation ?? []).filter(p=>p.lane===0 && !deleted.has(p.row));
   for (const row of deleted) lines[row] = null;
   for (const p of add.reverse()) {
     const row = kept.find(q=>q.tick>p.tick)?.row ?? track.end;
-    lines.splice(row,0,"  level "+p.tick+" "+Math.round(p.value*100)+" "+p.curve+p.tag);
+    lines.splice(row,0,"  "+pointText(p)+p.tag);
   }
   return lines.filter(line=>line!==null).join("\n");
 }
 
 function editPlacement(track,change,copy=null,extra=null) {
-  if (!extra && !track.automation?.some(p=>p.lane===0)) return edit(change);
+  if (!extra && !track.automation?.length && !track.parameters?.length) return edit(change);
   const lines = model.lines.slice();
   change(lines);
   try {
