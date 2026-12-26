@@ -18,6 +18,8 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     const press = key => page.keyboard.press(key);
     const ruler = page.locator("#arr .ruler");
     const drag = async () => {
+      // 直前の繰り返しで、写した先まで横に動いていることがある。
+      await page.evaluate(() => { followUntil = 0; $("timeline").scrollLeft = 0; });
       const box = await ruler.boundingBox();
       const [left,w] = await page.evaluate(() => [trackWidth, barWidth]);
       await page.mouse.move(box.x+left+2,box.y+12);
@@ -52,6 +54,17 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await press("Control+d");
     assert.equal(await page.evaluate(()=>model.plan.end),30720);
     await press("Control+z");
+    const held = await page.evaluate(()=>{
+      update(src.replace("C4:1/4","C4:17/4"));
+      return src;
+    });
+    await drag();
+    await page.click("#repeatRange");
+    assert.deepEqual(await page.evaluate(()=>model.plan.notes.filter(n=>n.track===0)
+      .map(n=>[n.start,n.len])),[[0,16320],[15360,16320]]);
+    await press("Control+z");
+    assert.equal(await score(),held);
+    await page.evaluate(source=>update(source),source);
     await page.evaluate(()=>update(src.replace("use part1","use part1 scale=150")));
     assert.equal(await page.textContent("#repeatBars"),"この6小節をもう一回");
     const pinned = await score();
