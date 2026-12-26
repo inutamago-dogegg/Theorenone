@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
@@ -6,7 +7,7 @@ const p=await b.newPage()
 p.setDefaultTimeout(10000)
 p.on("pageerror",e=>console.log(e.message))
 await p.addInitScript(()=>{window.showOpenFilePicker=async()=>[{name:"test.theo",getFile:async()=>new File([window.sourceFile],"test.theo")}]})
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 const before=await p.evaluate(()=>{update(blank.replace("bars 4","bars 4\n    C4")+"\n// part1");return src})
 await p.locator(".note").first().click()
 await p.click("#code")

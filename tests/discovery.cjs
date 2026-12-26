@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 (async () => {
@@ -8,7 +9,7 @@ const { chromium } = require("playwright"),
   try {
     const p = await b.newPage();
     p.setDefaultTimeout(7000);
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     await p.keyboard.press("Control+k");
     await p.fill("#commandSearch", "音を左右に振る");
     await p.press("#commandSearch", "Enter");

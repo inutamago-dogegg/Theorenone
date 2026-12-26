@@ -3,7 +3,7 @@ from pathlib import Path
 import os
 import mido
 
-folder = Path(os.environ["LOCALAPPDATA"]) / "Theorenone" / "validation"
+folder = Path(os.environ["THEORENONE_FIXTURES"])
 original = mido.MidiFile(folder / "Beethoven-Op126.mid")
 assert original.ticks_per_beat == 384
 tempo = next(m.tempo for m in original.tracks[0] if m.type == "set_tempo")

@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),assert=require('node:assert/strict')
 ;(async()=>{
 const browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
@@ -5,7 +6,7 @@ try{
 const page=await browser.newPage()
 let errors=[]
 page.on('pageerror',e=>errors.push(e.message))
-await page.goto('http://127.0.0.1:17846')
+await page.goto(require("./app.cjs").url)
 await page.selectOption('#den','8')
 await page.fill('#meter','6');await page.press('#meter','Tab')
 await page.click('#tempoMap')

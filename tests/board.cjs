@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 (async () => {
@@ -11,7 +12,7 @@ const { chromium } = require("playwright"),
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message + " " + e.stack));
 
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     await p.click("#control");
     await p.click('[data-view="All"]');
     await p.waitForTimeout(400);

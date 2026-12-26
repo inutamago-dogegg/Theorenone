@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright"), assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({channel:"msedge", args:["--mute-audio"]});
@@ -6,7 +7,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     const errors = [];
     p.on("pageerror", e => errors.push(e.message));
     p.setDefaultTimeout(8000);
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     const state = () => p.evaluate(() => src);
     const base = await state();
     assert(!await p.isVisible("#compare"));
@@ -103,7 +104,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await p.selectOption("#listenMix","omit");
     assert.match(await p.innerText("#listenStatus"),/鳴る音がありません/);
     await p.evaluate(()=>{analyzeClip=async()=>{throw Error("解析失敗テスト")};});
-    await p.setInputFiles("#refFile",require("node:path").join(process.env.LOCALAPPDATA,"Theorenone","validation","layers.wav"));
+    await p.setInputFiles("#refFile",require("node:path").join(process.env.THEORENONE_FIXTURES,"layers.wav"));
     await p.waitForFunction(()=>$("metrics").textContent.includes("原音のみ"));
     await p.click("#listen");
     await p.waitForFunction(()=>!!audition);

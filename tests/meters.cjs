@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),path=require('node:path'),assert=require('node:assert/strict')
 ;(async()=>{
  const browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
@@ -5,8 +6,8 @@ const {chromium}=require('playwright'),path=require('node:path'),assert=require(
   const p=await browser.newPage()
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
-  await p.goto('http://127.0.0.1:17846')
-  await p.setInputFiles('#file',path.join(process.env.LOCALAPPDATA,'Theorenone','validation','roundtrip.theo'))
+  await p.goto(require("./app.cjs").url)
+  await p.setInputFiles('#file',path.join(process.env.THEORENONE_FIXTURES,'roundtrip.theo'))
   await p.waitForFunction(()=>model.plan.notes.length===2076)
   await p.evaluate(()=>update(src+'\n'+trackText('Test2')+'\n'+trackText('Test3')))
   await p.click('[data-view="Mix"]')

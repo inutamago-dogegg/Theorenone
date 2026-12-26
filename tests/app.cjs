@@ -1,0 +1,91 @@
+const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
+const {spawn} = require("node:child_process");
+const {once} = require("node:events");
+const {setTimeout: wait} = require("node:timers/promises");
+const port = "17946";
+exports.url = "http://127.0.0.1:" + port;
+exports.desktop = "http://127.0.0.1:" + 17846;
+
+exports.standalone = mod => {
+  if (process.send && process.env.THEORENONE_TEST_DIR) {
+    const dir = process.env.THEORENONE_TEST_DIR;
+    if (process.env.THEORENONE_PORT !== port || process.env.LOCALAPPDATA !== dir ||
+        !path.basename(dir).startsWith("theo-test-") || process.env.HOME !== dir ||
+        process.env.XDG_DATA_HOME !== dir) throw Error("Unsafe test profile");
+    if (process.connected) process.disconnect();
+    return false;
+  }
+  exports.run([mod.filename], process.argv.slice(2)).catch(fail);
+  return true;
+};
+function fail(error) { console.error(error); process.exitCode = 1; }
+
+exports.run = async (files, args = []) => {
+  if (process.env.THEORENONE_PORT !== undefined && process.env.THEORENONE_PORT !== port ||
+      process.env.THEORENONE_TEST_DIR !== undefined) throw Error("Unsafe test environment");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "theo-test-"));
+  const root = path.join(dir, process.platform === "darwin" ? "Library/Application Support" : "", "Theorenone");
+  const env = {...process.env, LOCALAPPDATA:dir, HOME:dir, XDG_DATA_HOME:dir,
+    THEORENONE_TEST_DIR:dir, THEORENONE_PORT:port, THEORENONE_TEST_CODEX:"1"};
+  let app, child;
+  const stop = () => { child?.kill(); app?.kill(); };
+  process.once("exit", stop);
+  let interrupted = false;
+  for (const signal of ["SIGINT","SIGTERM","SIGHUP"]) process.once(signal, () => {
+    interrupted = true;
+    process.exitCode = 1;
+    stop();
+  });
+  const results = [];
+  try {
+    const validation = path.join(root, "validation");
+    fs.mkdirSync(validation, {recursive:true});
+    if (env.THEORENONE_FIXTURES) {
+      const source = fs.realpathSync(env.THEORENONE_FIXTURES);
+      if (source.toLowerCase().split(path.sep).includes("theorenone")) throw Error("Use a separate fixture directory");
+      for (const entry of fs.readdirSync(source, {withFileTypes:true}))
+        if (entry.isFile()) fs.copyFileSync(path.join(source, entry.name), path.join(validation, entry.name));
+    }
+    env.THEORENONE_FIXTURES = validation;
+    if (files.some(f => path.basename(f) === "save-server.cjs")) {
+      const file = path.join(dir, "round.theo");
+      fs.writeFileSync(path.join(root,"recent-songs.json"), JSON.stringify([file]));
+    }
+    app = spawn(path.resolve("target/release/theorenone" + (process.platform === "win32" ? ".exe" : "")),
+      ["--headless"], {env, windowsHide:true, stdio:["pipe","ignore","inherit"]});
+    let failure;
+    app.on("error", e => failure = e);
+    app.on("exit", () => { failure = Error("Test app stopped"); child?.kill(); });
+    for (let i=0; ; i++) {
+      if (interrupted) break;
+      if (failure) throw failure;
+      if (i === 60) throw Error("Test app unavailable");
+      const res = await fetch(exports.url+"/health",{redirect:"error",signal:AbortSignal.timeout(400)}).catch(()=>null);
+      if (res?.headers.get("X-Theorenone-Pid") === String(app.pid) && await res.text() === "Theorenone") break;
+      await wait(100);
+    }
+    for (const filename of files) {
+      if (interrupted) break;
+      if (failure) throw failure;
+      if (path.basename(filename) === "save-server.cjs") fs.writeFileSync(path.join(dir, "round.theo"), "before");
+      const start = Date.now();
+      console.log("Running", path.basename(filename));
+      child = spawn(process.execPath, [filename,...args], {env,windowsHide:true,stdio:["ignore","inherit","inherit","ipc"]});
+      let expired = false;
+      const timer = setTimeout(() => { expired = true; child.kill(); }, 180000);
+      const [code] = await once(child,"exit").finally(() => clearTimeout(timer));
+      child = null;
+      const status = expired ? "TIMEOUT" : code === 0 ? "PASS" : "FAIL";
+      if (status !== "PASS") process.exitCode = 1;
+      results.push([status,path.basename(filename),((Date.now()-start)/1000).toFixed(2)+"s"].join(" "));
+    }
+  } finally {
+    if (results.length) console.log(results.join("\n"));
+    if (app?.pid && app.exitCode === null && !app.signalCode) {
+      const done = once(app,"exit");
+      app.kill();
+      await done;
+    }
+    fs.rmSync(dir,{recursive:true,force:true,maxRetries:4});
+  }
+};

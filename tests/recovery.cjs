@@ -1,9 +1,10 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),assert=require('node:assert/strict')
 ;(async()=>{
  let browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
  try{
  const p=await browser.newPage();p.setDefaultTimeout(15000)
- await p.goto('http://127.0.0.1:17846')
+ await p.goto(require("./app.cjs").url)
  await p.click('#metaEdit')
  await p.fill('#metaName','表示 <test>')
  await p.fill('#metaRole','主旋律')

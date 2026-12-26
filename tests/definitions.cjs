@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 (async () => {
@@ -8,7 +9,7 @@ const { chromium } = require("playwright"),
   try {
     const p = await b.newPage();
     p.setDefaultTimeout(15000);
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     assert(
       await p.evaluate(() => {
         const song = parse(blank + "\n// preserved");

@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),path=require("node:path"),assert=require("node:assert/strict")
 ;(async()=>{
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
-await p.goto("http://127.0.0.1:17846")
-const root=path.join(process.env.LOCALAPPDATA,"Theorenone","validation")
+await p.goto(require("./app.cjs").url)
+const root=path.join(process.env.THEORENONE_FIXTURES)
 await p.setInputFiles("#file",path.join(root,"roundtrip.theo"))
 await p.waitForFunction(()=>model.plan.notes.length===2076)
 const before=await p.evaluate(async()=>contentId(await request("audio/0/8000",model.plan)))

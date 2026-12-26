@@ -61,8 +61,14 @@ pub fn activate() -> bool {
     let Ok(mut stream) = UnixStream::connect(folder().join("window.sock")) else {
         return false;
     };
+    if stream
+        .set_read_timeout(Some(std::time::Duration::from_millis(500)))
+        .is_err()
+    {
+        return false;
+    }
     let mut answer = [0];
-    stream.write_all(b"1").is_ok() && stream.read_exact(&mut answer).is_ok()
+    stream.write_all(b"1").is_ok() && stream.read_exact(&mut answer).is_ok() && answer == *b"1"
 }
 pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
     let events = EventLoopBuilder::<()>::with_user_event().build();
@@ -76,6 +82,7 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
     let proxy = events.create_proxy();
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(500)));
             if stream.read_exact(&mut [0]).is_ok() && proxy.send_event(()).is_ok() {
                 let _ = stream.write_all(b"1");
             }
@@ -141,6 +148,7 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
         *flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(()) => {
+                window.set_visible(true);
                 window.set_minimized(false);
                 window.set_focus();
             }
@@ -184,4 +192,36 @@ fn menu() -> Result<muda::Menu, muda::Error> {
     ])?;
     menu.init_for_nsapp();
     Ok(menu)
+}
+
+pub fn conflict(message: &str, details: &str, finish: bool) -> crate::startup::Action {
+    use crate::startup::Action;
+    use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
+    loop {
+        let primary = if finish {
+            "終わらせて開く"
+        } else {
+            "もう一度試す"
+        };
+        let result = MessageDialog::new()
+            .set_title("Theorenone")
+            .set_description(message)
+            .set_buttons(MessageButtons::YesNoCancelCustom(
+                primary.into(),
+                "詳しく".into(),
+                "閉じる".into(),
+            ))
+            .show();
+        match result {
+            MessageDialogResult::Custom(label) if label == "詳しく" => alert(details),
+            MessageDialogResult::Custom(label) if label == primary => {
+                return if finish {
+                    Action::Finish
+                } else {
+                    Action::Retry
+                };
+            }
+            _ => return Action::Close,
+        }
+    }
 }

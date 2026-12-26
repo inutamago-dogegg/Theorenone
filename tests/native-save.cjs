@@ -1,7 +1,8 @@
+if (process.env.GITHUB_ACTIONS !== "true" || process.platform !== "win32") process.exit(0);
 // Windowsの本物の窓と保存・開く画面で、保存から再開までを通す。
 // 本人のアプリと混ざらないように、17846番が空いているときだけ動く。
 const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),cp=require("node:child_process");
-const root="http://127.0.0.1:17846",debug=9333,wait=ms=>new Promise(r=>setTimeout(r,ms));
+const root=require("./app.cjs").desktop,debug=9333,wait=ms=>new Promise(r=>setTimeout(r,ms));
 const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powershell",
   ["-NoProfile","-ExecutionPolicy","Bypass","-File",path.join(__dirname,"native-dialog.ps1"),"-Answer",answer,"-Seconds",String(seconds),...(file?["-Path",file]:[])],
   (e,out)=>e?no(e):ok(out.trim())));
