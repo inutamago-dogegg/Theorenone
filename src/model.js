@@ -1167,7 +1167,8 @@ function parse(source) {
     }
     let pattern = patterns.find((x) => x.name === tr.apply);
     if (tr.apply) check(pattern, "パターンが見つかりません");
-    let emit = (n) => {
+    let emit = (n, place) => {
+      if (place && typeof clipShape !== "undefined") clipShape.add(place, n);
       (tr.performance ??= []).push(n);
       check(++total <= 100000, "演奏範囲が大きすぎます");
       end = Math.max(end, n.start + n.len);
@@ -1189,7 +1190,7 @@ function parse(source) {
         let local = { ...place, clip };
         placement(local, arrangement.sections, bar, check, grid);
         for (let at = local.start; at < local.stop; at += bar)
-          for (let hit of hits) emit({ ...hit, start: at + hit.start });
+          for (let hit of hits) emit({ ...hit, start: at + hit.start }, place);
       }
     } else if (pattern) check(tr.follow, "度数には follow が必要です");
     if (tr.follow) {
@@ -1266,7 +1267,7 @@ function parse(source) {
       }
       for (let n of placedNotes(p, bar, check)) {
         row = n.row;
-        emit(n);
+        emit(n, p);
         check(end <= 20000000, "演奏範囲が大きすぎます");
       }
     }
