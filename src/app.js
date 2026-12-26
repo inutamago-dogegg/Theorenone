@@ -1389,7 +1389,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
             hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + (edge === 0 ? 3 : 0) + "px";
             hint.style.borderLeft = insert ? "3px solid #d34b16" : "";
             label.textContent = drop.error || ((insert ? "挿入" : "移動") +
-              (t.automation?.length ? "　オートメーションは元の位置に残ります" : ""));
+              (fixedAutomation(t) ? "　手で置いたオートメーションは元の位置に残ります" : ""));
             el.append(hint);
             label.style.position = "absolute";
             label.style.right = hint.getBoundingClientRect().left + label.offsetWidth > $("timeline").getBoundingClientRect().right ? "3px" : "";
@@ -1405,7 +1405,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
           box.onpointerup = () => {
             clear();
             if (drop?.error) return msg(drop.error);
-            if (drop?.changes.size && !edit(lines => {
+            if (drop?.changes.size && !editPlacement(t, lines => {
               for (const [item, text] of drop.changes) {
                 if (item.implicit) lines.splice(item.row, 0, "  " + text);
                 else lines[item.row] = lines[item.row].replace(/\S.*/, text);
@@ -1416,6 +1416,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
         };
       });
       decorateTrack(el,t,i);
+      volumeLine(el, t, i);
       for (let r of t.regions ?? []) {
         let m = timeline(plan),
           block = document.createElement("div");
@@ -1705,9 +1706,9 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     };
     $(k).onchange = (e) => mix(tr, { [k]: Number(e.target.value) });
   }
-  $("bar").onchange = (e) => replace(p.row, placeText(p, e.target.value));
+  $("bar").onchange = (e) => editPlacement(tr, lines => movePlacement(lines,p,e.target.value));
   $("bars").onchange = (e) =>
-    edit((lines) => {
+    editPlacement(tr,(lines) => {
       if (c.generated) return detachClip(lines, c.notes, e.target.value);
       if (c.size == null) lines.splice(c.end, 0, "    bars " + e.target.value);
       else patch(lines, c.size, "bars " + e.target.value);
@@ -1750,7 +1751,7 @@ for (let id of ["add", "copy", "link"])
       ),
       j = tr.places.length;
     if (
-      edit((lines) => {
+      editPlacement(tr,(lines) => {
         let copy = [];
         if (id === "add") copy = ["  clip " + name + " {", "    bars 4", "  }"];
         if (id === "copy") {
@@ -1763,7 +1764,7 @@ for (let id of ["add", "copy", "link"])
         }
         if (p.implicit) copy.unshift("  at bar 1 use " + c.name);
         lines.splice(tr.end, 0, ...copy, "  at bar " + at + " use " + name);
-      })
+      }, id === "add" ? null : p)
     )
       select(ti, j);
   });
