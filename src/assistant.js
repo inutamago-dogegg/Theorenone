@@ -126,7 +126,7 @@ function requestedTracks(text, tracks, chosen = new Set()) {
   const names = new Map(), keep = new Set(), choices = new Set();
   const normalize = s => s.normalize("NFKC").toLowerCase();
   for (const t of tracks) {
-    for (const label of [t.name,t.meta?.display_name].filter(Boolean)) {
+    for (const label of [t.name,trackLabel(t)].filter(Boolean)) {
       const key = normalize(label).trim();
       if (!key) continue;
       const group = trackAliases.find(a => a.includes(key.replace(/[ _-]*\d+$/, "")));
@@ -183,8 +183,8 @@ function assistantUI() {
   $("changes").before(box);
   const range = editScope?.range ?? [p.start,p.stop];
   const bars = Math.floor(model.grid.number(range[0]))+"〜"+(Math.ceil(model.grid.number(range[1]))-1)+"小節";
-  const track = tr.meta?.display_name || tr.name;
-  const scope = editScope ? editScope.track+" "+(editScope.label || editScope.clip || "") : "曲全体";
+  const track = trackLabel(tr);
+  const scope = editScope ? trackLabelFor(editScope.track)+" "+(editScope.label || editScope.clip || "") : "曲全体";
   for (const [label,value] of [["変えてよい範囲",scope],["残すもの",""]]) {
     const heading = document.createElement("span"), detail = document.createElement(value ? "button" : "strong");
     heading.textContent = label;
@@ -224,8 +224,8 @@ function assistantUI() {
     row.replaceChildren();
     function add(name,choose) {
       const button = document.createElement("button");
-      button.textContent = name + (choose ? " ＋" : keep.has(name) ? " ×" : " の音符と時間 ×");
-      button.title = name + (choose ? "を残す" : "の固定を解除");
+      button.textContent = trackLabelFor(name) + (choose ? " ＋" : keep.has(name) ? " ×" : " の音符と時間 ×");
+      button.title = trackLabelFor(name) + (choose ? "を残す" : "の固定を解除");
       button.onclick = e => {
         e.stopPropagation();
         if (choose) {
@@ -380,7 +380,7 @@ function assistantUI() {
           !mode ||
           !automatic ||
           /比較|試聴/.test(prompt);
-        const summary = t.name + " / " + p.name + "　" + prompt + "　" + lastExplanation;
+        const summary = trackLabel(t) + " / " + p.name + "　" + prompt + "　" + lastExplanation;
         operate({ method: "propose", changes, base, preview, alternatives,
           prompt, name: response.name, summary: response.summary || response.explanation });
         assistantHistory.unshift(summary);
@@ -494,7 +494,7 @@ function directArrangement(track, place, prompt) {
     line(
       place.row,
       placeText(next, bar ? Number(bar[1]) : place.bar),
-      "配置 " + track.name + " / " + place.name + "　" + prompt,
+      "配置 " + trackLabel(track) + " / " + place.name + "　" + prompt,
     );
   }
   return changes;
@@ -581,7 +581,7 @@ function partChanges(track, place, values) {
     change(
       place.row,
       placeText(next, next.bar),
-      "配置 " + track.name + " / " + place.name,
+      "配置 " + trackLabel(track) + " / " + place.name,
     );
   return changes;
 }

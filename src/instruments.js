@@ -807,7 +807,7 @@ function insertPanel(target, current, select) {
       ).filter((n) => !["SUMMARY", "BR"].includes(n.tagName));
       src.add(new Option("なし", "-"));
       for (const t of model.tracks)
-        if (prefix || t !== target) src.add(new Option(t.name, t.name));
+        if (prefix || t !== target) src.add(new Option(trackLabel(t), t.name));
       for (let id = 1; id <= 32; id++)
         src.add(new Option("Bus " + id, "bus:" + id));
       src.value = v.io?.source ?? "-";
@@ -1103,7 +1103,7 @@ function voicePalette(target, current, index) {
     scope.hidden = !gain;
     const limited = gain && $("barGain").checked;
     $("gainBars").hidden = !limited;
-    const label = (target.meta?.display_name || target.name) +
+    const label = trackLabel(target) +
       (limited ? " "+$("gainFirst").value+"〜"+$("gainLast").value+"小節" : !gain && onlyHere ? "「"+p.name+"」" : "全体");
     $("chooseSound").textContent = factor === "voice" ? "選択音色を適用" :
       label + (gain ? "の音量を" : "の音域を") + Math.abs(amount) +

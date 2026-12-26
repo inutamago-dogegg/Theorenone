@@ -2,7 +2,7 @@ const noteGroup = new Set();
 let localCopy = null;
 const noteKey = (n) => n.key ?? n.row;
 function selectedNotes() {
-  return c.notes.filter(
+  return gridNotes.filter(
     (n) => noteGroup.has(noteKey(n)) || noteKey(n) === selected,
   );
 }
@@ -19,7 +19,7 @@ function batchNotes(items, transform) {
   if (!items.length || showA) return;
   const changed = new Map(items.map((n) => [n, transform(n)]));
   const next = (n) => (changed.has(n) ? changed.get(n) : n);
-  const valid = c.notes.map(next).filter(Boolean);
+  const valid = gridNotes.map(next).filter(Boolean);
   if (
     valid.some(
       (n) =>
@@ -31,6 +31,7 @@ function batchNotes(items, transform) {
     )
   )
     return msg("選択範囲がクリップまたは音域を超えます");
+  if (drumRows) return drumEdit(items,items.map(next).filter(Boolean));
   if (onlyHere || p.overrides) return writeOverrides(items, next);
   const indices = c.notes
     .map((n, i) => (changed.has(n) ? i : -1))
@@ -47,19 +48,7 @@ function batchNotes(items, transform) {
           .filter((n) => n.row === row)
           .map(next)
           .filter(Boolean);
-        const commands = notes.map((x) => "    " + noteText(x));
-        let prior = c.sequences[row];
-        if (prior && !prior.explicit) {
-          let advance = Math.round(
-            prior.end - (prior.bars ? prior.measure * model.bar : prior.start),
-          );
-          commands.unshift(
-            "    " +
-              "| ".repeat(prior.bars) +
-              (advance > 0 ? "R:" + advance + "/3840" : ""),
-          );
-        }
-        patch(lines, row, commands.join("\n").trimStart());
+        rewriteNoteRow(lines,c,row,notes);
       }
     })
   )
@@ -112,7 +101,7 @@ function editKey(e) {
   if (e.ctrlKey && e.code === "KeyC" && window.getSelection()?.toString())
     return false;
   if (e.ctrlKey && e.code === "KeyA") {
-    for (let n of c.notes) noteGroup.add(noteKey(n));
+    for (let n of gridNotes) noteGroup.add(noteKey(n));
     selected = [...noteGroup].at(-1) ?? -1;
     draw();
     return true;
@@ -189,4 +178,20 @@ function editKey(e) {
     start: n.start + delta[1],
   }));
   return true;
+}
+
+function rewriteNoteRow(lines,c,row,notes) {
+  const commands = notes.map((x) => "    " + noteText(x));
+  let prior = c.sequences?.[row];
+  if (prior && !prior.explicit) {
+    let advance = Math.round(
+      prior.end - (prior.bars ? prior.measure * model.bar : prior.start),
+    );
+    commands.unshift(
+      "    " +
+        "| ".repeat(prior.bars) +
+        (advance > 0 ? "R:" + advance + "/3840" : ""),
+    );
+  }
+  patch(lines, row, commands.join("\n").trimStart());
 }

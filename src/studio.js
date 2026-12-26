@@ -206,7 +206,7 @@ async function soundBanks() {
 }
 function soundPanel() {
   panel(
-    "音源・素材　/　" + tr.name,
+    "音源・素材　/　" + trackLabel(tr),
     `
  <div class="soundDesk">
 <div class="soundTabs"><button data-sound="0">楽器</button><button data-sound="1">エフェクト</button><button data-sound="2">素材</button><button data-sound="3">音色管理</button><button data-sound="4">MIDI・入出力</button></div>
@@ -333,7 +333,7 @@ function soundPanel() {
   const routeMenu = $("routeTrack"),
     locked = target.vst && target.vst.freeze !== "-";
   for (const track of model.tracks)
-    if (track !== target) routeMenu.add(new Option(track.name, track.name));
+    if (track !== target) routeMenu.add(new Option(trackLabel(track), track.name));
   for (const [id, receive] of [
     ["receiveNotes", true],
     ["routeAudio", false],
@@ -899,7 +899,7 @@ function renderPanel() {
 <p>曲全体の演奏ノートとミックス値を保存します。音色と処理結果も残すにはステムを含めます。ミュート・ソロの選択が反映されます。</p>
 <label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
   );
-  model.tracks.forEach((t, i) => $("stem").add(new Option(t.name, i)));
+  model.tracks.forEach((t, i) => $("stem").add(new Option(trackLabel(t), i)));
   for (let id of new Set(
     model.tracks
       .flatMap((t) => [t.route?.bus, ...(t.aux ?? []).map((x) => x.bus)])
@@ -1150,7 +1150,7 @@ function designPanel() {
       }
       const cell = row.insertCell();
       const btn = document.createElement("button");
-      btn.textContent = track.name;
+      btn.textContent = trackLabel(track);
       btn.disabled = track === tr;
       btn.onclick = () => choose(from,to);
       cell.append(btn);
@@ -1210,13 +1210,13 @@ function designPanel() {
   }
   click("designSave", () => save(false));
   click("designDelete", () => save(true));
-  click("designSteps", stepPanel);
+  if(hasSteps()) click("designSteps", stepPanel);
   show();
 }
 
 function harmonyPanel() {
   panel(
-    "和声　/　" + tr.name,
+    "和声　/　" + trackLabel(tr),
     `
  <section class="designDesk">
  <div>曲頭　${model.displayBpm} BPM　${model.plan.beats}/${model.plan.denominator}　キー ${model.key}
@@ -1227,7 +1227,7 @@ function harmonyPanel() {
  <h4>選択パートの設計　/　演奏は変わりません</h4>
  <div id="designFields"></div>
  <p><button class="hot" id="designSave">区間に記録</button> <button id="designDelete">記録を削除</button> <span id="designMessage"></span></p>
- <button id="designSteps">ドラムのステップ入力</button> <small>トラックのパターンを編集</small>
+ ${hasSteps() ? '<button id="designSteps">ドラムのステップ入力</button> <small>トラックのパターンを編集</small>' : ''}
  </section>
  <details><summary>コード進行・ボイシング</summary>
  <div class="chordFields"><label>曲の調<select id="tonic"></select></label><label>共有進行<select id="groups"><option value="">新規</option></select></label><label>進行名<input id="gName"></label><label>ボイシング<select id="voicing"></select></label></div>
@@ -1444,7 +1444,7 @@ function fxPanel(lane = 0, relative = false) {
   if (!Number.isInteger(lane)) lane = 0;
   let fx = tr.fx ?? { lowpass: 22000, drive: 0, send: 0, delay: 0 };
   panel(
-    "ミキサー　/　" + tr.name,
+    "ミキサー　/　" + trackLabel(tr),
     `
 
  <div id="effectAB"><button id="beforeEffect" title="トラックの処理を外して最大30秒試聴。バスとマスターは共通">A 処理前</button> <button id="afterEffect">B 処理後</button> <button id="stopEffect">試聴停止</button></div>
@@ -1470,7 +1470,7 @@ function fxPanel(lane = 0, relative = false) {
   );
   for (let i = 1; i <= 32; i++) $("busOut").add(new Option("バス " + i, i));
   model.tracks.forEach((t) => {
-    if (t !== tr) $("sideKey").add(new Option(t.name, t.name));
+    if (t !== tr) $("sideKey").add(new Option(trackLabel(t), t.name));
   });
   $("sideKey").value = tr.route?.source ?? "-";
   $("duckDepth").value = tr.route?.depth ?? 50;
@@ -1865,7 +1865,7 @@ function arrangementLane(song) {
 function structurePanel() {
   const a = model.arrangement;
   panel(
-    "構成と配置　/　" + tr.name,
+    "構成と配置　/　" + trackLabel(tr),
     `
 
  <div id="sectionList"></div>
@@ -2262,7 +2262,7 @@ function transformPanel() {
   for (const track of model.tracks)
     for (const clip of track.clips) {
       if (!clip.notes.length) continue;
-      capture.add(new Option(track.name + " / " + clip.name, sources.length));
+      capture.add(new Option(trackLabel(track) + " / " + clip.name, sources.length));
       sources.push(clip);
     }
   $("transforms").append("16分音符のずれを取り込む（最大96拍点） ", capture);

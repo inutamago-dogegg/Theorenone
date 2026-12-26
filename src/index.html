@@ -268,8 +268,26 @@
     .black {
       background: #00000009;
     }
+    #grid .key {height:var(--row);line-height:var(--row);overflow:hidden;}
+    #grid .note,#grid .priorNote {height:calc(var(--row) - 1px);line-height:var(--row);}
+    #grid.compact :is(.note,.priorNote) {font-size:0;height:var(--row);border-radius:1px;}
+    #grid.compact .key {overflow:visible;border:0;}
+    #grid.compact .key:not(:empty) {z-index:4;text-shadow:0 0 2px white;color:#222;}
+    #grid.compact .priorNote,#grid.compact #otherNotes i {border-width:0;}
+    #drumTools {font-size:12px;padding:2px 6px;flex:none}
+    #drumTools button {font-size:12px;padding:3px 6px}
+    #grid.drums .pitch:nth-child(even) {background:#8881}
+    #grid.drums .key {font: min(12px,var(--row))/var(--row) sans-serif;overflow:hidden;padding:0;text-align:center}
+    #grid.drums .note {cursor:pointer;padding:0;text-align:center;border-radius:2px;box-shadow:inset 2px 0 currentColor,inset -1px 0 var(--panel)}
+    #grid.drums .soft {opacity:.55}
+    #grid.drums .loud {box-shadow:inset 0 0 0 2px var(--ink);font-weight:bold}
+    #grid .pitch.pressed {background:color-mix(in srgb,var(--accent) 24%,transparent);}
+    #grid .pressed .key {background:var(--accent);color:var(--on);}
+    #grid.compact .pitch {border:0;}
+    #grid.compact .note i {width:min(30%,7px);border-width:1px;}
+    #grid #otherNotes > i {height:max(1px,calc(var(--row) * .55));}
     .pitch {
-      height: 20px;
+      height: var(--row);
       border-bottom: 1px solid #0001;
     }
     #grid {
@@ -298,6 +316,7 @@
       pointer-events: none;
     }
     #otherNotes > i {
+      pointer-events: auto;
       position: absolute;
       height: 11px;
       border: 1px dashed color-mix(in srgb, var(--part) 55%, var(--ink));
@@ -2014,9 +2033,6 @@
     #listenActions { margin-top:7px; }
     #listenHistory { margin-top:6px; }
     #listenHistory button { margin:4px 3px 0 0; }
-    #soundPads { display:flex; align-items:flex-end; gap:3px; margin:8px 0; }
-    #soundPads button { flex:1;  min-width:0; padding:2px; color:var(--accent); background:color-mix(in srgb,var(--accent) 9%,var(--raised)); border-color:color-mix(in srgb,var(--accent) 35%,var(--edge)); border-bottom:4px solid var(--accent); }
-    #soundPads button:is(:hover,[aria-pressed=true]) {background:var(--accent);color:var(--on);}
     .listenGhost {position:absolute; pointer-events:none; outline:2px dashed var(--warning); background:color-mix(in srgb,var(--warning) 18%,transparent); z-index:2;}
     .lane.sounding .row:before { content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:#51d6b3; }
     .lane.sounding .voiceTag:before {content:"♪ ";}
@@ -2035,7 +2051,7 @@
     #refLane:not(.expanded) .refReadout { overflow-x:auto; scrollbar-width:none; gap:4px; }
     #refLane:not(.expanded) #refClock { font-size:11px; }
     #refLane #refMoment { flex-shrink:0; color:#93ebd9; }
-    #soundPads.hits button {font-size:11px;line-height:1.1}
+
     #listenPlot .candidate {fill-opacity:.84;}
     .note.listenOriginal {outline:2px dashed var(--warning);opacity:.65}
     #listening .listenGhost, #noteLayer .listenGhost {outline:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 55%,transparent)}
@@ -2060,6 +2076,7 @@
     body nav #tempo {font-weight:bold;}
     body nav #tempoMap {background:transparent;border-color:#47616e;}
     body .tools {gap:2px;}
+    body .tools button {padding-inline:4px;}
     .tools :is(#remove,#unlink):disabled,#inspect #applyTone:disabled {display:none;}
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;}
     #inspect .trackFields > * {min-width:0;}
@@ -2108,7 +2125,6 @@
       body nav {gap:3px;padding-inline:6px;}
       body nav :is(button,input,select) {padding-inline:5px;font-size:12px;}
       body nav #pos {font-size:17px;padding-inline:4px;}
-      body .tools button {padding-inline:5px;}
     }
 
     #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
@@ -2119,9 +2135,23 @@
     #rollDesk #listening {font-size:12px;margin:0;padding:7px 10px;border:0;border-top:1px solid var(--edge);background:var(--panel);max-height:60%;overflow:auto;flex:none;}
     #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
     #firstSound,#soundExperiment,#listenHeader {grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-    #soundPads {flex:1;min-width:234px;margin:0;}
-    #listening #soundPads button {height:32px;padding:2px;}
+    #rollDesk #listening:has(#firstSound:not([hidden])) {padding-block:0;}
+    #firstSound {gap:3px;flex-wrap:nowrap;}
+    #firstSound > button {padding:2px;min-width:30px;height:46px;}
+    #soundPads {display:flex;position:relative;flex:1;min-width:0;margin:0;gap:0;}
+    #listening #soundPads button {flex:1;min-width:0;height:46px;padding:0;border:1px solid #999;border-radius:0 0 3px 3px;
+      display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+      background:#faf9f4;color:#292929;font:11px/12px sans-serif;}
+    #listening #soundPads small {color:inherit;opacity:.8;font:10px/11px sans-serif;}
+    #listening #soundPads .sharp {position:absolute;top:0;transform:translateX(-50%);width:4.4%;height:23px;
+      background:#292929;color:white;border-color:#111;justify-content:center;z-index:1;}
+    #listening #soundPads button:is(:hover,[aria-pressed=true]) {background:var(--accent);color:var(--on);}
+    #listening #soundPads.hits button {justify-content:center;}
     #firstSound .listenLine {margin-left:auto;}
+    @container (max-width:780px) {
+      #firstSound .listenLine {flex-direction:column;gap:0;}
+      #firstSound #rest {height:22px;padding:0 6px;}
+    }
     #listenHeader #listenScope {max-width:165px;}
     #listenHeader #closeTrial {margin-left:auto;}
     #listenHeader #listenHistory {margin:0;}
@@ -2156,7 +2186,7 @@
       #listenIdeas {order:3;}
       #listenKind {max-width:112px;}
     }
-.emptyClip::after { content:"マス目をクリックして音を置く"; position:absolute; left:78px; top:1340px; opacity:.6; pointer-events:none; }
+.emptyClip::after { content:"マス目をクリックして音を置く"; position:absolute; left:78px; top:calc(67 * var(--row)); opacity:.6; pointer-events:none; }
       #dirty { flex:0 0 1em; color:var(--accent); text-align:center; }
     #recentList { width:min(580px,90vw); max-height:75vh; overflow:auto; }
     .recentTop { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--edge); margin-bottom:8px; }
@@ -2238,7 +2268,7 @@
     <b id="part"></b><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="locate">再生位置へ</button
     ><button id="steps">ステップ</button><button id="structure">構成</button
     ><button id="add">＋ クリップ</button><button id="link">共有コピー</button
-    ><button id="copy">複製</button><button id="unlink">共有を解除</button
+    ><button id="copy">複製</button><button id="repeatBars" title="全部のパートの同じ小節を、すぐ後ろに入れる（Ctrl+D）"></button><button id="unlink">共有を解除</button
     ><button id="remove">配置を削除</button>
     <div class="spacer"></div>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
@@ -2248,12 +2278,14 @@
       <option selected>1/16</option>
       <option>1/32</option>
       <option>1/12</option></select
-    ><label>音の長さ<select id="noteLength"><option value="960">1/4</option><option value="1920">1/2</option><option value="480">1/8</option><option value="320">1/12</option><option value="240">1/16</option><option value="120">1/32</option></select></label><button id="minus" title="縮小">−</button><button id="plus" title="拡大">＋</button>
+    ><label>音の長さ<select id="noteLength"><option value="960">1/4</option><option value="1920">1/2</option><option value="480">1/8</option><option value="320">1/12</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
+    横<button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
+    縦<button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
   </div>
   <section>
     <div id="rack"></div>
     <aside id="inspect"></aside>
-    <div id="rollDesk"><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
+    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="1小節目の刻みを、クリップの終わりまで空いているマスに入れる。今ある音は消えません"></button> Shift＋クリックで選択　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
   </section>
   <footer>
     <span id="status"></span>
@@ -2393,6 +2425,8 @@
   <script src="/selection.js"></script>
   <script src="/commands.js"></script>
   <script src="/listening.js"></script>
+  <script src="/repeat-model.js"></script>
+  <script src="/repeat-bars.js"></script>
   <script src="/app.js"></script>
   <script src="/source-tools.js"></script>
 </html>

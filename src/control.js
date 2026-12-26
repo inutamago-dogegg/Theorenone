@@ -147,7 +147,7 @@ function operate(data) {
   return { revision, pending: false };
 }
 function controlTarget() {
-  return JSON.stringify([ti, pi, tr.name, p.name, p.bar, !!review, showA,
+  return JSON.stringify([ti, pi, tr.name, trackLabel(tr), p.name, p.bar, !!review, showA,
     review && src !== review.expected, selected, [...noteGroup]]);
 }
 function controlPanel() {
@@ -231,7 +231,7 @@ function controlPanel() {
     const target = review.target;
     const back = document.createElement("button");
     back.id = "proposalTarget";
-    back.textContent = "依頼先へ　" + target.track + " / " + target.clip + "　" + target.bar + "小節";
+    back.textContent = "依頼先へ　" + trackLabelFor(target.track) + " / " + target.clip + "　" + target.bar + "小節";
     back.onclick = () => {
       const i = model.tracks.findIndex(t => t.name === target.track);
       const j = model.tracks[i]?.places.findIndex(q => q.name === target.clip && q.bar === target.bar);
@@ -242,7 +242,7 @@ function controlPanel() {
   }
   let lock = document.createElement("button");
   lock.textContent = manualTracks(protection).includes(tr.name)
-    ? tr.name + " の固定を解除"
+    ? trackLabel(tr) + " の固定を解除"
     : "このトラックの音符・時間を固定";
   lock.disabled = original !== null;
   lock.onclick = () => {
@@ -468,7 +468,7 @@ function scopePanel() {
   const select = document.createElement("select");
   select.id = "editScope";
   select.add(new Option("対象　曲全体", "all"));
-  select.add(new Option("トラック　" + tr.name, "track"));
+  select.add(new Option("トラック　" + trackLabel(tr), "track"));
   select.add(new Option("共有クリップ　" + c.name, "clip"));
   select.add(new Option("音量のみ", "gain"));
   select.add(new Option("定位のみ", "pan"));
@@ -484,7 +484,7 @@ function scopePanel() {
     select.add(
       new Option(
         "固定中　" +
-          editScope.track +
+          trackLabelFor(editScope.track) +
           " " +
           (editScope.clip ?? "") +
           " " +

@@ -31,6 +31,9 @@ const { chromium } = require("playwright"),
     await p.click("#newtrack");
     await p.click("#copy");
     await p.click("[data-view=All]");
+    assert.equal(await p.locator(".boardGrid>details").count(),10);
+    await p.evaluate(()=>update(src+"\npattern beat {\n steps 4\n kick x...\n}"));
+    await p.waitForSelector("#stepRows");
     const tiles = p.locator(".boardGrid>details");
     assert.equal(await tiles.count(), 11);
     for (const id of ["refFile", "prompt"]) assert(await p.locator("#" + id).isVisible());

@@ -18,6 +18,7 @@ let past = [],
   showA = false,
   historyA,
   zoom = 80,
+  rowHeight = Math.max(1,Math.min(36,parseInt(localStorage.rowHeight)||20)),
   tick = 0,
   loop = false;
 const colors = ["#ce3219", "#154dc7", "#a41c77", "#00754e"];
@@ -113,13 +114,15 @@ const replace = (row, s) =>
 click("undo", () => {
   if (past.length && !showA) {
     future.push(src);
-    update(past.pop(), false);
+    const keep = lastDrumEdit?.after===src && lastDrumEdit.before===past.at(-1);
+    update(past.pop(), false, keep);
   }
 });
 click("redo", () => {
   if (future.length && !showA) {
     past.push(src);
-    update(future.pop(), false);
+    const keep = lastDrumEdit?.before===src && lastDrumEdit.after===future.at(-1);
+    update(future.pop(), false, keep);
   }
 });
 click("compare", () => {
@@ -187,6 +190,14 @@ click("cancel", () => finish(false));
 click("recovery", recoveryPanel);
 
 click("steps", stepPanel);
+click("extendDrums",extendDrums);
+$("drumTools").onclick=e=>{
+  const vel=Number(e.target.dataset.vel);
+  if(!vel) return;
+  const notes=selectedNotes();
+  if(!notes.length) return msg("Shiftを押しながら打音を選んでください");
+  drumEdit(notes,notes.map(n=>({...n,vel})));
+};
 click("structure", structurePanel);
 
 function setSong(text, name, mixAudio = null, file = null, key = file?.id || crypto.randomUUID()) {
@@ -202,6 +213,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   clearDraft();
   draftKey = key;
   songIdentity++;
+  delete $("inspect").dataset.target;
   activeFile = file;
   if ($("editor").open) $("source").value = draftBase = text;
   past = []; future = [];
@@ -969,14 +981,19 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     }
     if (live) {
       const { pending, key } = live;
-      if (liveKeys.get(key) !== pending) return;
+      if (liveKeys.get(key) !== pending) {
+        // A short tap can finish before the preview buffer arrives.
+        if (pending.tap) {
+          node.connect(outputNode());
+          node.start(0,0,0.14);
+        }
+        return;
+      }
       pending.node = node;
       pending.level = ctx.createGain();
       node.connect(pending.level);
       pending.level.connect(outputNode());
-      node.onended = () => {
-        if (liveKeys.get(key) === pending) liveKeys.delete(key);
-      };
+      // Keep the release callback until key-up even if the sample ends first.
     } else node.connect(outputNode());
     node.start();
   } catch (e) {
@@ -1139,7 +1156,7 @@ function quickIntent() {
 }
 
 let comparisonCache;
-function compareNotes(unit) {
+function comparisonPlace() {
   if (original === null) {
     comparisonCache = null;
     return;
@@ -1150,6 +1167,10 @@ function compareNotes(unit) {
   const other = comparisonCache.song;
   const track = other.tracks.find(t => t.name === tr.name);
   const otherPlace = track?.places.find(q => q.name === p.name && q.bar === p.bar);
+  return otherPlace;
+}
+function compareNotes(unit,otherPlace) {
+  if(original===null) return;
   const clip = otherPlace?.clip;
   const delta = (otherPlace?.transpose ?? 0) - (p.transpose ?? 0);
   const velocityChanged = (otherPlace?.velocity ?? 100) !== (p.velocity ?? 100);
@@ -1162,7 +1183,7 @@ function compareNotes(unit) {
     remaining.get(id).push(relative);
   }
   const layer = $("noteLayer");
-  c.notes.forEach((n,i) => {
+  gridNotes.forEach((n,i) => {
     if (remaining.get(key(n))?.pop()) return;
     const item = layer.children[i];
     item.classList.add("difference");
@@ -1174,8 +1195,8 @@ function compareNotes(unit) {
     const ghost = document.createElement("div");
     ghost.className = "priorNote";
     ghost.style.left = 54 + n.start*unit + "px";
-    ghost.style.top = 25 + (127-n.pitch)*20 + "px";
-    ghost.style.width = Math.max(4,n.len*unit) + "px";
+    ghost.style.top = 25 + pitchRow(n.pitch) * rowHeight + "px";
+    ghost.style.width = (drumRows?step()*unit:Math.max(4,n.len*unit)) + "px";
     ghost.textContent = (showA ? "+ " : "− ") + label(n.pitch);
     ghosts.append(ghost);
   }
@@ -1191,7 +1212,13 @@ function draw(selectionOnly = false, geometryOnly = false) {
   p = tr.places[pi];
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
-  $("focusSummary").textContent = [tr.meta?.display_name || tr.name, p.name,
+  gridClip=c;
+  if(stepPattern()) {
+    try { gridClip=stepScore().tracks[ti].places[pi].clip; }
+    catch(err) { msg(err.message); }
+  }
+  gridNotes=gridClip.notes;
+  $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
   if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
@@ -1304,9 +1331,9 @@ function draw(selectionOnly = false, geometryOnly = false) {
     arr.querySelectorAll(".lane").forEach((el, i) => {
       let t = tracks[i],
         row = el.firstChild;
+      row.querySelector("b").textContent = trackLabel(t);
       if (t.meta) {
         const title = row.querySelector("b");
-        title.textContent = t.meta.display_name || t.name;
         title.title = [t.name, t.meta.role, t.meta.memo]
           .filter(Boolean)
           .join("\n");
@@ -1421,13 +1448,31 @@ function draw(selectionOnly = false, geometryOnly = false) {
           (3840 / plan.denominator),
       );
   }
+  repeatSelection.draw();
   $("refLane").alignWave?.();
   if (geometryOnly) return;
   inspect();
   piano(ruler);
 }
+function trackLabel(t) {
+  if (t.meta?.display_name) return t.meta.display_name;
+  if (!/^Track_\d+$/.test(t.name)) return t.name;
+  return (t.vst?.plugin ?? voices[t.voice]) + " " + Number(t.name.slice(6));
+}
+function trackLabelFor(name) {
+  const track = model.tracks.find(t => t.name === name);
+  return track ? trackLabel(track) : name;
+}
+function chosenVoice() {
+  return $("applyTone") && !$("applyTone").disabled ? $("voice").selectedIndex : tr.voice;
+}
+function changeVoice(lines, voice) {
+  const text = 'instrument "' + voices[voice] + '"';
+  if (tr.instrument == null) lines.splice(tr.end, 0, "  " + text);
+  else patch(lines, tr.instrument, text);
+}
 function inspect() {
-  let n = c.notes.find((x) => (x.key ?? x.row) === selected);
+  let n = gridNotes.find((x) => noteKey(x) === selected);
   const inspector = $("inspect");
   const previous = inspector.dataset.target;
   const pendingVoice = previous && JSON.parse(previous)[0] === ti &&
@@ -1461,7 +1506,7 @@ ${["gain", "pan"]
 <div id="clipLinks"></div>
 ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
 <div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
-  $("rename").value = tr.name;
+  $("rename").value = trackLabel(tr);
   $("voice").closest(".trackFields").after(Object.assign(document.createElement("div"), {
     innerHTML: '<div id="quickVoice"><small id="currentTone"></small><button id="baseTone">元の楽器</button><button id="resetTone">取消</button><button id="applyTone">トラックに適用</button></div><div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
   }));
@@ -1588,19 +1633,17 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         })
         .catch(() => {});
   }
-  const applyVoice = (e) =>
-    tr.instrument == null
-      ? edit((lines) =>
-          lines.splice(tr.end, 0, '  instrument "' + e.target.value + '"'),
-        )
-      : replace(tr.instrument, 'instrument "' + e.target.value + '"');
+  const empty = !tr.performance?.length && !tr.regions?.length;
+  $("applyTone").hidden = empty;
   $("currentTone").textContent = "現在の音色　" + (tr.vst?.plugin ?? voices[tr.voice]);
   $("applyTone").disabled = true;
   $("testTone").disabled = !!tr.vst;
   $("voice").onchange = () => {
     $("applyTone").disabled = $("voice").selectedIndex === tr.voice || showA;
+    if (empty && !$("applyTone").disabled) $("listening").applyVoice();
+    else $("listening").syncPads();
   };
-  if (!tr.vst && pendingVoice != null && !showA) {
+  if (!empty && !tr.vst && pendingVoice != null && !showA) {
     $("voice").selectedIndex = pendingVoice;
     $("voice").onchange();
   }
@@ -1620,8 +1663,9 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     $("voice").onchange();
     $("voice").focus();
   });
-  click("applyTone", () => applyVoice({target:$("voice")}));
-  $("rename").onchange = (e) =>
+  click("applyTone", () => $("listening").applyVoice());
+  $("rename").onchange = (e) => {
+    if (e.target.value === trackLabel(tr)) return;
     edit((lines) => {
       patch(lines, tr.row, "track " + e.target.value + " {");
       for (let other of model.tracks) {
@@ -1634,6 +1678,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
           );
       }
     });
+  };
   for (let k of ["gain", "pan"]) {
     const field = $(k + "Value"),
       slider = $(k);
@@ -1669,21 +1714,22 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     edit((l) => l.splice(tr.row, tr.end - tr.row + 1)),
   );
   if (n) {
+    const revise=next=>drumTrack(tr) ? drumEdit([n],next?[next]:[]) : next ? reviseNote(n,next) : removeNote(n);
     $("noteCents").onchange = (e) => {
       if (e.target.value && e.target.checkValidity())
-        reviseNote(n, { ...n, cents: +e.target.value });
+        revise({ ...n, cents: +e.target.value });
       else msg("セント値を確認してください");
     };
     $("noteOffset").onchange = (e) => {
       if (!e.target.value || !e.target.checkValidity())
         return msg("ずれは±2000ms以内の整数です");
-      reviseNote(n, { ...n, offsetMs: +e.target.value });
+      revise({ ...n, offsetMs: +e.target.value });
     };
-    $("vel").onchange = (e) => reviseNote(n, { ...n, vel: e.target.value });
+    $("vel").onchange = (e) => revise({ ...n, vel: +e.target.value });
     click("del", () =>
       noteGroup.size > 1
         ? batchNotes(selectedNotes(), () => null)
-        : removeNote(n),
+        : revise(null),
     );
   }
 }
@@ -1863,6 +1909,21 @@ click("setTempo", () => {
   showPoints();
 });
 
+function zoomRows(direction, y) {
+  const roll=$("roll");
+  if(cancelNoteDrag) return;
+  const step=rowHeight<6 || (rowHeight===6 && direction<0) ? 1 : 2;
+  const next=clamp(rowHeight+direction*step,1,36);
+  const offset=y ?? (roll.clientHeight-25)/2;
+  const top=(roll.scrollTop+offset)*next/rowHeight-offset;
+  if(next===rowHeight) return;
+  localStorage.rowHeight=rowHeight=next;
+  draw();
+  roll.scrollTop=top;
+  paintParts();
+}
+click("rowMinus",()=>zoomRows(-1));
+click("rowPlus",()=>zoomRows(1));
 click("minus", () => {
   zoom = Math.max(12, zoom * 0.75);
   draw();
@@ -1893,7 +1954,7 @@ function rememberLength(len) {
 }
 let cancelNoteDrag, cancelClipDrag;
 const drumTrack = t => voices[t.voice] === "Drums" ||
-  model.patterns.some(x => x.name === t.apply && x.steps);
+  model.patterns.some(x => x.name === t.apply && x.steps) || !!t.drumGrid;
 let showParts = localStorage.otherParts !== "off", openedPart, partRows;
 click("otherParts", () => {
   showParts = !showParts;
@@ -1907,8 +1968,8 @@ function syncParts() {
   $("otherParts").classList.toggle("on", showParts);
   $("otherParts").setAttribute("aria-pressed", String(showParts));
   partRows = new Map();
-  if (showParts && !drumTrack(tr)) {
-    const include = model.tracks.map((t,i) => i !== ti && !drumTrack(t));
+  if (showParts) {
+    const include = model.tracks.map((t,i) => i !== ti && drumTrack(t) === !!drumRows);
     const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
     let first = Infinity, center;
     for (const n of model.plan.notes) {
@@ -1928,7 +1989,7 @@ function syncParts() {
       for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
     }
     if (opening && !c.notes.length && center != null)
-      roll.scrollTop = 35 + (127-center)*20 - roll.clientHeight/2;
+      roll.scrollTop = 25 + (pitchRow(center)+.5) * rowHeight - roll.clientHeight/2;
   }
   paintParts();
 }
@@ -1939,9 +2000,9 @@ function paintParts() {
   const unit = zoom / (960*p.factor);
   const left = roll.scrollLeft, right = left + roll.clientWidth - 54;
   const top = roll.scrollTop, bottom = top + roll.clientHeight - 25;
-  const fragment = document.createDocumentFragment();
-  for (let i = Math.floor(top/20); i*20 < bottom; i++) {
-    const row = partRows.get(127-i);
+  let count = 0;
+  for (let i = Math.floor(top / rowHeight); i * rowHeight < bottom; i++) {
+    const row = partRows.get(rowPitch(i));
     if (!row) continue;
     let lo = 0, hi = row.length;
     while (lo < hi) {
@@ -1955,15 +2016,15 @@ function paintParts() {
       if (x >= right) break;
       const end = (n.end-p.start)*unit;
       if (end <= left) continue;
-      const bar = document.createElement("i");
+      const bar = layer.children[count++] ?? layer.appendChild(document.createElement("i"));
       bar.style.left = 54 + x + "px";
-      bar.style.top = 29 + i*20 + "px";
+      bar.style.top = 25 + Math.floor(rowHeight/5) + i * rowHeight + "px";
       bar.style.width = Math.max(2,end-x) + "px";
+      bar.title = trackLabel(model.tracks[n.track]);
       bar.style.setProperty("--part", trackPaint(n.track));
-      fragment.append(bar);
     }
   }
-  layer.replaceChildren(fragment);
+  while (layer.childElementCount > count) layer.lastChild.remove();
 }
 $("roll").addEventListener("scroll", paintParts);
 new ResizeObserver(paintParts).observe($("roll"));
@@ -1972,7 +2033,7 @@ function piano(ruler) {
     unit = zoom / 960;
   g.style.width =
     54 +
-    Math.max(c.bars * model.bar, ...c.notes.map((n) => n.start + n.len)) *
+    gridNotes.reduce((end,n)=>Math.max(end,n.start+n.len),gridClip.bars*model.bar) *
       unit +
     "px";
   for (let [k, v] of Object.entries({
@@ -1983,43 +2044,57 @@ function piano(ruler) {
   }))
     g.style.setProperty("--" + k, k === "color" ? v : v + "px");
   g.classList.toggle("roleColor", ti < 2 && !tr.meta?.color);
-  const isDrums = drumTrack(tr);
-  let signature = [c.bars, model.bar, unit, p.bar, isDrums].join("/");
+  const isDrums = drumTrack(tr), otherPlace=comparisonPlace();
+  drumRows=isDrums ? [...new Set(drumPads.map(([,pitch])=>pitch).concat(
+    model.tracks.filter(drumTrack).flatMap(t=>(t.performance??[]).map(n=>n.pitch)),gridNotes.map(n=>n.pitch),
+    otherPlace?.clip.notes.map(n=>n.pitch+(otherPlace.transpose??0)-(p.transpose??0))??[]
+  ))].sort((a,b)=>b-a) : null;
+  g.classList.toggle("drums",isDrums);
+  $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);
+  $("steps").hidden=!hasSteps();
+  $("drumTools").hidden=!isDrums;
+  const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
+    (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
+  $("extendDrums").textContent="1小節目の刻みを最後まで"+(shared?"（共有先も）":"");
+  $("extendDrums").disabled=showA || !gridNotes.some(n=>n.start<model.bar) || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
+  g.style.setProperty("--row",rowHeight+"px");
+  g.classList.toggle("compact",rowHeight<14);
+  let signature = [rowHeight,gridClip.bars, model.bar, unit, p.bar, drumRows, !!externalKit()].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
     g.innerHTML =
-      ruler(c.bars, 54, model.bar * unit, p.bar) +
+      ruler(gridClip.bars, 54, model.bar * unit, p.bar) +
       Array.from(
-        { length: 128 },
+        { length: drumRows?.length??128 },
         (_, i) =>
           '<div class="pitch ' +
-          (label(127 - i).includes("#") ? "black" : "") +
+          (!isDrums && label(127 - i).includes("#") ? "black" : "") +
           '"><div class="key">' +
-          ((isDrums && Object.keys(drumKeys).find(k => drumKeys[k] === 127-i)) || label(127 - i)) +
+          (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i)%12 ? "" : label(127-i)) +
           "</div></div>",
       ).join("") +
       '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
   }
-  $("noteLayer").innerHTML = c.notes
+  $("noteLayer").innerHTML = gridNotes
     .map(
-      (n) =>
+      (n,i) =>
         '<div class="note ' +
+        (isDrums ? (n.vel>=102?"loud ":n.vel<69?"soft ":"normal ") : "") +
         (noteKey(n) === selected || noteGroup.has(noteKey(n)) ? "sel" : "") +
         '" data-row="' +
-        (n.key ?? n.row) +
+        (n.key ?? n.row) + (isDrums ? '" data-hit="'+i : "") +
         '" style="left:' +
         (54 + n.start * unit) +
         "px;top:" +
-        (25 + (127 - n.pitch) * 20) +
+        (25 + pitchRow(n.pitch) * rowHeight) +
         "px;width:" +
-        Math.max(4, n.len * unit) +
+        (isDrums ? step()*unit : Math.max(4, n.len * unit)) +
         'px">' +
-        label(n.pitch) +
-        "<i></i></div>",
+        (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : label(n.pitch)+"<i></i>") + "</div>",
     )
     .join("");
-  g.classList.toggle("emptyClip", !c.notes.length);
-  compareNotes(unit);
+  g.classList.toggle("emptyClip", !gridNotes.length);
+  compareNotes(unit,otherPlace);
   $("listening").sync?.();
   syncParts();
   g.oncontextmenu = (e) => e.preventDefault();
@@ -2027,7 +2102,7 @@ function piano(ruler) {
     let r = g.getBoundingClientRect(),
       x = e.clientX - r.left - 54,
       y = e.clientY - r.top - 25;
-    let pitch = clamp(127 - Math.floor(y / 20), 0, 127),
+    let pitch = rowPitch(Math.floor(y / rowHeight)),
       s = step(),
       max = c.bars * model.bar;
     if (e.target.closest(".ruler"))
@@ -2035,9 +2110,28 @@ function piano(ruler) {
         p.start +
           Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
       );
-    if (e.target.closest(".key")) return preview(pitch);
+    if (e.target.closest(".key")) return preview(pitch,96,null,0,chosenVoice());
+    if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");
+    if(isDrums && x>=0) {
+      const hit=el && gridNotes[+el.dataset.hit];
+      if(hit && (e.shiftKey || e.ctrlKey || e.button===2)) {
+        noteGroup.clear();
+        selected=noteKey(hit);
+        draw();
+        return;
+      }
+      return drumStroke(e,pitch,unit,hit);
+    }
+    // Give thin notes a larger grab area without covering neighbouring notes.
+    if(!el && rowHeight<6 && x>=0 && e.button===0) {
+      for(let dy=1;dy<=Math.floor((7-rowHeight)/2) && !el;dy++)
+        for(const offset of [-dy,dy]) {
+          el=g.ownerDocument.elementFromPoint(e.clientX,e.clientY+offset)?.closest("#noteLayer .note");
+          if(el) break;
+        }
+    }
     if (!el) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
       let n = { start: Math.floor(x / unit / s) * s, pitch, len: inputLength(), vel: 96 };
@@ -2070,7 +2164,7 @@ function piano(ruler) {
     inspect();
     if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
     const beforeDrag = src;
-    let resize = e.target.tagName === "I",
+    let resize = e.target === el.querySelector("i"),
       next = { ...n };
     el.setPointerCapture(e.pointerId);
     el.onpointermove = (ev) => {
@@ -2079,14 +2173,14 @@ function piano(ruler) {
       else {
         next.start = clamp(n.start + delta, 0, max - s);
         next.pitch = clamp(
-          n.pitch - Math.round((ev.clientY - e.clientY) / 20),
+          n.pitch - Math.round((ev.clientY - e.clientY) / rowHeight),
           0,
           127,
         );
       }
       el.style.left = 54 + next.start * unit + "px";
       el.style.width = Math.max(4, next.len * unit) + "px";
-      el.style.top = 25 + (127 - next.pitch) * 20 + "px";
+      el.style.top = 25 + (127 - next.pitch) * rowHeight + "px";
     };
     const release = () => {
       el.onpointermove = el.onpointerup = el.onpointercancel = el.onlostpointercapture = null;
@@ -2128,6 +2222,7 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return cancelNoteDrag();
   }
+  if (!e.defaultPrevented && $("listening").typePlay?.(e)) return;
   if (e.isComposing || e.defaultPrevented || e.target.isContentEditable) return;
   if (e.ctrlKey && e.code === "KeyS" && !e.altKey) {
     const saveAction = shortcutTarget(e);
@@ -2142,12 +2237,13 @@ document.onkeydown = (e) => {
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
   )
     return;
+  if (e.target.closest?.("button,[role=tab]") && ["Space","Enter"].includes(e.code)) return;
   if (e.key === "Backspace" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
       $("listening").backstep?.()) {
     e.preventDefault();
     return;
   }
-  if (editKey(e)) {
+  if (repeatSelection.key(e) || editKey(e)) {
     e.preventDefault();
     return;
   }
@@ -2177,6 +2273,10 @@ for (let id of ["roll", "timeline"])
     "wheel",
     (e) => {
       followUntil = performance.now() + 4500;
+      if (id === "roll" && (e.ctrlKey || e.altKey)) {
+        e.preventDefault();
+        zoomRows(e.deltaY<0 ? 1 : -1,Math.max(0,e.clientY-$("roll").getBoundingClientRect().top-25));
+      }
       if (id === "timeline" && e.ctrlKey) {
         e.preventDefault();
         let old = barWidth;
@@ -2197,7 +2297,7 @@ click("locate", () => {
   );
 });
 draw();
-if (!partRows.size || c.notes.length) $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
+if (!partRows.size || c.notes.length) $("roll").scrollTop = 25 + 67 * rowHeight - $("roll").clientHeight / 2;
 clock();
 referencePanel(false);
 setupListening();
