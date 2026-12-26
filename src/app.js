@@ -1113,7 +1113,7 @@ function decorateTrack(el, track, i) {
   el.querySelectorAll(".clip").forEach((clip,j) => {
     const d = trackIntent(track, track.places[j]);
     const badge = document.createElement("button");
-    badge.className = "intent";
+    badge.className = d ? "intent" : "intent empty";
     badge.textContent = d ? d.values.filter(Boolean).join(" · ") : "＋ メモ";
     badge.title = d ? d.from + "–" + d.to + "小節　" + badge.textContent : "この区間の設計を記録";
     badge.onpointerdown = e => e.stopPropagation();
