@@ -1,14 +1,13 @@
 function repeatPoint(p, tick = p.tick) {
-  return [lanes[p.lane], tick, Math.round(p.value * (p.lane === 4 ? 1 : 100)), p.curve].join(" ");
+  return pointText({...p,tick});
 }
 
-function repeatControls(song, track, begin, end, extra, stop) {
+function repeatControls(song, track, begin, end, extra, stop, slices, edit) {
   const width = end - begin, time = timeline(song.plan);
   const { lines } = song;
   for (const {control:m} of track.modulators ?? []) {
     if (m.steps.length && m.steps.every(v=>v===m.steps[0])) continue;
-    const cycles = width / m.period;
-    if (m.depth && (m.wave === "random" || Math.abs(cycles-Math.round(cycles)) > 1e-9))
+    if (m.depth && (m.wave === "random" || slices.some(([,,shift])=>shift % m.period)))
       stop("周期変調の波形がずれます。周期に合う範囲を選ぶか変調を外してください");
   }
   if (track.automation?.some(p=>lines[p.row].match(fadeTag))) {
@@ -22,7 +21,7 @@ function repeatControls(song, track, begin, end, extra, stop) {
     if (tag && track.places.some(q => q.start === +tag[2] && q.stop === +tag[3])) {
       const at = tag[1]==="in" ? +tag[2] + +tag[4] : +tag[3] - tag[4];
       const edge = tag[1]==="in" ? +tag[2] : +tag[3]-1;
-      if ([begin,end].some(tick=>Math.min(at,edge)<tick && tick<=Math.max(at,edge)))
+      if (slices.some(([lo,hi])=>[lo,hi].some(tick=>Math.min(at,edge)<tick && tick<=Math.max(at,edge))))
         stop("フェードの途中です。フェード全体を選んでください");
       fades.set(tag[0], tag);
       lines[p.row] = "";
@@ -34,9 +33,12 @@ function repeatControls(song, track, begin, end, extra, stop) {
   }
   for (const points of groups.values()) {
     if (points.every(p=>p.value===points[0].value)) {
+      // A constant point inside the cut can also set the value outside it.
+      if (edit && !points.some(p=>slices.some(([lo,hi])=>lo<=p.tick && p.tick<hi)))
+        output.push({...points[0],tick:0,edge:true,local:false});
       for (const p of points) if (!p.local) {
-        if (p.tick<end) output.push(p);
-        if (p.tick>=begin) output.push({...p,tick:p.tick+width});
+        for (const [lo,hi,shift] of slices)
+          if (lo<=p.tick && p.tick<hi) output.push({...p,tick:p.tick+shift});
       }
       continue;
     }
@@ -65,19 +67,19 @@ function repeatControls(song, track, begin, end, extra, stop) {
         if (points.at(-1).tick < lo) output.push({...points.at(-1),tick:lo+shift,curve:1,edge:true,local:false});
         if (points[0].tick > lo) output.push({...points[0],tick:lo+shift,curve:1,edge:true,local:false});
       }
+      if (edit && points[0].tick>=hi && hi-lo>1)
+        output.push({...points[0],tick:hi-1+shift,curve:1,edge:true,local:false});
       if (hi < Infinity && points.at(-1).tick < hi-1)
         output.push({...points.at(-1),tick:hi-1+shift,curve:1,edge:true,local:false});
     }
-    slice(0,end,0);
-    slice(begin,end,width);
-    slice(end,Infinity,width);
+    for (const part of slices) slice(...part);
   }
   const manual = output.filter(p=>p.lane===0).sort((a,b)=>a.tick-b.tick);
   const tagged = new Map();
   for (const [,kind,x,y,z] of fades.values()) {
     const incoming = kind === "in", edge = incoming ? +x : +y-1;
     const at = incoming ? +x + +z : +y - z;
-    for (const [lo,hi,shift] of [[0,end,0],[begin,end,width],[end,Infinity,width]]) {
+    for (const [lo,hi,shift] of slices) {
       if (edge < lo || edge >= hi) continue;
       const start = Math.max(+x,lo)+shift, stopTick = Math.min(+y,hi)+shift;
       const tag = " // fade-"+kind+" "+start+" "+stopTick+" "+z;
@@ -107,6 +109,10 @@ function repeatControls(song, track, begin, end, extra, stop) {
   }
   for (const list of params.values()) {
     list.sort((a,b)=>a.tick-b.tick);
+    if (edit) {
+      edit.parameters(list,track,extra,mark);
+      continue;
+    }
     const added = [];
     const write = (p,tick)=>added.push({...p,tick});
     for (const p of list) if (p.tick>=begin) {
@@ -125,20 +131,22 @@ function repeatControls(song, track, begin, end, extra, stop) {
 }
 
 // Use the actual tempo staircase, including the samples of a cut ramp.
-function repeatTempo(song, begin, end) {
+function repeatTempo(song, slices) {
   const {plan,lines,tempoPoints} = song;
   if (!tempoPoints.length) return timeline(plan);
   // Keep editable ramps unless an insertion boundary cuts one.
-  const cut = tempoPoints.some((p,i)=>p.shape && [begin,end].some(tick=>
+  const cuts = slices.flatMap(([lo,hi])=>[lo,hi]);
+  const cut = tempoPoints.some((p,i)=>p.shape && cuts.some(tick=>
     (tempoPoints[i-1]?.tick ?? 0)<tick && tick<=p.tick));
   const points = cut ? plan.tempos : tempoPoints;
   const at = tick => plan.tempos.findLast(p=>p.tick<=tick) ?? {us:Math.floor(60000000/plan.bpm)};
-  const tempos = points.filter(p=>p.tick<end);
-  for (const tick of [begin,end]) {
+  const tempos = [];
+  for (const [tick,hi,shift] of slices) {
     const p = at(tick);
-    if (!points.some(q=>q.tick===tick)) tempos.push({...p,shape:undefined,tick:tick+end-begin});
+    const initial = !tick && !shift;
+    if (!initial && !points.some(q=>q.tick===tick)) tempos.push({...p,shape:undefined,tick:tick+shift});
     for (const q of points)
-      if (q.tick>=tick && (tick===end || q.tick<end)) tempos.push({...q,shape:q.tick===tick?undefined:q.shape,tick:q.tick+end-begin});
+      if (q.tick>=tick && q.tick<hi) tempos.push({...q,shape:!initial && q.tick===tick?undefined:q.shape,tick:q.tick+shift});
   }
   for (const p of tempoPoints) lines[p.row]="";
   lines[tempoPoints[0].row]=tempos.map(p=>"tempo_at "+p.tick+" "+p.us+(!cut && p.shape?" "+p.shape:"")+
@@ -150,20 +158,27 @@ function repeatTempo(song, begin, end) {
   })});
 }
 
-function repeatMeter(song, begin, end) {
+function repeatMeter(song, slices) {
   const {plan,lines,meterRows,grid} = song;
-  if (!meterRows.length) return grid;
-  const meters = plan.meters.filter(m=>m[0]<end);
-  for (const tick of [begin,end]) {
+  if (!meterRows.length) return {grid,bar:song.bar};
+  const meters = [];
+  for (const [tick,hi,shift] of slices) {
     const [,n,d] = plan.meters.findLast(m=>m[0]<=tick) ?? [0,plan.beats,plan.denominator];
     // Explicit even for the same signature: a change can end a short bar.
-    meters.push([tick+end-begin,n,d]);
+    if (tick || shift) meters.push([tick+shift,n,d]);
     for (const [at,num,den] of plan.meters)
-      if (at>tick && (tick===end || at<end)) meters.push([at+end-begin,num,den]);
+      if ((at>tick || !tick && !shift && !at) && at<hi) meters.push([at+shift,num,den]);
+  }
+  // The conductor requires a positive tick for every subsequent meter.
+  let {beats,denominator} = plan;
+  if (meters[0]?.[0]===0) {
+    [,beats,denominator] = meters.shift();
+    const row = lines.findIndex(line=>/^\s*meter\s/.test(line));
+    patch(lines,row,"meter "+beats+"/"+denominator);
   }
   for (const row of meterRows) lines[row]="";
   lines[meterRows[0]]=meters.map(([tick,n,d])=>"meter_at "+tick+" "+n+"/"+d).join("\n");
-  return meterGrid(plan.beats,plan.denominator,meters);
+  return {grid:meterGrid(beats,denominator,meters),bar:beats*3840/denominator};
 }
 
 function repeatSections(song, first, last, nextGrid, fresh) {
@@ -212,10 +227,22 @@ function repeatSections(song, first, last, nextGrid, fresh) {
   };
 }
 
+function chordBars(g) {
+  return g.text.includes("|") ? g.text.trim().replace(/\|\s*$/,"").split("|").map(x=>x.trim()) :
+    g.text.trim().split(/\s+/);
+}
+
+function writeChords(lines,g,groups) {
+  lines[g.row]="chords "+g.name+" { "+groups.join(" | ")+" | }";
+  for (let i=g.row+1;i<=g.end;i++) lines[i]="";
+}
+
+function controllerDefault(kind,param) {
+  return kind===1?8192:kind===0?({7:100,10:64,11:127}[param]??0):0;
+}
+
 function repeatScoreEvents(song, begin, end, stop) {
   const {lines,bar,controllerRows,plan} = song, width=end-begin;
-  if (plan.original && plan.controls == null)
-    stop("録った演奏のペダルや音色の変化が元のファイルにしかありません");
   if (controllerRows.length) {
     const events = controllerRows.map(p=>p.event).sort((a,b)=>a[0]-b[0]);
     const result = events.filter(e=>e[0]<end);
@@ -225,7 +252,7 @@ function repeatScoreEvents(song, begin, end, stop) {
       const prev=events.findLast(q=>q[0]<=begin && key(q)===id);
       if (prev?.[0]===begin || prev?.[4]===e[4]) continue;
       const [,ch,kind,param]=e;
-      const fallback=kind===1?8192:kind===0?({7:100,10:64,11:127}[param]??0):0;
+      const fallback=controllerDefault(kind,param);
       result.push([end,ch,kind,param,prev?.[4]??fallback]);
     }
     for (const [tick,...data] of events)
@@ -235,18 +262,16 @@ function repeatScoreEvents(song, begin, end, stop) {
       ["midi_event",tick,ch+1,...data].join(" ")).join("\n");
   }
   for (const g of song.progressions) {
-    const groups=g.text.includes("|") ? g.text.trim().replace(/\|\s*$/,"").split("|").map(x=>x.trim()) :
-      g.text.trim().split(/\s+/);
+    const groups=chordBars(g);
     if (groups.length*bar<=begin) continue;
     if (begin%bar || end%bar) stop("コードの小節と拍子が合いません。コードの小節に合わせて選んでください");
     while (groups.length<end/bar) groups.push("N.C.");
     groups.splice(end/bar,0,...groups.slice(begin/bar,end/bar));
-    lines[g.row]="chords "+g.name+" { "+groups.join(" | ")+" | }";
-    for (let i=g.row+1;i<=g.end;i++) lines[i]="";
+    writeChords(lines,g,groups);
   }
 }
 
-function repeatBacking(song,t,begin,end,extra,fresh,stop) {
+function repeatBacking(song,t,begin,end,extra,fresh,stop,slices) {
   const {lines,bar}=song, width=end-begin;
   if (t.manual) for (let i=t.row+1;i<t.end;i++) {
     const m=lines[i].match(/^\s*override bar (\d+) \{/);
@@ -265,19 +290,26 @@ function repeatBacking(song,t,begin,end,extra,fresh,stop) {
   if (!pattern?.steps || !t.places.some(p=>p.start<end && p.stop>begin &&
     ((p.start-begin)%bar || (p.stop-p.start)%bar || width%bar))) return;
   // A placement restarts the step cycle. Keep its phase by writing the hits.
+  writeDrums(song,t,pattern,slices,bar,extra,fresh);
+}
+
+function writeDrums(song,t,pattern,slices,outputBar,extra,fresh) {
+  const {lines,bar}=song;
   const hits=drumNotes(pattern,bar), notes=[];
   for (const p of t.places)
     for (let at=p.start;at<p.stop;at+=bar)
       for (const hit of hits) {
         const start=at+hit.start;
-        if (start<end) notes.push({...hit,start});
-        if (start>=begin) notes.push({...hit,start:start+width});
+        for (const [lo,hi,shift] of slices)
+          if (lo<=start && start<hi) notes.push({...hit,start:start+shift});
       }
   lines[t.applyRow]="";
   if (!notes.length) return;
+
   const name=fresh("beat");
   const span=notes.reduce((n,p)=>Math.max(n,p.start+1),0);
-  extra.push("clip "+name+" {","  bars "+Math.ceil(span/bar),"  span "+span);
+  extra.push("clip "+name+" {","  bars "+Math.ceil(span/outputBar),"  span "+span);
   for (const n of notes.sort((a,b)=>a.start-b.start)) extra.push("  "+noteText(n));
   extra.push("}","at bar 1 use "+name);
+  return true;
 }

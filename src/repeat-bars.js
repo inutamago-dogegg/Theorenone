@@ -7,11 +7,11 @@ const repeatSelection = (() => {
   const action = button.cloneNode();
   action.id = "repeatRange";
   action.className = "hot";
-  action.style.cssText = "position:absolute;top:0;height:24px;white-space:nowrap;padding:1px 6px";
-  let range, drag;
+  let range;
   const bars = () => range ?? [Math.floor(model.grid.number(p.start)), Math.ceil(model.grid.number(p.stop))];
   const x = bar => trackWidth + model.grid.at(bar) / model.bar * barWidth;
   button.style.cssText = "position:absolute;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
+  const actions = rangeActions(arr,action,button,()=>range,choose,clear,x,commit);
   function position() {
     const offset = $("timeline").scrollLeft;
     if (!range) {
@@ -19,7 +19,7 @@ const repeatSelection = (() => {
       button.style.maxWidth = trackWidth - 20 + "px";
       return;
     }
-    action.style.left = Math.max(offset, Math.min(x(range[1]), offset + $("timeline").clientWidth - action.offsetWidth)) + "px";
+    actions.position();
   }
   function draw() {
     if (range && range.song !== model) range = null;
@@ -28,7 +28,7 @@ const repeatSelection = (() => {
     button.hidden = !!range;
     if (!range) {
       band.remove();
-      action.remove();
+      actions.group.remove();
       // The empty corner beside the bar numbers, next to the tracks it repeats.
       arr.querySelector(".ruler").append(button);
       position();
@@ -37,7 +37,7 @@ const repeatSelection = (() => {
     band.style.left = x(first) + "px";
     band.style.width = x(last) - x(first) + "px";
     arr.append(band);
-    arr.querySelector(".ruler").append(action);
+    arr.querySelector(".ruler").append(actions.group);
     position();
   }
   function choose(first, last) {
@@ -45,31 +45,36 @@ const repeatSelection = (() => {
     draw();
   }
   function clear() {
-    drag = null;
     if (range) {
       range = null;
       draw();
     }
   }
   function run() {
+    const [first,last] = bars();
+    commit(()=>({source:repeatBars(src,first,last),first:last,last:last+last-first}),"repeat");
+  }
+  function commit(change,op) {
     if ($("pinReference")?.getAttribute("aria-pressed") === "true")
-      return msg("参考曲の固定を解除してから繰り返してください。曲は変更していません");
+      return msg("参考曲の固定を解除してから小節を編集してください。曲は変更していません");
     if (alternate || listeningRange)
-      return msg("聴き比べを終えてから繰り返してください。曲は変更していません");
-    const [first, last] = bars();
+      return msg("聴き比べを終えてから小節を編集してください。曲は変更していません");
+    if (showA) return msg("編集するには B を選択してください");
     const phase = tick - p.start;
     let next;
-    try { next = repeatBars(src, first, last); }
+    try { next = change(); }
     catch (e) { return msg(e.message); }
-    if (!update(next, true, true)) return;
-    const at = model.grid.at(last), until = model.grid.at(last + last-first);
+    if (next.source===src || !update(next.source, true, true)) return;
+    const {first,last} = next;
+    const at = model.grid.at(first), until = model.grid.at(last);
     let i = ti;
     const copied = q => q.start >= at && q.start < until;
     if (!tr.places.some(copied)) i = model.tracks.findIndex(t => t.places.some(copied));
     if (i >= 0) select(i, model.tracks[i].places.findIndex(copied), true);
-    choose(last, last + last-first);
+    if (op==="cut") seek(at);
+    if (op!=="delete") choose(first,Math.max(first+1,last));
     followUntil = performance.now() + 4500;
-    $("timeline").scrollLeft = Math.max(0, x(last) - trackWidth - 10);
+    $("timeline").scrollLeft = Math.max(0, x(first) - trackWidth - 10);
     position();
     if (playing) {
       // Reuse the A/B crossfade so the previous buffer plays until the new one is ready.
@@ -82,36 +87,8 @@ const repeatSelection = (() => {
     run();
   };
   document.getElementById("timeline").addEventListener("scroll", position);
-  document.addEventListener("pointerdown", e => {
-    if (e.target === action || e.target === button) return;
-    clear();
-    const ruler = e.target.closest("#arr .ruler");
-    if (!ruler || e.button !== 0) return;
-    const local = client => (client - arr.getBoundingClientRect().left - trackWidth) / barWidth;
-    if (local(e.clientX) < 0) return;
-    drag = { x: e.clientX, start: local(e.clientX) };
-    ruler.setPointerCapture(e.pointerId);
-    e.preventDefault();
-    document.activeElement?.blur();
-  }, true);
-  document.addEventListener("pointermove", e => {
-    if (!drag || (!range && Math.abs(e.clientX - drag.x) < 4)) return;
-    const pos = Math.max(0, Math.min(arr.clientWidth - trackWidth,
-      e.clientX - arr.getBoundingClientRect().left - trackWidth)) / barWidth;
-    const number = v => model.grid.number(Math.round(v * model.bar));
-    const first = Math.floor(number(Math.min(pos, drag.start)));
-    choose(first, Math.max(first + 1, Math.ceil(number(Math.max(pos, drag.start)))));
-  });
-  document.addEventListener("pointerup", () => { drag = null; });
-  document.addEventListener("pointercancel", clear);
-  arr.addEventListener("click", e => {
-    if (range && e.target !== action && e.target.closest(".ruler")) e.stopPropagation();
-  }, true);
   function key(e) {
-    if (e.code === "Escape" && (range || drag)) {
-      clear();
-      return true;
-    }
+    if (actions.key(e)) return true;
     if (e.code !== "KeyD" || !e.ctrlKey || e.shiftKey || e.metaKey || e.altKey ||
         (!range && selectedNotes().length)) return false;
     if (!e.repeat) run();
