@@ -52,6 +52,17 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await press("Control+d");
     assert.equal(await page.evaluate(()=>model.plan.end),30720);
     await press("Control+z");
+    const held = await page.evaluate(()=>{
+      update(src.replace("C4:1/4","C4:17/4"));
+      return src;
+    });
+    await drag();
+    await page.click("#repeatRange");
+    assert.deepEqual(await page.evaluate(()=>model.plan.notes.filter(n=>n.track===0)
+      .map(n=>[n.start,n.len])),[[0,16320],[15360,16320]]);
+    await press("Control+z");
+    assert.equal(await score(),held);
+    await page.evaluate(source=>update(source),source);
     await page.evaluate(()=>update(src.replace("use part1","use part1 scale=150")));
     assert.equal(await page.textContent("#repeatBars"),"この6小節をもう一回");
     const pinned = await score();
