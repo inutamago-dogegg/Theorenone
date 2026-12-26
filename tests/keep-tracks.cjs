@@ -8,7 +8,7 @@ const deadline = setTimeout(()=>{ console.error("150秒で中断",step); process
     const page = await browser.newPage({viewport:{width:980,height:850}});
     page.setDefaultTimeout(30000);
     page.on("pageerror",e=>console.error(step,e));
-    step = "17846 の headless アプリと偽 Codex の確認";
+    step = "試験用アプリの headless アプリと偽 Codex の確認";
     await page.goto(require("./app.cjs").url);
     assert.equal(await page.evaluate(()=>codexPost("test").catch(()=>"")),"fake","THEORENONE_TEST_CODEX=1 で起動してください");
     await page.evaluate(()=>update(blank.replace("Track_01","Melody")+"\n"+trackText("Bass")+"\n"+trackText("Piano1")+"\n"+trackText("Piano2")));
