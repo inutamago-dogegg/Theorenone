@@ -13,7 +13,7 @@ await p.click("#fx");await p.selectOption("#autoAnchor","clip");await p.click("#
 for(const box of await p.locator("#pointRows input").all())await box.check()
 await p.fill("#movePoints","120");await p.fill("#scalePoints","50");await p.click("#applyPoints")
 assert.deepEqual(await points(),[[0,.8],[4080,.5],[19440,.5],[4080,.2],[19440,.2]])
-await p.keyboard.press("Escape");await p.click("#undo")
+await p.click('[data-view="Arrange"]');await p.click("#undo")
 assert.equal((await points())[1][0],3960)
 console.log("automation OK")
 }finally{await b.close()}

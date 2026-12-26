@@ -32,6 +32,7 @@ function parse(source) {
     bpm = 120,
     beats = 4,
     hasTempo = false,
+    songVolume,
     beatUnit = "1/4",
     displayBpm = 120,
     initialUs = null,
@@ -945,6 +946,9 @@ function parse(source) {
     } else if (a[0] === "midi_original" && a.length === 2) {
       check(!original);
       original = a[1];
+    } else if (a[0] === "song_volume" && a.length === 2) {
+      check(songVolume == null, "全体の音量は一度だけ指定してください");
+      songVolume = num(a[1], 0, 150);
     } else if (a[0] === "tempo" && [2, 3].includes(a.length)) {
       check(!hasTempo);
       hasTempo = true;
@@ -1464,6 +1468,7 @@ function parse(source) {
       denominator,
       tempos,
       meters,
+      ...(songVolume == null ? {} : { song_volume: songVolume }),
       regions,
       notes,
       end,

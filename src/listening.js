@@ -170,7 +170,7 @@ function setupListening() {
   }
   function playable(releasing=false) {
     return (releasing || !alternate?.reference) && !expanded && original===null && !review && !listeningRange &&
-      !$("editor").open && !compareNode;
+      !$("editor").open;
   }
   function paintInput() {
     let line=$("stepHead");

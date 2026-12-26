@@ -21,7 +21,7 @@ const deadline = setTimeout(() => {
     const original = await page.evaluate(() => {
       const song = blank.replace("bars 4", "bars 1\n    C4")
         .replace("at bar 1 use part1", [
-          "level 3840 75 1", "at bar 1 use part1", "at B use part1 fill=loop",
+          "room_send 3840 75 1", "at bar 1 use part1", "at B use part1 fill=loop",
           "at bar 3 use part1 transpose=2",
         ].join("\n  ")) + "\n" + trackText("Other") +
         "\narrangement {\n section A 1bars\n section B 1bars\n section C 1bars\n}";
@@ -41,7 +41,8 @@ const deadline = setTimeout(() => {
       await page.mouse.move(box.x + 10, y);
       await page.mouse.down();
       await page.mouse.move(x, y, { steps: 5 });
-      assert.match(await hint.innerText(), new RegExp(mode + ".*オートメーション"), step);
+      assert.match(await hint.innerText(), new RegExp(mode), step);
+      assert.doesNotMatch(await hint.innerText(), /元の位置に残ります/, step);
       assert.equal(await hint.evaluate(el => parseFloat(getComputedStyle(el).borderLeftWidth) > 0), mode === "挿入", step);
       assert.equal(await score(), original, step);
     }
@@ -64,7 +65,11 @@ const deadline = setTimeout(() => {
       step = mode + " " + index;
       await drag(index, target, mode);
       await page.mouse.up();
-      assert.equal(await score(), expected, step);
+      const actual = await score();
+      const withoutRoom = s => s.replace(/  room_send .*\n/g, "");
+      assert.equal(withoutRoom(actual), withoutRoom(expected), step);
+      const tick = mode === "移動" ? 3840 : index === 2 ? 7680 : 0;
+      assert.deepEqual(actual.match(/room_send .*/g), ["room_send " + tick + " 75 1"], step);
       await page.click("#undo");
       assert.equal(await score(), original, step + " Undo");
     }

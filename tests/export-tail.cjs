@@ -1,0 +1,114 @@
+const assert = require("node:assert/strict"), fs = require("node:fs");
+if (process.argv.includes("--unit")) {
+  const source = fs.readFileSync(require.resolve("../src/export-tail.js"), "utf8");
+  const { trimExport, extendExport } = Function("pedalPlayback",
+    source + "\nreturn {trimExport, extendExport}")(p => ({ ...p, gate: p.end }));
+  const tm = { seconds: t => t / 1920, tick: s => s * 1920 };
+  for (const seconds of [2, 895, 900]) {
+    const plan = { end: seconds * 1920 };
+    const extended = extendExport(plan, tm);
+    assert.equal(extended.gate, plan.end);
+    assert.equal(extended.end, Math.min(900, seconds + 10) * 1920);
+  }
+  for (const rate of [44100, 48000, 88200, 96000]) {
+    const frames = 107;
+    const run = (offset, value) => {
+      const wav = new ArrayBuffer(44 + 4 * (frames + 11 * rate));
+      const samples = new Int16Array(wav, 44);
+      samples[0] = 123;
+      samples[(frames + offset) * 2 + 1] = value;
+      const result = Buffer.from(trimExport(wav, frames, rate));
+      assert.equal(result.readInt16LE(44), 123);
+      assert.equal(result.readUInt32LE(4), result.length - 8);
+      assert.equal(result.readUInt32LE(40), result.length - 44);
+      return (result.length - 44) / 4 - frames;
+    };
+    assert.equal(run(0, 32), 0);
+    assert.equal(run(0, -33), rate / 100);
+    assert.equal(run(rate * 8, 33), rate * 8 + rate / 100);
+    assert.equal(run(rate * 10 - 1, 33), rate * 10);
+    assert.equal(run(rate * 10, 33), 0);
+  }
+  // Exercise the real job and range code without launching a browser or server.
+  const read = name => fs.readFileSync(require.resolve("../src/" + name + ".js"), "utf8");
+  const buttons = { title: { value: "Song" }, wav: { dataset: {} }, status: {} };
+  const song = { tracks: [{}], plan: { end: 3840, channels: [], inserts: [],
+    outputFx: {}, notes: [], regions: [] } };
+  let saved, repeat = false;
+  const runJob = Function("$", "timeline", "pedalPlayback", "request", "download", "notice",
+    source + "\n" + read("studio").match(/function wavBytes[\s\S]*?\n}/)[0] +
+    "\n" + read("bounce") + "\nreturn {exportAudio, job: () => lastBounce, wavBytes};"
+  )(id => buttons[id], () => tm, p => p, async (_, plan) => {
+    const wav = runJob.wavBytes(Math.floor(tm.seconds(plan.end) * 44100));
+    const data = new Int16Array(wav, 44);
+    data[0] = 123;
+    if (repeat) data[44100 * 6 + 1] = 100;
+    return wav;
+  }, data => { saved = Buffer.from(data); }, () => {});
+  async function save(options, screen, cancel = false) {
+    saved = null;
+    runJob.exportAudio(song, options, screen);
+    if (cancel) runJob.job().cancelled = true;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(runJob.job().state, cancel ? "cancelled" : "done", runJob.job().error);
+    return saved;
+  }
+  (async () => {
+    const original = await save({});
+    assert.deepEqual(await save({ tail: true }, "wav"), original);
+    repeat = true;
+    assert.equal((await save({ tail: true }, "wav")).length, 44 + 4 * (44100 * 3 + 441));
+    assert.equal((await save({ tail: true })).length, 44 + 4 * 44100 * 4);
+    assert.equal((await save({ from: 107, to: 44207 }, "range")).length, 44 + 44100 * 4);
+    assert.equal(await save({ tail: true }, "wav", true), null);
+    assert.equal(song.plan.end, 3840);
+    console.log("export tail unit OK");
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+  return;
+}
+if (require("./app.cjs").standalone(module)) return;
+const { chromium } = require("playwright");
+(async () => {
+  const browser = await chromium.launch({ channel: "msedge", args: ["--mute-audio"] });
+  try {
+    const p = await browser.newPage({ viewport: { width: 1366, height: 800 } });
+    await p.goto(require("./app.cjs").url);
+    const save = async selector => {
+      const [d] = await Promise.all([p.waitForEvent("download"), p.click(selector)]);
+      const bytes = fs.readFileSync(await d.path());
+      assert.ok((await p.textContent("#status")).includes(d.suggestedFilename()));
+      return bytes;
+    };
+    const dry = await p.evaluate(async () => {
+      const plan = model.plan;
+      plan.channels = [{ track: 0, lowpass: 22000, drive: 0, send: 0, delay: 0,
+        mono: false, invert: false, bus_gain: 1, automation: [] }];
+      plan.notes = [60, 64, 67, 71].map(pitch => ({
+        track: 0, pitch, start: 0, len: plan.end, vel: 100, gain: 1, pan: 0, voice: 1, detune: 0,
+      }));
+      return Array.from(new Uint8Array(await request("wav", plan)));
+    });
+    assert.deepEqual(await save("#wav"), Buffer.from(dry));
+    await p.evaluate(() => { model.plan.channels[0].send = 80; });
+    const wet = await save("#wav");
+    assert.ok(wet.length > dry.length && wet.length <= dry.length + 441000 * 4);
+    const peak = bytes => {
+      let max = 0;
+      for (let i = 0; i < bytes.length; i += 2) max = Math.max(max, Math.abs(bytes.readInt16LE(i)));
+      return max;
+    };
+    assert.ok(peak(wet.subarray(dry.length)) > peak(wet.subarray(-441 * 4)));
+    await p.setViewportSize({ width: 980, height: 800 });
+    await p.click("#render");
+    await p.click("#whole");
+    assert.ok(await p.isChecked("#tail"));
+    await p.uncheck("#tail");
+    assert.equal((await save("#bounce")).length, dry.length);
+    await p.fill("#fromFrame", "107");
+    await p.fill("#toFrame", "44207");
+    assert.ok(await p.isDisabled("#tail"));
+    assert.equal((await save("#bounce")).length, 44 + 44100 * 4);
+  } finally {
+    await browser.close();
+  }
+})();

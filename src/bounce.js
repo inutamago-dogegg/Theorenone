@@ -1,6 +1,6 @@
 const outputFormats = ["wav", "flac", "mp3", "ogg", "aiff", "aac", "m4a"];
 let lastBounce = null;
-function exportAudio(song, options) {
+function exportAudio(song, options, screen) {
   if (lastBounce?.state === "running") throw Error("書き出し中です");
   const {
     rate = 44100,
@@ -75,14 +75,19 @@ function exportAudio(song, options) {
   job.total = stems.length * unique.length * (intro ? 2 : 1);
   if (master) job.total += 2;
   lastBounce = job;
+  const finishProgress = screen && exportProgress(job);
   async function render() {
     const zip = {};
     let used = 0;
     const intros = [],
       seams = [];
     let plan = { ...song.plan };
-    const stop = b + (tail ? 2 * rate : 0);
-    if (tail) plan.end = Math.ceil(tm.tick(stop / rate)) + 1;
+    const adaptive = screen && tail;
+    if (adaptive) plan = extendExport(plan, tm);
+    const limit = adaptive ? Math.min(b + 10 * rate, Math.floor(tm.seconds(plan.end) * rate + 1e-6))
+      : b + (tail ? 2 * rate : 0);
+    if (tail && !adaptive) plan.end = Math.ceil(tm.tick(limit / rate)) + 1;
+    let longest = 0;
     // Resolve sidechain sends before stem isolation removes the source tracks.
     if (
       !dry &&
@@ -128,6 +133,7 @@ function exportAudio(song, options) {
           });
         }
       if (job.cancelled) return;
+      let stop = limit;
       // Keep the project origin for phase alignment, and a guard interval for resampling.
       const renderEnd =
         master && i === -1
@@ -162,7 +168,12 @@ function exportAudio(song, options) {
         used += zip["master.wav"].length + zip["preview.mp3"].length;
         job.completed++;
         rendered = await outputRange(fullWav, intro ? 0 : a, stop, rate, true);
+      } else if (adaptive) {
+        rendered = await renderExportTail(wav, a, b, stop, rate);
+        stop = a + (rendered.byteLength - 44) / 4;
       } else rendered = await outputRange(wav, intro ? 0 : a, stop, rate);
+      longest = Math.max(longest, stop - a);
+      if (job.cancelled) return;
       const pcm = intro
         ? await outputRange(rendered, a, stop, rate, true)
         : rendered;
@@ -276,7 +287,8 @@ function exportAudio(song, options) {
       if (master) job.files.push("master.wav", "preview.mp3");
       job.files.push(...intros, "full-song.mid", "loop.json");
     }
-    if (job.total === 1) download(zip[job.files[0]], "-" + job.files[0], title);
+    const suffix = screen === "wav" ? ".wav" : job.total === 1 ? "-" + job.files[0] : "-stems.zip";
+    if (job.total === 1) download(zip[job.files[0]], suffix, title);
     else
       download(
         fflate.zipSync(zip, { level: 0 }),
@@ -284,8 +296,9 @@ function exportAudio(song, options) {
         title,
       );
     job.state = "done";
+    if (screen) return exportDone(title, suffix, longest, rate, stems.length > 1);
     notice(
-      stop -
+      limit -
         a +
         " サンプル × " +
         job.completed +
@@ -299,6 +312,7 @@ function exportAudio(song, options) {
       notice(e.message);
     })
     .finally(() => {
+      finishProgress?.();
       if (job.cancelled) {
         job.state = "cancelled";
         notice("書き出しを中止しました");

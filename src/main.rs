@@ -31,6 +31,7 @@ mod import;
 mod library;
 mod media;
 mod mixer;
+mod song_volume;
 mod native;
 mod sampler;
 mod synth;
@@ -65,6 +66,8 @@ type ControlEvent = (u32, u8, u8, u8, u16);
 #[derive(Deserialize)]
 struct Plan {
     #[serde(default)]
+    song_volume: Option<u8>,
+    #[serde(default)]
     meters: Vec<(u32, u8, u8)>,
     #[serde(default)]
     original: String,
@@ -90,6 +93,7 @@ struct Plan {
 impl Plan {
     fn valid(&self) -> bool {
         (30..=300).contains(&self.bpm)
+            && self.song_volume.unwrap_or(100) <= 150
             && (1..=12).contains(&self.beats)
             && matches!(self.denominator, 2 | 4 | 8 | 16)
             && self.meters.len() <= 10000
@@ -619,10 +623,12 @@ impl Plan {
             if stop <= a {
                 continue;
             }
+            let frames = &mut buf[a.saturating_sub(base)..stop - base];
+            let peak = song_volume::apply(frames, self.song_volume, strip, measure);
             if measure {
-                levels.push((base.saturating_sub(a), std::mem::take(&mut mixer.peaks)));
+                levels.push((base.saturating_sub(a), std::mem::take(&mut mixer.peaks), peak));
             }
-            for &v in buf[a.saturating_sub(base)..stop - base].iter().flatten() {
+            for &v in frames.iter().flatten() {
                 let signal = if strip { v.clamp(-1., 1.) } else { v.tanh() };
                 writer.write_sample((signal * 32767.) as i16).unwrap()
             }
@@ -729,8 +735,11 @@ fn html() -> &'static [u8] {
         embed!("language", "language.js");
         embed!("functions", "functions.js");
         embed!("model", "model.js");
+        embed!("export-tail", "export-tail.js");
+        embed!("song-volume", "song-volume.js");
         embed!("bounce", "bounce.js");
         embed!("instruments", "instruments.js");
+        embed!("live-effects", "live-effects.js");
         embed!("studio", "studio.js");
         embed!("reference", "reference.js");
         embed!("recovery", "recovery.js");
@@ -747,8 +756,12 @@ fn html() -> &'static [u8] {
         embed!("selection", "selection.js");
         embed!("commands", "commands.js");
         embed!("listening", "listening.js");
+        embed!("repeat-notes", "repeat-notes.js");
+        embed!("repeat-changes", "repeat-changes.js");
         embed!("repeat-model", "repeat-model.js");
         embed!("repeat-bars", "repeat-bars.js");
+        embed!("volume-move", "volume-move.js");
+        embed!("volume-line", "volume-line.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text
