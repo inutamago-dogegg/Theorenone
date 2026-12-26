@@ -1229,24 +1229,52 @@ function draw(selectionOnly = false, geometryOnly = false) {
         box.onpointerdown = (e) => {
           if (e.button !== 0) return;
           box.setPointerCapture(e.pointerId);
-          let delta = 0;
+          const hint = document.createElement("span");
+          hint.className = "clipDrop";
+          hint.style.cssText = "position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;white-space:nowrap";
+          const label = document.createElement("b");
+          label.style.cssText = "background:#222;color:white;padding:2px 5px";
+          hint.append(label);
+          const edges = [...new Set(t.places.filter(x => x !== q).flatMap(x => [x.start, x.stop]))];
+          let drop;
           box.onpointermove = (ev) => {
             if (showA) return;
-            delta = Math.max(
+            const delta = Math.max(
               1 - Math.floor(q.bar),
               Math.round((ev.clientX - e.clientX) / barWidth),
             );
-            box.style.transform = "translateX(" + delta * barWidth + "px)";
+            const x = ev.clientX - el.getBoundingClientRect().left - trackWidth;
+            const edge = edges.find(at => Math.abs(at / bar * barWidth - x) <= 6);
+            const dest = delta ? model.grid.at(Math.floor(q.bar) + delta) : q.start;
+            drop = clipDrop(t.places, q, edge, dest);
+            const insert = edge != null;
+            box.style.transform = insert ? "" : "translateX(" + (dest - q.start) / bar * barWidth + "px)";
+            if (!drop.error && !drop.changes.size) return hint.remove();
+            hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + "px";
+            hint.style.borderLeft = insert ? "3px solid #d34b16" : "";
+            label.textContent = drop.error || ((insert ? "挿入" : "移動") +
+              (t.automation?.length ? "　オートメーションは元の位置に残ります" : ""));
+            el.append(hint);
+            label.style.position = "absolute";
+            label.style.right = hint.getBoundingClientRect().left + label.offsetWidth > $("timeline").getBoundingClientRect().right ? "3px" : "";
           };
-          box.onpointercancel = () => {
+          const clear = () => {
+            hint.remove();
             box.style.transform = "";
-            box.onpointermove = null;
+            box.onpointermove = box.onpointerup = box.onpointercancel = box.onlostpointercapture = null;
+            cancelClipDrag = null;
+            if (box.hasPointerCapture(e.pointerId)) box.releasePointerCapture(e.pointerId);
           };
+          cancelClipDrag = box.onpointercancel = box.onlostpointercapture = clear;
           box.onpointerup = () => {
-            box.onpointermove = null;
-            box.style.transform = "";
-            if (delta !== 0)
-              replace(q.row, placeText(q, Math.floor(q.bar) + delta));
+            clear();
+            if (drop?.error) return msg(drop.error);
+            if (drop?.changes.size && !edit(lines => {
+              for (const [item, text] of drop.changes) {
+                if (item.implicit) lines.splice(item.row, 0, "  " + text);
+                else lines[item.row] = lines[item.row].replace(/\S.*/, text);
+              }
+            })) return;
             select(i, j);
           };
         };
@@ -1754,7 +1782,7 @@ function rememberLength(len) {
     menu.value = String(len);
   }
 }
-let cancelNoteDrag;
+let cancelNoteDrag, cancelClipDrag;
 function piano(ruler) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -1906,6 +1934,10 @@ function piano(ruler) {
 }
 click("commands", commandPalette);
 document.onkeydown = (e) => {
+  if (e.key === "Escape" && cancelClipDrag) {
+    e.preventDefault();
+    return cancelClipDrag();
+  }
   if (e.key === "Escape" && cancelNoteDrag) {
     e.preventDefault();
     return cancelNoteDrag();
