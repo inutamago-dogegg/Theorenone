@@ -295,6 +295,8 @@ pub fn conflict(message: &str, details: &str, finish: bool) -> crate::startup::A
     let script = include_str!("startup-dialog.ps1");
     match crate::worker_command("powershell.exe")
         .args(["-NoProfile", "-STA", "-Command", script])
+        // PowerShell 7から起動されたとき、その部品を読み込んで失敗しないようにする。
+        .env_remove("PSModulePath")
         .env("THEO_MESSAGE", message)
         .env("THEO_DETAILS", details)
         .env("THEO_FINISH", finish.to_string())

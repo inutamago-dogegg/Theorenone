@@ -39,7 +39,7 @@ function Press-Choice($expected,$label) {
     $root = [Windows.Automation.AutomationElement]::RootElement
     $scope = [Windows.Automation.TreeScope]::Descendants
     $any = [Windows.Automation.Condition]::TrueCondition
-    Wait-Until {
+    try { Wait-Until {
         foreach ($w in $root.FindAll([Windows.Automation.TreeScope]::Children,$any)) {
             if ($w.Current.Name -ne "Theorenone") { continue }
             $items = $w.FindAll($scope,$any)
@@ -51,7 +51,12 @@ function Press-Choice($expected,$label) {
                 }
             }
         }
-    } $expected
+    } $expected } catch {
+        foreach ($w in $root.FindAll([Windows.Automation.TreeScope]::Children,$any)) {
+            Write-Host "Window: $($w.Current.Name) / $(($w.FindAll($scope,$any) | ForEach-Object { $_.Current.Name }) -join ' | ')"
+        }
+        throw
+    }
 }
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,17846)
 try {
