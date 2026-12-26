@@ -27,8 +27,12 @@ async function controls(items) {
   const boxes = [];
   for (const item of items) {
     const box = await item.evaluate(el => {
-      const {left,top,right,bottom,width,height} = el.getBoundingClientRect();
-      if (!width || !height || left<0 || top<0 || right>innerWidth || bottom>innerHeight ||
+      const {left,top,bottom,height,right:end} = el.getBoundingClientRect();
+      // A long name may run past the edge of the timeline; its beginning must still be free.
+      const right = el.closest("#barNames") ? Math.min(end,innerWidth,
+        document.querySelector("#timeline").getBoundingClientRect().right) : end;
+      const width = right-left;
+      if (width<24 || !height || left<0 || top<0 || right>innerWidth || bottom>innerHeight ||
           el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1) return null;
       for (const x of [left+width/2,left+4,right-4])
         if (!el.contains(document.elementFromPoint(x,top+height/2))) return null;
@@ -245,6 +249,8 @@ async function controls(items) {
       }
     }
     await layouts(async shot=>{
+      // Clicking the last name scrolls the timeline; every layout starts from the beginning.
+      await page.evaluate(()=>{ $("timeline").scrollLeft=0; });
       await bands();
       await band("サビ").click();
       await controls([band("サビ"),band("Aメロ"),page.locator("#repeatRange"),
@@ -314,7 +320,7 @@ async function controls(items) {
     assert.deepEqual(await state(),current);
     await listen.click();
     assert.equal(await listen.getAttribute("aria-pressed"),"false");
-    assert.equal(await draft.getByRole("status").textContent(),"");
+    assert.equal(await draft.locator("[role=status]").textContent(),"");
     assert.deepEqual(await state(),current);
     await draft.locator(".recentOpen").click();
     await page.locator("#recentList").waitFor({state:"hidden"});

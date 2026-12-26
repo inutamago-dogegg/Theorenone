@@ -2005,6 +2005,7 @@ function piano(ruler, explicit) {
     otherPlace?.clip.notes.map(n=>n.pitch+(otherPlace.transpose??0)-(p.transpose??0))??[]
   ))].sort((a,b)=>b-a) : null;
   g.classList.toggle("drums",isDrums);
+  g.classList.toggle("thin",step()*unit<8);
   $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);
   $("steps").hidden=!hasSteps();
   $("drumTools").hidden=!isDrums;
