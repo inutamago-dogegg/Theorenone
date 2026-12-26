@@ -741,6 +741,7 @@ fn html() -> &'static [u8] {
         embed!("instruments", "instruments.js");
         embed!("live-effects", "live-effects.js");
         embed!("studio", "studio.js");
+        embed!("slow-reference", "slow-reference.js");
         embed!("reference", "reference.js");
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
@@ -899,3 +900,11 @@ fn serve(server: Server, host: &str) {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn embeds_slow_reference_before_player() {
+    let page = std::str::from_utf8(html()).unwrap();
+    assert!(page.find("function* stretchReference").unwrap()
+        < page.find("function referencePanel(").unwrap());
+    assert!(!page.contains("src=\"/slow-reference.js\""));
+}
