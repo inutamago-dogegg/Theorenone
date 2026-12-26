@@ -1385,12 +1385,13 @@ function stopFxCompare() {
 function fxCompare() {
   const target = tr;
   const holder = $("effectAB");
-  $("studio").addEventListener("close", stopFxCompare, { once: true });
+  if (!liveEffects.visible()) $("studio").addEventListener("close", stopFxCompare, { once: true });
   click("stopEffect", stopFxCompare);
   for (const id of ["beforeEffect", "afterEffect"])
     click(id, async () => {
       try {
         if (target !== tr) throw Error("ミキサーを開き直してください");
+        if (playing) return liveEffects.compare(id === "beforeEffect");
         stop();
         stopPalette();
         unlock();
@@ -1443,19 +1444,19 @@ function fxCompare() {
 function fxPanel(lane = 0, relative = false) {
   if (!Number.isInteger(lane)) lane = 0;
   let fx = tr.fx ?? { lowpass: 22000, drive: 0, send: 0, delay: 0 };
-  panel(
+  liveEffects.mount(
     "ミキサー　/　" + trackLabel(tr),
     `
 
  <div id="effectAB"><button id="beforeEffect" title="トラックの処理を外して最大30秒試聴。バスとマスターは共通">A 処理前</button> <button id="afterEffect">B 処理後</button> <button id="stopEffect">試聴停止</button></div>
- <fieldset><legend>出力経路</legend>
+ <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
 <p>サイドチェイン <select id="sideKey"><option value="-">なし</option></select>
 減衰 % <input id="duckDepth" type="number" min="0" max="100"></p>
-<p id="routeInfo"></p><details><summary>追加センド ／ リターン</summary>出力先バスの手前から分岐。音源・素材で送信先バスに FX を挿入できます。<p><select id="auxBus"></select>量 % <input type="number" id="auxAmount" min="0" max="100" value="25"><button id="setAux">追加・更新</button></p><div id="auxRows"></div></details><button id="routeApply">経路を反映</button></fieldset>
+<p id="routeInfo"></p><details><summary>追加センド ／ リターン</summary>出力先バスの手前から分岐。音源・素材で送信先バスに FX を挿入できます。<p><select id="auxBus"></select>量 % <input type="number" id="auxAmount" min="0" max="100" value="25"><button id="setAux">追加・更新</button></p><div id="auxRows"></div></details><button id="routeApply">経路を反映</button></details>
 <div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
- <p><button id="applyFx" class="hot">設定を反映</button> <button id="removeFx">FX を解除</button></p>
+ <p><button id="removeFx">FX を解除</button></p>
  <details id="modTools"><summary>マクロ・周期変調</summary>
 <p>トラックのマクロ <select id="macroName"></select> <input id="macroAmount" type="range" min="0" max="100"><output id="macroReadout"></output><button id="writeMacro">マクロ反映</button><button id="dropMacro">解除</button></p>
 <p>選択レーンに適用</p>
@@ -1551,104 +1552,8 @@ function fxPanel(lane = 0, relative = false) {
     )
       fxPanel();
   });
-  for (let [k, label] of Object.entries({
-    lowpass: "ローパス Hz",
-    drive: "ドライブ",
-    send: "残響",
-    delay: "ディレイ",
-  })) {
-    let line = document.createElement("p");
-    line.innerHTML =
-      label +
-      ' <input type="range" id="' +
-      k +
-      '" min="' +
-      (k === "lowpass" ? 20 : 0) +
-      '" max="' +
-      (k === "lowpass" ? 22000 : 100) +
-      '" value="' +
-      fx[k] +
-      '"> <output>' +
-      fx[k] +
-      "</output>";
-    $("knobs").append(line);
-    $(k).setAttribute("aria-label", label);
-    paintFader($(k));
-    $(k).oninput = (e) =>
-      (e.target.nextSibling.nextSibling.value = e.target.value);
-  }
-  const shape = tr.tone;
-  const fields = [
-    ["低域 dB", -18, 18],
-    ["中域 dB", -18, 18],
-    ["高域 dB", -18, 18],
-    ["しきい値 dB", -60, 0],
-    ["比率 : 1", 1, 20],
-    ["アタック ms", 1, 200],
-    ["リリース ms", 5, 2000],
-    ["補正 dB", -12, 24],
-  ];
-  const values = shape
-    ? [
-        ...shape.eq,
-        shape.threshold,
-        shape.ratio,
-        shape.attack,
-        shape.release,
-        shape.makeup,
-      ]
-    : [0, 0, 0, -18, 1, 10, 120, 0];
-  const panelTone = document.createElement("details");
-  panelTone.innerHTML =
-    "<summary>3帯域 EQ ・ コンプレッサー</summary>" +
-    fields
-      .map(
-        ([label, min, max], i) =>
-          "<label>" +
-          label +
-          ' <input style="width:68px" type="number" min="' +
-          min +
-          '" max="' +
-          max +
-          '" value="' +
-          values[i] +
-          '"></label> ',
-      )
-      .join("") +
-    '<p><button id="toneSave">EQ・圧縮を適用</button> <button id="toneReset">解除</button></p>';
-  $("knobs").append(panelTone);
-  click("toneSave", () => {
-    const text =
-      "tone " +
-      Array.from(panelTone.querySelectorAll("input"), (x) => x.value).join(" ");
-    if (shape) replace(shape.row, text);
-    else edit((l) => l.splice(tr.end, 0, "  " + text));
-    fxPanel();
-  });
-  $("toneReset").disabled = !shape;
-  click("toneReset", () => {
-    if (shape) replace(shape.row, "");
-    fxPanel();
-  });
-  for (let k of ["mono", "invert"]) $(k).checked = !!fx[k];
-  click("applyFx", () => {
-    let text = [
-      "fx",
-      ...["lowpass", "drive", "send", "delay"].map((id) => $(id).value),
-      +$("mono").checked,
-      +$("invert").checked,
-    ].join(" ");
-    if (tr.fx) replace(tr.fx.row, text);
-    else edit((l) => l.splice(tr.end, 0, "  " + text));
-    fxPanel();
-  });
-  $("removeFx").disabled = !tr.fx;
-  click("removeFx", () => {
-    replace(tr.fx.row, "");
-    fxPanel();
-  });
-
   fxCompare();
+  liveEffects.bind();
   modulationPanel(lane);
   $("lane").selectedIndex = lane;
   $("lane").onchange = () =>

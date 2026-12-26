@@ -688,6 +688,7 @@ const boardCommands = [
   "プロジェクト・復旧",
 ];
 function revealTile(name) {
+  if (name === "ミキサー" && !$("studio").open) return fxPanel();
   if (name === "ライブラリ") return referencePanel();
   if (name === "AI 操作・外部連携") return $("prompt").focus();
   if (!$("studio").open || !$("studio").classList.contains("board"))
@@ -880,6 +881,7 @@ function baseView() {
   return document.body.classList.contains("mixView") ? "Mix" : "Arrange";
 }
 function workspace(name) {
+  liveEffects.close();
   if (name === "AI") return $("prompt").focus();
   if (name === "Reference") return referencePanel();
   referencePanel(false);
