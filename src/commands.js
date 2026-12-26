@@ -9,6 +9,7 @@ const defaultBindings = {
 };
 const actionNames = {
   play: "再生・一時停止",
+  metronome: "メトロノーム・拍を鳴らす",
   undo: "取り消し",
   redo: "やり直し",
   saveAs: "別名で保存",
@@ -89,6 +90,13 @@ function commandPalette() {
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
       const alias = ({
+        play:"無音 音は鳴りません", metronome:"拍のみ 拍だけ鳴る",
+        "panel.ライブラリ":"Mono モノラル Tap 拍に合わせて押す",
+        "panel.構成と配置":"SECTIONS セクション",
+        "panel.区間・ステム書き出し":"マーカー JSON ↓ マーカーを保存",
+        "panel.音源・素材":"FX エフェクト 音量だけ 選んだ小節だけ",
+        fx:"tick 目盛 オートメーション",
+        "panel.配置の変換":"時刻の丸め幅 tick",
         compare:"比較を開始", b:"B 変更後", accept:"Bを採用", cancel:"Bを破棄",
         refMoment:"3秒ループ", hearTrial:"変更後", hearOriginal:"元の音",
         revert:"現在の版を再読込", validateDraft:"検証のみ", apply:"検証して反映",

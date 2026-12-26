@@ -115,10 +115,19 @@ function mixProposal(t, values, reason) {
 }
 const assistantHistory = [];
 let requestDraft = "";
+function updateExecute() {
+  const codex = $("engine").selectedIndex && $("provider").value === "codex";
+  const button = $("execute");
+  button.disabled = !!(codex && codexJob);
+  button.textContent = codex
+    ? (codexJob ? "依頼中…" : "Codexに頼む")
+    : automatic ? "すぐに適用" : "変更を確認";
+}
 function assistantUI() {
   const box = document.createElement("div");
   box.innerHTML =
-    '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><p>このパソコンで動くAI　<label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div><button id="requestTrack" style="white-space:normal;text-align:left"></button><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="Ctrl+Enterで変更案を作る"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer"></p>';
+    '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo">依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div></div><button id="requestTrack" style="white-space:normal;text-align:left"></button><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="Ctrl+Enterで変更案を作る"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer" role="status"></p><div id="codexState"></div>';
+  box.hidden = !!review;
   $("changes").before(box);
   const range = editScope?.range ?? [p.start,p.stop];
   const bars = Math.floor(model.grid.number(range[0]))+"〜"+(Math.ceil(model.grid.number(range[1]))-1)+"小節";
@@ -176,10 +185,21 @@ function assistantUI() {
       field.select();
     };
   const engine = $("engine");
+  const provider = $("provider");
+  provider.value = localStorage.assistantProvider === "local" ? "local" : "codex";
+  provider.onchange = () => {
+    $("localSettings").hidden = provider.value !== "local";
+    $("codexInfo").hidden = provider.value === "local";
+    localStorage.assistantProvider = provider.value;
+    updateExecute();
+  };
+  provider.onchange();
+  codexStatus();
   engine.selectedIndex = localStorage.requestEngine === "ai" ? 1 : 0;
   engine.onchange = () => {
     const ai = !!engine.selectedIndex;
     $("modelSettings").hidden = !ai;
+    updateExecute();
     field.placeholder = ai ? "この伴奏を広げたい。音量はそのまま" : "音量を70、残響を20";
     try { localStorage.requestEngine = ai ? "ai" : "command"; } catch {}
     field.rows = ai ? 3 : 1;
@@ -205,6 +225,8 @@ function assistantUI() {
           throw Error("比較中の案を先に採用または破棄してください");
         let prompt = $("prompt").value.trim();
         if (!prompt) throw Error("依頼を入力してください");
+        if (engine.selectedIndex && provider.value === "codex")
+          return await askCodex(prompt, action);
         button.disabled = true;
         const current = readMix(t),
           target = p,
@@ -226,6 +248,7 @@ function assistantUI() {
           tr !== t ||
           p !== target ||
           local !== !!$("engine").selectedIndex ||
+          (local && provider.value !== "local") ||
           !button.isConnected ||
           !d.isConnected ||
           original !== null
@@ -245,7 +268,7 @@ function assistantUI() {
           local && Array.isArray(response.alternatives)
             ? response.alternatives
                 .slice(0, 7)
-                .map((opt) => ({ name: opt.name, changes: buildChanges(opt) }))
+                .map((opt) => ({ name: opt.name, summary: opt.summary || opt.explanation, changes: buildChanges(opt) }))
             : [];
         if (!changes.length && /伴奏/.test(prompt) && !local)
           throw Error(
@@ -269,7 +292,8 @@ function assistantUI() {
           !automatic ||
           /比較|試聴/.test(prompt);
         const summary = t.name + " / " + p.name + "　" + prompt + "　" + lastExplanation;
-        operate({ method: "propose", changes, base, preview, alternatives });
+        operate({ method: "propose", changes, base, preview, alternatives,
+          prompt, name: response.name, summary: response.summary || response.explanation });
         assistantHistory.unshift(summary);
         assistantHistory.length = Math.min(assistantHistory.length, 30);
         requestDraft = "";
@@ -284,11 +308,11 @@ function assistantUI() {
     });
 }
 let lastExplanation = "";
-function protect(base, result) {
-  if (!protection) return;
+function protect(base, result, lock = protection) {
+  if (!lock) return;
   const modelA = parse(base),
     modelB = parse(result),
-    name = protection.name;
+    name = lock.name;
   const trackOf = (m) => m.tracks.find((t) => t.name === name);
   if (!trackOf(modelA) || !trackOf(modelB)) throw Error("保護対象がありません");
   const shape = (m) => {

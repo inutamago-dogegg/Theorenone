@@ -19,7 +19,7 @@ const methods = [
   "undo",
   "redo",
 ];
-function compileChanges(base, changes) {
+function compileChanges(base, changes, scope = editScope, lock = protection) {
   if (!Array.isArray(changes) || !changes.length || changes.length > 500)
     throw Error("変更を1〜500件指定してください");
   let lines = base.split("\n"),
@@ -45,9 +45,9 @@ function compileChanges(base, changes) {
   let result = lines.join("\n");
   if (result.length > 8000000) throw Error("変更が大きすぎます");
   let parsed = parse(result);
-  enforceScope(parse(base), parsed);
-  protect(base, result);
-  return { result, count: parsed.plan.notes.length };
+  enforceScope(parse(base), parsed, scope);
+  protect(base, result, lock);
+  return { result, count: parsed.plan.notes.length, parsed };
 }
 function operate(data) {
   const { method, base, changes } = data;
@@ -110,13 +110,14 @@ function operate(data) {
   const others = data.alternatives ?? [];
   if (!Array.isArray(others) || others.length > 7)
     throw Error("追加候補は7件までです");
-  const options = others.length
+  const options = others.length || data.namedProposal === true
     ? [
-        { name: String(data.name ?? "案 1"), changes },
+        { name: String(data.name ?? "案 1"), summary: data.summary, changes },
         ...others.map((v, i) => {
           compileChanges(src, v.changes);
           return {
             name: String(v.name ?? "案 " + (i + 2)).slice(0, 100),
+            summary: v.summary,
             changes: v.changes,
           };
         }),
@@ -127,6 +128,7 @@ function operate(data) {
     $("compare").click();
     review = {
       options,
+      prompt: data.prompt,
       target: { track: tr.name, clip: p.name, bar: p.bar },
       choice: 0,
       changes,
@@ -150,6 +152,7 @@ function controlTarget() {
 }
 function controlPanel() {
   const host = $("aiContent");
+  if (!!review !== !!host.querySelector(".proposalHeader")) $("aiRail").scrollTop = 0;
   host.dataset.target = controlTarget();
   const settings = ["engine","port","modelName","operation"].map(id => [id, $(id)?.value]);
   const opened = [...host.querySelectorAll("details[open][id]")].map(e => e.id);
@@ -241,6 +244,7 @@ function controlPanel() {
   lock.textContent = protection
     ? protection.name + " の固定を解除"
     : "このトラックの音符・時間を固定";
+  lock.disabled = original !== null;
   lock.onclick = () => {
     protection = protection ? null : { name: tr.name };
     controlPanel();
@@ -250,7 +254,7 @@ function controlPanel() {
   function showMode() {
     $("mode").textContent = automatic ? "自動反映 オン" : "自動反映 オフ";
     $("mode").setAttribute("aria-pressed", String(automatic));
-    $("execute").textContent = automatic ? "すぐに適用" : "変更を確認";
+    updateExecute();
     $("suggest").hidden = !automatic;
   }
   showMode();
@@ -286,6 +290,7 @@ function controlPanel() {
       notice(e.message);
     }
   });
+  const description = optionSummary(review?.options?.[review.choice]);
   if (review)
     review.changes.forEach((change, i) => {
       let item = document.createElement("details"),
@@ -326,7 +331,7 @@ function controlPanel() {
         input,
         (change.group ? "[" + change.group + " 一括] " : "") +
           (change.before.length ? (change.after.length ? "↔ " : "− ") : "＋ ") +
-          String(change.purpose ?? "変更") +
+          (change.purpose === description ? "" : String(change.purpose ?? "変更")) +
           "　行 " +
           change.line,
       );
