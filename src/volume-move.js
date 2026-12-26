@@ -1,8 +1,10 @@
 // Read every slice from the same snapshot, including swaps and overlapping moves.
 function moveVolume(song,before,track,copy) {
   const moves = [];
-  before.places.forEach((p,i)=>{
-    const q = track.places[i];
+  let index = 0;
+  before.places.forEach(p=>{
+    if (p === before.removed) return moves.push({from:p,to:{start:0,stop:0}});
+    const q = track.places[index++];
     if (q.start!==p.start) moves.push({from:p,to:q});
   });
   if (copy) moves.push({from:copy,to:track.places.at(-1),copy:true});
@@ -25,33 +27,35 @@ function moveVolume(song,before,track,copy) {
     if (incoming.length>1 && new Set(incoming.map(m=>m.from.start-m.to.start)).size>1)
       throw Error("移動先で二つのオートメーションが重なります。別々に移動してください");
     const vacant = moves.some(m=>!m.copy && contains(m.from,start)) &&
-      !track.places.some(p=>contains(p,start));
+      !(before.removed && before.places.length===1 ? [] : track.places).some(p=>contains(p,start));
     const offset = incoming.length ? incoming[0].from.start-incoming[0].to.start : vacant ? null : 0;
-    if (!last || last.offset!==offset) slices.push({start,offset});
+    const source = incoming[0]?.copy && copy.snapshot;
+    if (!last || last.offset!==offset || last.source!==source) slices.push({start,offset,source});
   }
   const add = [], remove = [];
   function merge(result) {
     add.push(...result.add);
     remove.push(...result.remove);
   }
-  for (const lane of new Set(track.automation?.map(p=>p.lane))) {
-    const own = track.automation.filter(p=>p.lane===lane);
+  for (const lane of new Set([...(track.automation ?? []),...(copy?.snapshot?.automation ?? [])].map(p=>p.lane))) {
+    const own = (track.automation ?? []).filter(p=>p.lane===lane);
     const fadesOnly = lane===0 && own.every(p=>fadeTag.test(song.lines[p.row]));
-    if (fadesOnly) {
+    if (fadesOnly && !before.removed && !copy?.snapshot) {
       const fades = arrangeFades(song,before,track,copy,null,true);
       if (fades) { merge(fades); continue; }
     }
-    const points = (before.combined ?? before.automation).filter(p=>p.lane===lane);
+    const points = (before.combined ?? before.automation ?? []).filter(p=>p.lane===lane);
     merge(moveLine(song,track,slices,points,own,lane,fadesOnly));
   }
   const groups = new Map();
-  for (const p of track.parameters ?? []) {
+  for (const p of [...(track.parameters ?? []),...(copy?.snapshot?.parameters ?? [])]) {
     const key = JSON.stringify([p.id,p.param]);
     if (!groups.has(key)) groups.set(key,[]);
-    groups.get(key).push(p);
+    if (!copy?.snapshot?.parameters?.includes(p)) groups.get(key).push(p);
+    else groups.get(key).sample = p;
   }
   for (const own of groups.values()) {
-    const {id,param} = own[0];
+    const {id,param} = own[0] ?? own.sample;
     // VST points are events. Before the first event the plug-in owns the
     // value unless the instrument explicitly supplied a default.
     const initial = track.vst?.defaults?.find(p=>p.id===id && p.param===param)?.value;
@@ -64,8 +68,12 @@ function moveVolume(song,before,track,copy) {
       add.push({...p,tag:tag ?? " // move-edge "+pointText(p)});
       value = next;
     }
-    for (const {start,stop,offset} of slices) {
+    for (const {start,stop,offset,source} of slices) {
       if (offset===null) continue;
+      if (source) {
+        pasteParameter(source,id,param,start,stop,offset,initial,event);
+        continue;
+      }
       const lo = start+offset;
       const prior = own.findLast(p=>p.tick<lo);
       const first = own.find(p=>p.tick>=lo);
@@ -113,7 +121,14 @@ function moveLine(song,track,slices,points,remove,lane,edited) {
     const p = {lane,tick,value:Math.round(value*scale)/scale,curve};
     add.push({...p,tag:tag ?? " // move-edge "+pointText(p),edge:tag===null});
   }
-  for (const {start,stop,offset} of slices) {
+  for (const {start,stop,offset,source} of slices) {
+    if (source) {
+      const list = (source.combined ?? source.automation ?? []).filter(p=>p.lane===lane);
+      if (list.length) add.push(...moveLine(source.song,track,[{start,stop,offset}],list,
+        (source.automation ?? []).filter(p=>p.lane===lane),lane,false).add);
+      continue;
+    }
+    if (!points.length) continue;
     if (offset===null) {
       // Join the two surviving neighbours. At song start extend the right value.
       if (start) put(start,sample(start-1),points.findLast(p=>p.tick<start)?.curve===1 ? 1 : 0);

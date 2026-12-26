@@ -792,7 +792,8 @@ function stop(betweenTurns = false) {
 function refresh() {
   if (playing && !alternate) start();
 }
-function seek(v) {
+function seek(v, manual = true) {
+  if (manual) clipEdit.seek();
   tick = clamp(v, 0, model.plan.end);
   $("listening").seekInput?.();
   refresh();
@@ -1091,7 +1092,7 @@ function select(i, j, keepPosition = false) {
       $("workspace").value
     ]?.();
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
-  seek(p.start);
+  seek(p.start, false);
   $("timeline").scrollLeft = Math.max(
     0,
     (p.start / model.bar) * barWidth - barWidth,
@@ -1243,7 +1244,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
     $(id).disabled = showA;
   $("unlink").disabled =
     showA || tr.places.filter((x) => x.name === c.name).length < 2;
-  $("remove").disabled = showA || tr.places.length === 1;
+  $("remove").disabled = showA;
   $("part").textContent = c.name + ($("unlink").disabled ? "" : " • 共有");
   $("count").textContent =
     tracks.length + " トラック　" + plan.notes.length + " 音";
@@ -1346,6 +1347,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
         );
       el.querySelectorAll(".clip").forEach((box, j) => {
         let q = t.places[j];
+        clipEdit.decorate(box,t,j);
         box.onpointerdown = (e) => {
           if (e.button !== 0) return;
           box.setPointerCapture(e.pointerId);
@@ -1735,6 +1737,7 @@ function unique() {
 }
 for (let id of ["add", "copy", "link"])
   click(id, () => {
+    if (id === "copy") return clipEdit.run("duplicate");
     let name = id === "link" ? c.name : unique(),
       at = Math.max(
         ...tr.places.map((q) => Math.ceil(model.grid.number(q.stop))),
@@ -1744,14 +1747,6 @@ for (let id of ["add", "copy", "link"])
       editPlacement(tr,(lines) => {
         let copy = [];
         if (id === "add") copy = ["  clip " + name + " {", "    bars 4", "  }"];
-        if (id === "copy") {
-          copy = lines.slice(c.row, c.end + 1);
-          patch(
-            copy,
-            0,
-            "clip " + name + (c.generated ? " = " + c.generated : " {"),
-          );
-        }
         if (p.implicit) copy.unshift("  at bar 1 use " + c.name);
         lines.splice(tr.end, 0, ...copy, "  at bar " + at + " use " + name);
       }, id === "add" ? null : p)
@@ -1769,9 +1764,7 @@ click("unlink", () => {
     });
   } else edit((lines) => fork(lines, p, unique()));
 });
-click("remove", () =>
-  edit((l) => l.splice(p.row, (p.blockEnd ?? p.row) - p.row + 1)),
-);
+click("remove", () => clipEdit.run("delete"));
 
 $("meter").onchange = $("den").onchange = () =>
   replace(
@@ -2235,7 +2228,7 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
-  if (repeatSelection.key(e) || editKey(e)) {
+  if (repeatSelection.key(e) || (!clipEdit.rangeKey(e) && (clipEdit.key(e) || editKey(e)))) {
     e.preventDefault();
     return;
   }
