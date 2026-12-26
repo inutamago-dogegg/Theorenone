@@ -354,7 +354,7 @@ async function recoveryPanel() {
                 ? " ／ インストール済み"
                 : " ／ 音源なし";
         let line = document.createElement("p");
-        line.textContent = t.name + "　" + name + "　" + status;
+        line.textContent = trackLabel(t) + "　" + name + "　" + status;
         if (
           info.result.version &&
           plugins?.result.includes(name) &&

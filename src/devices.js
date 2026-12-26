@@ -48,7 +48,7 @@ function midiMessage({ data }) {
   if (command !== 144 || !velocity) return;
   const pending = {};
   liveKeys.set(key, pending);
-  preview(pitch, velocity, { key, pending }).catch((e) => msg(e.message));
+  preview(pitch, velocity, { key, pending }, 0, chosenVoice()).catch((e) => msg(e.message));
   pending.release = $("listening").playIn?.(pitch, velocity, true);
 }
 async function selectKeyboard(id) {

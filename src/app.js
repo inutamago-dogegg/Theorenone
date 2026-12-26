@@ -202,6 +202,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   clearDraft();
   draftKey = key;
   songIdentity++;
+  delete $("inspect").dataset.target;
   activeFile = file;
   if ($("editor").open) $("source").value = draftBase = text;
   past = []; future = [];
@@ -1191,7 +1192,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   p = tr.places[pi];
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
-  $("focusSummary").textContent = [tr.meta?.display_name || tr.name, p.name,
+  $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
   if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
@@ -1304,9 +1305,9 @@ function draw(selectionOnly = false, geometryOnly = false) {
     arr.querySelectorAll(".lane").forEach((el, i) => {
       let t = tracks[i],
         row = el.firstChild;
+      row.querySelector("b").textContent = trackLabel(t);
       if (t.meta) {
         const title = row.querySelector("b");
-        title.textContent = t.meta.display_name || t.name;
         title.title = [t.name, t.meta.role, t.meta.memo]
           .filter(Boolean)
           .join("\n");
@@ -1425,6 +1426,23 @@ function draw(selectionOnly = false, geometryOnly = false) {
   if (geometryOnly) return;
   inspect();
   piano(ruler);
+}
+function trackLabel(t) {
+  if (t.meta?.display_name) return t.meta.display_name;
+  if (!/^Track_\d+$/.test(t.name)) return t.name;
+  return (t.vst?.plugin ?? voices[t.voice]) + " " + Number(t.name.slice(6));
+}
+function trackLabelFor(name) {
+  const track = model.tracks.find(t => t.name === name);
+  return track ? trackLabel(track) : name;
+}
+function chosenVoice() {
+  return $("applyTone") && !$("applyTone").disabled ? $("voice").selectedIndex : tr.voice;
+}
+function changeVoice(lines, voice) {
+  const text = 'instrument "' + voices[voice] + '"';
+  if (tr.instrument == null) lines.splice(tr.end, 0, "  " + text);
+  else patch(lines, tr.instrument, text);
 }
 function inspect() {
   let n = c.notes.find((x) => (x.key ?? x.row) === selected);
@@ -1588,19 +1606,17 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         })
         .catch(() => {});
   }
-  const applyVoice = (e) =>
-    tr.instrument == null
-      ? edit((lines) =>
-          lines.splice(tr.end, 0, '  instrument "' + e.target.value + '"'),
-        )
-      : replace(tr.instrument, 'instrument "' + e.target.value + '"');
+  const empty = !tr.performance?.length && !tr.regions?.length;
+  $("applyTone").hidden = empty;
   $("currentTone").textContent = "現在の音色　" + (tr.vst?.plugin ?? voices[tr.voice]);
   $("applyTone").disabled = true;
   $("testTone").disabled = !!tr.vst;
   $("voice").onchange = () => {
     $("applyTone").disabled = $("voice").selectedIndex === tr.voice || showA;
+    if (empty && !$("applyTone").disabled) $("listening").applyVoice();
+    else $("listening").syncPads();
   };
-  if (!tr.vst && pendingVoice != null && !showA) {
+  if (!empty && !tr.vst && pendingVoice != null && !showA) {
     $("voice").selectedIndex = pendingVoice;
     $("voice").onchange();
   }
@@ -1620,7 +1636,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     $("voice").onchange();
     $("voice").focus();
   });
-  click("applyTone", () => applyVoice({target:$("voice")}));
+  click("applyTone", () => $("listening").applyVoice());
   $("rename").onchange = (e) =>
     edit((lines) => {
       patch(lines, tr.row, "track " + e.target.value + " {");
@@ -1939,7 +1955,7 @@ function paintParts() {
   const unit = zoom / (960*p.factor);
   const left = roll.scrollLeft, right = left + roll.clientWidth - 54;
   const top = roll.scrollTop, bottom = top + roll.clientHeight - 25;
-  const fragment = document.createDocumentFragment();
+  let count = 0;
   for (let i = Math.floor(top/20); i*20 < bottom; i++) {
     const row = partRows.get(127-i);
     if (!row) continue;
@@ -1955,15 +1971,15 @@ function paintParts() {
       if (x >= right) break;
       const end = (n.end-p.start)*unit;
       if (end <= left) continue;
-      const bar = document.createElement("i");
+      const bar = layer.children[count++] ?? layer.appendChild(document.createElement("i"));
       bar.style.left = 54 + x + "px";
       bar.style.top = 29 + i*20 + "px";
       bar.style.width = Math.max(2,end-x) + "px";
+      bar.title = trackLabel(model.tracks[n.track]);
       bar.style.setProperty("--part", trackPaint(n.track));
-      fragment.append(bar);
     }
   }
-  layer.replaceChildren(fragment);
+  while (layer.childElementCount > count) layer.lastChild.remove();
 }
 $("roll").addEventListener("scroll", paintParts);
 new ResizeObserver(paintParts).observe($("roll"));
@@ -2035,7 +2051,7 @@ function piano(ruler) {
         p.start +
           Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
       );
-    if (e.target.closest(".key")) return preview(pitch);
+    if (e.target.closest(".key")) return preview(pitch,96,null,0,chosenVoice());
     if (showA) return;
     let el = e.target.closest(".note");
     if (!el) {
