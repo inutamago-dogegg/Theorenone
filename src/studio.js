@@ -403,6 +403,7 @@ function soundPanel() {
     }
   }
   const defs = $("voiceDefinition");
+  bindVoiceSample(defs, () => ({ voice: target.voice, vst: model.soundDefs.get(defs.value) }));
   for (const [name, d] of model.soundDefs)
     defs.add(
       new Option(
@@ -468,6 +469,9 @@ function soundPanel() {
   });
   let fontId;
   const presetSelect = $("program");
+  bindVoiceSample(presetSelect, () => fontId && ({
+    voice: target.voice, vst: { plugin: "sf2:" + presetSelect.value, state: fontId },
+  }));
   const oldFont = target.vst?.plugin.match(/^sf2:(\d+):(\d+)$/);
   if (oldFont) {
     fontId = target.vst.state;
