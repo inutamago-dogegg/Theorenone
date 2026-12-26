@@ -821,6 +821,7 @@ async function start(experiment = null, switching = false, turn = null) {
         });
         continue;
       }
+      if (pending) pending.rebuilding = true;
       const from = pending ? lo : cursor;
       const loopHead = repeat && !experiment && when != null && from === lo;
       if (loopHead && pass !== model.plan) {
@@ -828,32 +829,11 @@ async function start(experiment = null, switching = false, turn = null) {
         prepared = await prepareInstruments(safeAudioPlan(pass));
         if (ticket !== generation) return;
       }
-      const strips = preOutputMeters.get(prepared);
       const to = Math.min(hi, Math.round(speed.tick(speed.seconds(from) + 2)));
-      const path = "audio/" + from + "/" + to;
-      const audioJob = request(path + (strips ? "" : "/levels"), {
-        ...prepared,
-        notes: prepared.notes.filter(
-          (n) =>
-            n.start < to &&
-            (pass.zones.length > 0 ||
-              n.start + n.len >
-                (pass.channels.length
-                  ? speed.tick(Math.max(0, speed.seconds(from) - 2))
-                  : from)),
-        ),
-      });
-      const [packet, audio] = await Promise.all(
-        strips
-          ? [request(path + "/levels", strips), audioJob]
-          : [audioJob, null],
-      );
-      if (ticket !== generation) return;
-      const offset = 4 + new DataView(packet).getUint32(0, true);
-      const peaks = JSON.parse(
-        new TextDecoder().decode(new Uint8Array(packet, 4, offset - 4)),
-      );
-      const buffer = await ctx.decodeAudioData(audio ?? packet.slice(offset));
+      const live = !experiment && !turn;
+      const sound = live ? liveEffects.plan(pass) : pass;
+      const input = sound === pass ? prepared : await liveEffects.prepare(sound);
+      const { buffer, peaks } = await renderEffectChunk(input, from, to, speed, sound);
       if (ticket !== generation) return;
       let node = ctx.createBufferSource();
       node.buffer = buffer;
@@ -888,7 +868,8 @@ async function start(experiment = null, switching = false, turn = null) {
           return Math.min(hi, songSpeed.tick(seconds));
         };
       }
-      node.connect(playbackBus);
+      if (live) liveEffects.attach(node, pass, sound, from, to, speed, skip);
+      else node.connect(playbackBus);
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
       if (loopHead) node.loopPlan = pass;
@@ -1087,7 +1068,7 @@ function select(i, j, keepPosition = false) {
     ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
-  if (keepPosition || alternate) return;
+  if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start);
   $("timeline").scrollLeft = Math.max(
     0,
@@ -1198,6 +1179,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   p = tr.places[pi];
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
+  liveEffects.follow();
   $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
