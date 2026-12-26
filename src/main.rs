@@ -741,6 +741,7 @@ fn html() -> &'static [u8] {
         embed!("instruments", "instruments.js");
         embed!("live-effects", "live-effects.js");
         embed!("studio", "studio.js");
+        embed!("slow-reference", "slow-reference.js");
         embed!("reference", "reference.js");
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
@@ -759,9 +760,14 @@ fn html() -> &'static [u8] {
         embed!("repeat-notes", "repeat-notes.js");
         embed!("repeat-changes", "repeat-changes.js");
         embed!("repeat-model", "repeat-model.js");
+        embed!("range-model", "range-model.js");
+        embed!("range-edit", "range-edit.js");
         embed!("repeat-bars", "repeat-bars.js");
         embed!("volume-move", "volume-move.js");
         embed!("volume-line", "volume-line.js");
+        embed!("show-notes", "show-notes.js");
+        embed!("clip-edit", "clip-edit.js");
+        embed!("clip-menu", "clip-menu.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text
@@ -899,3 +905,11 @@ fn serve(server: Server, host: &str) {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn embeds_slow_reference_before_player() {
+    let page = std::str::from_utf8(html()).unwrap();
+    assert!(page.find("function* stretchReference").unwrap()
+        < page.find("function referencePanel(").unwrap());
+    assert!(!page.contains("src=\"/slow-reference.js\""));
+}

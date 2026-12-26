@@ -667,6 +667,10 @@ function parse(source) {
           continue;
         }
         for (let token of m[3].trim().split(/\s+/).filter(Boolean)) {
+          if (/^offset=\d+$/.test(token) && place.offset == null) {
+            place.offset = num(token.slice(7), 0, 20000000);
+            continue;
+          }
           if (
             /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+(?::-?\d+(?::-?\d+(?:\.\d+)?)?)?)$/.test(
               token,

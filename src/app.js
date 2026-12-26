@@ -792,7 +792,8 @@ function stop(betweenTurns = false) {
 function refresh() {
   if (playing && !alternate) start();
 }
-function seek(v) {
+function seek(v, manual = true) {
+  if (manual) clipEdit.seek();
   tick = clamp(v, 0, model.plan.end);
   $("listening").seekInput?.();
   refresh();
@@ -1091,7 +1092,7 @@ function select(i, j, keepPosition = false) {
       $("workspace").value
     ]?.();
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
-  seek(p.start);
+  seek(p.start, false);
   $("timeline").scrollLeft = Math.max(
     0,
     (p.start / model.bar) * barWidth - barWidth,
@@ -1112,7 +1113,7 @@ function decorateTrack(el, track, i) {
   el.querySelectorAll(".clip").forEach((clip,j) => {
     const d = trackIntent(track, track.places[j]);
     const badge = document.createElement("button");
-    badge.className = "intent";
+    badge.className = d ? "intent" : "intent empty";
     badge.textContent = d ? d.values.filter(Boolean).join(" · ") : "＋ メモ";
     badge.title = d ? d.from + "–" + d.to + "小節　" + badge.textContent : "この区間の設計を記録";
     badge.onpointerdown = e => e.stopPropagation();
@@ -1243,7 +1244,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
     $(id).disabled = showA;
   $("unlink").disabled =
     showA || tr.places.filter((x) => x.name === c.name).length < 2;
-  $("remove").disabled = showA || tr.places.length === 1;
+  $("remove").disabled = showA;
   $("part").textContent = c.name + ($("unlink").disabled ? "" : " • 共有");
   $("count").textContent =
     tracks.length + " トラック　" + plan.notes.length + " 音";
@@ -1346,6 +1347,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
         );
       el.querySelectorAll(".clip").forEach((box, j) => {
         let q = t.places[j];
+        clipEdit.decorate(box,t,j);
         box.onpointerdown = (e) => {
           if (e.button !== 0) return;
           box.setPointerCapture(e.pointerId);
@@ -1447,7 +1449,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   $("refLane").alignWave?.();
   if (geometryOnly) return;
   inspect();
-  piano(ruler);
+  piano(ruler, selectionOnly);
 }
 function trackLabel(t) {
   if (t.meta?.display_name) return t.meta.display_name;
@@ -1735,6 +1737,7 @@ function unique() {
 }
 for (let id of ["add", "copy", "link"])
   click(id, () => {
+    if (id === "copy") return clipEdit.run("duplicate");
     let name = id === "link" ? c.name : unique(),
       at = Math.max(
         ...tr.places.map((q) => Math.ceil(model.grid.number(q.stop))),
@@ -1744,14 +1747,6 @@ for (let id of ["add", "copy", "link"])
       editPlacement(tr,(lines) => {
         let copy = [];
         if (id === "add") copy = ["  clip " + name + " {", "    bars 4", "  }"];
-        if (id === "copy") {
-          copy = lines.slice(c.row, c.end + 1);
-          patch(
-            copy,
-            0,
-            "clip " + name + (c.generated ? " = " + c.generated : " {"),
-          );
-        }
         if (p.implicit) copy.unshift("  at bar 1 use " + c.name);
         lines.splice(tr.end, 0, ...copy, "  at bar " + at + " use " + name);
       }, id === "add" ? null : p)
@@ -1769,9 +1764,7 @@ click("unlink", () => {
     });
   } else edit((lines) => fork(lines, p, unique()));
 });
-click("remove", () =>
-  edit((l) => l.splice(p.row, (p.blockEnd ?? p.row) - p.row + 1)),
-);
+click("remove", () => clipEdit.run("delete"));
 
 $("meter").onchange = $("den").onchange = () =>
   replace(
@@ -1948,25 +1941,22 @@ function rememberLength(len) {
   }
 }
 let cancelNoteDrag, cancelClipDrag;
-const drumTrack = t => voices[t.voice] === "Drums" ||
-  model.patterns.some(x => x.name === t.apply && x.steps) || !!t.drumGrid;
-let showParts = localStorage.otherParts !== "off", openedPart, partRows;
+const drumTrack = t => drumPart(model, t);
+let showParts = localStorage.otherParts !== "off", partRows;
 click("otherParts", () => {
   showParts = !showParts;
   localStorage.otherParts = showParts ? "on" : "off";
   syncParts();
 });
-function syncParts() {
-  const roll = $("roll"), key = [songIdentity, ti, pi].join("/");
-  const opening = key !== openedPart;
-  openedPart = key;
+function syncParts(explicit = false) {
+  let center;
   $("otherParts").classList.toggle("on", showParts);
   $("otherParts").setAttribute("aria-pressed", String(showParts));
   partRows = new Map();
   if (showParts) {
     const include = model.tracks.map((t,i) => i !== ti && drumTrack(t) === !!drumRows);
     const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
-    let first = Infinity, center;
+    let first = Infinity;
     for (const n of model.plan.notes) {
       if (!include[n.track] || n.start >= stop || n.start+n.len <= p.start) continue;
       let pitch = n.pitch - (p.transpose ?? 0);
@@ -1983,9 +1973,8 @@ function syncParts() {
       let lastEnd = 0;
       for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
     }
-    if (opening && !c.notes.length && center != null)
-      roll.scrollTop = 25 + (pitchRow(center)+.5) * rowHeight - roll.clientHeight/2;
   }
+  showSelectedNotes(explicit, center);
   paintParts();
 }
 function paintParts() {
@@ -2023,7 +2012,7 @@ function paintParts() {
 }
 $("roll").addEventListener("scroll", paintParts);
 new ResizeObserver(paintParts).observe($("roll"));
-function piano(ruler) {
+function piano(ruler, explicit) {
   let g = $("grid"),
     unit = zoom / 960;
   g.style.width =
@@ -2091,7 +2080,7 @@ function piano(ruler) {
   g.classList.toggle("emptyClip", !gridNotes.length);
   compareNotes(unit,otherPlace);
   $("listening").sync?.();
-  syncParts();
+  syncParts(explicit);
   g.oncontextmenu = (e) => e.preventDefault();
   g.onpointerdown = (e) => {
     let r = g.getBoundingClientRect(),
@@ -2238,7 +2227,8 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
-  if (repeatSelection.key(e) || editKey(e)) {
+  if (repeatSelection.key(e) ||
+      ((!clipEdit.rangeKey(e) || selectedNotes().length) && (clipEdit.key(e) || editKey(e)))) {
     e.preventDefault();
     return;
   }
@@ -2292,7 +2282,6 @@ click("locate", () => {
   );
 });
 draw();
-if (!partRows.size || c.notes.length) $("roll").scrollTop = 25 + 67 * rowHeight - $("roll").clientHeight / 2;
 clock();
 referencePanel(false);
 setupListening();

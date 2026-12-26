@@ -1,0 +1,172 @@
+const clipEdit = (() => {
+  let manual = false, menu, lastPaste;
+  const arr = document.getElementById("arr");
+  const commands = [
+    ["copy","コピー","Ctrl+C"],["cut","切り取り","Ctrl+X"],
+    ["paste","貼り付け","Ctrl+V"],["duplicate","複製","Ctrl+D"],
+    ["split","ここで切る","Ctrl+E"],["rename","名前を変える","F2"],["delete","消す","Delete"]
+  ];
+  function reason(action,at,target=tr) {
+    if (action==="paste") {
+      if (!localCopy?.snapshot) return "先にクリップをコピーしてください";
+      if (localCopy.identity!==songIdentity) return "この曲でコピーし直してください";
+      const why = clipPasteReason(localCopy,model,target);
+      if (why) return why;
+    }
+    if (action==="copy") return "";
+    if (showA) return "B を選んでください";
+    if (target.vst && target.vst.freeze!=="-") return "音声の固定を解除してください";
+    if (action==="split" && !(p.start<at && at<p.stop)) return "クリップの途中を選んでください";
+    return "";
+  }
+  function run(action,at,name) {
+    try {
+      if (action==="split") at ??= Math.round(tick);
+      const why = reason(action,at);
+      if (why) return msg(why+"。曲は変更していません");
+      if (action==="rename" && name===undefined) return rename();
+      const song = action==="rename" ? model : stepScore();
+      const track = song.tracks[ti], place = track.places[pi];
+      const saved = {...clipSnapshot(song,track,place),identity:songIdentity};
+      if (action==="copy") {
+        localCopy = saved;
+        manual = false;
+        return msg("クリップをコピーしました");
+      }
+      const copy = action==="duplicate" ? saved : action==="paste" ? localCopy : null;
+      if (action==="duplicate") at = duplicatePosition(song,track);
+      if (action==="paste") {
+        at ??= clipPasteAt(copy,model,tr,manual,tick,lastPaste);
+        if (copy.snapshot.name===tr.name && copy.cutResult===src && at===copy.start) {
+          if (update(copy.original)) {
+            select(ti,copy.index,true);
+            rememberPaste(copy);
+          }
+          return;
+        }
+      }
+      const job = clipChange(song,track,place,action,at,copy,name);
+      const original = src;
+      if (!editPlacement(job.before,job.change,job.copy,null,song)) return;
+      if (action==="cut") {
+        localCopy = {...saved,original,cutResult:src,index:job.index};
+        manual = false;
+      }
+      select(ti,job.index,action!=="duplicate");
+      if (action==="paste") rememberPaste(copy);
+      if (job.notice) msg(job.notice);
+    } catch (err) { msg(err.message); }
+  }
+  function rememberPaste(copy) {
+    manual = false;
+    lastPaste = {song:model,track:tr,copy,stop:p.stop};
+  }
+  function rename() {
+    const dialog = document.createElement("dialog");
+    dialog.innerHTML = '<form method="dialog"><label>クリップ名 <input required></label> <button>名前を変える</button> <button type="button">キャンセル</button></form>';
+    const field = dialog.querySelector("input");
+    field.value = p.name;
+    dialog.querySelector("form").onsubmit = e=>{
+      e.preventDefault();
+      dialog.close();
+      run("rename",null,field.value.trim());
+    };
+    dialog.querySelector('[type=button]').onclick = ()=>dialog.close();
+    dialog.onclose = ()=>dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    field.select();
+  }
+  function close() {
+    menu?.remove();
+    menu = null;
+  }
+  function open(x,y,at,empty=false) {
+    close();
+    const current = model;
+    menu = document.createElement("div");
+    menu.id = "clipMenu";
+    menu.setAttribute("role","menu");
+    menu.setAttribute("aria-label","クリップ");
+    menu.style.cssText = "position:fixed;z-index:10000;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);overflow:auto;background:var(--panel,#eee);color:var(--ink,#222);border:1px solid var(--edge,#888);padding:3px;box-sizing:border-box;box-shadow:0 3px 12px #0004";
+    for (const [action,label,key] of commands) {
+      const why = reason(action,at);
+      if (empty && (action!=="paste" || why)) continue;
+      const button = document.createElement("button");
+      button.setAttribute("role","menuitem");
+      button.style.cssText = "display:grid;grid-template-columns:1fr auto;gap:2px 24px;width:100%;text-align:left;height:auto;padding:5px 9px;white-space:normal";
+      button.innerHTML = "<span>"+label+"</span><kbd>"+key+"</kbd>";
+      if (why) {
+        button.setAttribute("aria-disabled","true");
+        button.style.opacity = ".65";
+        button.innerHTML += '<small style="grid-column:1/-1">'+why+'</small>';
+      }
+      button.onclick = ()=>{
+        if (why) return;
+        close();
+        if (model!==current) return msg("曲が変わりました。クリップを選び直してください");
+        run(action,at);
+      };
+      menu.append(button);
+    }
+    if (!menu.children.length) return close();
+    document.body.append(menu);
+    menu.style.left = Math.max(4,Math.min(x,innerWidth-menu.offsetWidth-4))+"px";
+    menu.style.top = Math.max(4,Math.min(y,innerHeight-menu.offsetHeight-4))+"px";
+    menu.onkeydown = e=>{
+      e.stopPropagation();
+      const buttons = [...menu.children];
+      const delta = {ArrowUp:-1,ArrowLeft:-1,ArrowDown:1,ArrowRight:1}[e.key];
+      if (delta) buttons[(buttons.indexOf(e.target)+buttons.length+delta)%buttons.length].focus();
+      else if (e.key==="Escape" || e.key==="Tab") close();
+      else if (e.key==="Enter" || e.key===" ") e.target.click();
+      e.preventDefault();
+    };
+    menu.firstChild.focus({preventScroll:true});
+  }
+  document.addEventListener("pointerdown",e=>{
+    if (menu && !menu.contains(e.target)) close();
+  },true);
+  window.addEventListener("resize",close);
+  window.addEventListener("blur",close);
+  arr.addEventListener("contextmenu",e=>{
+    const lane = e.target.closest(".lane");
+    if (!lane || e.target.closest(".row,button:not(.clip *),input,select,textarea") ||
+        e.clientX<lane.getBoundingClientRect().left+trackWidth) return;
+    e.preventDefault();
+    const box = e.target.closest(".clip");
+    const i = [...arr.querySelectorAll(".lane")].indexOf(lane);
+    const j = box ? [...lane.querySelectorAll(".clip")].indexOf(box) : 0;
+    const pos = (e.clientX-lane.getBoundingClientRect().left-trackWidth)*model.bar/barWidth;
+    if (!box && reason("paste",pos,model.tracks[i])) return;
+    select(i,j,true);
+    open(e.clientX,e.clientY,Math.round(Math.round(pos/step())*step()),!box);
+  });
+  function rangeKey(e) {
+    return !!document.getElementById("barRange") &&
+      (e.code==="Delete" || e.ctrlKey && ["KeyC","KeyX","KeyV"].includes(e.code));
+  }
+  function key(e) {
+    if (e.target.isContentEditable || e.altKey || e.metaKey || selectedNotes().length) return false;
+    if (e.shiftKey && e.code==="F10" && !e.ctrlKey) {
+      const rect = arr.querySelector(".clip.active").getBoundingClientRect();
+      open(rect.left,rect.bottom,Math.round(tick));
+      return true;
+    }
+    if (e.shiftKey) return false;
+    const action = e.ctrlKey ? {KeyC:"copy",KeyX:"cut",KeyV:"paste",KeyE:"split"}[e.code] :
+      {Delete:"delete",F2:"rename"}[e.code];
+    if (!action || (action==="paste" && localCopy?.notes) ||
+        (action==="copy" && window.getSelection()?.toString())) return false;
+    if (!e.repeat) run(action);
+    return true;
+  }
+  function decorate(box,track,j) {
+    const q = track.places[j];
+    if (track.places.some((x,i)=>i!==j && x.start<q.stop && x.stop>q.start)) {
+      box.style.boxShadow = "3px 3px 0 var(--panel,#eee),4px 4px 0 var(--ink,#222)";
+      box.title = "クリップが重なっています";
+    }
+  }
+  return {key,rangeKey,run,decorate,seek(){manual=true;}};
+})();

@@ -13,7 +13,17 @@ const assert = require("node:assert/strict");
     await page.goto(require("./app.cjs").url);
     const score = () => page.evaluate(() => src);
     assert.equal(await page.textContent("#emptyPlayback"), "音は鳴りません");
+    const fits = () => page.evaluate(() => {
+      const nav = $("transport"), bar = nav.getBoundingClientRect(), pos = $("pos").getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents($("emptyPlayback"));
+      const note = text.getBoundingClientRect(), last = $("tempoMap").getBoundingClientRect();
+      return nav.scrollWidth <= nav.clientWidth && nav.scrollHeight <= nav.clientHeight && last.right <= innerWidth &&
+        note.left >= pos.left - 1 && note.right <= pos.right + 1 && note.top >= pos.top + 17 && note.bottom <= bar.bottom;
+    });
+    assert(await fits(), "上の段が収まらない");
     await page.click("#metronome");
+    assert(await fits(), "上の段が収まらない");
     assert.equal(await page.textContent("#emptyPlayback"), "拍だけ鳴る");
     await page.click("#metronome");
     for (const [term, title] of [["無音","再生"],["拍のみ","メトロノーム"],
