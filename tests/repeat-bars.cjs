@@ -54,6 +54,14 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await press("Control+d");
     assert.equal(await page.evaluate(()=>model.plan.end),30720);
     await press("Control+z");
+    await page.evaluate(()=>update(src.replace("  mix","  level 0 30 0\n  level 12000 100 0\n  mix")));
+    const lined = await score();
+    await drag();
+    await page.click("#repeatRange");
+    assert.equal(await page.evaluate(()=>model.tracks[0].automation.find(p=>p.tick===15360).value),.3);
+    await press("Control+z");
+    assert.equal(await score(),lined);
+    await page.evaluate(source=>update(source),source);
     const held = await page.evaluate(()=>{
       update(src.replace("C4:1/4","C4:17/4"));
       return src;
