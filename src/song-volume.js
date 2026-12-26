@@ -17,84 +17,13 @@ function songPacket(packet) {
   return { peaks, offset: size + 4 };
 }
 
-function songRenderer(path, plan) {
-  return async volume => {
-    const packet = await request(path + "/levels", { ...plan, song_volume: volume });
-    const { peaks, offset } = songPacket(packet);
-    return { volume, peaks, buffer: await ctx.decodeAudioData(packet.slice(offset)) };
-  };
-}
-
 let draggingVolume = null;
-function setSongLevel(value) {
-  for (const node of nodes) node.level(value);
-}
-
-// Keep the transport and the scheduled end intact while Rust renders a new level.
-function songSource(audio, render, ticket) {
-  let destination, source, fade, stopped = false, busy = false;
-  let wanted = audio.volume;
-  const node = {
-    buffer: audio.buffer,
-    connect(bus) { destination = bus; },
-    start(at, skip = 0) {
-      play(at, skip);
-      node.level(draggingVolume ?? model.plan.song_volume ?? 100);
-    },
-    stop(at) {
-      stopped = true;
-      source.stop(at);
-    },
-    async level(value) {
-      wanted = value;
-      if (busy || stopped || ticket !== generation) return;
-      busy = true;
-      try {
-        while (wanted !== audio.volume) {
-          const next = await render(wanted);
-          if (stopped || ticket !== generation) return;
-          if (wanted === audio.volume) continue;
-          const start = node.meterData.when;
-          const at = Math.max(start, ctx.currentTime + 0.008);
-          if (at - start + 0.01 >= next.buffer.duration) return;
-          fade.gain.setValueAtTime(1, at);
-          fade.gain.linearRampToValueAtTime(0, at + 0.008);
-          source.onended = null;
-          source.stop(at + 0.008);
-          audio = next;
-          play(at, at - start, true);
-        }
-      } catch (error) {
-        if (!stopped && ticket === generation) msg(error.message);
-      } finally {
-        busy = false;
-      }
-    },
-  };
-  function play(at, skip, replace = false) {
-    node.master = audio.peaks;
-    source = ctx.createBufferSource();
-    source.buffer = audio.buffer;
-    fade = ctx.createGain();
-    if (replace) {
-      fade.gain.setValueAtTime(0, at);
-      fade.gain.linearRampToValueAtTime(1, at + 0.008);
-    }
-    source.connect(fade).connect(destination);
-    source.onended = () => {
-      stopped = true;
-      node.onended?.();
-    };
-    source.start(at, skip);
-  }
-  return node;
-}
 
 let peakSong, heldPeak = 0;
 function mountSongVolume(rack) {
   if (draggingVolume !== null) {
     draggingVolume = null;
-    setSongLevel(model.plan.song_volume ?? 100);
+    liveEffects.changed();
   }
   if (peakSong !== songIdentity) {
     peakSong = songIdentity;
@@ -109,6 +38,10 @@ function mountSongVolume(rack) {
     <div>左 <meter aria-label="全体 左" min="-60" max="6" value="-60" style="width:115px"></meter></div>
     <div>右 <meter aria-label="全体 右" min="-60" max="6" value="-60" style="width:115px"></meter></div>
     <label>音量 <output></output><br><input aria-label="全体の音量" type="range" min="0" max="150" style="width:135px"></label>`;
+  if (rack.id === "effectAB") {
+    panel.className = "";
+    panel.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:6px";
+  }
   rack.append(panel);
   const slider = panel.querySelector("input"), output = panel.querySelector("output");
   const initial = model.plan.song_volume ?? 100;
@@ -119,10 +52,10 @@ function mountSongVolume(rack) {
   let cancelled = false;
   slider.onpointerdown = () => { cancelled = false; };
   slider.oninput = () => {
-    if (cancelled) slider.value = initial;
+    if (cancelled) { slider.value = initial; return; }
     output.value = slider.value + "%";
     draggingVolume = +slider.value;
-    setSongLevel(draggingVolume);
+    liveEffects.changed();
   };
   slider.onchange = () => {
     draggingVolume = null;
@@ -136,7 +69,7 @@ function mountSongVolume(rack) {
     output.value = initial + "%";
     paintFader(slider);
     draggingVolume = null;
-    setSongLevel(initial);
+    liveEffects.changed();
   }
   slider.onpointercancel = cancelDrag;
   slider.onkeydown = e => {
@@ -160,20 +93,22 @@ function showSongPeak(panel) {
     (heldPeak ? (20 * Math.log10(heldPeak)).toFixed(1) : "−∞") + " dB";
 }
 
-function drawSongPeak(node, frame) {
+function drawSongPeak(data, frame) {
   const panel = $("songVolume");
   if (!panel) return;
-  const row = node?.master.findLast(([at]) => at <= frame);
+  const row = data?.master.findLast(([at]) => at <= frame);
   const pair = row?.[2] ?? [0, 0];
   panel.querySelectorAll("meter").forEach((meter, i) => {
     meter.value = 20 * Math.log10(Math.max(0.001, pair[i]));
   });
   // A slow paint can span multiple blocks. Retain short peaks between paints.
   let peak = Math.max(...pair);
-  if (node) {
-    while (node.master[node.nextPeak ?? 0]?.[0] <= frame) {
-      node.nextPeak ??= 0;
-      peak = Math.max(peak, ...node.master[node.nextPeak++][2]);
+  if (data) {
+    // Ignore blocks that ended before this source actually started.
+    data.nextPeak ??= Math.max(0, data.master.findLastIndex(
+      ([at]) => at <= (data.start - data.when) * 44100));
+    while (data.master[data.nextPeak]?.[0] <= frame) {
+      peak = Math.max(peak, ...data.master[data.nextPeak++][2]);
     }
   }
   if (peak > heldPeak) {

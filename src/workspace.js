@@ -689,6 +689,7 @@ const boardCommands = [
   "プロジェクト・復旧",
 ];
 function revealTile(name) {
+  if (name === "ミキサー" && !$("studio").open) return fxPanel();
   if (name === "ライブラリ") return referencePanel();
   if (name === "AI 操作・外部連携") return $("prompt").focus();
   if (!$("studio").open || !$("studio").classList.contains("board"))
@@ -881,6 +882,7 @@ function baseView() {
   return document.body.classList.contains("mixView") ? "Mix" : "Arrange";
 }
 function workspace(name) {
+  liveEffects.close();
   if (name === "AI") return $("prompt").focus();
   if (name === "Reference") return referencePanel();
   referencePanel(false);
@@ -1030,18 +1032,22 @@ function initWorkspace() {
 }
 
 function drawStripPeaks() {
-  if (baseView() !== "Mix") return;
+  if (baseView() !== "Mix" && !liveEffects.visible()) return;
   const now = ctx?.currentTime ?? 0;
   const node = nodes.find(
     (n) =>
       n.meterData &&
-      n.meterData.when <= now &&
+      n.loopPlan !== null &&
+      (n.meterData.previous?.start ?? n.meterData.start) <= now &&
       now < n.meterData.when + n.buffer.duration,
   );
-  const frame = node ? (now - node.meterData.when) * 44100 : 0;
-  drawSongPeak(node, frame);
+  const data = node?.meterData;
+  const audible = data && now < data.start ? data.previous : data;
+  const frame = audible ? (now - audible.when) * 44100 : 0;
+  drawSongPeak(audible, frame);
+  if (baseView() !== "Mix") return;
   const values = new Map(
-    node?.meterData.peaks.findLast(([at]) => at <= frame)?.[1] ?? [],
+    audible?.peaks.findLast(([at]) => at <= frame)?.[1] ?? [],
   );
   document.querySelectorAll("#rack .stripMeters").forEach((pair, i) => {
     const v = values.get(i) ?? [0, 0];
