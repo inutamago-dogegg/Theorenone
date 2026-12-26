@@ -1216,7 +1216,7 @@ function setupEditorSizes() {
   const edges = [
     separator("タイムラインの高さ",()=>horizontal(song),()=>"songSize"),
     separator("参考波形の高さ",()=>horizontal($("refLane")),()=>"waveSize"),
-    separator("トラック名欄の幅",()=>{ const r = $("timeline").getBoundingClientRect(); return [r.left+trackWidth-4,r.top,8,r.height]; },()=>"trackSize"),
+    separator("トラック名欄の幅",()=>{ const r = $("timeline").getBoundingClientRect(); return [r.left+trackWidth-8,r.top,8,r.height]; },()=>"trackSize"),
     separator("音源・設定欄の幅",()=>vertical($("inspect")),()=>"inspectorSize"),
     separator("作曲支援とAI編集のサイズ",()=>{
       const r = rail.getBoundingClientRect();
