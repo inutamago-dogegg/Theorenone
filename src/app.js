@@ -1283,20 +1283,8 @@ function draw(selectionOnly = false, geometryOnly = false) {
                   (trackWidth + (q.start / bar) * barWidth) +
                   "px;width:" +
                   Math.max(2, ((q.stop - q.start) / bar) * barWidth - 2) +
-                  'px">' +
+                  'px' + clipShape.style(q, barWidth / bar, drumTrack(t)) + '">' +
                   q.name +
-                  q.clip.notes
-                    .map(
-                      (n) =>
-                        '<i style="left:' +
-                        (n.start / bar) * barWidth +
-                        "px;width:" +
-                        Math.max(2, (n.len / bar) * barWidth) +
-                        "px;top:" +
-                        (39 - n.pitch / 6) +
-                        'px"></i>',
-                    )
-                    .join("") +
                   "</div>",
               )
               .join("") +
@@ -1329,6 +1317,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
       el.querySelectorAll(".clip").forEach((box, j) => {
         let q = t.places[j];
         clipEdit.decorate(box,t,j);
+        clipShape.label(box,q.name);
         box.onpointerdown = (e) => {
           if (e.button !== 0) return;
           box.setPointerCapture(e.pointerId);
