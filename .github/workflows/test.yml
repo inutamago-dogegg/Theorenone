@@ -36,7 +36,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --release --locked -- -D warnings
       - run: cargo build --release --locked
-      - run: node tests/model.cjs
+      - run: npm install --no-save playwright
+      - run: node tests/run.cjs model other-parts
       - run: ./tests/startup-windows.ps1
       - name: 本物の保存画面の試験
         timeout-minutes: 5

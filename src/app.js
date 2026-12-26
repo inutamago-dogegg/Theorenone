@@ -1856,6 +1856,81 @@ function rememberLength(len) {
   }
 }
 let cancelNoteDrag, cancelClipDrag;
+const drumTrack = t => voices[t.voice] === "Drums" ||
+  model.patterns.some(x => x.name === t.apply && x.steps);
+let showParts = localStorage.otherParts !== "off", openedPart, partRows;
+click("otherParts", () => {
+  showParts = !showParts;
+  localStorage.otherParts = showParts ? "on" : "off";
+  syncParts();
+});
+function syncParts() {
+  const roll = $("roll"), key = [songIdentity, ti, pi].join("/");
+  const opening = key !== openedPart;
+  openedPart = key;
+  $("otherParts").classList.toggle("on", showParts);
+  $("otherParts").setAttribute("aria-pressed", String(showParts));
+  partRows = new Map();
+  if (showParts && !drumTrack(tr)) {
+    const include = model.tracks.map((t,i) => i !== ti && !drumTrack(t));
+    const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
+    let first = Infinity, center;
+    for (const n of model.plan.notes) {
+      if (!include[n.track] || n.start >= stop || n.start+n.len <= p.start) continue;
+      let pitch = n.pitch - (p.transpose ?? 0);
+      if (p.invert != null) pitch = 2*p.invert - pitch;
+      if (pitch < 0 || pitch > 127) continue;
+      const start = Math.max(n.start,p.start), end = Math.min(n.start+n.len,stop);
+      if (!partRows.has(pitch)) partRows.set(pitch, []);
+      partRows.get(pitch).push({start,end,track:n.track});
+      if (start < first) { first = start; center = pitch; }
+    }
+    for (const row of partRows.values()) {
+      row.sort((a,b) => a.start-b.start);
+      // A sustained note can reach into view from before several shorter notes.
+      let lastEnd = 0;
+      for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
+    }
+    if (opening && !c.notes.length && center != null)
+      roll.scrollTop = 35 + (127-center)*20 - roll.clientHeight/2;
+  }
+  paintParts();
+}
+function paintParts() {
+  const layer = $("otherNotes"), roll = $("roll");
+  if (!layer) return;
+  if (!partRows.size) return layer.replaceChildren();
+  const unit = zoom / (960*p.factor);
+  const left = roll.scrollLeft, right = left + roll.clientWidth - 54;
+  const top = roll.scrollTop, bottom = top + roll.clientHeight - 25;
+  const fragment = document.createDocumentFragment();
+  for (let i = Math.floor(top/20); i*20 < bottom; i++) {
+    const row = partRows.get(127-i);
+    if (!row) continue;
+    let lo = 0, hi = row.length;
+    while (lo < hi) {
+      const mid = (lo+hi) >> 1;
+      if ((row[mid].lastEnd-p.start)*unit <= left) lo = mid+1;
+      else hi = mid;
+    }
+    for (; lo < row.length; lo++) {
+      const n = row[lo];
+      const x = (n.start-p.start)*unit;
+      if (x >= right) break;
+      const end = (n.end-p.start)*unit;
+      if (end <= left) continue;
+      const bar = document.createElement("i");
+      bar.style.left = 54 + x + "px";
+      bar.style.top = 29 + i*20 + "px";
+      bar.style.width = Math.max(2,end-x) + "px";
+      bar.style.setProperty("--part", trackPaint(n.track));
+      fragment.append(bar);
+    }
+  }
+  layer.replaceChildren(fragment);
+}
+$("roll").addEventListener("scroll", paintParts);
+new ResizeObserver(paintParts).observe($("roll"));
 function piano(ruler) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -1872,7 +1947,7 @@ function piano(ruler) {
   }))
     g.style.setProperty("--" + k, k === "color" ? v : v + "px");
   g.classList.toggle("roleColor", ti < 2 && !tr.meta?.color);
-  const isDrums = voices[tr.voice] === "Drums" || model.patterns.some(x => x.name === tr.apply && x.steps);
+  const isDrums = drumTrack(tr);
   let signature = [c.bars, model.bar, unit, p.bar, isDrums].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
@@ -1887,7 +1962,7 @@ function piano(ruler) {
           ((isDrums && Object.keys(drumKeys).find(k => drumKeys[k] === 127-i)) || label(127 - i)) +
           "</div></div>",
       ).join("") +
-      '<div id="noteLayer"></div><div class="head" id="partHead"></div>';
+      '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
   }
   $("noteLayer").innerHTML = c.notes
     .map(
@@ -1910,6 +1985,7 @@ function piano(ruler) {
   g.classList.toggle("emptyClip", !c.notes.length);
   compareNotes(unit);
   $("listening").sync?.();
+  syncParts();
   g.oncontextmenu = (e) => e.preventDefault();
   g.onpointerdown = (e) => {
     let r = g.getBoundingClientRect(),
@@ -2079,7 +2155,7 @@ click("locate", () => {
   );
 });
 draw();
-$("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
+if (!partRows.size || c.notes.length) $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
 clock();
 referencePanel(false);
 setupListening();

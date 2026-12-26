@@ -292,6 +292,17 @@
       background-position: 54px 0;
       cursor: crosshair;
     }
+    #otherNotes {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    #otherNotes > i {
+      position: absolute;
+      height: 11px;
+      border: 1px dashed color-mix(in srgb, var(--part) 55%, var(--ink));
+      background: color-mix(in srgb, var(--part) 32%, transparent);
+    }
     .note {
       position: absolute;
       height: 19px;
@@ -2224,6 +2235,7 @@
     ><button id="copy">複製</button><button id="unlink">共有を解除</button
     ><button id="remove">配置を削除</button>
     <div class="spacer"></div>
+    <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     グリッド<select id="snap">
       <option>1/4</option>
       <option>1/8</option>
