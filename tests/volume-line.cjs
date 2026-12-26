@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const vm = require("node:vm"), fs = require("node:fs");
 const ctx = vm.createContext({assert,crypto});
-for (const name of ["language","pattern","functions","model","volume-line"])
+for (const name of ["language","pattern","functions","model","volume-move","volume-line"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+function check(){
   const song = blank.replace("bars 4","bars 1\n    C4:1/1").replace("Keys","Sine");
@@ -77,11 +77,55 @@ vm.runInContext("("+function check(){
   assert.equal(at(levels(apart),7679),1);
   assert.equal(at(levels(apart),7680),0);
   const changed = parse(withFade.lines.join("\n").replace("level 3839 0","level 3839 25"));
-  assert.throws(()=>move(changed,s=>s.replace("at bar 1","at bar 3")),/点が編集/);
+  assert.equal(at(levels(move(changed,s=>s.replace("at bar 1","at bar 3"))),11519),.25);
   assert.equal(at(levels(changed),3839),.25);
   const shorterFade = parse(placementScore(withFade.tracks[0],withFade.lines.slice(),null,
     {index:0,incoming:false,length:480}));
   assert.equal(levels(shorterFade)[0].tick,3360);
+  const make = data=>parse(song.replace("at bar 1 use part1",
+    data.map(d=>"level "+d).join("\n  ")+"\n  at bar 2 use part1"));
+  const shift = score=>move(score,s=>s.replace("at bar 2","at bar 4"));
+  const back = score=>move(score,s=>s.replace("at bar 4","at bar 2"));
+  const compare = (a,b,lo,hi,delta=0)=>{
+    for (let t=lo;t<hi;t+=7) {
+      const diff=Math.abs(at(levels(a),t)-at(levels(b),t+delta));
+      assert(diff<.0061,"tick "+t+" difference "+diff);
+    }
+  };
+  for (const data of [["0 10 0","5000 73 0","12680 20 1","19200 90 0"],
+    ["0 10 0","19200 190 0"],["0 10 2","19200 190 0"]]) {
+    const source=make(data), moved=shift(source);
+    for (const mode of ["move","copy","link"]) {
+      const result=mode==="move" ? moved : move(source,s=>s.replace("at bar 2 use part1",
+        "at bar 2 use part1\n  "+(mode==="link" ? "at bar 4 use part1" :
+          "clip part2 {\n    bars 1\n  }\n  at bar 4 use part2")),source.tracks[0].places[0]);
+      compare(source,result,3840,7680,7680);
+      compare(source,result,0,mode==="move"?3840:11520);
+      compare(source,result,7680,11520);
+      compare(source,result,15360,20000);
+      if (data.length===4) assert.equal(at(levels(result),12680),.73);
+    }
+    const returned=back(moved);
+    compare(source,returned,3840,7680);
+    assert.equal(levels(back(shift(returned))).length,levels(returned).length);
+    assert.deepEqual(levels(move(source,s=>s.replace("bars 1","bars 2"))),levels(source));
+  }
+  const pair=make(["0 100 1","4000 70 1","7840 30 1","15360 100 0"]);
+  const two=parse(pair.lines.join("\n").replace("at bar 2 use part1","at bar 2 use part1\n  at bar 3 use part1"));
+  const swap=move(two,s=>s.replace(/at bar ([23])/g,(_,n)=>"at bar "+(5-n)));
+  compare(two,swap,3840,7680,3840);
+  compare(two,swap,7680,11520,-3840);
+  const inserted=move(two,s=>s.replace(/at bar ([23])/g,(_,n)=>"at bar "+(+n+1)));
+  compare(two,inserted,3840,11520,3840);
+  compare(two,inserted,0,3840);
+  compare(two,inserted,15360,18000);
+  const manual=parse(changed.lines.join("\n").replace(/ +\/\/ fade-out .*/g,""));
+  assert.equal(at(levels(move(manual,s=>s.replace("at bar 1","at bar 3"))),11519),.25);
+  assert.deepEqual(levels(move(manual,s=>s.replace("bars 1","bars 2"))),levels(manual));
+  const overlap=parse(two.lines.join("\n").replace("at bar 3","at bar 2"));
+  const split=shift(overlap);
+  assert.equal(at(levels(split),4000),.7);
+  assert.equal(at(levels(split),11680),.7);
 }+")()",ctx);
 if (process.argv.includes("--model-only")) return;
 if (require("./app.cjs").standalone(module)) return;
@@ -120,6 +164,25 @@ const {chromium}=require("playwright");
     assert.deepEqual(await geometry(),[[40,2],[40,2]]);
     await lane.locator(".volumeToggle").click();
     assert.deepEqual(await geometry(),[[108,2],[40,2]]);
+    const marks=lane.locator(".volumeScale").filter({hasText:"200%"});
+    await marks.evaluate(scale=>{
+      const root=document.documentElement, row=scale.parentElement;
+      const theme=root.dataset.theme, active=row.classList.contains("active");
+      for (const name of ["","moon","fire","indigo"]) {
+        if (name) root.dataset.theme=name;
+        else delete root.dataset.theme;
+        for (const on of [true,false]) {
+          row.classList.toggle("active",on);
+          const style=getComputedStyle(scale);
+          if (style.backgroundColor!==getComputedStyle(row).backgroundColor ||
+              style.color===style.backgroundColor) throw Error("scale "+name);
+        }
+      }
+      row.classList.toggle("active",active);
+      if (theme) root.dataset.theme=theme;
+      else delete root.dataset.theme;
+    });
+    assert.deepEqual(await marks.locator("span").allTextContents(),["200%","100%","0%"]);
     await lane.locator(".volumeToggle").click();
     assert.deepEqual(await geometry(),[[40,2],[40,2]]);
     assert.equal(await score(),original);
@@ -151,6 +214,14 @@ const {chromium}=require("playwright");
     const line=await lane.locator(".volumeHit").boundingBox();
     await page.mouse.click(line.x+50,line.y+line.height/2);
     const dot=lane.locator("[data-point]").first();
+    const box=await dot.boundingBox();
+    await page.mouse.move(box.x+5,box.y+5);
+    await page.mouse.down();
+    await page.mouse.move(box.x+5,box.y+18);
+    assert.equal(await lane.getByText("50%",{exact:true}).count(),1);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.equal(await marks.count(),1);
     await drag(dot,10,13);
     assert.match(await score(),/level \d+ 50 0/);
     await page.keyboard.press("Delete");
@@ -165,6 +236,18 @@ const {chromium}=require("playwright");
     assert.match(await score(),/bars 2/);
     await undo();
     assert.equal(await score(),original);
+    const collision=await page.evaluate(()=>{
+      if (!update(src.replace("at bar 1 use part1","level 120 72 0\n  level 3960 25 0\n  at bar 1 use part1"))) throw Error("collision");
+      return src;
+    });
+    await drag(lane.locator(".clip"),90);
+    assert.match(await score(),/level 3960 72 0/);
+    await undo();
+    assert.equal(await score(),collision);
+    await page.evaluate(()=>{ $("bar").value="2"; $("bar").dispatchEvent(new Event("change")); });
+    assert.match(await score(),/level 3960 72 0/);
+    await undo();
+    assert.equal(await score(),collision);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});
