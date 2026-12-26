@@ -1485,7 +1485,7 @@ ${["gain", "pan"]
 <div id="clipLinks"></div>
 ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
 <div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
-  $("rename").value = tr.name;
+  $("rename").value = trackLabel(tr);
   $("voice").closest(".trackFields").after(Object.assign(document.createElement("div"), {
     innerHTML: '<div id="quickVoice"><small id="currentTone"></small><button id="baseTone">元の楽器</button><button id="resetTone">取消</button><button id="applyTone">トラックに適用</button></div><div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
   }));
@@ -1643,7 +1643,8 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     $("voice").focus();
   });
   click("applyTone", () => $("listening").applyVoice());
-  $("rename").onchange = (e) =>
+  $("rename").onchange = (e) => {
+    if (e.target.value === trackLabel(tr)) return;
     edit((lines) => {
       patch(lines, tr.row, "track " + e.target.value + " {");
       for (let other of model.tracks) {
@@ -1656,6 +1657,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
           );
       }
     });
+  };
   for (let k of ["gain", "pan"]) {
     const field = $(k + "Value"),
       slider = $(k);
