@@ -1,20 +1,21 @@
 const clipEdit = (() => {
-  let manual = false, menu;
+  let manual = false, menu, lastPaste;
   const arr = document.getElementById("arr");
   const commands = [
     ["copy","コピー","Ctrl+C"],["cut","切り取り","Ctrl+X"],
     ["paste","貼り付け","Ctrl+V"],["duplicate","複製","Ctrl+D"],
     ["split","ここで切る","Ctrl+E"],["rename","名前を変える","F2"],["delete","消す","Delete"]
   ];
-  function reason(action,at) {
+  function reason(action,at,target=tr) {
     if (action==="paste") {
       if (!localCopy?.snapshot) return "先にクリップをコピーしてください";
       if (localCopy.identity!==songIdentity) return "この曲でコピーし直してください";
-      if (localCopy.snapshot.name!==tr.name) return "コピー元のパートに戻ってください";
+      const why = clipPasteReason(localCopy,model,target);
+      if (why) return why;
     }
     if (action==="copy") return "";
     if (showA) return "B を選んでください";
-    if (tr.vst && tr.vst.freeze!=="-") return "音声の固定を解除してください";
+    if (target.vst && target.vst.freeze!=="-") return "音声の固定を解除してください";
     if (action==="split" && !(p.start<at && at<p.stop)) return "クリップの途中を選んでください";
     return "";
   }
@@ -35,21 +36,30 @@ const clipEdit = (() => {
       const copy = action==="duplicate" ? saved : action==="paste" ? localCopy : null;
       if (action==="duplicate") at = duplicatePosition(song,track);
       if (action==="paste") {
-        at ??= manual ? Math.round(tick) : copy.stop;
-        if (copy.cutResult===src && at===copy.start) {
-          if (update(copy.original)) select(ti,copy.index,true);
+        at ??= clipPasteAt(copy,model,tr,manual,tick,lastPaste);
+        if (copy.snapshot.name===tr.name && copy.cutResult===src && at===copy.start) {
+          if (update(copy.original)) {
+            select(ti,copy.index,true);
+            rememberPaste(copy);
+          }
           return;
         }
       }
       const job = clipChange(song,track,place,action,at,copy,name);
       const original = src;
-      if (!editPlacement(job.before,job.change,copy,null,song)) return;
+      if (!editPlacement(job.before,job.change,job.copy,null,song)) return;
       if (action==="cut") {
         localCopy = {...saved,original,cutResult:src,index:job.index};
         manual = false;
       }
       select(ti,job.index,action!=="duplicate");
+      if (action==="paste") rememberPaste(copy);
+      if (job.notice) msg(job.notice);
     } catch (err) { msg(err.message); }
+  }
+  function rememberPaste(copy) {
+    manual = false;
+    lastPaste = {song:model,track:tr,copy,stop:p.stop};
   }
   function rename() {
     const dialog = document.createElement("dialog");
@@ -128,8 +138,7 @@ const clipEdit = (() => {
     const i = [...arr.querySelectorAll(".lane")].indexOf(lane);
     const j = box ? [...lane.querySelectorAll(".clip")].indexOf(box) : 0;
     const pos = (e.clientX-lane.getBoundingClientRect().left-trackWidth)*model.bar/barWidth;
-    if (!box && (!localCopy?.snapshot || localCopy.snapshot.name!==model.tracks[i].name ||
-        localCopy.identity!==songIdentity)) return;
+    if (!box && reason("paste",pos,model.tracks[i])) return;
     select(i,j,true);
     open(e.clientX,e.clientY,Math.round(Math.round(pos/step())*step()),!box);
   });

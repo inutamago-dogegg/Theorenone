@@ -3,6 +3,25 @@ function clipSnapshot(song, track, place) {
   return { ...place, snapshot: { ...track, song } };
 }
 
+function clipPasteReason(copy,song,target) {
+  const source = copy.snapshot;
+  if (source.name===target.name) return "";
+  if (source.follow || target.follow) return "自動伴奏のないパート同士で貼り付けてください";
+  const drums = (s,t)=>voices[t.voice]==="Drums" || t.drumGrid ||
+    s.patterns.some(x=>x.name===t.apply && x.steps);
+  if (!!drums(source.song,source)!==!!drums(song,target))
+    return "ドラム同士か、音程のあるパート同士で貼り付けてください";
+  if (placedNotes(copy,source.song.bar,()=>{}).next().done)
+    return source.regions?.length ? "音声素材は音符として貼り付けられません" : "コピー元に音符がありません";
+  return "";
+}
+
+function clipPasteAt(copy,song,track,manual,tick,last) {
+  if (manual) return Math.round(tick);
+  if (last?.song===song && last.copy===copy && last.track===track) return last.stop;
+  return copy.snapshot.name===track.name ? copy.stop : copy.start;
+}
+
 // Convert one external operation to a normal reviewable source change.
 function clipProposal(source,request) {
   if (!request || Array.isArray(request)) return request;
@@ -11,23 +30,28 @@ function clipProposal(source,request) {
   const base = parse(source), i = base.tracks.findIndex(t=>t.name===track);
   if (!Object.hasOwn(purposes,action) || !Number.isInteger(placement) ||
       !base.tracks[i]?.places[placement-1]) throw Error("クリップと操作を確認してください");
-  const song = action==="rename" ? base : stepTrackScore(base,base.tracks[i]);
-  const t = song.tracks[i], q = t.places[placement-1];
+  const origin = action==="rename" ? base : stepTrackScore(base,base.tracks[i]);
+  const from = origin.tracks[i], q = from.places[placement-1];
+  const target = action==="paste" && request.targetTrack!=null ? request.targetTrack : track;
+  const dest = base.tracks.find(t=>t.name===target);
+  if (!dest) throw Error("貼り付け先のパートを確認してください");
+  const song = target===track ? origin : stepTrackScore(base,dest);
+  const t = song.tracks.find(t=>t.name===target);
   if (t.vst && t.vst.freeze!=="-") throw Error("音声の固定を解除してください");
-  const copy = ["duplicate","paste"].includes(action) ? clipSnapshot(song,t,q) : null;
-  const at = action==="duplicate" ? duplicatePosition(song,t) : tick ?? q.stop;
+  const copy = ["duplicate","paste"].includes(action) ? clipSnapshot(origin,from,q) : null;
+  const at = action==="duplicate" ? duplicatePosition(song,t) : tick ?? (target===track ? q.stop : q.start);
   if (!Number.isInteger(at) || at<0) throw Error("位置を確認してください");
-  const job = clipChange(song,t,q,action,at,copy,name);
+  const job = clipChange(song,t,target===track ? q : t.places[0],action,at,copy,name);
   const lines = song.lines.slice();
   job.change(lines);
-  const before = source.split("\n"), after = placementScore(job.before,lines,copy,null).split("\n");
+  const before = source.split("\n"), after = placementScore(job.before,lines,job.copy,null).split("\n");
   let first = 0;
   while (first<before.length && before[first]===after[first]) first++;
   while (before.length>first && after.length>first && before.at(-1)===after.at(-1)) {
     before.pop();
     after.pop();
   }
-  return [{line:first+1,before:before.slice(first),after:after.slice(first),purpose:purposes[action]}];
+  return [{line:first+1,before:before.slice(first),after:after.slice(first),purpose:job.notice || purposes[action]}];
 }
 
 function duplicatePosition(song,track) {
@@ -47,6 +71,13 @@ function pasteParameter(source,id,param,start,stop,offset,initial,event) {
 
 function clipChange(song,track,place,action,at,copy,name) {
   const {bar,grid} = song;
+  const cross = action==="paste" && copy.snapshot.name!==track.name;
+  if (cross) {
+    const why = clipPasteReason(copy,song,track);
+    if (why) throw Error(why);
+  }
+  const notice = cross && (copy.snapshot.automation?.length || copy.snapshot.parameters?.length ||
+    copy.clip.automation?.length) ? "音符を貼り付けました。元のオートメーションは含みません" : "";
   const extra = [];
   const names = new Set(track.clips.map(c=>c.name));
   const placeholder = copy && track.places.length===1 && /\/\/ empty$/.test(song.lines[place.row]) &&
@@ -66,7 +97,7 @@ function clipChange(song,track,place,action,at,copy,name) {
     const notes = [];
     for (const n of placedNotes(q,q.snapshot?.song.bar ?? bar,()=>{}))
       if (a<=n.start && n.start<b) notes.push({...n,start:n.start-a});
-    const automation = ((q.snapshot ?? track).clipPoints ?? [])
+    const automation = cross && q===copy ? [] : ((q.snapshot ?? track).clipPoints ?? [])
       .filter(x=>a<=x.tick && x.tick<b && q.clip.automation?.some(y=>y.row===x.row))
       .map(x=>({...x,tick:x.tick-a}));
     extra.push(...isolatedText({bars:Math.ceil(length/bar),span:length%bar ? length : 0,notes,automation},key));
@@ -139,5 +170,6 @@ function clipChange(song,track,place,action,at,copy,name) {
     lines.splice(track.end,0,...extra);
   }
   if (placeholder) before = {...track,places:[]};
-  return {before,change,copy,get index(){return index;}};
+  // A new placement moves the destination's neighbours without importing any source curves.
+  return {before,change,copy:cross ? null : copy,notice,get index(){return index;}};
 }
