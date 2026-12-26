@@ -29,12 +29,12 @@ function repeatControls(song, track, begin, end, extra, stop) {
       continue;
     }
     if (!groups.has(p.lane)) groups.set(p.lane, []);
-    groups.get(p.lane).push(p);
+    groups.get(p.lane).push({...p,edge:!local.has(p) && isMoveEdge(lines[p.row],p),local:local.has(p)});
     if (!local.has(p)) lines[p.row] = "";
   }
   for (const points of groups.values()) {
     if (points.every(p=>p.value===points[0].value)) {
-      for (const p of points) if (!local.has(p)) {
+      for (const p of points) if (!p.local) {
         if (p.tick<end) output.push(p);
         if (p.tick>=begin) output.push({...p,tick:p.tick+width});
       }
@@ -43,7 +43,7 @@ function repeatControls(song, track, begin, end, extra, stop) {
     function slice(lo, hi, shift) {
       for (const p of points)
         if (lo <= p.tick && p.tick < hi)
-          output.push({...p, tick:p.tick + shift, local:local.has(p)});
+          output.push({...p, tick:p.tick + shift});
       // A jump needs two distinct ticks. Sample only segments cut by the splice.
       for (let i = 1; i < points.length; i++) {
         const a = points[i-1], b = points[i];
@@ -54,7 +54,7 @@ function repeatControls(song, track, begin, end, extra, stop) {
           const tick = left + Math.round((right-left)*k/(steps || 1));
           if (tick === a.tick || tick === b.tick || k && left === right) continue;
           const ratio = (time.seconds(tick)-time.seconds(a.tick))/(time.seconds(b.tick)-time.seconds(a.tick));
-          output.push({...a,tick:tick+shift,value:volumeBetween(a,b,ratio),curve:a.curve===1 || a.curve===7?a.curve:0});
+          output.push({...a,tick:tick+shift,value:volumeBetween(a,b,ratio),curve:a.curve===1 || a.curve===7?a.curve:0,edge:true,local:false});
         }
         if (a.tick >= lo && a.curve > 1 && a.curve !== 7) {
           const start = output.find(p=>p.lane===a.lane && p.tick===a.tick+shift);
@@ -62,11 +62,11 @@ function repeatControls(song, track, begin, end, extra, stop) {
         }
       }
       if (lo && !points.some(p=>p.tick===lo)) {
-        if (points.at(-1).tick < lo) output.push({...points.at(-1),tick:lo+shift,curve:1});
-        if (points[0].tick > lo) output.push({...points[0],tick:lo+shift,curve:1});
+        if (points.at(-1).tick < lo) output.push({...points.at(-1),tick:lo+shift,curve:1,edge:true,local:false});
+        if (points[0].tick > lo) output.push({...points[0],tick:lo+shift,curve:1,edge:true,local:false});
       }
       if (hi < Infinity && points.at(-1).tick < hi-1)
-        output.push({...points.at(-1),tick:hi-1+shift,curve:1});
+        output.push({...points.at(-1),tick:hi-1+shift,curve:1,edge:true,local:false});
     }
     slice(0,end,0);
     slice(begin,end,width);
@@ -92,8 +92,13 @@ function repeatControls(song, track, begin, end, extra, stop) {
     }
   }
   output.push(...tagged.values());
-  for (const p of output.sort((a,b)=>a.tick-b.tick))
-    if (!p.local) extra.push(repeatPoint(p)+(p.tag ?? ""));
+  const mark = p=>p.edge ? " // move-edge "+pointText(p) : "";
+  for (const lane of new Set(output.map(p=>p.lane))) {
+    // Compare the values that will be written, not their unrounded samples.
+    const scale = lanes[lane]==="cutoff" ? 1 : 100;
+    const line = output.filter(p=>p.lane===lane).map(p=>({...p,value:Math.round(p.value*scale)/scale}));
+    for (const p of pruneEdges(line)) if (!p.local) extra.push(repeatPoint(p)+(p.tag ?? mark(p)));
+  }
   const params = new Map();
   for (const p of track.parameters ?? []) {
     const key = JSON.stringify([p.id,p.param]);
@@ -105,16 +110,17 @@ function repeatControls(song, track, begin, end, extra, stop) {
     const added = [];
     const write = (p,tick)=>added.push({...p,tick});
     for (const p of list) if (p.tick>=begin) {
+      const edge = isMoveEdge(lines[p.row],p);
       if (p.tick>=end) lines[p.row]="";
-      write(p,p.tick+width);
+      write({...p,edge},p.tick+width);
     }
     for (const tick of [begin,end]) {
       const p = list.findLast(q=>q.tick<=tick) ?? track.vst?.defaults?.find(q=>
         q.id===list[0].id && q.param===list[0].param);
-      if (p && (p.tick??-1)<tick) write(p,tick+width);
+      if (p && (p.tick??-1)<tick) write({...p,edge:true},tick+width);
     }
     for (const p of added.sort((a,b)=>a.tick-b.tick))
-      extra.push(["vst_point",encodeURIComponent(p.id),encodeURIComponent(p.param),p.tick,Math.round(p.value*10000)].join(" "));
+      extra.push(pointText(p)+mark(p));
   }
 }
 

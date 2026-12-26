@@ -45,6 +45,17 @@ for(let curve=0;curve<8;curve++){
 }
 compare(base.replace("bars 4","bars 4\n    level 0 50 0\n    level 14000 120 0"),2,4);
 console.log("max level error",worst);
+// Points added at a splice are marked, so they never pile up; hand-made ones stay.
+let grown=withTrack("level 0 100 0\n  level 1000 100 0\n  level 5000 60 0\n  level 9000 100 0");
+const sizes=[];
+for(let i=0;i<4;i++) {
+  grown=repeatBars(grown,2,3);
+  const rows=grown.split("\n").filter(l=>/^\s*level /.test(l)), own=rows.filter(l=>!l.includes("move-edge"));
+  assert.equal(own.filter(l=>/ 60 /.test(l)).length,i+2);
+  assert.ok(own.some(l=>/level 1000 100 0$/.test(l)));
+  sizes.push(rows.length);
+}
+assert.ok(sizes[3]-sizes[2]<=sizes[1]-sizes[0],"points pile up "+sizes);
 const fade=withTrack("level 0 0 0 // fade-in 0 15360 480\n  level 480 100 1 // fade-in 0 15360 480");
 const copied=repeatBars(fade,1,5), song=parse(copied);
 assert.match(copied,/fade-in 15360 30720 480/);
