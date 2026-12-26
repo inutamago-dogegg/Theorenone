@@ -131,7 +131,7 @@ const clipEdit = (() => {
   window.addEventListener("blur",close);
   arr.addEventListener("contextmenu",e=>{
     const lane = e.target.closest(".lane");
-    if (!lane || e.target.closest(".row,button,input,select,textarea") ||
+    if (!lane || e.target.closest(".row,button:not(.clip *),input,select,textarea") ||
         e.clientX<lane.getBoundingClientRect().left+trackWidth) return;
     e.preventDefault();
     const box = e.target.closest(".clip");
