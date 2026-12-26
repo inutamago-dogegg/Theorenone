@@ -15,7 +15,7 @@ const deadline = setTimeout(() => {
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
-    step = "17846へ接続";
+    step = "試験用アプリへ接続";
     await page.goto(require("./app.cjs").url);
     step = "共有クリップとセクション配置を準備";
     const original = await page.evaluate(() => {

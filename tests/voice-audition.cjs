@@ -13,7 +13,7 @@ const limit = setTimeout(() => {
     const page = await browser.newPage();
     page.setDefaultTimeout(20000);
     page.on("pageerror", e => console.error(e));
-    step = "17846 に接続";
+    step = "試験用アプリに接続";
     await page.goto(require("./app.cjs").url);
     const source = await page.evaluate(() => {
       update(blank.replace("bars 4", "bars 4\n    unit 1/8\n    C4 |"));
@@ -22,6 +22,7 @@ const limit = setTimeout(() => {
       for (const key of ["start", "stop"]) {
         const original = proto[key];
         proto[key] = function (...args) {
+          if (key === "start") this.loop = true; // 混雑時に自然に鳴り終わり、停止の確認を逃すのを防ぐ
           const result = original.apply(this, args);
           events.push(key);
           return result;
