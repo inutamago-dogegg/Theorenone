@@ -1448,6 +1448,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
           (3840 / plan.denominator),
       );
   }
+  repeatSelection.draw();
   $("refLane").alignWave?.();
   if (geometryOnly) return;
   inspect();
@@ -2240,7 +2241,7 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
-  if (editKey(e)) {
+  if (repeatSelection.key(e) || editKey(e)) {
     e.preventDefault();
     return;
   }
