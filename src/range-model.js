@@ -168,7 +168,7 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       const tick = a+shift, number = nextGrid.number(tick);
       if (Number.isInteger(number)) return "bar "+number;
       const s = output.find(q=>nextGrid.at(q.at+q.size)>tick);
-      if (!s) stop("配置の始まりが構成の外です");
+      if (!s) return null;
       const offset = tick-nextGrid.at(s.at);
       return s.name+" "+(offset<0?"-":"+")+" "+Math.abs(offset)+"/3840";
     };
@@ -236,8 +236,8 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       const whole = outputBar===bar && a===p.start && b===p.stop && !p.section && !p.implicit &&
         !notes.some(n=>n.start+n.len>hi) && !original.includes("{");
       if (whole) {
-        const number = destinationGrid.number(a+shift);
-        extra.push(original.trim().replace(/bar\s+\d+/,"bar "+number));
+        const moved = Math.floor(destinationGrid.number(a+shift))-Math.floor(p.bar);
+        extra.push(original.trim().replace(/bar\s+(\d+)/,(_,n)=>"bar "+(+n+moved)));
       } else extra.push(piece(a,b,shift,hi));
       placed = true;
       end = Math.max(end,b+shift);
