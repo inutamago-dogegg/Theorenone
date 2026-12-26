@@ -310,8 +310,10 @@ function setupListening() {
       if(!update(lines.join("\n"),true,true)) return false;
       const roll=$("roll"), top=25+pitchRow(n.pitch)*rowHeight;
       // Move only as far as needed so the other parts stay in view.
-      if(top<roll.scrollTop+25) roll.scrollTop=top-25-rowHeight;
-      else if(top+rowHeight>roll.scrollTop+roll.clientHeight) roll.scrollTop=top+2*rowHeight-roll.clientHeight;
+      if (!playing && !chord && liveKeys.size <= 1 && !entered.some(item => !item.voice && !item.rest)) {
+        if(top<roll.scrollTop+25) roll.scrollTop=top-25-rowHeight;
+        else if(top+rowHeight>roll.scrollTop+roll.clientHeight) roll.scrollTop=top+2*rowHeight-roll.clientHeight;
+      }
       entered.push({before,start:n.start});
       if(entered.length>100) entered.shift();
       return true;
