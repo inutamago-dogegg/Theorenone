@@ -138,15 +138,28 @@ click("compare", () => {
   draw();
   msg("B を編集し、A と聴き比べてください");
 });
+function comparisonTick(before, after, at) {
+  const section = before.arrangement.sections.find(s => s.begin <= at && at < s.stop);
+  const dest = section && after.arrangement.sections.find(s => s.name === section.name);
+  if (section && !dest) return section.begin < after.plan.end ? section.begin : 0;
+  const pos = before.grid.position(at);
+  const bar = pos.bar + (dest ? after.grid.number(dest.begin) - before.grid.number(section.begin) : 0);
+  const begin = after.grid.at(bar), end = after.grid.at(bar + 1);
+  const width = (plan, t) => 3840 / (plan.meters.findLast(m => m[0] <= t)?.[2] ?? plan.denominator);
+  const unit = width(after.plan, begin);
+  const target = begin + (pos.beat - 1) * unit + pos.tick * unit / width(before.plan, at);
+  return target < Math.min(end, dest?.stop ?? after.plan.end) ? target : dest?.begin ?? 0;
+}
 function compare(a) {
+  if (a === showA) return;
   noteGroup.clear();
   selected = -1;
   showA = a;
   const other = parse(a ? original : src);
-  tick = mapPosition(model, other, tick);
+  tick = comparisonTick(model, other, tick);
   model = other;
   draw();
-  refresh();
+  if (playing) start(null, true);
 }
 click("a", () => compare(true));
 click("b", () => compare(false));
@@ -209,6 +222,8 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   editScope = null;
   lastAutomatic = null;
   protection = null;
+  excludedTracks.clear();
+  chosenTracks.clear();
   lastExplanation = "";
   automatic = false;
   controlLabel();
@@ -632,6 +647,7 @@ for (let ext of ["wav", "midi"])
     }
   });
 let ctx,
+  playbackBus,
   playing = false,
   generation = 0,
   nodes = [],
@@ -680,7 +696,7 @@ function scheduleClicks(from, to, when) {
       gain = ctx.createGain();
     source.buffer = clickBuffer;
     gain.gain.value = accent ? 1 : 0.55;
-    source.connect(gain).connect(outputNode());
+    source.connect(gain).connect(playbackBus);
     clickNodes.add(source);
     source.onended = () => clickNodes.delete(source);
     source.start(when + speed.seconds(at) - speed.seconds(from));
@@ -733,6 +749,7 @@ function displayPlayback() {
 }
 let listeningRange = null;
 function stop() {
+  stopVoiceSample();
   listeningRange = null;
   $("listening").stopped?.();
   stopFxCompare();
@@ -743,6 +760,7 @@ function stop() {
   generation++;
   nodes.forEach((x) => x.stop());
   nodes = [];
+  playbackBus = null;
   $("play").classList.remove("on");
   $("play").textContent = "▶";
   displayPlayback();
@@ -754,9 +772,12 @@ function seek(v) {
   tick = clamp(v, 0, model.plan.end);
   refresh();
 }
-async function start(experiment = null) {
+async function start(experiment = null, switching = false) {
   $("waveform")?.pauseReference?.();
-  stop();
+  if (switching) {
+    generation++;
+    $("listening").stopped?.();
+  } else stop();
   unlock();
   listeningRange = experiment;
   if (experiment) $("listening").started(experiment.name);
@@ -816,15 +837,44 @@ async function start(experiment = null) {
       if (ticket !== generation) return;
       let node = ctx.createBufferSource();
       node.buffer = buffer;
-      node.connect(outputNode());
-      if (!when) anchor = when = ctx.currentTime + 0.03;
+      let skip = 0;
+      if (!when) {
+        anchor = when = ctx.currentTime + 0.03;
+        const next = ctx.createGain();
+        next.connect(outputNode());
+        if (switching && playbackBus) {
+          // The previous side kept advancing while the first buffer rendered.
+          const at = playbackBus.position(when);
+          const mapped = comparisonTick(playbackBus.song, model, at);
+          if (mapped >= cursor && mapped < to) {
+            skip = speed.seconds(mapped) - speed.seconds(cursor);
+            origin = mapped;
+          }
+          const until = when + 0.01;
+          playbackBus.gain.setValueAtTime(1, when);
+          playbackBus.gain.linearRampToValueAtTime(0, until);
+          next.gain.setValueAtTime(0, when);
+          next.gain.linearRampToValueAtTime(1, until);
+          for (const old of [...nodes, ...clickNodes]) old.stop(until);
+        }
+        playbackBus = next;
+        const songSpeed = speed, first = origin, began = anchor;
+        next.song = model;
+        next.position = time => {
+          let seconds = songSpeed.seconds(first) + Math.max(0, time - began);
+          const low = songSpeed.seconds(lo), high = songSpeed.seconds(hi);
+          if (loop && seconds >= high) seconds = low + (seconds - low) % (high - low);
+          return Math.min(hi, songSpeed.tick(seconds));
+        };
+      }
+      node.connect(playbackBus);
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
       node.meterData = { when, peaks };
-      node.start(when);
+      node.start(when, skip);
       if (experiment) $("listening").ready(experiment.name);
-      if (metronome) scheduleClicks(cursor, to, when);
-      when += buffer.duration;
+      if (metronome) scheduleClicks(skip ? origin : cursor, to, when);
+      when += buffer.duration - skip;
       cursor = to;
       if (to === hi) {
         if (!loop) break;
@@ -839,7 +889,7 @@ async function start(experiment = null) {
     }
   }
 }
-async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice) {
+async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice, sample = null) {
   let length = live ? 7680 : 720;
   unlock();
   try {
@@ -861,10 +911,29 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
           voice,
       })),
     };
+    if (sample) {
+      const { zones = [], vst } = sample.item;
+      plan.zones = zones.map(z => ({ ...z, track: ti }));
+      if (vst) {
+        plan.tempos = [];
+        plan.regions = [];
+        plan.instruments = [];
+        plan.instruments[ti] = { ...vst, freeze: "-", parameters: vst.defaults };
+        if (vst.plugin.startsWith("sf2:")) {
+          plan = await renderVoices(safeAudioPlan(plan), vst.state);
+          if (sample !== voiceSample) return;
+        }
+      }
+    }
     let node = ctx.createBufferSource();
     node.buffer = await ctx.decodeAudioData(
       await request("audio/0/" + length, plan),
     );
+    if (sample) {
+      if (sample !== voiceSample || playing) return;
+      sample.node = node;
+      node.onended = () => { if (sample === voiceSample) voiceSample = null; };
+    }
     if (live) {
       const { pending, key } = live;
       if (liveKeys.get(key) !== pending) return;
@@ -878,7 +947,8 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     } else node.connect(outputNode());
     node.start();
   } catch (e) {
-    msg(e.message);
+    if (!sample) msg(e.message);
+    else if (sample === voiceSample) notice(e.message);
   }
 }
 click("play", () => (playing ? stop() : start()));
@@ -913,13 +983,8 @@ function clock() {
   drawLevels();
   drawStripPeaks();
   if (playing && anchor != null) {
-    let time = speed.seconds(origin) + Math.max(0, ctx.currentTime - anchor);
     const end = listeningRange?.end ?? (loop ? p.stop : model.plan.end);
-    if (loop && time >= speed.seconds(end)) {
-      let start = speed.seconds(listeningRange?.begin ?? p.start);
-      time = start + ((time - start) % (speed.seconds(end) - start));
-    }
-    tick = speed.tick(time);
+    tick = playbackBus.position(ctx.currentTime);
     if (!loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
       stop();
@@ -1227,24 +1292,58 @@ function draw(selectionOnly = false, geometryOnly = false) {
         box.onpointerdown = (e) => {
           if (e.button !== 0) return;
           box.setPointerCapture(e.pointerId);
-          let delta = 0;
+          const hint = document.createElement("span");
+          hint.className = "clipDrop";
+          hint.style.cssText = "position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;white-space:nowrap";
+          const label = document.createElement("b");
+          label.style.cssText = "background:#222;color:white;padding:2px 5px";
+          hint.append(label);
+          const edges = [...new Set(t.places.filter(x => x !== q).flatMap(x => [x.start, x.stop]))];
+          let drop;
           box.onpointermove = (ev) => {
             if (showA) return;
-            delta = Math.max(
+            const delta = Math.max(
               1 - Math.floor(q.bar),
               Math.round((ev.clientX - e.clientX) / barWidth),
             );
-            box.style.transform = "translateX(" + delta * barWidth + "px)";
+            const x = ev.clientX - el.getBoundingClientRect().left - trackWidth;
+            const under = x / barWidth * bar;
+            const over = t.places.find(y => y !== q && y.start <= under && under < y.stop);
+            // Anywhere on another clip inserts on its nearer side, so the target is never a thin line.
+            const edge = over
+              ? under < (over.start + over.stop) / 2 ? over.start : over.stop
+              : edges.find(at => Math.abs(at / bar * barWidth - x) <= 6);
+            const dest = delta ? model.grid.at(Math.floor(q.bar) + delta) : q.start;
+            drop = clipDrop(t.places, q, edge, dest);
+            const insert = edge != null;
+            box.style.transform = insert ? "" : "translateX(" + (dest - q.start) / bar * barWidth + "px)";
+            if (!drop.error && !drop.changes.size) return hint.remove();
+            // Keep the line clear of the playhead at the start of the song.
+            hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + (edge === 0 ? 3 : 0) + "px";
+            hint.style.borderLeft = insert ? "3px solid #d34b16" : "";
+            label.textContent = drop.error || ((insert ? "挿入" : "移動") +
+              (t.automation?.length ? "　オートメーションは元の位置に残ります" : ""));
+            el.append(hint);
+            label.style.position = "absolute";
+            label.style.right = hint.getBoundingClientRect().left + label.offsetWidth > $("timeline").getBoundingClientRect().right ? "3px" : "";
           };
-          box.onpointercancel = () => {
+          const clear = () => {
+            hint.remove();
             box.style.transform = "";
-            box.onpointermove = null;
+            box.onpointermove = box.onpointerup = box.onpointercancel = box.onlostpointercapture = null;
+            cancelClipDrag = null;
+            if (box.hasPointerCapture(e.pointerId)) box.releasePointerCapture(e.pointerId);
           };
+          cancelClipDrag = box.onpointercancel = box.onlostpointercapture = clear;
           box.onpointerup = () => {
-            box.onpointermove = null;
-            box.style.transform = "";
-            if (delta !== 0)
-              replace(q.row, placeText(q, Math.floor(q.bar) + delta));
+            clear();
+            if (drop?.error) return msg(drop.error);
+            if (drop?.changes.size && !edit(lines => {
+              for (const [item, text] of drop.changes) {
+                if (item.implicit) lines.splice(item.row, 0, "  " + text);
+                else lines[item.row] = lines[item.row].replace(/\S.*/, text);
+              }
+            })) return;
             select(i, j);
           };
         };
@@ -1424,6 +1523,8 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("fx", fxPanel);
   click("render", renderPanel);
   $("voice").selectedIndex = tr.voice;
+  bindVoiceSample($("voice"), () => ({ voice: $("voice").selectedIndex, zones: tr.zones }),
+    $("voice").closest(".trackFields").nextElementSibling);
   if (tr.vst) {
     const bank = tr.vst.plugin.match(/^sf2:(\d+):(\d+)$/),
       stateId = tr.vst.state,
@@ -1468,6 +1569,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     $("voice").onchange();
   }
   function hearTone(voice) {
+    stopVoiceSample();
     if (!model.plan.notes.some(x=>x.track===ti && x.start>=p.start && x.start<p.stop))
       return preview(n?.pitch ?? c.notes[0]?.pitch ?? 60, 96, null, 0, voice);
     const plan = {...model.plan, notes:model.plan.notes.map(x=>x.track===ti ? {...x,voice} : x)};
@@ -1476,6 +1578,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("testTone", () => hearTone($("voice").selectedIndex));
   click("baseTone", () => hearTone(tr.voice));
   click("resetTone", () => {
+    stopVoiceSample();
     if (listeningRange?.name.startsWith("音色 ")) stop();
     $("voice").selectedIndex = tr.voice;
     $("voice").onchange();
@@ -1752,7 +1855,7 @@ function rememberLength(len) {
     menu.value = String(len);
   }
 }
-let cancelNoteDrag;
+let cancelNoteDrag, cancelClipDrag;
 function piano(ruler) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -1904,6 +2007,10 @@ function piano(ruler) {
 }
 click("commands", commandPalette);
 document.onkeydown = (e) => {
+  if (e.key === "Escape" && cancelClipDrag) {
+    e.preventDefault();
+    return cancelClipDrag();
+  }
   if (e.key === "Escape" && cancelNoteDrag) {
     e.preventDefault();
     return cancelNoteDrag();
