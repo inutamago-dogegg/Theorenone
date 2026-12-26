@@ -61,6 +61,8 @@ function writeBars(source, first, last, parts, repeat = false) {
     stop("もう一度小節を選んでください");
   if (!repeat) parts = rangeSources(song,parts,stop);
   const {slices,gapEnd} = barSlices(song,parts);
+  if (song.arrangement.barNames || parts.some(p=>p.owner?.arrangement.barNames))
+    rewriteBarNames(song,parts);
   const edit = repeat ? null : rangeLayout(song,parts,slices,gapEnd,stop);
   if (plan.original && plan.controls == null)
     stop("録った演奏のペダルや音色の変化が元のファイルにしかありません");
