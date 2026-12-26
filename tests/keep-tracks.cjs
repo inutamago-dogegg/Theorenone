@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright"), assert = require("node:assert/strict");
 let step = "Edge 起動";
 const deadline = setTimeout(()=>{ console.error("150秒で中断",step); process.exit(1); },150000);
@@ -8,7 +9,7 @@ const deadline = setTimeout(()=>{ console.error("150秒で中断",step); process
     page.setDefaultTimeout(30000);
     page.on("pageerror",e=>console.error(step,e));
     step = "17846 の headless アプリと偽 Codex の確認";
-    await page.goto("http://127.0.0.1:17846");
+    await page.goto(require("./app.cjs").url);
     assert.equal(await page.evaluate(()=>codexPost("test").catch(()=>"")),"fake","THEORENONE_TEST_CODEX=1 で起動してください");
     await page.evaluate(()=>update(blank.replace("Track_01","Melody")+"\n"+trackText("Bass")+"\n"+trackText("Piano1")+"\n"+trackText("Piano2")));
     await page.click("#control");

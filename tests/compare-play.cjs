@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 let stage = "Edge 起動";
@@ -13,7 +14,7 @@ const timeout = setTimeout(() => {
   page.on("pageerror", e => console.error(e));
   try {
     stage = "比較開始";
-    await page.goto("http://127.0.0.1:17846");
+    await page.goto(require("./app.cjs").url);
     await page.evaluate(() => {
       update(blank.replace("bars 4", "bars 4\n    at 2:2:0 C4"));
       $("compare").click();

@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 
@@ -15,7 +16,7 @@ const deadline = setTimeout(() => {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     step = "17846へ接続";
-    await page.goto("http://127.0.0.1:17846");
+    await page.goto(require("./app.cjs").url);
     step = "共有クリップとセクション配置を準備";
     const original = await page.evaluate(() => {
       const song = blank.replace("bars 4", "bars 1\n    C4")
