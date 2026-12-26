@@ -4,7 +4,7 @@ const read = f=>fs.readFileSync(path.join(__dirname,"../src",f+".js"),"utf8");
 const studio = read("studio");
 const code = ["language","pattern","functions","model","volume-move","volume-line","clip-edit"].map(read).join("\n")+
   "\n"+studio.slice(studio.indexOf("const placeDefaults"),studio.indexOf("function transformPanel"));
-const {parse,blank,edit,save,steps,proposal,fade} = Function(code+`
+const {parse,blank,edit,save,steps,proposal,fade,paste,clipPasteReason,clipPasteAt} = Function(code+`
 let model,tr,ti=0;
 function steps(song) { model=song;tr=song.tracks[0];return stepScore(); }
 function save(song,i=0) { const t=song.tracks[0];return clipSnapshot(song,t,t.places[i]); }
@@ -12,7 +12,17 @@ function edit(song,action,at,copy,i=0,name) {
   const t=song.tracks[0], job=clipChange(song,t,t.places[i],action,at,copy,name);
   const lines=song.lines.slice();
   job.change(lines);
-  return parse(placementScore(job.before,lines,copy,null));
+  return parse(placementScore(job.before,lines,job.copy,null));
+}
+function paste(song,copy,last,manual) {
+  const t=song.tracks.at(-1);
+  const at=clipPasteAt(copy,song,t,manual!=null,manual,last);
+  const job=clipChange(song,t,t.places[0],"paste",at,copy);
+  const lines=song.lines.slice();
+  job.change(lines);
+  const next=parse(placementScore(job.before,lines,job.copy,null));
+  const track=next.tracks.at(-1), q=track.places[job.index];
+  return {song:next,track,copy,stop:q.stop,start:q.start,notice:job.notice};
 }
 function proposal(source,options) {
   const [change]=clipProposal(source,{track:"Track_01",placement:1,...options});
@@ -23,7 +33,7 @@ function proposal(source,options) {
 function fade(song) {
   return parse(placementScore(song.tracks[0],song.lines.slice(),null,{index:0,incoming:true,length:1920}));
 }
-return {parse,blank,edit,save,steps,proposal,fade};`)();
+return {parse,blank,edit,save,steps,proposal,fade,paste,clipPasteReason,clipPasteAt};`)();
 const text = blank.replace("bars 4","bars 4\n    at 0/3840 C4:7/4(vel=83)\n    at 1/1 E4:1/4(vel=75)");
 const notes = song=>song.plan.notes.map(n=>[n.pitch,n.start,n.len,n.vel,n.offsetMs||0,n.cents||0]).sort();
 const places = song=>song.tracks[0].places;
@@ -85,6 +95,38 @@ const shifted=edit(cut,"paste",bar,save(line));
 assert.ok(curves(shifted).some(x=>x[0]===bar+960 && x[2]===.95));
 assert.equal(places(edit(base,"rename",null,null,0,"旋律"))[0].name,"旋律");
 assert.throws(()=>edit(base,"split",0));
+const target=blank.slice(blank.indexOf("track ")).replace("Track_01","Layer").replace("Keys","Sine")
+  .replace("  mix","  level 480 37 1\n  mix").replace("bars 4","bars 4\n    G3:1/4");
+const melody=text.replace("use part1","use part1 transpose=5 velocity=75 scale=150")
+  .replace("bars 4","bars 4\n    level 200 44 1").replace("  mix","  level 900 91 1\n  mix");
+const pair=melody+"\n"+target, source=parse(pair), saved=save(source);
+const first=paste(source,saved);
+assert.equal(first.start,0);
+assert.match(first.notice,/オートメーション/);
+assert.equal(first.track.voice,parse("tempo 120\nmeter 4/4\n"+target).tracks[0].voice);
+assert.equal(first.track.places[0].start,6*bar);
+assert.ok(first.track.automation.some(x=>x.tick===6*bar+480 && x.value===.37));
+assert.ok(!first.track.automation.some(x=>x.value===.91 || x.value===.44));
+assert.ok(!first.track.clipPoints?.length);
+const performance=t=>t.performance.map(n=>[n.start,n.pitch,n.len,n.vel]).sort();
+assert.deepEqual(performance(first.track).filter(n=>n[0]<6*bar),performance(source.tracks[0]));
+assert.deepEqual(performance(first.song.tracks[0]),performance(source.tracks[0]));
+assert.deepEqual(notes(proposal(pair,{action:"paste",targetTrack:"Layer"})),notes(first.song));
+const second=paste(first.song,saved,first), third=paste(second.song,saved,second);
+assert.deepEqual([first.start,second.start,third.start],[0,6*bar,12*bar]);
+assert.equal(clipPasteAt(saved,third.song,third.track,true,960,third),960);
+const snapped=paste(source,saved,null,3*bar);
+assert.equal(snapped.start,4*bar);
+assert.equal(paste(snapped.song,saved,snapped).start,10*bar);
+for (const score of [pair.replace("Track_01","Renamed"),"tempo 120\nmeter 4/4\n"+target])
+  assert.deepEqual(performance(paste(parse(score),saved).track),performance(first.track));
+assert.equal(paste(source,save(base)).notice,"");
+const kit=parse(blank.replace("Keys","Drums").replace("Track_01","Kit"));
+assert.throws(()=>paste(kit,saved),/ドラム/);
+assert.throws(()=>paste(source,save(parse(text.replace("Keys","Drums")))),/ドラム/);
+assert.match(clipPasteReason(saved,source,{...first.track,follow:"verse"}),/自動伴奏/);
+const audioOnly=parse(blank.replace("  mix","  region "+"a".repeat(32)+" 0 50 4410\n  mix"));
+assert.throws(()=>paste(source,save(audioOnly)),/音声素材/);
 console.log("clip-edit model OK");
 if (process.argv.includes("--model-only")) return;
 if (require("./app.cjs").standalone(module)) return;
@@ -132,6 +174,17 @@ if (require("./app.cjs").standalone(module)) return;
       assert.equal(await clips.count(),2);
       await press("Control+z");
       assert.equal(await page.evaluate(()=>src),text);
+      await page.evaluate(s=>{update(s);select(0,0);},pair);
+      await press("Control+c");
+      const layer=page.locator("#arr .lane").nth(1);
+      await layer.locator(".clip").first().click();
+      await press("Control+v");await press("Control+v");
+      assert.deepEqual(await page.evaluate(()=>[tr.name,p.start,p.stop]),["Layer",6*bar,12*bar]);
+      await press("Control+z");await press("Control+z");
+      assert.equal(await page.evaluate(()=>src),pair);
+      await layer.locator(".clip").first().click({button:"right",position:{x:4,y:8}});
+      await menu.getByRole("menuitem",{name:/貼り付け/}).click();
+      assert.deepEqual(await page.evaluate(()=>[tr.name,p.start]),["Layer",0]);
       await page.close();
     }
   } finally { await browser.close(); }
