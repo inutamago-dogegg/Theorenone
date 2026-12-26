@@ -18,6 +18,8 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     const press = key => page.keyboard.press(key);
     const ruler = page.locator("#arr .ruler");
     const drag = async () => {
+      // 直前の繰り返しで、写した先まで横に動いていることがある。
+      await page.evaluate(() => { followUntil = 0; $("timeline").scrollLeft = 0; });
       const box = await ruler.boundingBox();
       const [left,w] = await page.evaluate(() => [trackWidth, barWidth]);
       await page.mouse.move(box.x+left+2,box.y+12);
