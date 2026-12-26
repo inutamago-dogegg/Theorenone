@@ -292,6 +292,17 @@
       background-position: 54px 0;
       cursor: crosshair;
     }
+    #otherNotes {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    #otherNotes > i {
+      position: absolute;
+      height: 11px;
+      border: 1px dashed color-mix(in srgb, var(--part) 55%, var(--ink));
+      background: color-mix(in srgb, var(--part) 32%, transparent);
+    }
     .note {
       position: absolute;
       height: 19px;
@@ -1869,10 +1880,14 @@
     #refLane #pinReference { padding:1px 5px; font-size:11px; background:transparent; color:#d6f2fa; border-color:#60919b; }
     #refLane #pinReference[aria-pressed=true] { color:#102634; background:#89dfcf; }
     #referenceDesk:not(.loaded) #pinReference { display:none; }
+    #alternate, #refTone, #turnStatus, #momentRange { white-space:nowrap; font-size:11px; flex:none; }
+    #turnStatus:empty { display:none; }
+    #turnStatus { color:white; font-weight:bold; }
+    #referenceDesk #alternate[aria-pressed=true] { background:#79e2ce; color:#092d36; font-weight:bold; }
     #refLane.listening .refPlayer { box-shadow:inset 3px 0 #60e3c2; }
     #refLane.listening #refTrack:before { content:"再生中　"; color:#89dfcf; }
     #refLane:not(.expanded) .refReadout { justify-content:flex-start; }
-    #refLane:not(.expanded) #refClock { margin-left:auto; }
+    #refLane:not(.expanded) #refClock { margin-left:auto; flex:none; }
     #arr .lane { height:40px; }
     #arr .clip { height:35px; top:2px; }
     #arr .clip i { transform:translateY(-5px); }
@@ -2012,7 +2027,7 @@
       body:not(.withDock) #aiRail {align-items:flex-start;}
     }
     #referenceDesk:not(.loaded) #refMoment {display:none}
-    #referenceDesk :is(#refMoment,#refBack) { font-size:11px; padding:1px 4px; white-space:nowrap; color:white; border-color:#688393; background:#183647; }
+    #referenceDesk :is(#refMoment,#refBack,#alternate,#refTone) { font-size:11px; padding:1px 4px; white-space:nowrap; color:white; border-color:#688393; background:#183647; }
     #refOverflow { position:fixed; inset:auto; margin:0; width:max-content; box-sizing:border-box; max-width:calc(100vw - 8px); max-height:calc(100vh - 8px); overflow:auto; background:#183647; color:white; padding:10px; border:1px solid #688393; }
     #refOverflow:popover-open { display:grid; gap:6px; }
     #refLane #referenceDesk #refOverflow #monoRef {display:block;}
@@ -2050,7 +2065,8 @@
     #inspect .trackFields > * {min-width:0;}
     #inspect #quickVoice:has(#applyTone:disabled) {display:none;}
     #inspect #intentLine {margin-top:6px;}
-    #listening #firstSound:has(#putFirst:disabled) .listenLine {display:none;}
+    #stepHead {position:absolute;top:25px;bottom:0;border-left:3px dashed var(--accent);pointer-events:none;z-index:7;}
+    #soundPads button {touch-action:none;}
     #refLane:not(.expanded) #referenceDesk:not(.loaded) .refPlayer {display:flex;align-items:center;padding:4px 8px;}
     #refLane:not(.expanded) #referenceDesk:not(.loaded) :is(.refReadout,.refTransport) {display:none;}
     #refLane:not(.expanded) #referenceDesk:not(.loaded) .waveViewport {width:100%;}
@@ -2184,6 +2200,7 @@
     ><button id="stop" title="停止">■</button><span id="emptyPlayback" role="status"></span
     ><button id="metronome" title="再生中に拍を鳴らす">メトロノーム</button
     ><button id="loop">区間ループ</button><output id="pos">001.01.000</output
+    ><span id="turnStatus" role="status"></span
     ><small>BPM</small
     ><input id="tempo" type="number" min="15" max="600" step="any" /><select
       id="beatUnit"
@@ -2224,6 +2241,7 @@
     ><button id="copy">複製</button><button id="unlink">共有を解除</button
     ><button id="remove">配置を削除</button>
     <div class="spacer"></div>
+    <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     グリッド<select id="snap">
       <option>1/4</option>
       <option>1/8</option>

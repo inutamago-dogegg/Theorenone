@@ -5,6 +5,7 @@ function releaseKey(key) {
   const pending = liveKeys.get(key);
   if (!pending) return;
   liveKeys.delete(key);
+  pending.release?.();
   if (pending.node) {
     const time = ctx.currentTime;
     pending.level.gain.cancelScheduledValues(time);
@@ -48,6 +49,7 @@ function midiMessage({ data }) {
   const pending = {};
   liveKeys.set(key, pending);
   preview(pitch, velocity, { key, pending }).catch((e) => msg(e.message));
+  pending.release = $("listening").playIn?.(pitch, velocity, true);
 }
 async function selectKeyboard(id) {
   releaseKeys();

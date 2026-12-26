@@ -42,10 +42,10 @@ const profile = require("node:path").join(process.env.THEORENONE_TEST_DIR,"edge"
     let page = await open();
     const notes = ()=>page.evaluate(()=>c.notes.map(n=>[n.start,n.pitch,n.len]));
     const [mode,delay] = process.argv.slice(2);
-    const grid = await page.locator("#roll").boundingBox();
-    for (const i of [0,1,2]) await page.mouse.click(grid.x+70+i*100,grid.y+100+i*20);
-    const expected = await notes();
-    assert.equal(expected.length,3);
+    await page.selectOption("#noteLength","480");
+    for (const i of [0,1,2]) await page.locator("#soundPads button").nth(i).click();
+    const expected = [[0,60,480],[480,62,480],[960,64,480]];
+    assert.deepEqual(await notes(),expected);
     if (+delay) await wait(+delay);
     await close(mode==="kill");
     page = await open();

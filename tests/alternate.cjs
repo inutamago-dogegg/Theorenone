@@ -1,0 +1,114 @@
+if (require("./app.cjs").standalone(module)) return;
+const {chromium}=require("playwright"), assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"msedge",headless:true,
+    args:["--mute-audio","--disable-background-networking","--disable-extensions","--no-first-run"]});
+  try {
+    const page=await browser.newPage({viewport:{width:1366,height:800}});
+    page.setDefaultTimeout(15000);
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(require("./app.cjs").url);
+    const pad=i=>page.locator("#soundPads button").nth(i).click();
+    const button=page.locator("#alternate");
+    const state=()=>page.evaluate(()=>[src,tick,loop,$("refVolume").value,$("refLoop").getAttribute("aria-pressed")]);
+    const stopped=async()=>{
+      assert.equal(await button.getAttribute("aria-pressed"),"false");
+      assert.equal(await page.innerText("#turnStatus"),"");
+      assert(await page.evaluate(()=>!alternate && !playing && !audition && !nodes.length));
+    };
+    const turn=async label=>{
+      await page.waitForFunction(label=>$("turnStatus").textContent.includes(label) &&
+        (alternate?.reference ? !!audition : !!playbackBus),label);
+      assert((await button.innerText()).includes(label));
+      assert(await page.isVisible("#turnStatus"));
+    };
+    await pad(0);
+    await pad(2);
+    await page.evaluate(()=>{
+      if(!update(src.replace("bars 4","bars 1")+"\n"+trackText("Bass").replace("bars 4","bars 1")
+        .replace("Keys","Bass")+"\n"+trackText("Later").replace("bar 1","bar 5"))) throw Error("score");
+      select(1,0);
+    });
+    await pad(1);
+    assert.equal(await page.evaluate(()=>model.plan.notes.length),3,await page.evaluate(()=>src));
+    await page.evaluate(async()=>{
+      const wav=await request("wav",model.plan);
+      window.file=new File([wav],"sample.wav",{type:"audio/wav"});
+      await $("refFile").openAudio(window.file);
+      window.digest=async()=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await request("wav",model.plan))));
+      window.before=await window.digest();
+      window.passes=[];
+      const send=request;
+      request=(path,body,...args)=>{
+        if(path.startsWith("audio/")) window.passes.push([path,body.notes.map(n=>n.pitch)]);
+        return send(path,body,...args);
+      };
+      if (!loop) $("loop").click();
+      seek(240);
+    });
+    assert(!await button.isVisible());
+    await page.evaluate(()=>$("refMoment").click());
+    await button.waitFor();
+    await page.evaluate(()=>$("stopRef").click());
+    await page.selectOption("#refTone","low");
+    const base=await state();
+    await button.click();
+    await turn("参考曲");
+    await page.evaluate(()=>{
+      if(!alternate.reference) throw Error("reference ended before input");
+      $("soundPads").querySelectorAll("button")[3].click();
+    });
+    if (process.env.THEO_OUTPUT) await page.screenshot({path:require("node:path").join(process.env.THEO_OUTPUT,"alternate-1366.png")});
+    assert.equal((await state())[0],base[0]);
+    assert.deepEqual(await page.evaluate(()=>window.digest()),await page.evaluate(()=>window.before));
+    await turn("自分の曲");
+    await pad(4);
+    const changed=await state();
+    assert.notEqual(changed[0],base[0]);
+    await page.evaluate(()=>{ window.releaseNote=$("listening").playIn(66,90,true); });
+    await turn("参考曲");
+    assert(await page.evaluate(()=>{window.releaseNote();return c.notes.some(n=>n.pitch===66);}));
+    changed[0]=(await state())[0];
+    await turn("自分の曲");
+    const passes=await page.evaluate(()=>window.passes);
+    assert(passes.at(-1)[1].length>passes[0][1].length,JSON.stringify(passes));
+    await page.evaluate(()=>{select(2,0); if(!playing || playbackBus.end!==3840) throw Error("clip switched early");});
+    await turn("参考曲");
+    await turn("自分の曲");
+    assert.equal(await page.evaluate(()=>playbackBus.position(0)),15360);
+    await button.click();
+    await stopped();
+    assert.deepEqual(await state(),[changed[0],...base.slice(1)]);
+    assert.equal(await button.innerText(),"自分の曲の5〜8小節と交互に聴く");
+    await page.setViewportSize({width:980,height:800});
+    await button.click();
+    await turn("参考曲");
+    await page.click("#play");
+    await page.waitForFunction(()=>playing && !alternate && !audition);
+    await page.evaluate(()=>stop());
+    await stopped();
+    await button.click();
+    await turn("自分の曲");
+    if (process.env.THEO_OUTPUT) await page.screenshot({path:require("node:path").join(process.env.THEO_OUTPUT,"alternate-980.png")});
+    await page.click("#listen");
+    assert(await page.evaluate(()=>!alternate && audition && !playing && !nodes.length));
+    await page.evaluate(()=>$("stopRef").click());
+    await stopped();
+    await button.click();
+    await page.evaluate(()=>$("refBack").click());
+    await stopped();
+    assert(!await button.isVisible());
+    await page.evaluate(()=>$("refMoment").click());
+    await button.click();
+    await page.evaluate(()=>$("refFile").openAudio(window.file));
+    await stopped();
+    assert(!await button.isVisible());
+    await page.evaluate(()=>$("refMoment").click());
+    await button.click();
+    await page.evaluate(()=>setSong(blank,"別の曲"));
+    await stopped();
+    assert.deepEqual(errors,[]);
+    console.log("alternate playback, edits, export and interruptions OK");
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});
