@@ -54,7 +54,7 @@ function persist() {
     msg("自動保存できません。ファイルに保存してください");
   }
 }
-function update(next, record = true) {
+function update(next, record = true, keepPlaying = false) {
   if (showA) {
     msg("編集するには B を選択してください");
     draw();
@@ -76,6 +76,7 @@ function update(next, record = true) {
   if (original === null && src !== next) revision = crypto.randomUUID();
   if (original === null && src !== next)
     snapshot(src, $("title").value).catch((e) => msg(e.message));
+  const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
   noteGroup.clear();
   src = next;
   markSong();
@@ -94,7 +95,8 @@ function update(next, record = true) {
   persist();
   draw();
   $("designRows")?.refreshDesign?.();
-  refresh();
+  if (!keepPlaying && !undoInput) refresh();
+  else playbackBus?.wake?.();
   return true;
 }
 function edit(fn) {
@@ -716,6 +718,8 @@ function playbackInfo() {
   };
 }
 function displayPlayback() {
+  $("refLane").paintAlternate?.();
+  $("listening").paintInput?.();
   const state = playbackInfo(),
     active = !!state.side;
   document.body.classList.toggle("comparing", active);
@@ -725,7 +729,7 @@ function displayPlayback() {
     ? "比較中　" + state.side + (playing ? " を再生中" : " を選択")
     : "";
   $("play").title =
-    (playing ? "停止" : "再生") + (active ? " ・ " + state.side : "");
+    (playing && !alternate ? "停止" : "再生") + (active ? " ・ " + state.side : "");
   $("emptyPlayback").textContent = state.empty
     ? metronome
       ? "拍だけ鳴る"
@@ -744,8 +748,10 @@ function displayPlayback() {
     }
   }
 }
-let listeningRange = null;
-function stop() {
+let listeningRange = null, alternate = null;
+function stop(betweenTurns = false) {
+  if (alternate && betweenTurns !== true) alternate.cancel();
+  if (playing && !listeningRange) $("listening").followInput?.();
   stopVoiceSample();
   listeningRange = null;
   $("listening").stopped?.();
@@ -763,30 +769,32 @@ function stop() {
   displayPlayback();
 }
 function refresh() {
-  if (playing) start();
+  if (playing && !alternate) start();
 }
 function seek(v) {
   tick = clamp(v, 0, model.plan.end);
+  $("listening").seekInput?.();
   refresh();
 }
-async function start(experiment = null, switching = false) {
-  $("waveform")?.pauseReference?.();
+async function start(experiment = null, switching = false, turn = null) {
+  if (!turn) $("waveform")?.pauseReference?.();
   if (switching) {
     generation++;
     $("listening").stopped?.();
-  } else stop();
+  } else stop(!!turn);
   unlock();
   listeningRange = experiment;
   if (experiment) $("listening").started(experiment.name);
   playing = true;
-  $("play").classList.add("on");
-  $("play").textContent = "Ⅱ";
+  $("play").classList.toggle("on", !turn);
+  $("play").textContent = turn ? "▶" : "Ⅱ";
   displayPlayback();
   const ticket = generation,
     plan = experiment?.plan ?? model.plan,
-    lo = experiment?.begin ?? (loop ? p.start : 0),
-    hi = experiment?.end ?? (loop ? p.stop : plan.end);
-  if (experiment) tick = lo;
+    repeat = loop && !turn,
+    lo = turn?.start ?? experiment?.begin ?? (loop ? p.start : 0),
+    hi = turn?.stop ?? experiment?.end ?? (loop ? p.stop : plan.end);
+  if (experiment || turn) tick = lo;
   if (tick < lo || tick >= hi) tick = lo;
   origin = Math.floor(tick);
   speed = timeline(plan);
@@ -799,25 +807,38 @@ async function start(experiment = null, switching = false) {
         await (await fetch("/tick.wav")).arrayBuffer(),
       );
     if (ticket !== generation) return;
-    const prepared = await prepareInstruments(safeAudioPlan(plan));
-    const strips = preOutputMeters.get(prepared);
+    let pass = plan, prepared = await prepareInstruments(safeAudioPlan(pass));
     while (playing && ticket === generation) {
-      if (when > ctx.currentTime + 1) {
-        await new Promise((r) => setTimeout(r, 60));
+      // Only a future loop head can be stale: the 2s render exceeds the 1s lookahead.
+      const pending = repeat && !experiment && nodes.find(n =>
+        n.loopPlan && n.loopPlan !== model.plan && n.meterData.when > ctx.currentTime);
+      if (!pending && when > ctx.currentTime + 1) {
+        await new Promise(resolve => {
+          const timer = setTimeout(resolve, 60);
+          playbackBus.wake = () => { clearTimeout(timer); resolve(); };
+        });
         continue;
       }
-      let to = Math.min(hi, Math.round(speed.tick(speed.seconds(cursor) + 2)));
-      const path = "audio/" + cursor + "/" + to;
+      const from = pending ? lo : cursor;
+      const loopHead = repeat && !experiment && when != null && from === lo;
+      if (loopHead && pass !== model.plan) {
+        pass = model.plan;
+        prepared = await prepareInstruments(safeAudioPlan(pass));
+        if (ticket !== generation) return;
+      }
+      const strips = preOutputMeters.get(prepared);
+      const to = Math.min(hi, Math.round(speed.tick(speed.seconds(from) + 2)));
+      const path = "audio/" + from + "/" + to;
       const audioJob = request(path + (strips ? "" : "/levels"), {
         ...prepared,
         notes: prepared.notes.filter(
           (n) =>
             n.start < to &&
-            (plan.zones.length > 0 ||
+            (pass.zones.length > 0 ||
               n.start + n.len >
-                (plan.channels.length
-                  ? speed.tick(Math.max(0, speed.seconds(cursor) - 2))
-                  : cursor)),
+                (pass.channels.length
+                  ? speed.tick(Math.max(0, speed.seconds(from) - 2))
+                  : from)),
         ),
       });
       const [packet, audio] = await Promise.all(
@@ -857,24 +878,39 @@ async function start(experiment = null, switching = false) {
         playbackBus = next;
         const songSpeed = speed, first = origin, began = anchor;
         next.song = model;
+        next.end = hi;
         next.position = time => {
           let seconds = songSpeed.seconds(first) + Math.max(0, time - began);
           const low = songSpeed.seconds(lo), high = songSpeed.seconds(hi);
-          if (loop && seconds >= high) seconds = low + (seconds - low) % (high - low);
+          if (repeat && seconds >= high) seconds = low + (seconds - low) % (high - low);
           return Math.min(hi, songSpeed.tick(seconds));
         };
       }
       node.connect(playbackBus);
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
-      node.meterData = { when, peaks };
+      if (loopHead) node.loopPlan = pass;
+      node.meterData = { when: pending ? pending.meterData.when : when, peaks };
+      if (pending) {
+        // Keep the previous buffer playing until its replacement is ready.
+        const at = Math.max(ctx.currentTime, pending.meterData.when);
+        pending.loopPlan = null;
+        pending.stop(at);
+        node.start(at, at - pending.meterData.when);
+        continue;
+      }
+      if (turn && to === hi) node.onended = () => {
+        if (ticket !== generation) return;
+        stop(true);
+        turn.next();
+      };
       node.start(when, skip);
       if (experiment) $("listening").ready(experiment.name);
       if (metronome) scheduleClicks(skip ? origin : cursor, to, when);
       when += buffer.duration - skip;
       cursor = to;
       if (to === hi) {
-        if (!loop) break;
+        if (!repeat) break;
         cursor = lo;
       }
     }
@@ -948,11 +984,13 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     else if (sample === voiceSample) notice(e.message);
   }
 }
-click("play", () => (playing ? stop() : start()));
+click("play", () => (playing && !alternate ? stop() : start()));
 click("stop", () => {
+  if (alternate) return stop();
   $("waveform")?.stopReference?.();
   stop();
   tick = loop ? p.start : 0;
+  $("listening").followInput();
 });
 click("home", () => seek(loop ? p.start : 0));
 click("loop", () => {
@@ -980,9 +1018,10 @@ function clock() {
   drawLevels();
   drawStripPeaks();
   if (playing && anchor != null) {
-    const end = listeningRange?.end ?? (loop ? p.stop : model.plan.end);
+    // A live edit can extend the score beyond the audio already scheduled.
+    const end = playbackBus.end;
     tick = playbackBus.position(ctx.currentTime);
-    if (!loop && tick >= end) {
+    if (!alternate && !loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
       stop();
     }
@@ -1041,7 +1080,7 @@ function select(i, j, keepPosition = false) {
     ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
-  if (keepPosition) return;
+  if (keepPosition || alternate) return;
   seek(p.start);
   $("timeline").scrollLeft = Math.max(
     0,
@@ -1853,6 +1892,81 @@ function rememberLength(len) {
   }
 }
 let cancelNoteDrag, cancelClipDrag;
+const drumTrack = t => voices[t.voice] === "Drums" ||
+  model.patterns.some(x => x.name === t.apply && x.steps);
+let showParts = localStorage.otherParts !== "off", openedPart, partRows;
+click("otherParts", () => {
+  showParts = !showParts;
+  localStorage.otherParts = showParts ? "on" : "off";
+  syncParts();
+});
+function syncParts() {
+  const roll = $("roll"), key = [songIdentity, ti, pi].join("/");
+  const opening = key !== openedPart;
+  openedPart = key;
+  $("otherParts").classList.toggle("on", showParts);
+  $("otherParts").setAttribute("aria-pressed", String(showParts));
+  partRows = new Map();
+  if (showParts && !drumTrack(tr)) {
+    const include = model.tracks.map((t,i) => i !== ti && !drumTrack(t));
+    const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
+    let first = Infinity, center;
+    for (const n of model.plan.notes) {
+      if (!include[n.track] || n.start >= stop || n.start+n.len <= p.start) continue;
+      let pitch = n.pitch - (p.transpose ?? 0);
+      if (p.invert != null) pitch = 2*p.invert - pitch;
+      if (pitch < 0 || pitch > 127) continue;
+      const start = Math.max(n.start,p.start), end = Math.min(n.start+n.len,stop);
+      if (!partRows.has(pitch)) partRows.set(pitch, []);
+      partRows.get(pitch).push({start,end,track:n.track});
+      if (start < first) { first = start; center = pitch; }
+    }
+    for (const row of partRows.values()) {
+      row.sort((a,b) => a.start-b.start);
+      // A sustained note can reach into view from before several shorter notes.
+      let lastEnd = 0;
+      for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
+    }
+    if (opening && !c.notes.length && center != null)
+      roll.scrollTop = 35 + (127-center)*20 - roll.clientHeight/2;
+  }
+  paintParts();
+}
+function paintParts() {
+  const layer = $("otherNotes"), roll = $("roll");
+  if (!layer) return;
+  if (!partRows.size) return layer.replaceChildren();
+  const unit = zoom / (960*p.factor);
+  const left = roll.scrollLeft, right = left + roll.clientWidth - 54;
+  const top = roll.scrollTop, bottom = top + roll.clientHeight - 25;
+  const fragment = document.createDocumentFragment();
+  for (let i = Math.floor(top/20); i*20 < bottom; i++) {
+    const row = partRows.get(127-i);
+    if (!row) continue;
+    let lo = 0, hi = row.length;
+    while (lo < hi) {
+      const mid = (lo+hi) >> 1;
+      if ((row[mid].lastEnd-p.start)*unit <= left) lo = mid+1;
+      else hi = mid;
+    }
+    for (; lo < row.length; lo++) {
+      const n = row[lo];
+      const x = (n.start-p.start)*unit;
+      if (x >= right) break;
+      const end = (n.end-p.start)*unit;
+      if (end <= left) continue;
+      const bar = document.createElement("i");
+      bar.style.left = 54 + x + "px";
+      bar.style.top = 29 + i*20 + "px";
+      bar.style.width = Math.max(2,end-x) + "px";
+      bar.style.setProperty("--part", trackPaint(n.track));
+      fragment.append(bar);
+    }
+  }
+  layer.replaceChildren(fragment);
+}
+$("roll").addEventListener("scroll", paintParts);
+new ResizeObserver(paintParts).observe($("roll"));
 function piano(ruler) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -1869,7 +1983,7 @@ function piano(ruler) {
   }))
     g.style.setProperty("--" + k, k === "color" ? v : v + "px");
   g.classList.toggle("roleColor", ti < 2 && !tr.meta?.color);
-  const isDrums = voices[tr.voice] === "Drums" || model.patterns.some(x => x.name === tr.apply && x.steps);
+  const isDrums = drumTrack(tr);
   let signature = [c.bars, model.bar, unit, p.bar, isDrums].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
@@ -1884,7 +1998,7 @@ function piano(ruler) {
           ((isDrums && Object.keys(drumKeys).find(k => drumKeys[k] === 127-i)) || label(127 - i)) +
           "</div></div>",
       ).join("") +
-      '<div id="noteLayer"></div><div class="head" id="partHead"></div>';
+      '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
   }
   $("noteLayer").innerHTML = c.notes
     .map(
@@ -1907,6 +2021,7 @@ function piano(ruler) {
   g.classList.toggle("emptyClip", !c.notes.length);
   compareNotes(unit);
   $("listening").sync?.();
+  syncParts();
   g.oncontextmenu = (e) => e.preventDefault();
   g.onpointerdown = (e) => {
     let r = g.getBoundingClientRect(),
@@ -1926,19 +2041,20 @@ function piano(ruler) {
     if (!el) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
       let n = { start: Math.floor(x / unit / s) * s, pitch, len: inputLength(), vel: 96 };
-      if (onlyHere || p.overrides) {
-        if (writeOverrides([], null, [n])) preview(pitch);
-        return;
-      }
-      selected = c.end;
-      if (
-        edit((l) => {
+      let added;
+      if (onlyHere || p.overrides) added = writeOverrides([], null, [n]);
+      else {
+        selected = c.end;
+        added = edit((l) => {
           if (c.generated) return detachClip(l, [...c.notes, n]);
           if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
           l.splice(c.end, 0, "    " + noteText(n));
-        })
-      )
+        });
+      }
+      if (added) {
+        $("listening").moveInput(n.start + n.len);
         preview(pitch);
+      }
       return;
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
@@ -2026,6 +2142,11 @@ document.onkeydown = (e) => {
     /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
   )
     return;
+  if (e.key === "Backspace" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
+      $("listening").backstep?.()) {
+    e.preventDefault();
+    return;
+  }
   if (editKey(e)) {
     e.preventDefault();
     return;
@@ -2076,7 +2197,7 @@ click("locate", () => {
   );
 });
 draw();
-$("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
+if (!partRows.size || c.notes.length) $("roll").scrollTop = 25 + 67 * 20 - $("roll").clientHeight / 2;
 clock();
 referencePanel(false);
 setupListening();

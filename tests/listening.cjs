@@ -48,9 +48,11 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await p.waitForSelector('[data-size="railBottom"]');
     await drag("railBottom",-26);
     await p.setViewportSize({width:1280,height:720});
+    await p.uncheck("#playIn");
     await p.locator("#soundPads button").first().click();
     assert.equal(await state(),base);
-    await p.click("#putFirst");
+    await p.check("#playIn");
+    await p.locator("#soundPads button").first().click();
     const one=await state();
     assert.equal(await p.evaluate(()=>c.notes.length),1);
     await p.click("#explore");
