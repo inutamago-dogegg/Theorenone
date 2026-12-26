@@ -22,12 +22,13 @@ function Start-Workspace([switch]$Headless) {
     $owned.Add($p)
     return $p
 }
-function Wait-Until($test, $label) {
+# 渡した処理からは、ここの変数も見える。呼ぶ側の変数を隠さない名前にする。
+function Wait-Until($waitCheck, $waitName) {
     for ($i=0; $i -lt 150; $i++) {
-        if (& $test) { return }
+        if (& $waitCheck) { return }
         Start-Sleep -Milliseconds 200
     }
-    throw "Timeout $label"
+    throw "Timeout $waitName"
 }
 function Test-Server($number,$p) {
     try {
@@ -39,7 +40,7 @@ function Press-Choice($expected,$label) {
     $root = [Windows.Automation.AutomationElement]::RootElement
     $scope = [Windows.Automation.TreeScope]::Descendants
     $any = [Windows.Automation.Condition]::TrueCondition
-    Wait-Until {
+    try { Wait-Until {
         foreach ($w in $root.FindAll([Windows.Automation.TreeScope]::Children,$any)) {
             if ($w.Current.Name -ne "Theorenone") { continue }
             $items = $w.FindAll($scope,$any)
@@ -51,7 +52,12 @@ function Press-Choice($expected,$label) {
                 }
             }
         }
-    } $expected
+    } $expected } catch {
+        foreach ($w in $root.FindAll([Windows.Automation.TreeScope]::Children,$any)) {
+            Write-Host "Window: $($w.Current.Name) / $(($w.FindAll($scope,$any) | ForEach-Object { $_.Current.Name }) -join ' | ')"
+        }
+        throw
+    }
 }
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,17846)
 try {
