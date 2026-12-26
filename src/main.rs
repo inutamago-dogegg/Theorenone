@@ -729,6 +729,7 @@ fn html() -> &'static [u8] {
         embed!("language", "language.js");
         embed!("functions", "functions.js");
         embed!("model", "model.js");
+        embed!("export-tail", "export-tail.js");
         embed!("bounce", "bounce.js");
         embed!("instruments", "instruments.js");
         embed!("studio", "studio.js");

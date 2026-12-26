@@ -276,7 +276,7 @@ async function renderVoices(plan, auditionBank = null) {
     sendArticulation(notes, v);
     const duration = Math.min(
       900,
-      notes.reduce((d, n) => Math.max(d, n[1]), 0) + 1,
+      plan.exportUntil ?? (notes.reduce((d, n) => Math.max(d, n[1]), 0) + 1),
     );
     const automation = pluginPoints(v.parameters, v.plugin, tm);
     const key = JSON.stringify([
@@ -288,6 +288,7 @@ async function renderVoices(plan, auditionBank = null) {
       returns.map((r) => r.bus),
       notes,
       automation,
+      duration,
     ]);
     let task = instrumentCache.get(key);
     if (!task) {
