@@ -1,0 +1,134 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), vm = require("node:vm");
+const old = fs.readFileSync("tests/old-song.theo","utf8");
+const scope = vm.createContext({assert,old,setTimeout});
+for (const name of ["language","pattern","functions","model","recent-songs"])
+  vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),scope);
+const app = fs.readFileSync("src/app.js","utf8");
+vm.runInContext(app.slice(app.indexOf("function trackLabel("),app.indexOf("function trackLabelFor(")),scope);
+vm.runInContext(`
+const today = new Date(2026,2,9,0,5);
+assert.equal(recentTime(today,today),"00:05");
+assert.equal(recentTime(new Date(2026,2,8,1,2),today),"昨日 01:02");
+assert.equal(recentTime(new Date(2026,1,28,22,36),today),"2月28日 22:36");
+assert.equal(recentTime(new Date(2025,11,24,22,36),today),"2025年12月24日 22:36");
+assert.match(recentTime(new Date(2025,11,31),new Date(2026,0,1)),/昨日.*2025年/);
+assert.equal(recentSummary(parse(blank)).hasSound,false);
+assert.throws(()=>parse("bad score"));
+assert.equal(recentSummary(parse(old)).hasSound,true);
+const melody = blank.replace("bars 4","bars 4\\n    C4:1/4");
+assert.equal(recentSummary(parse(melody)).detail,"Keys　4小節");
+const trio = [melody,trackText("Track_02").replace("Keys","Bass"),trackText("Track_03").replace("Keys","Drums")]
+  .join("\\n").replaceAll("bars 4","bars 16");
+assert.equal(recentSummary(parse(trio)).detail,"Keys、Bass、Drums　16小節");
+assert.equal(recentSummary(parse(trio.replace("Bass","Keys"))).detail,"Keys×2、Drums　16小節");
+const external = parse(melody);
+const lead = external.tracks[0];
+assert.equal(trackLabel(lead),"Keys 1");
+lead.vst = {plugin:"Piano 2"};
+assert.equal(recentSummary(external).detail,"Piano 2　4小節");
+lead.name = "Lead";
+assert.equal(recentSummary(external).detail,"Lead　4小節");
+lead.meta = {display_name:"主旋律"};
+assert.equal(recentSummary(external).detail,"主旋律　4小節");
+const late = parse(melody.replace("bar 1 use","bar 10 use"));
+assert.equal(recentRange(late).bar,10);
+assert.equal(recentRange(late).to,late.plan.end);
+assert.equal(recentRange(parse(melody.replace("bars 4","bars 16"))).to,8*3840);
+const audio = parse(blank.replace("  mix","  region "+"a".repeat(32)+" 0 0 44100\\n  mix"));
+assert.equal(recentSummary(audio).hasSound,true);
+const drums = parse(old);
+drums.tracks=[];
+assert.equal(recentSummary(drums).hasSound,true);
+const many = parse(melody);
+many.tracks = ["Keys","Keys","Bass","Drums","Lead"].map(name=>({...many.tracks[0],meta:{display_name:name}}));
+assert.equal(recentSummary(many).detail,"Keys×2、Bass、Drums　ほか1トラック　4小節");
+`,scope);
+
+if (process.argv.includes("--model-only")) {
+  vm.runInContext(`
+    (async()=>{
+      const box = {open:true,addEventListener(){}}, play = recentPlayer(box);
+      const $=()=>null, stop=()=>box.stopPreview(), unlock=()=>{}, dependencies=()=>[];
+      const safeAudioPlan=x=>x, prepareInstruments=async x=>x, outputNode=()=>null;
+      let starts=0, stops=0, release;
+      const ctx={currentTime:0,createBufferSource:()=>({connect(){},start(){starts++},stop(){stops++}})};
+      const renderEffectChunk=()=>new Promise(resolve=>release=()=>resolve({buffer:{duration:2}}));
+      const btn=()=>({isConnected:true,setAttribute(){}});
+      Object.assign(globalThis,{$,stop,unlock,dependencies,safeAudioPlan,prepareInstruments,outputNode,ctx,renderEffectChunk});
+      const a=btn(), b=btn(), status={};
+      for (const action of ["toggle","switch","close","open"]) {
+        box.open=true;
+        const pending=play(a,status,()=>melody);
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if(action==="toggle") await play(a,status,()=>melody);
+        if(action==="switch") await play(b,status,()=>"invalid");
+        if(action==="close") box.open=false;
+        if(action==="open") box.stopPreview();
+        release();
+        await pending;
+        box.stopPreview();
+        assert.equal(starts,0);
+      }
+      await play(a,status,()=>blank);
+      assert.match(status.textContent,/再生できる音/);
+      globalThis.dependencies=()=>["missing"];
+      globalThis.request=async()=>{throw Error()};
+      await play(a,status,()=>melody);
+      assert.match(status.textContent,/音声ファイル/);
+      globalThis.dependencies=dependencies;
+      const savedParse=parse;
+      globalThis.parse=()=>({plan:{instruments:[{plugin:"external"}]}});
+      await play(a,status,()=>melody);
+      assert.match(status.textContent,/外部音源/);
+      globalThis.parse=savedParse;
+      const ready=play(a,status,()=>melody.replace("bars 4","bars 1"));
+      await new Promise(resolve=>setTimeout(resolve,0));
+      release();
+      await ready;
+      assert.equal(starts,1);
+      await play(a,status,()=>melody);
+      assert.equal(stops,1);
+    })()
+  `,scope).then(()=>console.log("recent-songs model OK")).catch(e=>{console.error(e);process.exitCode=1});
+  return;
+}
+if (require("./app.cjs").standalone(module)) return;
+(async()=>{
+  const browser=await require("playwright").chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    const p=await browser.newPage();
+    await p.goto(require("./app.cjs").url);
+    await p.evaluate(old=>{
+      localStorage.songDrafts=JSON.stringify([old,"bad score",blank].map(text=>({name:"Untitled",text,time:Date.now()})));
+    },old);
+    await p.click("#recent");
+    const rows=p.locator(".recentSong");
+    await rows.first().waitFor();
+    assert.equal(await rows.count(),2);
+    assert.match(await rows.last().innerText(),/読み込めません/);
+    for(const width of [980,1366]) for(const theme of ["","moon","fire","indigo"]) {
+      await p.setViewportSize({width,height:768});
+      assert(await p.evaluate(theme=>{
+        if(theme) document.documentElement.dataset.theme=theme;
+        else delete document.documentElement.dataset.theme;
+        return $("recentList").scrollWidth <= $("recentList").clientWidth;
+      },theme));
+    }
+    const state=()=>p.evaluate(()=>[src,tick,selected,past.length,future.length]);
+    const before=await state();
+    const listen=rows.first().locator(".recentListen");
+    await listen.press("Enter");
+    await p.waitForFunction(()=>$("recentRows").textContent.includes("試聴中"));
+    await listen.press("Space");
+    assert.deepEqual(await state(),before);
+    await rows.first().locator(".recentOpen").press("Enter");
+    assert.equal(await p.evaluate(()=>src),old);
+    await p.click("#recent");
+    assert.match(await rows.first().innerText(),/開いています/);
+    await listen.click();
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(()=>!$("recentList").open);
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.songDrafts).length),3);
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1});

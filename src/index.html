@@ -2212,7 +2212,11 @@
     #recentList { width:min(580px,90vw); max-height:75vh; overflow:auto; }
     .recentTop { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--edge); margin-bottom:8px; }
     .recentTop h2 { font-size:16px; margin:8px 0; }
-    #recentRows button { display:grid; grid-template-columns:minmax(0,1fr) 13em; width:100%; text-align:left; padding:8px; gap:4px; white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+    #recentRows .recentSong { display:grid; grid-template-columns:minmax(0,1fr) 3em; gap:4px; margin-block:4px; }
+    #recentRows .recentOpen { display:grid; grid-template-columns:minmax(0,1fr) auto; width:100%; height:auto; text-align:left; padding:8px; gap:4px; white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+    #recentRows .recentListen { height:auto; padding:0; }
+    #recentRows [role=status] { grid-column:1/-1; overflow-wrap:anywhere; }
+    #recentRows [role=status]:empty { display:none; }
     #recentRows span:nth-child(3) { grid-column:1/-1; color:var(--muted); }
     #aiRail #prompt { background:var(--raised); color:var(--ink); font:inherit; line-height:1.4; padding:4px 7px; margin:0; align-self:flex-start; }
     #aiRail #prompt::placeholder { color:var(--muted); opacity:1; white-space:pre-wrap; }
@@ -2424,6 +2428,7 @@
   <script src="/reference.js"></script>
   <script src="/recovery.js"></script>
   <script src="/project.js"></script>
+  <script src="/recent-songs.js"></script>
   <script src="/codex.js"></script>
   <script src="/assistant.js"></script>
   <script src="/review.js"></script>
