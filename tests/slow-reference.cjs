@@ -35,7 +35,7 @@ function modelOnly() {
   const source=require("node:fs").readFileSync(require.resolve("../src/listening.js"),"utf8");
   const box={}, notes=[];
   const body=source.slice(source.indexOf("box.playIn="),source.indexOf("const pads="));
-  require("node:vm").runInNewContext(body,{box,playing:false,canEnter:()=>true,
+  require("node:vm").runInNewContext(body,{box,repeatSelection:{clear(){}},playing:false,canEnter:()=>true,
     position:960,chord:null,p:{},tick:3600,inputLength:()=>480,
     insert:n=>notes.push(n),advance(at){this.position=at;}});
   box.playIn(64,96,false,true)();
