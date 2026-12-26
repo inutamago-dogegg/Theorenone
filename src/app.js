@@ -715,8 +715,8 @@ function displayPlayback() {
     (playing ? "停止" : "再生") + (active ? " ・ " + state.side : "");
   $("emptyPlayback").textContent = state.empty
     ? metronome
-      ? "拍のみ"
-      : "無音"
+      ? "拍だけ鳴る"
+      : "音は鳴りません"
     : "";
   $("emptyPlayback").title = "音符や音声がありません。メトロノームをオンにすると拍を確認できます。";
   $("loop").setAttribute("aria-pressed", String(loop));

@@ -209,7 +209,7 @@ function soundPanel() {
     "音源・素材　/　" + tr.name,
     `
  <div class="soundDesk">
-<div class="soundTabs"><button data-sound="0">楽器</button><button data-sound="1">FX</button><button data-sound="2">素材</button><button data-sound="3">音色管理</button><button data-sound="4">MIDI・入出力</button></div>
+<div class="soundTabs"><button data-sound="0">楽器</button><button data-sound="1">エフェクト</button><button data-sound="2">素材</button><button data-sound="3">音色管理</button><button data-sound="4">MIDI・入出力</button></div>
 <div data-page="0 1"><div class="pluginPick"><input aria-label="VST3 を検索" id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins" aria-label="VST3"></select> <button id="retryPlugin" hidden>選択した音源を再び使う</button></div></div>
 <div data-page="0"><button id="probe">楽器を読み込む</button> <button id="editorVst">音色を編集</button> <button id="freeze">フリーズ</button> <button id="resumeInstrument">フリーズを解除</button> <button id="unfreeze">内蔵音源に戻す</button>
  
@@ -236,7 +236,7 @@ function soundPanel() {
 音声出力番号（0始まり）<input id="returnBus" type="number" min="0" max="63" value="1" style="width:60px"><button id="routeAudio">このトラックへ返す</button></p>
 <small>受信元の演奏も残ります。送信だけにする場合は元トラックの音量を0にします。フリーズ中は解除後に配線を変更できます。</small><div id="instrumentRoutes"></div></details><p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
-<p>tick <input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
+<p>位置（四分音符＝960目盛）<input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
 番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
 <p><label><input id="followProgram" type="checkbox">このトラックの内蔵音色をプログラム変更の楽器群に合わせる</label></p>
@@ -833,7 +833,7 @@ function soundPanel() {
       input.style.width = "100px";
       const label = document.createElement("label");
       label.textContent = [
-        "配置 (tick)",
+        "配置（四分音符＝960目盛）",
         "開始 (sample)",
         "長さ (sample)",
         "フェードイン (sample)",
@@ -890,7 +890,7 @@ function renderPanel() {
  <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップ</button>
  <p>開始フレーム <input style="width:130px" type="number" id="fromFrame"> 終了（含まず） <input style="width:130px" type="number" id="toFrame"></p>
  <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
- <p><label><input type="checkbox" id="monitorBounce">実時間で試聴して書き出す</label><label><input type="checkbox" id="dry">ミキサー FX・バス処理前</label> <label><input type="checkbox" id="tail">曲末の余韻を2秒追加</label></p><select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">設定保存</button><button id="loadOutput">設定読込</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers">マーカー JSON ↓</button> <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻なし">ゲーム用 ZIP ↓</button>
+ <p><label><input type="checkbox" id="monitorBounce">実時間で試聴して書き出す</label><label><input type="checkbox" id="dry">ミキサー FX・バス処理前</label> <label><input type="checkbox" id="tail">曲末の余韻を2秒追加</label></p><select id="format"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">設定保存</button><button id="loadOutput">設定読込</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers" title="マーカーをJSON形式で保存">マーカーを保存 ↓</button> <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻なし">ゲーム用 ZIP ↓</button>
 <p><button id="mpeExport" title="全トラックを1ゾーンに統合。ペダルは音長へ変換。その他の制御値とSysExを除外">MPE 微調律・同時15音まで ↓</button><button id="midi0">MIDI 形式0 ↓</button><button id="musicxml">MusicXML ↓</button>　演奏ノート・拍子・テンポを出力</p><hr><h3>DAWproject 1.0</h3>
 <p>曲全体の演奏ノートとミックス値を保存します。音色と処理結果も残すにはステムを含めます。ミュート・ソロの選択が反映されます。</p>
 <label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
@@ -1218,8 +1218,8 @@ function harmonyPanel() {
  <div>曲頭　${model.displayBpm} BPM　${model.plan.beats}/${model.plan.denominator}　キー ${model.key}
  <p>比較範囲　<input id="designFirst" type="number" required min="1" max="100000" aria-label="開始小節"> 〜
  <input id="designLast" type="number" required min="1" max="100000" aria-label="終了小節"> 小節</p></div>
- <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>区間と設計</th><th>発音　拍＋tick（長さ / 強さ）</th></tr></thead><tbody id="designRows"></tbody></table></div>
- <small>四分音符＝960 tick。ドラムは楽器別に小節.拍で表示。ミュートを含む。</small>
+ <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>区間と設計</th><th>発音　拍＋目盛（長さ / 強さ）</th></tr></thead><tbody id="designRows"></tbody></table></div>
+ <small>四分音符＝960目盛。ドラムは楽器別に小節.拍で表示。ミュートを含む。</small>
  <h4>選択パートの設計　/　演奏は変わりません</h4>
  <div id="designFields"></div>
  <p><button class="hot" id="designSave">区間に記録</button> <button id="designDelete">記録を削除</button> <span id="designMessage"></span></p>
@@ -1459,10 +1459,10 @@ function fxPanel(lane = 0, relative = false) {
 周期 <input id="modPeriod" size="7" value="1/4"> 深さ <input type="number" id="modDepth" min="0" max="100" value="40">% シード <input type="number" id="modSeed" min="0" max="4294967295" value="0">
 <p>各ステップの値（%） <input id="modSteps" placeholder="空白区切り 0〜100"></p><button id="writeMod">周期変調を反映</button><button id="dropMod">変調解除</button></details>
  <hr><h3>オートメーション</h3><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
- <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> tick　
+ <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> 目盛（四分音符＝960）　
  値 <input type="number" id="autoValue"> <input type="range" id="autoKnob"><label><input id="writeKnob" type="checkbox">再生中にスライダー操作を記録</label>　
  <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option><option>加速</option><option>減速</option><option>指数</option><option>ベジェ</option><option>対数尺度</option></select>
- <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>相対移動 tick <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details>`,
+ <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>移動量（目盛） <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details>`,
   );
   for (let i = 1; i <= 32; i++) $("busOut").add(new Option("バス " + i, i));
   model.tracks.forEach((t) => {
@@ -1656,7 +1656,7 @@ function fxPanel(lane = 0, relative = false) {
   $("autoAnchor").onchange = () =>
     fxPanel(lane, $("autoAnchor").value === "clip");
   $("anchorHelp").textContent = relative
-    ? "先頭からの tick。共有する全配置に反映します。"
+    ? "クリップ先頭からの目盛。共有する全配置に反映します。"
     : "";
   const localTime = (t) => {
     if (!relative) return Math.floor(t);
@@ -1781,7 +1781,7 @@ function fxPanel(lane = 0, relative = false) {
     let btn = document.createElement("button");
     btn.textContent =
       point.tick +
-      " tick　" +
+      " 目盛　" +
       Math.round(point.value * scale) +
       (lane === 4 ? " Hz　" : "%　") +
       $("curve").options[point.curve].text +
@@ -1852,7 +1852,7 @@ function arrangementLane(song) {
     )
     .join("");
   return (
-    '<div style="position:relative;height:23px;background:#bcb7ac"><b style="padding:5px">SECTIONS</b>' +
+    '<div style="position:relative;height:23px;background:#bcb7ac"><b style="padding:5px">セクション</b>' +
     sections +
     "</div>" +
     rows
@@ -2235,7 +2235,7 @@ function transformPanel() {
     transpose: "移調（半音）",
     scale: "長さ %",
     velocity: "強さ %",
-    quantize: "時刻の丸め幅 tick（0 で解除）",
+    quantize: "位置の丸め幅（四分音符＝960目盛、0で解除）",
     blend: "グルーヴ適用率 %",
     swing: "八分スウィング %（50で均等）",
     timing: "発音の揺れ ±ms",

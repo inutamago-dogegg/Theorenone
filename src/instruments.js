@@ -410,7 +410,7 @@ function instrumentPanel(target, current, select) {
       point.param +
       "　" +
       point.tick +
-      " tick　" +
+      " 目盛　" +
       (point.value * 100).toFixed(2) +
       "% ×";
     b.onclick = () => {
@@ -435,7 +435,7 @@ function instrumentPanel(target, current, select) {
       if (!holder.isConnected) return;
       const area = document.createElement("div");
       area.innerHTML =
-        '<p>検索 <input id="searchParam"> <select id="param" style="max-width:230px"></select></p><p>時刻 tick <input id="paramTick" type="number" min="0"> 正規化した値 % <input id="paramValue" type="number" step="0.01" min="0" max="100"><button id="setParam">制御点を反映</button></p>';
+        '<p>検索 <input id="searchParam"> <select id="param" style="max-width:230px"></select></p><p>位置（四分音符＝960目盛） <input id="paramTick" type="number" min="0"> 正規化した値 % <input id="paramValue" type="number" step="0.01" min="0" max="100"><button id="setParam">制御点を反映</button></p>';
       holder.querySelector("div")?.remove();
       holder.prepend(area);
       const menu = $("param");
@@ -927,6 +927,29 @@ function applyComparison(lines, target, factor, amount, place) {
     else patch(lines,item.row,line);
   }
 }
+function applyBarGain(lines, target, start, end, amount) {
+  // A first point also sets the value before it. Preserve the original lead-in.
+  if ([target.clipPoints, target.macroPoints].some(list => list?.some(pt => pt.lane === 0)))
+    throw Error("クリップやマクロで音量を調整中です。エフェクトで音量の変化を確認してください");
+  const points = (target.automation ?? []).filter(pt => pt.lane === 0);
+  if (points.some(pt => pt.curve !== 1))
+    throw Error("音量の曲線があります。エフェクトで音量の変化を編集してください");
+  const original = at => Math.round(100 * ((points.findLast(pt => pt.tick <= at) ?? points[0])?.value ?? 1));
+  const changes = new Map();
+  if (start && (!points.length || points[0].tick >= start)) changes.set(0, original(0));
+  for (const at of [start, ...points.filter(pt => pt.tick > start && pt.tick < end).map(pt => pt.tick)]) {
+    const level = Math.round(original(at) * 10 ** (amount / 20));
+    if (level > 200) throw Error("音量が200%を超えます。上げ幅を小さくしてください");
+    changes.set(at, level);
+  }
+  if (!points.some(pt => pt.tick === end)) changes.set(end, original(end));
+  for (const [at, value] of [...changes].reverse()) {
+    const next = points.find(pt => pt.tick >= at);
+    const line = "level " + at + " " + value + " 1";
+    if (next?.tick === at) patch(lines, next.row, line);
+    else lines.splice(next?.row ?? target.end, 0, "  " + line);
+  }
+}
 function voicePalette(target, current, index) {
   const box = $("voicePalette"),
     selected = $("soundChoice"),
@@ -1029,12 +1052,30 @@ function voicePalette(target, current, index) {
       throw Error("登録内容が不正です");
     lines.splice(target.end, 0, ...body.map((line) => "  " + line));
   }
+  const scope = document.createElement("span");
+  scope.hidden = true;
+  scope.innerHTML = '<label><input type="checkbox" id="barGain">選んだ小節だけ</label> <span hidden id="gainBars"><label>開始小節 <input id="gainFirst" type="number" min="1" style="width:6em"></label> <label>終了小節 <input id="gainLast" type="number" min="1" style="width:6em"></label>（終了を含む・1%刻み、上限200%）</span>';
+  $("testAmount").after(scope);
+  $("gainFirst").value = Math.floor(model.grid.number(p.start));
+  $("gainLast").value = Math.ceil(model.grid.number(p.stop))-1;
+  scope.oninput = describeComparison;
+  function range() {
+    if ($("testFactor").value !== "gain" || !$("barGain").checked) return null;
+    const first = +$("gainFirst").value, last = +$("gainLast").value;
+    if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first ||
+        last > Math.ceil(model.grid.number(model.plan.end))-1 || model.grid.at(last+1)>20000000)
+      throw Error("曲の中で開始小節から終了小節までを指定してください");
+    return [model.grid.at(first), model.grid.at(last+1)];
+  }
   function describeComparison() {
     stopPalette();
     const factor = $("testFactor").value, amount = Number($("testAmount").value);
     const gain = factor === "gain";
+    scope.hidden = !gain;
+    const limited = gain && $("barGain").checked;
+    $("gainBars").hidden = !limited;
     const label = (target.meta?.display_name || target.name) +
-      (!gain && onlyHere ? "「"+p.name+"」" : "全体");
+      (limited ? " "+$("gainFirst").value+"〜"+$("gainLast").value+"小節" : !gain && onlyHere ? "「"+p.name+"」" : "全体");
     $("chooseSound").textContent = factor === "voice" ? "選択音色を適用" :
       label + (gain ? "の音量を" : "の音域を") + Math.abs(amount) +
       (gain ? " dB" : "半音") + (amount < 0 ? "下げる" : "上げる");
@@ -1048,7 +1089,9 @@ function voicePalette(target, current, index) {
     const factor = $("testFactor").value;
     stopPalette();
     if (factor === "pitch" && model.plan.freezes[index]) throw Error("フリーズを解除してください");
-    if (edit(lines => factor === "voice" ? apply(lines,pick()) :
+    const bars = range();
+    if (edit(lines => bars ? applyBarGain(lines,target,...bars,Number($("testAmount").value)) :
+      factor === "voice" ? apply(lines,pick()) :
       applyComparison(lines,target,factor,Number($("testAmount").value),onlyHere ? p : null))) soundPanel();
   });
   action("stopSound", stopPalette);
@@ -1068,8 +1111,10 @@ function voicePalette(target, current, index) {
         (!$("testAmount").value || !$("testAmount").checkValidity())
       )
         throw Error("比較値を確認してください");
+      const bars = range();
+      if (bars && factor === "gain") applyBarGain(lines,target,...bars,amount);
       const plan = parse(lines.join("\n")).plan;
-      const { start, stop: end } = p;
+      const [start,end] = bars ?? [p.start,p.stop];
       if (
         !plan.notes.some(
           (n) => n.track === index && n.start < end && n.start + n.len > start,
@@ -1103,7 +1148,7 @@ function voicePalette(target, current, index) {
       node = ctx.createBufferSource();
       node.buffer = audio;
       const level = ctx.createGain();
-      level.gain.value = factor === "gain" ? 10 ** (amount / 20) : 1;
+      level.gain.value = factor === "gain" && !bars ? 10 ** (amount / 20) : 1;
       node.connect(level).connect(outputNode());
       node.start();
       notice((id === "soundCandidate" ? "変更案" : "変更前") + "を試聴中");
