@@ -11,9 +11,14 @@ const repeatSelection = (() => {
   let range, drag;
   const bars = () => range ?? [Math.floor(model.grid.number(p.start)), Math.ceil(model.grid.number(p.stop))];
   const x = bar => trackWidth + model.grid.at(bar) / model.bar * barWidth;
+  button.style.cssText = "position:absolute;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
   function position() {
-    if (!range) return;
     const offset = $("timeline").scrollLeft;
+    if (!range) {
+      button.style.left = offset + 8 + "px";
+      button.style.maxWidth = trackWidth - 20 + "px";
+      return;
+    }
     action.style.left = Math.max(offset, Math.min(x(range[1]), offset + $("timeline").clientWidth - action.offsetWidth)) + "px";
   }
   function draw() {
@@ -24,6 +29,9 @@ const repeatSelection = (() => {
     if (!range) {
       band.remove();
       action.remove();
+      // The empty corner beside the bar numbers, next to the tracks it repeats.
+      arr.querySelector(".ruler").append(button);
+      position();
       return;
     }
     band.style.left = x(first) + "px";
