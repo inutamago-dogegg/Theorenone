@@ -13,7 +13,7 @@ function rangeEditor() {
     }
     const count = last-first;
     const fragment = takeBars(parts,first,last);
-    const saved = {base,project,fragment,count};
+    const saved = {base,project,fragment,count,source,first,last};
     if (op==="copy") {
       clipboard = saved;
       return {source,first,last};
@@ -27,9 +27,12 @@ function rangeEditor() {
     } else if (op==="paste") {
       if (!clipboard) stop("先に小節をコピーしてください");
       if (project!==clipboard.project) stop("別の曲ではパートが違うため貼れません。この曲で小節をコピーしてください");
-      if (base!==clipboard.base) stop("コピー後に曲の内容が変わりました。もう一度小節をコピーしてください");
       size = clipboard.count;
-      next = insertBars(next,at,clipboard.fragment);
+      // Preserve shared origins for exact joins. After another edit, read
+      // the clipboard from the score as it sounded at copy/cut time.
+      const copied = base===clipboard.base ? clipboard.fragment :
+        takeBars([{from:1,size:Infinity,snapshot:clipboard.source}],clipboard.first,clipboard.last);
+      next = insertBars(next,at,copied);
     } else if (op==="space") {
       if (count>10000) stop("空ける小節数を減らしてください");
       at = first;
@@ -42,7 +45,7 @@ function rangeEditor() {
     const merged = [];
     for (const part of next) {
       const prev = merged.at(-1);
-      if (prev && !prev.empty && !part.empty && prev.from+prev.size===part.from)
+      if (prev && prev.snapshot===part.snapshot && !prev.empty && !part.empty && prev.from+prev.size===part.from)
         prev.size+=part.size;
       else merged.push({...part});
     }
@@ -56,12 +59,29 @@ function rangeEditor() {
   return edit;
 }
 
+function rangeSources(song,parts,stop) {
+  const parsed = new Map();
+  return parts.map(part=>{
+    if (!part.snapshot) return {...part,owner:song};
+    if (!parsed.has(part.snapshot)) {
+      const copy = parse(part.snapshot);
+      const missing = copy.tracks.filter(t=>!song.tracks.some(q=>q.name===t.name));
+      if (missing.length) stop("貼り付け先に「"+missing.map(t=>t.meta?.display_name || t.name).join("」「")+
+        "」がありません。パートの名前を戻すか、同じ名前のパートを追加してください");
+      parsed.set(part.snapshot,copy);
+    }
+    return {...part,owner:parsed.get(part.snapshot)};
+  });
+}
+
 function rangeLayout(song,parts,slices,gapEnd,stop) {
-  const {lines,grid,bar,plan,arrangement} = song;
-  const time = timeline(plan);
-  function eachBar(start,end,write) {
+  const {lines,bar,arrangement} = song;
+  const sources = [...new Set([song,...parts.map(p=>p.owner)])];
+  const mixed = sources.length>1;
+  const inputs = sources.map(owner=>({owner,own:slices.filter(s=>s[3]===owner)}));
+  function eachBar(owner,start,end,write) {
     for (const part of parts) {
-      if (part.empty) continue;
+      if (part.empty || part.owner!==owner) continue;
       const a = Math.max(start,part.from), b = Math.min(end,part.from+part.size);
       if (a<b) write(a+part.at-part.from,b-a);
     }
@@ -69,46 +89,57 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
   let destinationGrid, outputBar;
   function score(width) {
     outputBar = width;
-    const events = song.controllerRows;
-    if (events.length) {
-      const output = [];
-      const groups = new Map();
-      for (const {row,event} of events) {
-        lines[row]="";
-        const key = event.slice(1,4).join("/");
-        if (!groups.has(key)) groups.set(key,[]);
-        groups.get(key).push({tick:event[0],value:event[4]});
+    const events = new Map();
+    for (const owner of sources) {
+      if (owner.plan.original && owner.plan.controls==null)
+        stop("録った演奏のペダルや音色の変化が元のファイルにしかありません");
+      for (const {row,event} of owner.controllerRows) {
+        owner.lines[row]="";
+        collect(events,event.slice(1,4).join("/"),owner,{tick:event[0],value:event[4]});
       }
-      for (const [key,list] of groups) {
-        const [ch,kind,param] = key.split("/").map(Number);
-        const initial = controllerDefault(kind,param);
-        steps(list,initial,p=>output.push([p.tick,ch+1,kind,param,p.value]));
-      }
-      lines[events[0].row] = output.sort((a,b)=>a[0]-b[0]).map(e=>"midi_event "+e.join(" ")).join("\n");
     }
-    for (const g of song.progressions) {
-      const groups = chordBars(g);
+    if (events.size) {
+      const output = [];
+      for (const [key,lists] of events) {
+        const [ch,kind,param] = key.split("/").map(Number);
+        steps(lists,controllerDefault(kind,param),p=>output.push([p.tick,ch+1,kind,param,p.value]));
+      }
+      lines[song.controllerRows[0]?.row ?? lines.length] =
+        output.sort((a,b)=>a[0]-b[0]).map(e=>"midi_event "+e.join(" ")).join("\n");
+    }
+    for (const name of new Set(sources.flatMap(s=>s.progressions.map(g=>g.name)))) {
       const result = [];
-      for (const [lo,hi,shift] of slices) {
-        if (outputBar!==bar || lo%bar || shift%bar || hi!==Infinity && hi%bar)
+      for (const [lo,hi,shift,owner] of slices) {
+        const g = owner.progressions.find(q=>q.name===name);
+        if (!g) continue;
+        const groups = chordBars(g), width = owner.bar;
+        if (outputBar!==width || lo%width || shift%width || hi!==Infinity && hi%width)
           stop("コードの小節と拍子が合いません。コードの小節に合わせて選んでください");
-        for (let i=lo/bar;i<Math.min(groups.length,hi/bar);i++) {
-          while (result.length<i+shift/bar) result.push("N.C.");
+        for (let i=lo/width;i<Math.min(groups.length,hi/width);i++) {
+          while (result.length<i+shift/width) result.push("N.C.");
           result.push(groups[i]);
         }
       }
+      const g = song.progressions.find(q=>q.name===name) ?? {name,row:lines.length,end:lines.length};
       writeChords(lines,g,result.length?result:["N.C."]);
     }
   }
-  function steps(list,initial,write) {
-    list.sort((a,b)=>a.tick-b.tick);
+  function collect(groups,key,owner,p) {
+    if (!groups.has(key)) groups.set(key,new Map());
+    const lists = groups.get(key);
+    if (!lists.has(owner)) lists.set(owner,[]);
+    lists.get(owner).push(p);
+  }
+  function steps(lists,initial,write) {
+    for (const list of lists.values()) list.sort((a,b)=>a.tick-b.tick);
     let value = initial;
-    for (const [lo,hi,shift] of slices) {
+    for (const [lo,hi,shift,owner] of slices) {
+      const list = lists.get(owner) ?? [];
       const before = list.findLast(p=>p.tick<=lo);
       const start = before?.value ?? initial;
       if (before?.tick!==lo && start!==value) {
         if (start===undefined) stop("音源のつまみの初期値が分かりません。曲の頭に点を置いてください");
-        write({...list[0],tick:lo+shift,value:start,edge:true});
+        write({...lists.values().next().value[0],tick:lo+shift,value:start,edge:true});
         value = start;
       }
       for (const p of list) if (lo<=p.tick && p.tick<hi) {
@@ -117,13 +148,44 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       }
     }
   }
-  function parameters(list,t,extra,mark) {
-    for (const p of list) {
-      p.edge = isMoveEdge(lines[p.row],p);
-      lines[p.row]="";
+  let tracks, lanesUsed, changes;
+  function controls(track,output,fades,slices) {
+    for (const point of output) changes.points.push(point);
+    for (const tag of fades.values()) changes.edges.push({tag,slices});
+    return track===tracks.at(-1).t ? changes : null;
+  }
+  function trackInputs(target) {
+    placed = false;
+    end = 0;
+    tracks = inputs.map(({owner,own})=>({owner,own,t:owner.tracks.find(t=>t.name===target.name)}))
+      .filter(item=>item.t);
+    changes = {points:[],edges:[]};
+    lanesUsed = new Set();
+    if (mixed) for (const {owner,t} of tracks)
+      for (const p of t.combined ?? t.automation ?? [])
+        if (!fadeTag.test(owner.lines[p.row])) lanesUsed.add(p.lane);
+    return tracks;
+  }
+  function completeLanes(t,groups) {
+    const defaults = [1,(t.fx?.send??0)/100,(t.fx?.delay??0)/100,(t.fx?.drive??0)/100,t.fx?.lowpass??22000];
+    for (const lane of lanesUsed) if (!groups.has(lane)) {
+      const value = t.macroPoints?.find(p=>p.lane===lane)?.value ?? defaults[lane];
+      groups.set(lane,[{lane,tick:0,value,curve:1,edge:true}]);
     }
-    const initial = t.vst?.defaults?.find(q=>q.id===list[0].id && q.param===list[0].param)?.value;
-    steps(list,initial,p=>extra.push(pointText(p)+mark(p)));
+  }
+  function parameters(extra,mark) {
+    const target = tracks[0].t;
+    const params = new Map();
+    for (const {owner,t} of tracks) for (const p of t.parameters ?? []) {
+      p.edge = isMoveEdge(owner.lines[p.row],p);
+      owner.lines[p.row]="";
+      collect(params,JSON.stringify([p.id,p.param]),owner,p);
+    }
+    for (const [key,lists] of params) {
+      const [id,param] = JSON.parse(key);
+      const initial = target.vst?.defaults?.find(q=>q.id===id && q.param===param)?.value;
+      steps(lists,initial,p=>extra.push(pointText(p)+mark(p)));
+    }
   }
   function sections(nextGrid,fresh) {
     destinationGrid = nextGrid;
@@ -134,10 +196,10 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       names.add(name);
       return name;
     }
-    if (sections.length) {
-      for (const s of sections) {
-        lines[s.row]="";
-        eachBar(s.at+1,s.at+1+s.bars,(at,size)=>output.push({at,size,name:s.name}));
+    if (sources.some(s=>s.arrangement.sections.length)) {
+      for (const owner of sources) for (const s of owner.arrangement.sections) {
+        if (owner===song) lines[s.row]="";
+        eachBar(owner,s.at+1,s.at+1+s.bars,(at,size)=>output.push({at,size,name:s.name}));
       }
       output.sort((a,b)=>a.at-b.at);
       const rows = [];
@@ -153,16 +215,18 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       }
       if (!rows.length || cursor<nextGrid.number(gapEnd))
         add(fresh("space"),Math.max(1,nextGrid.number(gapEnd)-cursor));
-      lines[sections[0].row]=rows.join("\n  ");
-      for (const m of markers) {
-        const bar = grid.number(m.tick), rows = [];
-        eachBar(bar,bar+1,pos=>{
+      for (const m of markers) lines[m.row]="";
+      names.clear();
+      for (const owner of sources) for (const m of owner.arrangement.markers) {
+        const bar = owner.grid.number(m.tick);
+        eachBar(owner,bar,bar+1,pos=>{
           const s = output.findLast(q=>q.at<=pos);
           if (s && pos<=cursor) rows.push("marker "+unique(m.name)+" at "+s.name+
             (pos===s.at?"":" + "+(pos-s.at)+"bars"));
         });
-        lines[m.row]=rows.join("\n  ");
       }
+      if (sections.length) lines[sections[0].row]=rows.join("\n  ");
+      else lines.push("arrangement {\n  "+rows.join("\n  ")+"\n}");
     }
     return (p,a,shift)=>{
       const tick = a+shift, number = nextGrid.number(tick);
@@ -173,7 +237,7 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       return s.name+" "+(offset<0?"-":"+")+" "+Math.abs(offset)+"/3840";
     };
   }
-  function audio(r,extra) {
+  function audio(r,extra,lines,time,slices) {
     const frame = tick=>tick===Infinity ? r.length : Math.min(r.length,Math.max(0,
       Math.round((time.seconds(tick)-time.seconds(r.start))*44100*100/r.stretch)));
     const row = lines[r.row];
@@ -193,13 +257,18 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
     }
   }
   let placed, end;
-  function track(t,extra,fresh) {
-    placed = false;
-    end = 0;
-    for (const r of t.regions ?? []) audio(r,extra);
+  let owner, own;
+  function track(source,t,slices,extra,fresh) {
+    owner = source;
+    own = slices;
+    const {lines,bar} = owner;
+    if (t.regions) {
+      const time = timeline(owner.plan);
+      for (const r of t.regions) audio(r,extra,lines,time,slices);
+    }
     for (const d of t.designs ?? []) {
       lines[d.row]="";
-      eachBar(d.from,d.to+1,(a,n)=>extra.push("design "+JSON.stringify([a,a+n-1,...d.values])));
+      eachBar(owner,d.from,d.to+1,(a,n)=>extra.push("design "+JSON.stringify([a,a+n-1,...d.values])));
     }
     if (t.manual) for (let i=t.row+1;i<t.end;i++) {
       const m=lines[i].match(/^\s*override bar (\d+) \{/);
@@ -211,9 +280,9 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
         block.push(lines[i]);
         lines[i]="";
       } while (!/^\s*}/.test(block.at(-1)));
-      eachBar(+m[1],+m[1]+1,at=>extra.push(block.join("\n").trim().replace(/bar \d+/,"bar "+at)));
+      eachBar(owner,+m[1],+m[1]+1,at=>extra.push(block.join("\n").trim().replace(/bar \d+/,"bar "+at)));
     }
-    const pattern = song.patterns.find(p=>p.name===t.apply);
+    const pattern = owner.patterns.find(p=>p.name===t.apply);
     if (pattern?.steps) {
       // A new empty placement must not trigger the pattern.
       let retained = false, splitCycle = false;
@@ -223,17 +292,17 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
         if ((Math.max(p.start,lo)-p.start)%bar || (Math.min(p.stop,hi)-p.start)%bar)
           splitCycle = true;
       }
-      if (!retained || splitCycle || gapEnd || outputBar!==bar)
-        placed = writeDrums(song,t,pattern,slices,outputBar,extra,fresh);
+      if (mixed || !retained || splitCycle || gapEnd || outputBar!==bar)
+        placed = writeDrums(owner,t,pattern,slices,outputBar,extra,fresh) || placed;
     }
   }
   function place(p,piece,extra,notes) {
-    const original = lines[p.row];
-    if (!p.implicit) patch(lines,p.row,"");
-    for (const [lo,hi,shift] of slices) {
+    const original = owner.lines[p.row];
+    if (owner===song && !p.implicit) patch(lines,p.row,"");
+    for (const [lo,hi,shift] of own) {
       const a = Math.max(lo,p.start), b = Math.min(hi,p.stop);
       if (a>=b) continue;
-      const whole = outputBar===bar && a===p.start && b===p.stop && !p.section && !p.implicit &&
+      const whole = owner===song && outputBar===bar && a===p.start && b===p.stop && !p.section && !p.implicit &&
         !notes.some(n=>n.start+n.len>hi) && !original.includes("{");
       if (whole) {
         const moved = Math.floor(destinationGrid.number(a+shift))-Math.floor(p.bar);
@@ -253,5 +322,5 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
     const length = destinationGrid.at(at+1)-destinationGrid.at(at);
     extra.push("clip "+name+" {","  bars "+Math.ceil(length/outputBar),"  span "+length,"}","at bar "+at+" use "+name);
   }
-  return {score,parameters,track,place,note,finish,sections};
+  return {mixed,inputs:trackInputs,controls,completeLanes,score,parameters,track,place,note,finish,sections};
 }
