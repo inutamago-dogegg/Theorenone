@@ -31,12 +31,14 @@ function barSlices({grid,plan},parts) {
     part.at = at;
     if (empty) {
       const previousEnd = slices.at(-1)?.[1] ?? 0;
-      const [,n,d] = plan.meters.findLast(m=>m[0]<previousEnd) ?? [0,plan.beats,plan.denominator];
+      const previous = slices.at(-1)?.[3]?.plan ?? plan;
+      const [,n,d] = previous.meters.findLast(m=>m[0]<previousEnd) ?? [0,previous.beats,previous.denominator];
       dest += size*n*3840/d;
       gapEnd = dest;
     } else {
-      const lo = grid.at(from), hi = grid.at(from+size);
-      slices.push([lo,hi,dest-lo]);
+      const sourceGrid = part.owner?.grid ?? grid;
+      const lo = sourceGrid.at(from), hi = sourceGrid.at(from+size);
+      slices.push([lo,hi,dest-lo,part.owner]);
       dest += hi-lo;
     }
     at += size;
@@ -57,6 +59,7 @@ function writeBars(source, first, last, parts, repeat = false) {
   }
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || count <= 0)
     stop("もう一度小節を選んでください");
+  if (!repeat) parts = rangeSources(song,parts,stop);
   const {slices,gapEnd} = barSlices(song,parts);
   const edit = repeat ? null : rangeLayout(song,parts,slices,gapEnd,stop);
   if (plan.original && plan.controls == null)
@@ -74,12 +77,18 @@ function writeBars(source, first, last, parts, repeat = false) {
   const inside = at => begin <= at && at < end;
   const position = edit ? edit.sections(nextGrid,fresh) : repeatSections(song, first, last, nextGrid, fresh);
   const time = repeatTempo(song,slices);
-  for (const t of song.tracks) {
-    if (t.vst && t.vst.freeze !== "-") stop("音声に固定したトラックの固定を解除してください");
+  for (const target of song.tracks) {
     const extra = [];
-    if (edit) edit.track(t,extra,fresh);
+    const tracks = edit ? edit.inputs(target) : [{owner:song,t:target,own:slices}];
+    for (const track of tracks) writeTrack(track,extra);
+    edit?.finish(extra,fresh);
+    if (extra.length) lines[target.end] = "  " + extra.join("\n  ") + "\n" + lines[target.end];
+  }
+  function writeTrack({owner,t,own},extra) {
+    if (t.vst && t.vst.freeze !== "-") stop("音声に固定したトラックの固定を解除してください");
+    if (edit) edit.track(owner,t,own,extra,fresh);
     else repeatBacking(song, t, begin, end, extra, fresh, stop, slices);
-    repeatControls(song, t, begin, end, extra, stop, slices, edit);
+    repeatControls(owner, t, begin, end, extra, stop, own, edit);
     if (!edit) for (const d of t.designs ?? []) {
       const memo = (a, b) => "design " + JSON.stringify([a, b, ...d.values]);
       if (d.from >= last)
@@ -99,7 +108,7 @@ function writeBars(source, first, last, parts, repeat = false) {
     }
     const writeNote = edit ? edit.note : repeatNoteWriter(t, end, width, time);
     for (const p of t.places) {
-      const notes = [...placedNotes(p, bar, () => {})];
+      const notes = [...placedNotes(p, owner.bar, () => {})];
       if (edit) {
         edit.place(p,piece,extra,notes);
         continue;
@@ -137,8 +146,6 @@ function writeBars(source, first, last, parts, repeat = false) {
       } else if (p.implicit) extra.push("at bar 1 use " + p.name);
       extra.push(piece(Math.max(begin, p.start), Math.min(end, p.stop), width));
     }
-    edit?.finish(extra,fresh);
-    if (extra.length) lines[t.end] = "  " + extra.join("\n  ") + "\n" + lines[t.end];
   }
   const result = lines.join("\n");
   if (repeat && result === source) stop("繰り返したいクリップのある小節を選んでください");

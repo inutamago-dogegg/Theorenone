@@ -2228,7 +2228,8 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
-  if (repeatSelection.key(e) || (!clipEdit.rangeKey(e) && (clipEdit.key(e) || editKey(e)))) {
+  if (repeatSelection.key(e) ||
+      ((!clipEdit.rangeKey(e) || selectedNotes().length) && (clipEdit.key(e) || editKey(e)))) {
     e.preventDefault();
     return;
   }

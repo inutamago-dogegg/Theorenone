@@ -90,7 +90,7 @@ const repeatSelection = (() => {
   function key(e) {
     if (actions.key(e)) return true;
     if (e.code !== "KeyD" || !e.ctrlKey || e.shiftKey || e.metaKey || e.altKey ||
-        (!range && selectedNotes().length)) return false;
+        selectedNotes().length) return false;
     if (!e.repeat) run();
     return true;
   }
