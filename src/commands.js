@@ -63,7 +63,7 @@ function commandPalette() {
     q = $("commandSearch"),
     list = $("commandList");
   const actions = [...document.querySelectorAll("button[id]")]
-    .filter((b) => !b.closest("dialog:not(.docked)") && b.onclick)
+    .filter((b) => !b.closest("dialog:not(.docked)") && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
     .map((b) => ({
       id: b.id,
       title: actionNames[b.id] || b.title || b.textContent,
@@ -72,7 +72,7 @@ function commandPalette() {
     }));
   for (const [key, title] of Object.entries(focusActions))
     actions.push({ id: "focus." + key, title, run: () => focusControl(key) });
-  for (const name of boardCommands)
+  for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
       title: "パネル " + name,

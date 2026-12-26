@@ -1210,7 +1210,7 @@ function designPanel() {
   }
   click("designSave", () => save(false));
   click("designDelete", () => save(true));
-  click("designSteps", stepPanel);
+  if(hasSteps()) click("designSteps", stepPanel);
   show();
 }
 
@@ -1227,7 +1227,7 @@ function harmonyPanel() {
  <h4>選択パートの設計　/　演奏は変わりません</h4>
  <div id="designFields"></div>
  <p><button class="hot" id="designSave">区間に記録</button> <button id="designDelete">記録を削除</button> <span id="designMessage"></span></p>
- <button id="designSteps">ドラムのステップ入力</button> <small>トラックのパターンを編集</small>
+ ${hasSteps() ? '<button id="designSteps">ドラムのステップ入力</button> <small>トラックのパターンを編集</small>' : ''}
  </section>
  <details><summary>コード進行・ボイシング</summary>
  <div class="chordFields"><label>曲の調<select id="tonic"></select></label><label>共有進行<select id="groups"><option value="">新規</option></select></label><label>進行名<input id="gName"></label><label>ボイシング<select id="voicing"></select></label></div>

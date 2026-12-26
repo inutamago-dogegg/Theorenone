@@ -114,13 +114,15 @@ const replace = (row, s) =>
 click("undo", () => {
   if (past.length && !showA) {
     future.push(src);
-    update(past.pop(), false);
+    const keep = lastDrumEdit?.after===src && lastDrumEdit.before===past.at(-1);
+    update(past.pop(), false, keep);
   }
 });
 click("redo", () => {
   if (future.length && !showA) {
     past.push(src);
-    update(future.pop(), false);
+    const keep = lastDrumEdit?.before===src && lastDrumEdit.after===future.at(-1);
+    update(future.pop(), false, keep);
   }
 });
 click("compare", () => {
@@ -188,6 +190,14 @@ click("cancel", () => finish(false));
 click("recovery", recoveryPanel);
 
 click("steps", stepPanel);
+click("extendDrums",extendDrums);
+$("drumTools").onclick=e=>{
+  const vel=Number(e.target.dataset.vel);
+  if(!vel) return;
+  const notes=selectedNotes();
+  if(!notes.length) return msg("Shiftを押しながら打音を選んでください");
+  drumEdit(notes,notes.map(n=>({...n,vel})));
+};
 click("structure", structurePanel);
 
 function setSong(text, name, mixAudio = null, file = null, key = file?.id || crypto.randomUUID()) {
@@ -1146,7 +1156,7 @@ function quickIntent() {
 }
 
 let comparisonCache;
-function compareNotes(unit) {
+function comparisonPlace() {
   if (original === null) {
     comparisonCache = null;
     return;
@@ -1157,6 +1167,10 @@ function compareNotes(unit) {
   const other = comparisonCache.song;
   const track = other.tracks.find(t => t.name === tr.name);
   const otherPlace = track?.places.find(q => q.name === p.name && q.bar === p.bar);
+  return otherPlace;
+}
+function compareNotes(unit,otherPlace) {
+  if(original===null) return;
   const clip = otherPlace?.clip;
   const delta = (otherPlace?.transpose ?? 0) - (p.transpose ?? 0);
   const velocityChanged = (otherPlace?.velocity ?? 100) !== (p.velocity ?? 100);
@@ -1169,7 +1183,7 @@ function compareNotes(unit) {
     remaining.get(id).push(relative);
   }
   const layer = $("noteLayer");
-  c.notes.forEach((n,i) => {
+  gridNotes.forEach((n,i) => {
     if (remaining.get(key(n))?.pop()) return;
     const item = layer.children[i];
     item.classList.add("difference");
@@ -1181,8 +1195,8 @@ function compareNotes(unit) {
     const ghost = document.createElement("div");
     ghost.className = "priorNote";
     ghost.style.left = 54 + n.start*unit + "px";
-    ghost.style.top = 25 + (127-n.pitch) * rowHeight + "px";
-    ghost.style.width = Math.max(4,n.len*unit) + "px";
+    ghost.style.top = 25 + pitchRow(n.pitch) * rowHeight + "px";
+    ghost.style.width = (drumRows?step()*unit:Math.max(4,n.len*unit)) + "px";
     ghost.textContent = (showA ? "+ " : "− ") + label(n.pitch);
     ghosts.append(ghost);
   }
@@ -1198,6 +1212,12 @@ function draw(selectionOnly = false, geometryOnly = false) {
   p = tr.places[pi];
   if (p.section) onlyHere = false;
   c = onlyHere && !p.overrides ? localNotes(p, () => {}) : p.clip;
+  gridClip=c;
+  if(stepPattern()) {
+    try { gridClip=stepScore().tracks[ti].places[pi].clip; }
+    catch(err) { msg(err.message); }
+  }
+  gridNotes=gridClip.notes;
   $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
@@ -1451,7 +1471,7 @@ function changeVoice(lines, voice) {
   else patch(lines, tr.instrument, text);
 }
 function inspect() {
-  let n = c.notes.find((x) => (x.key ?? x.row) === selected);
+  let n = gridNotes.find((x) => noteKey(x) === selected);
   const inspector = $("inspect");
   const previous = inspector.dataset.target;
   const pendingVoice = previous && JSON.parse(previous)[0] === ti &&
@@ -1691,21 +1711,22 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     edit((l) => l.splice(tr.row, tr.end - tr.row + 1)),
   );
   if (n) {
+    const revise=next=>drumTrack(tr) ? drumEdit([n],next?[next]:[]) : next ? reviseNote(n,next) : removeNote(n);
     $("noteCents").onchange = (e) => {
       if (e.target.value && e.target.checkValidity())
-        reviseNote(n, { ...n, cents: +e.target.value });
+        revise({ ...n, cents: +e.target.value });
       else msg("セント値を確認してください");
     };
     $("noteOffset").onchange = (e) => {
       if (!e.target.value || !e.target.checkValidity())
         return msg("ずれは±2000ms以内の整数です");
-      reviseNote(n, { ...n, offsetMs: +e.target.value });
+      revise({ ...n, offsetMs: +e.target.value });
     };
-    $("vel").onchange = (e) => reviseNote(n, { ...n, vel: e.target.value });
+    $("vel").onchange = (e) => revise({ ...n, vel: +e.target.value });
     click("del", () =>
       noteGroup.size > 1
         ? batchNotes(selectedNotes(), () => null)
-        : removeNote(n),
+        : revise(null),
     );
   }
 }
@@ -1930,7 +1951,7 @@ function rememberLength(len) {
 }
 let cancelNoteDrag, cancelClipDrag;
 const drumTrack = t => voices[t.voice] === "Drums" ||
-  model.patterns.some(x => x.name === t.apply && x.steps);
+  model.patterns.some(x => x.name === t.apply && x.steps) || !!t.drumGrid;
 let showParts = localStorage.otherParts !== "off", openedPart, partRows;
 click("otherParts", () => {
   showParts = !showParts;
@@ -1944,8 +1965,8 @@ function syncParts() {
   $("otherParts").classList.toggle("on", showParts);
   $("otherParts").setAttribute("aria-pressed", String(showParts));
   partRows = new Map();
-  if (showParts && !drumTrack(tr)) {
-    const include = model.tracks.map((t,i) => i !== ti && !drumTrack(t));
+  if (showParts) {
+    const include = model.tracks.map((t,i) => i !== ti && drumTrack(t) === !!drumRows);
     const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
     let first = Infinity, center;
     for (const n of model.plan.notes) {
@@ -1965,7 +1986,7 @@ function syncParts() {
       for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
     }
     if (opening && !c.notes.length && center != null)
-      roll.scrollTop = 25 + (127.5-center) * rowHeight - roll.clientHeight/2;
+      roll.scrollTop = 25 + (pitchRow(center)+.5) * rowHeight - roll.clientHeight/2;
   }
   paintParts();
 }
@@ -1978,7 +1999,7 @@ function paintParts() {
   const top = roll.scrollTop, bottom = top + roll.clientHeight - 25;
   let count = 0;
   for (let i = Math.floor(top / rowHeight); i * rowHeight < bottom; i++) {
-    const row = partRows.get(127-i);
+    const row = partRows.get(rowPitch(i));
     if (!row) continue;
     let lo = 0, hi = row.length;
     while (lo < hi) {
@@ -2009,7 +2030,7 @@ function piano(ruler) {
     unit = zoom / 960;
   g.style.width =
     54 +
-    Math.max(c.bars * model.bar, ...c.notes.map((n) => n.start + n.len)) *
+    gridNotes.reduce((end,n)=>Math.max(end,n.start+n.len),gridClip.bars*model.bar) *
       unit +
     "px";
   for (let [k, v] of Object.entries({
@@ -2020,45 +2041,57 @@ function piano(ruler) {
   }))
     g.style.setProperty("--" + k, k === "color" ? v : v + "px");
   g.classList.toggle("roleColor", ti < 2 && !tr.meta?.color);
-  const isDrums = drumTrack(tr);
+  const isDrums = drumTrack(tr), otherPlace=comparisonPlace();
+  drumRows=isDrums ? [...new Set(drumPads.map(([,pitch])=>pitch).concat(
+    model.tracks.filter(drumTrack).flatMap(t=>(t.performance??[]).map(n=>n.pitch)),gridNotes.map(n=>n.pitch),
+    otherPlace?.clip.notes.map(n=>n.pitch+(otherPlace.transpose??0)-(p.transpose??0))??[]
+  ))].sort((a,b)=>b-a) : null;
+  g.classList.toggle("drums",isDrums);
+  $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);
+  $("steps").hidden=!hasSteps();
+  $("drumTools").hidden=!isDrums;
+  const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
+    (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
+  $("extendDrums").textContent="1小節目の刻みを最後まで"+(shared?"（共有先も）":"");
+  $("extendDrums").disabled=showA || !gridNotes.some(n=>n.start<model.bar) || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);
-  let signature = [rowHeight,c.bars, model.bar, unit, p.bar, isDrums].join("/");
+  let signature = [rowHeight,gridClip.bars, model.bar, unit, p.bar, drumRows, !!externalKit()].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
     g.innerHTML =
-      ruler(c.bars, 54, model.bar * unit, p.bar) +
+      ruler(gridClip.bars, 54, model.bar * unit, p.bar) +
       Array.from(
-        { length: 128 },
+        { length: drumRows?.length??128 },
         (_, i) =>
           '<div class="pitch ' +
-          (label(127 - i).includes("#") ? "black" : "") +
+          (!isDrums && label(127 - i).includes("#") ? "black" : "") +
           '"><div class="key">' +
-          (rowHeight<14 && (127-i)%12 ? "" : (isDrums && Object.keys(drumKeys).find(k => drumKeys[k] === 127-i)) || label(127 - i)) +
+          (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i)%12 ? "" : label(127-i)) +
           "</div></div>",
       ).join("") +
       '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
   }
-  $("noteLayer").innerHTML = c.notes
+  $("noteLayer").innerHTML = gridNotes
     .map(
-      (n) =>
+      (n,i) =>
         '<div class="note ' +
+        (isDrums ? (n.vel>=102?"loud ":n.vel<69?"soft ":"normal ") : "") +
         (noteKey(n) === selected || noteGroup.has(noteKey(n)) ? "sel" : "") +
         '" data-row="' +
-        (n.key ?? n.row) +
+        (n.key ?? n.row) + (isDrums ? '" data-hit="'+i : "") +
         '" style="left:' +
         (54 + n.start * unit) +
         "px;top:" +
-        (25 + (127 - n.pitch) * rowHeight) +
+        (25 + pitchRow(n.pitch) * rowHeight) +
         "px;width:" +
-        Math.max(4, n.len * unit) +
+        (isDrums ? step()*unit : Math.max(4, n.len * unit)) +
         'px">' +
-        label(n.pitch) +
-        "<i></i></div>",
+        (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : label(n.pitch)+"<i></i>") + "</div>",
     )
     .join("");
-  g.classList.toggle("emptyClip", !c.notes.length);
-  compareNotes(unit);
+  g.classList.toggle("emptyClip", !gridNotes.length);
+  compareNotes(unit,otherPlace);
   $("listening").sync?.();
   syncParts();
   g.oncontextmenu = (e) => e.preventDefault();
@@ -2066,7 +2099,7 @@ function piano(ruler) {
     let r = g.getBoundingClientRect(),
       x = e.clientX - r.left - 54,
       y = e.clientY - r.top - 25;
-    let pitch = clamp(127 - Math.floor(y / rowHeight), 0, 127),
+    let pitch = rowPitch(Math.floor(y / rowHeight)),
       s = step(),
       max = c.bars * model.bar;
     if (e.target.closest(".ruler"))
@@ -2075,9 +2108,19 @@ function piano(ruler) {
           Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
       );
     if (e.target.closest(".key")) return preview(pitch,96,null,0,chosenVoice());
-    if (y<0 || y>=128*rowHeight) return;
+    if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");
+    if(isDrums && x>=0) {
+      const hit=el && gridNotes[+el.dataset.hit];
+      if(hit && (e.shiftKey || e.ctrlKey || e.button===2)) {
+        noteGroup.clear();
+        selected=noteKey(hit);
+        draw();
+        return;
+      }
+      return drumStroke(e,pitch,unit,hit);
+    }
     // Give thin notes a larger grab area without covering neighbouring notes.
     if(!el && rowHeight<6 && x>=0 && e.button===0) {
       for(let dy=1;dy<=Math.floor((7-rowHeight)/2) && !el;dy++)
