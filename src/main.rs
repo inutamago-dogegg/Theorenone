@@ -763,6 +763,8 @@ fn html() -> &'static [u8] {
         embed!("volume-move", "volume-move.js");
         embed!("volume-line", "volume-line.js");
         embed!("show-notes", "show-notes.js");
+        embed!("clip-edit", "clip-edit.js");
+        embed!("clip-menu", "clip-menu.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text
