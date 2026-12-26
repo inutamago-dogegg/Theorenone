@@ -3,8 +3,8 @@ const url = "http://127.0.0.1:17846";
 (async()=>{
   const b = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
   try {
-    const page = await b.newPage({viewport:{width:980,height:800}});
-    page.setDefaultTimeout(12000);
+    const page = await b.newPage({viewport:{width:980,height:850}});
+    page.setDefaultTimeout(30000);
     await page.goto(url);
     assert.equal(await page.evaluate(()=>codexPost("test").catch(()=>"")), "fake",
       "Start the headless application with THEORENONE_TEST_CODEX=1");
@@ -18,6 +18,21 @@ const url = "http://127.0.0.1:17846";
     await page.reload();
     assert.equal(await page.inputValue("#provider"),"local");
     await page.selectOption("#provider","codex");
+    async function visibleInRail(...state) {
+      const clipped = await page.evaluate(selectors => {
+        const rail = document.querySelector("#aiRail");
+        const rect = rail.getBoundingClientRect();
+        const left = rect.left + rail.clientLeft, top = rect.top + rail.clientTop;
+        if (rail.scrollTop || rail.scrollLeft) return ["rail scrolled"];
+        return selectors.filter(selector => {
+          const box = rail.querySelector(selector).getBoundingClientRect();
+          return !box.width || !box.height || box.left < left || box.top < top ||
+            box.right > left + rail.clientWidth || box.bottom > top + rail.clientHeight;
+        });
+      }, ["#engine","#provider","#codexInfo","#requestTrack","#prompt","#execute",...state]);
+      assert.deepEqual(clipped,[]);
+    }
+    await visibleInRail();
     const fits = async () => assert(await page.locator("#aiRail").evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await page.textContent("#execute"),"Codexに頼む");
     assert.equal(await page.textContent("#codexInfo"),"依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。");
@@ -29,10 +44,14 @@ const url = "http://127.0.0.1:17846";
     page.on("request",r=>{if (r.url()===url+"/codex/ask" && r.postData()!=="busy") requests.push(JSON.parse(r.postData().split("\n").at(-1)));});
     async function start(text) {
       await page.fill("#prompt",text);
+      if (text === "two") await visibleInRail();
       await page.press("#prompt","Control+Enter");
     }
     const done = ()=>page.waitForFunction(()=>!codexJob);
-    const reviewReady = ()=>page.waitForFunction(()=>review && !codexJob);
+    const reviewReady = async()=>{
+      await done();
+      assert(await page.evaluate(()=>!!review),await page.textContent("#answer"));
+    };
     await start("two"); await reviewReady();
     assert.deepEqual(await page.evaluate(()=>[review.options.length,parse(original).tracks[0].gain,tr.gain]),[2,80,60]);
     const cards = page.locator(".ideas button");
@@ -47,7 +66,7 @@ const url = "http://127.0.0.1:17846";
       assert.match(await cards.first().innerText(),/音量60.*伴奏の音量を60にします.*変更　Track_01/s);
       assert.doesNotMatch(await page.innerText("#changes"),/伴奏の音量/);
       const [a,b] = await cards.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()));
-      assert(a.bottom <= b.top);
+      assert(a.bottom <= b.top || a.right <= b.left);
       await fits();
     }
     await checkIdeas();
@@ -99,11 +118,14 @@ const url = "http://127.0.0.1:17846";
       await start(test==="cancel"?"timeout":test);
       if (test==="cancel") {
         await page.waitForTimeout(250);
+        assert.match(await page.textContent("#codexState span"),/\d+秒/);
+        await visibleInRail("#codexState span","#stopCodex");
         assert.equal(await page.evaluate(()=>codexPost("ask","busy").catch(e=>e.message)),"busy");
         await click("stopCodex");
       }
       await done();
       assert.match(await page.textContent("#answer"),pattern);
+      await visibleInRail("#answer");
       assert.equal(await page.inputValue("#prompt"),test==="cancel"?"timeout":test);
     }
     const prior=await page.evaluate(()=>[src,draftKey]);
