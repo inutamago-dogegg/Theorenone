@@ -154,7 +154,11 @@ assert.equal(band.tracks[1].performance[0].start,bar);
 const retry=rangeEditor();
 retry(duo,"copy",2,3);
 assert.throws(()=>retry(melody,"paste",1,2,1),/Bass/);
-assert.throws(()=>retry(duo.replace("Bass","Low"),"paste",1,2,1),/Bass/);
+// Another instrument renames the part, so an unmatched name falls back to its place.
+const low=parse(retry(duo.replace("Bass","Low"),"paste",1,2,1).source);
+assert.deepEqual(low.tracks.map(t=>t.performance.find(n=>n.start===0)?.pitch),[62,45]);
+assert.throws(()=>retry(duo.replace("track Bass","track Kit").replace(/Keys(?![\s\S]*Keys)/,"Drums"),"paste",1,2,1),/Bass/);
+assert.throws(()=>retry(swapped.replace("track Bass","track Low"),"paste",1,2,1),/Bass/);
 assert.throws(()=>retry(blank.replace("Track_01","New"),"paste",1,2,1),/Track_01.*Bass/);
 assert.equal(retry(swapped,"paste",1,2,1).source.includes("track Bass"),true);
 const offset=blank.replace("bars 4","bars 1\n    D4").replace("bar 1 use part1","bar 2 use part1 offset=480");
@@ -182,7 +186,7 @@ const removedAll=emptyCopy(melody,"cut",1,5).source;
 assert.equal(emptyCopy(removedAll,"paste",1,2,1).source,melody);
 const pasteRetry=rangeEditor();
 const cutDuo=pasteRetry(duo,"cut",2,3).source;
-assert.throws(()=>pasteRetry(cutDuo.replace("Bass","Low"),"paste",1,2,1),/Bass/);
+assert.throws(()=>pasteRetry(cutDuo.slice(0,cutDuo.indexOf("track Bass")),"paste",1,2,1),/Bass/);
 assert.equal(parse(pasteRetry(cutDuo.replace("F4:","A4:"),"paste",1,2,1).source)
   .tracks[1].performance[0].pitch,45);
 console.log("range-model OK");

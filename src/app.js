@@ -1941,8 +1941,7 @@ function rememberLength(len) {
   }
 }
 let cancelNoteDrag, cancelClipDrag;
-const drumTrack = t => voices[t.voice] === "Drums" ||
-  model.patterns.some(x => x.name === t.apply && x.steps) || !!t.drumGrid;
+const drumTrack = t => drumPart(model, t);
 let showParts = localStorage.otherParts !== "off", partRows;
 click("otherParts", () => {
   showParts = !showParts;
