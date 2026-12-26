@@ -1,5 +1,6 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright"), assert = require("node:assert/strict");
-const url = "http://127.0.0.1:17846";
+const url = require("./app.cjs").url;
 (async()=>{
   const b = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
   try {

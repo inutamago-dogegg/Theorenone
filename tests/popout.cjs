@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
 const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
@@ -6,7 +7,7 @@ const p=await browser.newPage()
 p.setDefaultTimeout(12000)
 const errors=[]
 p.on("pageerror",e=>errors.push(e.message))
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 await p.click('#sound')
 assert.equal(await p.getAttribute('#workspace','data-active'),'Sound')
 await p.click("#dualCode")

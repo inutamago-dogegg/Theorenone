@@ -139,4 +139,10 @@ R12 の追加確認は [参考曲の検索](VALIDATION.md#参考曲の検索) �
 
 ## Codex（0.3.0）
 
-別のPowerShellで $env:THEORENONE_TEST_CODEX='1' を設定し、ビルド済みの .\target\release\theorenone.exe --headless を起動する。node tests/codex-assist.cjs で送信先、複数案・復旧・Undo、編集中の行移動と競合、保護と範囲、再依頼、異常応答、停止、時間切れ、曲の切替、送信元とヘッダー、記号を含む入力を検査する。通常の起動では試験用の環境変数を外す。
+node tests/codex-assist.cjs で送信先、複数案・復旧・Undo、編集中の行移動と競合、保護と範囲、再依頼、異常応答、停止、時間切れ、曲の切替、送信元とヘッダー、記号を含む入力を検査する。偽の Codex は試験用の子プロセスだけで有効になる。
+
+## 起動（0.3.1）
+
+- `cargo test --release --locked` で通常起動の番号固定、headless の番号選択、再試行と上限、待ち受け元の名前・実行ファイル・窓なしの判定を確認する。
+- `node tests/run.cjs model save-server codex-assist` と単独の `node tests/save-server.cjs` で、17946番、試験用の保存先、Host・Origin・認証、終了処理を確認する。試験名は指定順。失敗後も続行し、180秒を超えた試験は TIMEOUT とする。
+- Windows の GitHub Actions だけで startup-windows.ps1 と native-save.cjs を実行する。通常の番号を別アプリが使う場合の名前と再試行、窓のない前回分の終了と起動、最小化の解除と前面表示、同時起動、試験中の通常起動、実際の保存画面を確認する。終了要求は再確認した個体だけが処理する。

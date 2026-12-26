@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 // Tiny ONNX Identity graph with float32 stereo in/out and a dynamic sample axis.
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
@@ -37,7 +38,7 @@ const model = bytes(field(1, 8), field(8, field(2, 13)), field(7, graph));
   });
   try {
     const p = await b.newPage();
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     const result = await p.evaluate(async (model) => {
       const frames = 10001,
         signal = new Float32Array(frames * 2);
