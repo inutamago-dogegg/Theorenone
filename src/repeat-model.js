@@ -1,3 +1,9 @@
+// A clip cut away from the bar line keeps its distance from that line.
+function placeLine(anchor,name,grid,tick) {
+  if (anchor) return "at "+anchor+" use "+name;
+  const bar = Math.floor(grid.number(tick));
+  return "at bar "+bar+" use "+name+" offset="+(tick-grid.at(bar));
+}
 // One-based bars, exclusive end. Work only on a private parse until everything fits.
 function takeBars(parts, first, last) {
   const result = [];
@@ -102,7 +108,7 @@ function writeBars(source, first, last, parts, repeat = false) {
       if (p.start >= end) {
         if (anchor && anchor.begin < end) patch(lines,p.row,piece(p.start,p.stop,width));
         else if (!p.section)
-          lines[p.row] = lines[p.row].replace(/bar\s+\d+/, "bar " + (p.bar + count));
+          lines[p.row] = lines[p.row].replace(/bar\s+(\d+)/, (_,n) => "bar " + (+n + count));
         continue;
       }
       if (anchor && anchor.begin >= end && p.stop <= end) patch(lines,p.row,piece(p.start,p.stop,0));
@@ -121,7 +127,7 @@ function writeBars(source, first, last, parts, repeat = false) {
           if (a <= n.start && n.start < b)
             extra.push("  " + writeNote(n, a, shift, limit));
         extra.push("}");
-        return "at " + position(p,a,shift) + " use " + name;
+        return placeLine(position(p,a,shift),name,nextGrid,a+shift);
       }
       if (p.stop > end) {
         const left = piece(p.start, end, 0);

@@ -221,7 +221,7 @@ function repeatSections(song, first, last, nextGrid, fresh) {
     if (copy && !p.offset && parts.find(s=>s.name===copy).at+1===bar) return copy;
     if (Number.isInteger(bar)) return "bar "+bar;
     const s=parts.find(q=>nextGrid.at(q.at+q.bars+1)>tick);
-    if (!s) throw Error("配置の始まりが構成の外です。曲は変更していません");
+    if (!s) return null;
     const offset=tick-nextGrid.at(s.at+1);
     return s.name+" "+(offset<0?"-":"+")+" "+Math.abs(offset)+"/3840";
   };
