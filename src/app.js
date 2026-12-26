@@ -45,14 +45,11 @@ function persist() {
       src === blank
     )
       return;
-    localStorage.score = original ?? src;
-    if (original === null) localStorage.removeItem("pendingComparison");
-    else
-      localStorage.pendingComparison = JSON.stringify({
+    saveDraft(original ?? src, original === null ? null : JSON.stringify({
         base: original,
         candidate: src,
         review,
-      });
+      }));
   } catch {
     msg("自動保存できません。ファイルに保存してください");
   }

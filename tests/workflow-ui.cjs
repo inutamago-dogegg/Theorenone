@@ -19,6 +19,7 @@ const root = require("./app.cjs").url;
     // Install before navigation. Unknown song requests must never reach native dialogs.
     await page.route("**/songs/**", async route => {
       const request = route.request(), action = new URL(request.url()).pathname;
+      if (action === "/songs/draft") return route.continue();
       const bytes = request.postDataBuffer(), split = bytes.indexOf(10);
       const meta = JSON.parse(bytes.subarray(0,split).toString());
       if (action === "/songs/list") return route.fulfill({json:files});

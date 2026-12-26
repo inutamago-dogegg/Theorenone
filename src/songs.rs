@@ -62,8 +62,35 @@ pub fn handle(action: &str, data: &[u8]) -> io::Result<Vec<u8>> {
         .map_err(|_| io::Error::other("再起動してください"))?;
     let root = crate::library::root();
     let root = root.parent().unwrap();
+    if action == "draft" {
+        fs::create_dir_all(root)?;
+        return draft(&root.join("draft.json"), data);
+    }
     let index = root.join("recent-songs.json");
     handle_in(action, data, &index, &mut session)
+}
+fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
+    let old = match fs::read(path) {
+        Ok(bytes) => Some(bytes),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    if data.is_empty() {
+        return Ok(old.unwrap_or_else(|| b"{}".to_vec()));
+    }
+    let current: Value = serde_json::from_slice(old.as_deref().unwrap_or(b"{}"))?;
+    let next: Value = serde_json::from_slice(data)?;
+    let version = current["version"].as_u64().unwrap_or(0);
+    if next["base"] != version {
+        return Ok(b"conflict".to_vec());
+    }
+    if next["version"].as_u64().unwrap_or(0) <= version
+        || !next["score"].is_string()
+    {
+        return Err(io::Error::other("下書きが更新されています"));
+    }
+    replace(path, data, old.map(id).as_deref())?;
+    Ok(vec![])
 }
 fn handle_in(
     action: &str,
@@ -236,4 +263,16 @@ fn failed_recent_update_keeps_new_version() {
     fs::remove_file(index).unwrap();
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
+}
+#[test]
+fn draft_rejects_stale_writes() {
+    let path = std::env::temp_dir().join(format!("draft-{}.json", uuid::Uuid::new_v4()));
+    let first = br#"{"base":0,"version":1,"score":"a"}"#;
+    let next = br#"{"base":1,"version":2,"score":"b"}"#;
+    draft(&path, first).unwrap();
+    draft(&path, next).unwrap();
+    assert_eq!(draft(&path, first).unwrap(), b"conflict");
+    assert!(draft(&path, b"{").is_err());
+    assert_eq!(draft(&path, b"").unwrap(), next);
+    fs::remove_file(path).unwrap();
 }
