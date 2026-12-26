@@ -2049,7 +2049,7 @@ const placeDefaults = {
   invert: null,
   reverse: 0,
 };
-function clipDrop(places, moving, edge, destination) {
+function clipDrop(places, moving, edge, destination, model = globalClipModel()) {
   const length = moving.stop - moving.start;
   const changes = new Map();
   for (const item of places) {
@@ -2070,19 +2070,21 @@ function clipDrop(places, moving, edge, destination) {
         (item.fill === "trim" && section.stop - start >= (item.clip.span ?? item.clip.bars * model.bar)))) {
       const offset = start === section.begin ? "" : " + " + (start - section.begin) + "/3840";
       changes.set(item, "at " + section.name + offset + " use " + item.name + " fill=" + item.fill);
-    } else if (start < 0 || !Number.isInteger(bar) ||
+    } else if (start < 0 ||
         (item.section && item.stop - item.start !== (item.clip.span ?? item.clip.bars * model.bar))) {
       return { error: "この位置ではクリップの長さを保てません" };
     } else {
-      changes.set(item, item.section || item.implicit ? placeText(item, bar) :
+      changes.set(item, item.section || item.implicit || item.offset || !Number.isInteger(bar) ? placeText(item, bar, model) :
         model.lines[item.row].trim().replace(/^((?:at )?bar )\d+/, "$1" + bar));
     }
   }
   return { changes };
 }
 
-function placeText(place, bar) {
-  const fields = ["at bar", bar, "use", place.name];
+function globalClipModel() { return model; }
+function placeText(place, bar, model = globalClipModel()) {
+  const fields = ["at bar", Math.floor(bar), "use", place.name];
+  if (bar % 1) fields.push("offset=" + Math.round(model.grid.at(bar) - model.grid.at(Math.floor(bar))));
   for (const [k, v] of Object.entries(placeDefaults)) {
     if (place[k] != null && place[k] !== v) fields.push(k + "=" + place[k]);
   }

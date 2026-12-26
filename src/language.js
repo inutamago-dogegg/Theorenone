@@ -355,7 +355,10 @@ function placement(p, sections, bar, check, grid) {
     p.start = s.begin + (p.offset ?? 0);
     check(p.start >= 0 && p.start < s.stop, "配置位置が範囲外です");
     p.bar = grid.number(p.start);
-  } else p.start = grid.at(p.bar);
+  } else {
+    p.start = grid.at(p.bar) + (p.offset ?? 0);
+    if (p.offset) p.bar = grid.number(p.start);
+  }
   let available = s ? s.stop - p.start : span;
   let length =
     { trim: Math.min(span, available), stretch: available, loop: available }[

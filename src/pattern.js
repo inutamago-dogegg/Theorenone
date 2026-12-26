@@ -254,7 +254,10 @@ const rowPitch = i => drumRows ? drumRows[i] : 127-i;
 // Steps play once per bar of each placement, outside the clip transforms.
 const stepScores=new WeakMap();
 function stepScore() {
-  const pattern=stepPattern();
+  return stepTrackScore(model,tr);
+}
+function stepTrackScore(model,tr) {
+  const pattern=model.patterns.find(x=>x.name===tr.apply && x.steps);
   if(!pattern) return model;
   if(stepScores.has(tr)) return stepScores.get(tr);
   const lines=model.lines.slice(), bar=model.bar, hits=drumNotes(pattern,bar);
