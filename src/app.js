@@ -138,15 +138,28 @@ click("compare", () => {
   draw();
   msg("B を編集し、A と聴き比べてください");
 });
+function comparisonTick(before, after, at) {
+  const section = before.arrangement.sections.find(s => s.begin <= at && at < s.stop);
+  const dest = section && after.arrangement.sections.find(s => s.name === section.name);
+  if (section && !dest) return section.begin < after.plan.end ? section.begin : 0;
+  const pos = before.grid.position(at);
+  const bar = pos.bar + (dest ? after.grid.number(dest.begin) - before.grid.number(section.begin) : 0);
+  const begin = after.grid.at(bar), end = after.grid.at(bar + 1);
+  const width = (plan, t) => 3840 / (plan.meters.findLast(m => m[0] <= t)?.[2] ?? plan.denominator);
+  const unit = width(after.plan, begin);
+  const target = begin + (pos.beat - 1) * unit + pos.tick * unit / width(before.plan, at);
+  return target < Math.min(end, dest?.stop ?? after.plan.end) ? target : dest?.begin ?? 0;
+}
 function compare(a) {
+  if (a === showA) return;
   noteGroup.clear();
   selected = -1;
   showA = a;
   const other = parse(a ? original : src);
-  tick = mapPosition(model, other, tick);
+  tick = comparisonTick(model, other, tick);
   model = other;
   draw();
-  refresh();
+  if (playing) start(null, true);
 }
 click("a", () => compare(true));
 click("b", () => compare(false));
@@ -634,6 +647,7 @@ for (let ext of ["wav", "midi"])
     }
   });
 let ctx,
+  playbackBus,
   playing = false,
   generation = 0,
   nodes = [],
@@ -682,7 +696,7 @@ function scheduleClicks(from, to, when) {
       gain = ctx.createGain();
     source.buffer = clickBuffer;
     gain.gain.value = accent ? 1 : 0.55;
-    source.connect(gain).connect(outputNode());
+    source.connect(gain).connect(playbackBus);
     clickNodes.add(source);
     source.onended = () => clickNodes.delete(source);
     source.start(when + speed.seconds(at) - speed.seconds(from));
@@ -745,6 +759,7 @@ function stop() {
   generation++;
   nodes.forEach((x) => x.stop());
   nodes = [];
+  playbackBus = null;
   $("play").classList.remove("on");
   $("play").textContent = "▶";
   displayPlayback();
@@ -756,9 +771,12 @@ function seek(v) {
   tick = clamp(v, 0, model.plan.end);
   refresh();
 }
-async function start(experiment = null) {
+async function start(experiment = null, switching = false) {
   $("waveform")?.pauseReference?.();
-  stop();
+  if (switching) {
+    generation++;
+    $("listening").stopped?.();
+  } else stop();
   unlock();
   listeningRange = experiment;
   if (experiment) $("listening").started(experiment.name);
@@ -818,15 +836,44 @@ async function start(experiment = null) {
       if (ticket !== generation) return;
       let node = ctx.createBufferSource();
       node.buffer = buffer;
-      node.connect(outputNode());
-      if (!when) anchor = when = ctx.currentTime + 0.03;
+      let skip = 0;
+      if (!when) {
+        anchor = when = ctx.currentTime + 0.03;
+        const next = ctx.createGain();
+        next.connect(outputNode());
+        if (switching && playbackBus) {
+          // The previous side kept advancing while the first buffer rendered.
+          const at = playbackBus.position(when);
+          const mapped = comparisonTick(playbackBus.song, model, at);
+          if (mapped >= cursor && mapped < to) {
+            skip = speed.seconds(mapped) - speed.seconds(cursor);
+            origin = mapped;
+          }
+          const until = when + 0.01;
+          playbackBus.gain.setValueAtTime(1, when);
+          playbackBus.gain.linearRampToValueAtTime(0, until);
+          next.gain.setValueAtTime(0, when);
+          next.gain.linearRampToValueAtTime(1, until);
+          for (const old of [...nodes, ...clickNodes]) old.stop(until);
+        }
+        playbackBus = next;
+        const songSpeed = speed, first = origin, began = anchor;
+        next.song = model;
+        next.position = time => {
+          let seconds = songSpeed.seconds(first) + Math.max(0, time - began);
+          const low = songSpeed.seconds(lo), high = songSpeed.seconds(hi);
+          if (loop && seconds >= high) seconds = low + (seconds - low) % (high - low);
+          return Math.min(hi, songSpeed.tick(seconds));
+        };
+      }
+      node.connect(playbackBus);
       nodes.push(node);
       node.onended = () => (nodes = nodes.filter((x) => x !== node));
       node.meterData = { when, peaks };
-      node.start(when);
+      node.start(when, skip);
       if (experiment) $("listening").ready(experiment.name);
-      if (metronome) scheduleClicks(cursor, to, when);
-      when += buffer.duration;
+      if (metronome) scheduleClicks(skip ? origin : cursor, to, when);
+      when += buffer.duration - skip;
       cursor = to;
       if (to === hi) {
         if (!loop) break;
@@ -915,13 +962,8 @@ function clock() {
   drawLevels();
   drawStripPeaks();
   if (playing && anchor != null) {
-    let time = speed.seconds(origin) + Math.max(0, ctx.currentTime - anchor);
     const end = listeningRange?.end ?? (loop ? p.stop : model.plan.end);
-    if (loop && time >= speed.seconds(end)) {
-      let start = speed.seconds(listeningRange?.begin ?? p.start);
-      time = start + ((time - start) % (speed.seconds(end) - start));
-    }
-    tick = speed.tick(time);
+    tick = playbackBus.position(ctx.currentTime);
     if (!loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
       stop();
