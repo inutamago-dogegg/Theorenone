@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 (async () => {
@@ -7,7 +8,7 @@ const { chromium } = require("playwright"),
   });
   try {
     const p = await b.newPage();
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     const out = await p.evaluate(async () => {
       const tick = await (await fetch("/tick.wav")).arrayBuffer();
       const file = new File([tick], "tick.wav");

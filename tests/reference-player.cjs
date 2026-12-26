@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
   path = require("node:path");
@@ -11,14 +12,12 @@ const { chromium } = require("playwright"),
     p.setDefaultTimeout(12000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     await p.click("#library");
     const file =
       process.env.THEO_REFERENCE ||
       path.join(
-        process.env.LOCALAPPDATA,
-        "Theorenone",
-        "validation",
+        process.env.THEORENONE_FIXTURES,
         "layers.wav",
       );
     await p.setInputFiles("#refFile", file);

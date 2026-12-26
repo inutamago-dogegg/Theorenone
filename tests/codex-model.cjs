@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
 const ctx = vm.createContext({assert,crypto});
 for (const name of ["language","pattern","functions","model","assistant","control","codex"])

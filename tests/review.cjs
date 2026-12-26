@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
  const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
  try{
  const p=await b.newPage()
  p.setDefaultTimeout(15000)
- await p.goto('http://127.0.0.1:17846')
+ await p.goto(require("./app.cjs").url)
  const before=await p.evaluate(()=>{
    const base=blank+"\narrangement {\n  section intro 4bars\n  section last 8bars\n}"
    update(base)

@@ -2,8 +2,11 @@ param([switch]$Fixtures,[switch]$Plugins)
 $ErrorActionPreference = "Stop"
 Push-Location (Join-Path $PSScriptRoot "..")
 try {
+    if (($env:THEORENONE_PORT -and $env:THEORENONE_PORT -ne "17946") -or $env:THEORENONE_TEST_DIR) { throw "Unsafe test environment" }
     New-Item -ItemType Directory -Force -Path "$env:TEMP/theotest" | Out-Null
     if (-not $env:NODE_PATH) { $env:NODE_PATH="$env:TEMP/theotest/node_modules" }
+    cargo build --release --locked
+    if ($LASTEXITCODE) { throw "Build failed" }
     cargo test --release --locked
     if ($LASTEXITCODE) { throw "Rust tests failed" }
     cargo clippy --release --locked -- -D warnings
@@ -14,13 +17,8 @@ try {
         $cases += @("fixtures","midi-controls","midi-reference","parts","sampler-play","timbre","reference-formats","soundfont","comparison","meters","musicxml","production")
         if ($Plugins) { $cases += @("instruments","latency") }
     }
-    foreach ($case in $cases) {
-        Write-Host "Running $case"
-        if ($case -eq "save-server") { node tests/save-server.cjs --shared }
-        else { node "tests/$case.cjs" }
-        if ($LASTEXITCODE) { throw "$case failed" }
-    }
-    Write-Host "Passed $($cases.Count) suites"
+    node tests/run.cjs @cases
+    if ($LASTEXITCODE) { throw "Tests failed" }
 } finally {
     Pop-Location
 }

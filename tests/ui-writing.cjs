@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
 
@@ -5,7 +6,7 @@ const assert = require("node:assert/strict");
   const browser = await chromium.launch({channel:"msedge", args:["--mute-audio"]});
   try {
     const p = await browser.newPage();
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     for (const width of [980,1120,1280,1440]) {
       await p.setViewportSize({width,height:760});
       assert.deepEqual(await p.evaluate(() =>

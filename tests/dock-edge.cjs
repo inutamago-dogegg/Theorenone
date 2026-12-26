@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
 const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await browser.newPage()
 p.setDefaultTimeout(6000)
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 const panel=p.locator("#studio"),edge=p.locator(".dockEdge:visible").first()
 const open=async name=>p.click("[data-view="+name+"]")
 const size=async axis=>(await panel.boundingBox())[axis]

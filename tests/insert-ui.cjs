@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),assert=require('node:assert/strict')
 ;(async()=>{
 const b=await chromium.launch({channel:'msedge',args:['--mute-audio']})
 try{
 const p=await b.newPage()
 p.setDefaultTimeout(10000)
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 await p.evaluate(async()=>{
 const key=await storeAudio(new AudioBuffer({numberOfChannels:2,length:44100,sampleRate:44100}))
 edit(lines=>lines.splice(tr.end,0,"  region "+key+" 0 0 44100","  vst placeholder.vst3 "+"1".repeat(32)+" "+key))

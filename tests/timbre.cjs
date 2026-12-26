@@ -1,11 +1,12 @@
+if (require("./app.cjs").standalone(module)) return;
 // D16-D substitution check on the supplied CC0 performance. No note or tempo edits.
 const {chromium}=require("playwright"),assert=require("node:assert/strict"),path=require("node:path")
-const root=path.join(process.env.LOCALAPPDATA,"Theorenone","validation")
+const root=path.join(process.env.THEORENONE_FIXTURES)
 ;(async()=>{
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 await p.setInputFiles("#file",path.join(root,"Op126-timing.mid"))
 await p.waitForFunction(()=>model.plan.notes.length===2076)
 const first=await p.evaluate(async()=>contentId(await request("midi",model.plan)))

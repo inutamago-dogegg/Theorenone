@@ -1,9 +1,10 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require('playwright'),assert=require('node:assert/strict')
 ;(async()=>{
  let browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
  try{
  let p=await browser.newPage()
- await p.goto('http://127.0.0.1:17846')
+ await p.goto(require("./app.cjs").url)
  if(!await p.evaluate(()=>typeof exportDAW==='function')){
  await p.addScriptTag({path:'src/vendor/fflate.js'})
  await p.addScriptTag({path:'src/exchange.js'})

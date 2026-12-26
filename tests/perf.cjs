@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium }=require('playwright')
 const path=require('path')
 ;(async()=>{
  let browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
  try{
  let p=await browser.newPage({viewport:{width:1440,height:900}})
- await p.goto('http://127.0.0.1:17846')
+ await p.goto(require("./app.cjs").url)
  await p.screenshot({path:path.join(process.env.TEMP,'theotest','screen.png')})
  console.log(await p.evaluate(async()=>{
  let fixture='tempo 120\nmeter 4/4\n'+Array.from({length:40},(_,i)=>trackText('Lane_'+i).replace('bars 4','bars 150')).join('\n')

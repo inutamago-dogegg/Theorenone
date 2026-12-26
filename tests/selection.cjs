@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
  const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
  try{
  const p=await b.newPage()
  p.setDefaultTimeout(15000)
- await p.goto("http://127.0.0.1:17846")
+ await p.goto(require("./app.cjs").url)
  const press=k=>p.keyboard.press(k)
  await press("Control+c");await press("Control+v")
  assert.equal(await p.evaluate(()=>tr.clips.length),2)

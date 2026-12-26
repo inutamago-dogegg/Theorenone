@@ -1,10 +1,11 @@
+if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"),assert=require("node:assert/strict")
 ;(async()=>{
 const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
 p.setDefaultTimeout(15000)
-await p.goto("http://127.0.0.1:17846")
+await p.goto(require("./app.cjs").url)
 await p.evaluate(()=>{
 update(blank+"\n"+trackText("Strings"))
 const changes=amount=>model.tracks.map(t=>({line:t.mix+1,before:[model.lines[t.mix]],after:[model.lines[t.mix].replace("80",String(amount))],group:t.name,purpose:"mix"}))

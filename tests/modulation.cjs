@@ -1,3 +1,4 @@
+if (require("./app.cjs").standalone(module)) return;
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict");
 (async () => {
@@ -8,7 +9,7 @@ const { chromium } = require("playwright"),
   try {
     const p = await browser.newPage();
     p.setDefaultTimeout(6000);
-    await p.goto("http://127.0.0.1:17846");
+    await p.goto(require("./app.cjs").url);
     await p.click("#fx");
     await p.click("#modTools summary");
     await p.fill("#macroAmount", "100");
