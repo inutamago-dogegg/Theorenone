@@ -136,7 +136,7 @@ function* accompaniment(events, pattern, key, octave, tm, check) {
 }
 function stepPanel() {
   panel(
-    "ステップ入力　/　" + tr.name,
+    "ステップ入力　/　" + trackLabel(tr),
     '<div class="panel">分割 <input id="divisions" type="number" min="1" max="128" value="16"><button id="clearSteps">クリア</button><button id="putSteps" class="hot">適用</button><button id="dropSteps">解除</button></div><div id="stepRows" title="クリックで通常 → 強 → 弱 → 空白" style="overflow:auto"></div>',
   );
   let current = model.patterns.find((x) => x.name === tr.apply && x.steps);

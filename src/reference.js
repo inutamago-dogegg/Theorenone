@@ -63,7 +63,7 @@ function zoneText(z) {
 }
 function samplerPanel() {
   panel(
-    "サンプラー　/　" + tr.name,
+    "サンプラー　/　" + trackLabel(tr),
     `
 
  <button id="chooseSample" title="素材を選び「鍵盤に割当」で追加">素材を選ぶ</button>

@@ -150,7 +150,7 @@ function diagnostics() {
             : "";
     if (!reason) continue;
     let link = document.createElement("button");
-    link.textContent = t.name + "　" + reason + "　設定へ";
+    link.textContent = trackLabel(t) + "　" + reason + "　設定へ";
     link.onclick = () => {
       ti = index;
       pi = 0;
@@ -195,7 +195,7 @@ function diagnostics() {
       const btn = document.createElement("button");
       btn.textContent =
         (cost.dest < 0
-          ? model.tracks[cost.i].name
+          ? trackLabel(model.tracks[cost.i])
           : cost.dest
             ? "Bus " + cost.dest
             : "Master") +
@@ -226,7 +226,7 @@ function diagnostics() {
       const link = document.createElement("button");
       link.textContent =
         (destination < 0
-          ? model.tracks[i].name
+          ? trackLabel(model.tracks[i])
           : destination
             ? "Bus " + destination
             : "Master") +
@@ -271,7 +271,7 @@ function mixView() {
       '"><output>' +
       t.pan +
       "</output></p>";
-    strip.querySelector("b").textContent = t.meta?.display_name || t.name;
+    strip.querySelector("b").textContent = trackLabel(t);
     strip.querySelector("b").title = [t.name, t.meta?.role, t.meta?.memo]
       .filter(Boolean)
       .join("\n");
