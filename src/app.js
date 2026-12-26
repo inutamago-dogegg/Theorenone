@@ -777,7 +777,6 @@ function stop(betweenTurns = false) {
   stopVoiceSample();
   listeningRange = null;
   $("listening").stopped?.();
-  stopFxCompare();
   for (const click of clickNodes) click.stop();
   clickNodes.clear();
   stopHardware();
