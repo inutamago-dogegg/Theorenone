@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path");
-const code = ["language", "pattern", "functions", "model", "volume-line", "repeat-notes", "repeat-changes", "repeat-model"]
+const code = ["language", "pattern", "functions", "model", "volume-move","volume-line", "repeat-notes", "repeat-changes", "repeat-model"]
   .map(f => fs.readFileSync(path.join(__dirname, "../src", f + ".js"), "utf8")).join("\n");
 const { parse, repeatBars, blank, trackText } = Function(code + "\nreturn {parse,repeatBars,blank,trackText}")();
 const bar = 3840;
