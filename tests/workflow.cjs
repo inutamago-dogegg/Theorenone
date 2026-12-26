@@ -75,6 +75,21 @@ scoreRun(`for (const mode of ["gain","pitch"]) {
   handlers.undo();
   assert.equal(src,initial);
 }`);
+scoreRun(`
+for (const [start,end,expected] of [
+  [3840,11520,[[0,1],[3840,.5],[11520,1]]],
+  [0,15360,[[0,.5],[15360,1]]],
+]) {
+  edit(lines=>applyBarGain(lines,model.tracks[0],start,end,-6));
+  assert.deepEqual(model.plan.channels[0].automation.map(x=>[x.tick,x.value]),expected);
+  handlers.undo();
+  assert.equal(src,initial);
+}
+update(initial.replace("at bar 1 use part1","level 0 80 1\\n  level 7680 60 1\\n  at bar 1 use part1"));
+edit(lines=>applyBarGain(lines,model.tracks[0],3840,11520,-6));
+assert.deepEqual(model.plan.channels[0].automation.map(x=>[x.tick,x.value]),[[0,.8],[3840,.4],[7680,.3],[11520,.6]]);
+assert.throws(()=>edit(lines=>applyBarGain(lines,model.tracks[0],0,3840,12)),/200%/);
+`);
 async function verifySave(){
   const requests=[], title={value:"Song"};
   const state={model:{},src:"content",songIdentity:1,activeFile:null,saving:false,

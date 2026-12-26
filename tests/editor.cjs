@@ -28,7 +28,7 @@ const { chromium } = require("playwright"),
     }
 
     assert.equal(await page.isVisible("#comparison"),false);
-    assert.match(await page.textContent("#emptyPlayback"),/無音/);
+    assert.match(await page.textContent("#emptyPlayback"),/音は鳴りません/);
     const tools = page.locator('[data-view="All"]');
     const boardStart = page.locator("#boardTrack + #resetBoard + #boardCompare");
     const score = () => page.evaluate(() => model.lines.join("\n"));
