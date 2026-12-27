@@ -78,9 +78,9 @@ for (const [code,fn] of [
   ["LOCKED",()=>F.open(old,[{ti:0,pi:2}])],["EMPTY",()=>F.open(simple,[])],
   ["NO_NOTES",()=>F.capture(open(blank),0,0)]
 ]) assert.throws(fn,e=>e.code===code);
-for (const [keys,start] of [["tight=0",432],["tight=50",456],["bounce=100",480],
+for (const [keys,start] of [["tight=0",432],["tight=50",456],["bounce=100",720],
   ["bounce=100 division=16",480],["tight=0 scale=50",216],["tight=0 reverse=1",2832],
-  ["bounce=100 swing=60",480],["groove=20 blend=100 tight=0",452],
+  ["bounce=100 swing=60",720],["groove=20 blend=100 tight=0",452],
   ["groove=20 borrow=a%2Fb feelMap=-5",475]]) {
   const song=parse(set(keys));
   assert.equal(song.plan.notes[0].start,start,keys);
@@ -91,7 +91,7 @@ for (const bpm of [120,60]) {
   assert.equal(Math.round((tm.seconds(480)-tm.seconds(plan.notes[0].start))*1000),3000/bpm);
 }
 assert.equal(parse(set("bounce=100").replace("480/","320/")).plan.notes[0].start,320);
-assert.equal(parse(set("bounce=100").replace("meter 4/4","meter 7/8")).plan.notes[0].start,480);
+assert.equal(parse(set("bounce=100").replace("meter 4/4","meter 7/8")).plan.notes[0].start,720);
 assert.equal(parse(set("tight=0").replace("480/","0/")).plan.notes[0].start,0);
 assert.equal(parse(set("tight=0").replace("480/","0/").replace("bar 1","bar 2")).plan.notes[0].start,3792);
 assert.equal(parse(set("tight=0").replace("480/","3800/").replace("-48","100")).plan.end,4380);
@@ -100,7 +100,7 @@ const expand=q=>[...placedNotes(q,3840,ok=>assert(ok))];
 assert.deepEqual(expand(cut).map(n=>[n.start,n.len]),[[499,1]]);
 assert.equal(expand({...cut,stop:480}).length,0);
 assert.equal(expand({...cut,fill:"loop",stop:3840,clip:{...cut.clip,notes:[{...cut.clip.notes[0],start:0,played:-20}]}})[0].start,3820);
-for (const [division,g,expected] of [[8,240,360],[16,120,180],[8,320,320]]) {
+for (const [division,g,expected] of [[8,480,720],[16,240,360],[8,320,320]]) {
   assert.equal(parse(set("bounce=100 division="+division).replace("480/",g+"/")).plan.notes[0].start,expected);
 }
 const doubled=simple.replace("  }\n","    at 480/3840 C4:1/4(vel=80,played=-80)\n  }\n");

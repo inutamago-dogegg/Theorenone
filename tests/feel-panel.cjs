@@ -194,4 +194,4 @@ async function screen() {
     }
   } finally { await browser.close(); }
 }
-(process.argv.includes("--model-only") ? modelOnly() : screen()).catch(e=>{console.error(e);process.exitCode=1;});
+(async()=>{ await modelOnly(); if(!process.argv.includes("--model-only")) await screen(); })().catch(e=>{console.error(e);process.exitCode=1;});
