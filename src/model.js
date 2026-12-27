@@ -5,7 +5,7 @@ const trackText = (name) =>
   name +
   ' {\n  instrument "Keys"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}';
 const blank = "tempo 120\nmeter 4/4\n" + trackText("Track_01");
-const lanes = ["level", "room_send", "echo_send", "saturation", "cutoff"];
+const lanes = ["level", "room_send", "echo_send", "saturation", "cutoff", "pan"];
 const voices = [
   "Keys",
   "Sine",
@@ -81,7 +81,7 @@ function parse(source) {
       value:
         a[0] === "cutoff"
           ? num(a[2], 20, 22000)
-          : num(a[2], 0, a[0] === "level" ? 200 : 100) / 100,
+          : num(a[2], a[0] === "pan" ? -100 : 0, a[0] === "level" ? 200 : 100) / 100,
       curve: num(a[3], 0, 7),
     });
   }
@@ -868,7 +868,7 @@ function parse(source) {
       } else if (a[0] === "modulate" && a.length === 4 && a[2] === "using") {
         const lane = lanes.indexOf(a[1] === "volume" ? "level" : a[1]);
         check(
-          lane >= 0 && !(t.modulators ?? []).some((m) => m.lane === lane),
+          lane >= 0 && lane < 5 && !(t.modulators ?? []).some((m) => m.lane === lane),
           "変調対象を確認してください",
         );
         (t.modulators ??= []).push({ row, lane, name: a[3] });
