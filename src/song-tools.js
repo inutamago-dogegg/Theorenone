@@ -273,6 +273,7 @@ const SongTools = (() => {
   function edges(box,i,j) {
     for (const side of ["left","right"]) {
       const grip=document.createElement("span");
+      box.style.isolation="isolate"; // The edge must not show through the fixed part names.
       grip.dataset.edge=side;
       grip.style.cssText="position:absolute;top:15px;bottom:2px;width:min(7px,23%);cursor:ew-resize;z-index:3;"+side+":0;border-"+side+":2px solid currentColor";
       grip.onpointerdown=e=>{
