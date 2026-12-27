@@ -775,6 +775,7 @@ fn html() -> &'static [u8] {
         embed!("clip-edit", "clip-edit.js");
         embed!("clip-menu", "clip-menu.js");
         embed!("clip-shape", "clip-shape.js");
+        embed!("earlier-takes", "earlier-takes.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text

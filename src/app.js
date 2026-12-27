@@ -57,7 +57,7 @@ function persist() {
 }
 function update(next, record = true, keepPlaying = false) {
   if (showA) {
-    msg("編集するには B を選択してください");
+    msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
     draw();
     return false;
   }
@@ -80,6 +80,7 @@ function update(next, record = true, keepPlaying = false) {
   const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
   noteGroup.clear();
   src = next;
+  takeRail.changed();
   markSong();
   if ($("editor").open && $("editor").classList.contains("docked")) {
     if ($("source").value === draftBase) {
@@ -131,6 +132,7 @@ click("redo", () => {
   }
 });
 click("compare", () => {
+  takeRail.close();
   original = src;
   const info = playbackInfo();
   $("a").textContent =
@@ -157,13 +159,14 @@ function comparisonTick(before, after, at) {
   const target = begin + (pos.beat - 1) * unit + pos.tick * unit / width(before.plan, at);
   return target < Math.min(end, dest?.stop ?? after.plan.end) ? target : dest?.begin ?? 0;
 }
-function compare(a) {
-  if (a === showA) return;
+function compare(a, replaceTake = false) {
+  if (a === showA && !replaceTake) return;
   noteGroup.clear();
   selected = -1;
   showA = a;
-  const other = parse(a ? original : src);
+  const other = parse(a ? takeRail.previous ?? original : src);
   tick = comparisonTick(model, other, tick);
+  if (takeRail.active) repeatSelection.keepRange(other);
   model = other;
   draw();
   if (playing) start(null, true);
@@ -214,6 +217,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
     msg(e.message);
     return;
   }
+  takeRail.endPreview();
   const persisted = keepSongDraft();
   clearDraft();
   draftKey = key;
@@ -248,6 +252,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   selected = -1;
   $("title").value = name;
   update(text, false);
+  takeRail.reset();
   markSong();
   try {
     localStorage.title = name;
@@ -515,7 +520,7 @@ async function loadSong(id) {
 async function saveSong(as, packOptions) {
   if (saving) return;
   saving = true;
-  const current = activeFile, base = model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
+  const current = activeFile, base = takeRail.active && showA ? parse(src) : model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
   try {
     const packed = !!packOptions || !!current?.packed;
     const options = packOptions ?? current?.options;

@@ -23,6 +23,7 @@ const repeatSelection = (() => {
   }
   function draw() {
     if (range && (range.song !== model || selected!==-1 || noteGroup.size)) range = null;
+    takeRail.range(range);
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
@@ -59,7 +60,7 @@ const repeatSelection = (() => {
       return msg("参考曲の固定を解除してから小節を編集してください。曲は変更していません");
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください。曲は変更していません");
-    if (showA) return msg("編集するには B を選択してください");
+    if (showA) return msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
     const phase = tick - p.start;
     let next;
     try { next = change(); }
@@ -95,5 +96,5 @@ const repeatSelection = (() => {
     if (!e.repeat) run();
     return true;
   }
-  return { draw, key, clear };
+  return { draw, key, clear, keepRange(other) { if (range) range.song = other; } };
 })();
