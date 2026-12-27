@@ -3,6 +3,19 @@ const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterva
 for (const name of ["language","pattern","functions","model","assistant","control","codex"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+async function check(){
+  assert.deepEqual(codexStages,{
+    connecting:"接続しています",accepted:"依頼を受け取りました",thinking:"考えています",
+    writing:"返事を書いています",waiting:"返事がまとまるのを待っています",
+  });
+  for (const [key,pattern] of Object.entries({
+    missing:/見つかりません/,launch:/起動/,login:/ログイン/,network:/通信/,limit:/時間をおいて/,
+    cancel:/やめました/,timeout:/時間内/,busy:/別の依頼/,outdated:/更新/,isolation:/道具/,
+    storage:/作業用/,interrupted:/途中/,settings:/モデル/,
+  })) assert.match(codexFailure(key),pattern);
+  const now = new Date(2026,11,31,12);
+  const reset = (day,hour,minute)=>codexFailure("limit:"+new Date(2026,11,day,hour,minute).getTime()/1000,now);
+  assert.equal(reset(31,15,40),"Codexの利用上限に達しました。15:40以降にもう一度頼んでください。");
+  assert.match(reset(32,0,5),/1月1日 00:05以降/);
   let text = blank.replace("bars 4","bars 4\n    at 0/3840 C4:1/4(vel=90)");
   globalThis.src = text + "\n" + trackText("Other");
   globalThis.model = parse(src);
@@ -54,6 +67,7 @@ vm.runInContext("("+async function check(){
   };
   await askCodex("静かに","suggest");
   assert.match(lastExplanation,/見つかりません/);
+  assert.match(lastExplanation,/依頼文は残っています。$/);
   assert.equal(requestDraft,"静かに");
   assert.doesNotMatch(body,/private/);
   assert.deepEqual(JSON.parse(body.split("\n").at(-1)),{

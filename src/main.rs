@@ -919,12 +919,16 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--vst-bus") {
         return vst_bus::worker();
     }
+    // The editor key is only for the command line. Programs started from here must not inherit it.
+    // SAFETY: no other thread has started yet.
+    unsafe { std::env::remove_var("THEORENONE_SESSION") };
     let headless = std::env::args().any(|s| s == "--headless");
     let Some((server, address)) = startup::open(headless) else { return };
     let host = address.as_str();
     if headless {
         startup::watch_parent();
         serve(server, host);
+        codex::shutdown();
         takes::shutdown();
         return;
     }

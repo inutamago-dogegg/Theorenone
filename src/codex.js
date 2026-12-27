@@ -1,18 +1,67 @@
 let codexJob = null;
 const codexErrors = {
-  missing: "Codexが見つかりません。https://developers.openai.com/codex/cli/ の手順でCodex CLIを入れ、ログインしてください。手動での編集は続けられます。",
+  missing: "Codexが見つかりません。https://developers.openai.com/codex/cli/ の手順でCodex CLIを入れ、ログインしてください。",
   launch: "Codexを起動できません。インストール先と実行権限を確認してください。",
-  login: "Codexにログインしてから、もう一度頼んでください。",
+  login: "Codexへのログインが必要です。ログインしてもう一度頼んでください。",
   limit: "Codexの利用上限に達しました。時間をおいて頼んでください。",
   network: "Codexから返事が届きません。通信を確認してもう一度頼んでください。",
   cancel: "依頼をやめました。",
   timeout: "返事が時間内に届きませんでした。範囲を絞って頼んでください。",
-  busy: "別の依頼が終わってから頼んでください。",
+  busy: "別の依頼が進んでいます。終わってから頼んでください。",
+  outdated: "Codexの版が古くて使えません。更新してもう一度頼んでください。",
+  isolation: "Codexに足した道具（MCPなど）を止められませんでした。Codexの設定を確認してください。",
+  storage: "作業用のファイルを作れません。空き容量と書き込み権限を確認してください。",
+  interrupted: "返事が途中で切れました。もう一度頼んでください。",
+  settings: "今の設定ではCodexを使えません。モデルの設定を確認してください。",
   invalid: "譜面や編集範囲に合う案を読み取れませんでした。範囲や依頼文を見直してください。",
 };
+const codexStages = {
+  connecting:"接続しています", accepted:"依頼を受け取りました", thinking:"考えています",
+  writing:"返事を書いています", waiting:"返事がまとまるのを待っています",
+};
+function codexFailure(code, now = new Date()) {
+  const limit = /^limit:(\d+)$/.exec(code);
+  if (!limit) return Object.hasOwn(codexErrors,code) ? codexErrors[code] : codexErrors.network;
+  const at = new Date(Number(limit[1])*1000);
+  if (!Number.isFinite(at.getTime())) return codexErrors.limit;
+  const date = at.toDateString() === now.toDateString() ? "" : (at.getMonth()+1)+"月"+at.getDate()+"日 ";
+  const time = [at.getHours(),at.getMinutes()].map(n=>String(n).padStart(2,"0")).join(":");
+  return "Codexの利用上限に達しました。"+date+time+"以降にもう一度頼んでください。";
+}
+
+let codexVisible = false, codexObserver;
+function watchCodexPanel() {
+  if (codexObserver) return;
+  const panel = $("aiContent");
+  function sync() {
+    const provider = $("provider");
+    const visible = !document.hidden && !!$("engine")?.selectedIndex && provider?.value === "codex" &&
+      !!provider.getClientRects().length && getComputedStyle(provider).visibility === "visible";
+    if (visible === codexVisible) return;
+    codexVisible = visible;
+    codexPost(visible ? "prepare" : "hide").catch(()=>{});
+  }
+  codexObserver = new MutationObserver(records=>{
+    if (records.some(r=>r.type === "attributes" || r.target === panel)) sync();
+  });
+  codexObserver.observe(panel,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden","class"]});
+  for (const node of [document.body,$("aiRail"),$("soundPicker")])
+    if (node) codexObserver.observe(node,{attributes:true,attributeFilter:["hidden","class"]});
+  document.addEventListener("visibilitychange",sync);
+  window.addEventListener("resize",sync);
+  window.addEventListener("pagehide",()=>{
+    if (codexVisible) {
+      codexVisible = false;
+      codexPost("hide").catch(()=>{});
+    }
+  });
+  window.addEventListener("pageshow",sync);
+  queueMicrotask(sync);
+}
+
 async function codexPost(action, body = "") {
   const res = await fetch("/codex/" + action, {
-    method: "POST", headers: {"X-Theorenone":"1"}, body, redirect: "error",
+    method: "POST", headers: {"X-Theorenone":"1"}, body, redirect: "error", keepalive: action === "hide",
   });
   const text = await res.text();
   if (!res.ok) throw Error(text);
@@ -142,11 +191,19 @@ function codexStatus() {
   }
   const job = codexJob;
   if (job) {
-    const elapsed = document.createElement("span");
-    job.tick = () => elapsed.textContent = (job.key === draftKey ? "" : "別の曲　") +
-      job.stage + "　" + Math.floor((Date.now()-job.start)/1000) + "秒 ";
+    const line = document.createElement("span");
+    const stage = document.createElement("span"), elapsed = document.createElement("span");
+    stage.setAttribute("role","status");
+    elapsed.setAttribute("aria-hidden","true");
+    line.append(stage,elapsed);
+    host.append(line);
+    job.tick = () => {
+      const label = (job.key === draftKey ? "" : "別の曲　") + (job.retry ? "再依頼中　" : "") + codexStages[job.stage];
+      if (stage.textContent !== label) stage.textContent = label;
+      const seconds = "　" + Math.floor((Date.now()-job.start)/1000) + "秒";
+      if (elapsed.textContent !== seconds) elapsed.textContent = seconds;
+    };
     job.tick();
-    host.append(elapsed);
     button("依頼をやめる","stopCodex",async () => {
       job.stopped = true;
       try { await codexPost("cancel"); } catch { notice("停止を確認できませんでした"); }
@@ -179,11 +236,24 @@ async function askCodex(prompt,action) {
   lastExplanation = "";
   $("answer").textContent = "";
   const job = codexJob = {key:draftKey,base:src,prompt,scope:editScope,lock:protection,
-    target:{track:tr.name,clip:p.name,bar:p.bar},start:Date.now(),stage:"Codexの返事を待っています"};
+    target:{track:tr.name,clip:p.name,bar:p.bar},start:Date.now(),stage:"connecting"};
   const preview = !automatic || action === "suggest" || /比較|試聴/.test(prompt);
   const epoch = approvalEpoch, identity = songIdentity;
   codexStatus();
-  const timer = setInterval(()=>job.tick?.(),1000);
+  let polling = false;
+  const timer = setInterval(async()=>{
+    job.tick?.();
+    if (polling) return;
+    polling = true;
+    const retry = job.retry;
+    try {
+      const state = await codexPost("state");
+      if (job === codexJob && retry === job.retry && Object.hasOwn(codexStages,state)) {
+        job.stage = state;
+        job.tick?.();
+      }
+    } catch {} finally { polling = false; }
+  },250);
   try {
     const score = codexScore();
     const input = {request:prompt,scope:job.scope,protected:job.lock,selection:job.target,score};
@@ -196,7 +266,7 @@ async function askCodex(prompt,action) {
         input.correction = e instanceof SyntaxError || e instanceof TypeError ? "指定したJSON形式で返してください" :
           /範囲|許可|固定|フリーズ|保護|波及/.test(e.message) ? "範囲外または保護した内容に影響します" :
           "行番号、変更前の行、譜面の文法、案名と説明を確認してください";
-        job.stage = "条件に合う案をもう一度頼んでいます"; job.tick?.();
+        job.retry = true; job.stage = "connecting"; job.tick?.();
       }
     }
     if (job.key !== draftKey) {
@@ -212,7 +282,7 @@ async function askCodex(prompt,action) {
     openIdeas(job,preview || identity !== songIdentity || epoch !== approvalEpoch || !automatic || job.base !== src);
   } catch (e) {
     const message = e.name === "QuotaExceededError" ? "保存容量が足りず案を保存できません。" :
-      Object.hasOwn(codexErrors,e.message) ? codexErrors[e.message] : codexErrors.network;
+      codexFailure(e.message);
     if (job.key === draftKey) {
       if (!requestDraft) requestDraft = job.prompt;
       lastExplanation = message + " 依頼文は残っています。";

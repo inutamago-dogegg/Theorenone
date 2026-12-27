@@ -101,6 +101,7 @@ pub fn watch_parent() {
     if std::env::var_os("THEORENONE_TEST_DIR").is_some() {
         thread::spawn(|| {
             let _ = std::io::stdin().read_exact(&mut [0]);
+            crate::codex::shutdown();
             crate::takes::shutdown();
             std::process::exit(0)
         });
@@ -135,6 +136,7 @@ fn register() {
         loop {
             thread::sleep(Duration::from_millis(150));
             if fs::remove_file(&request).is_ok() {
+                crate::codex::shutdown();
                 crate::takes::shutdown();
                 std::process::exit(0)
             }

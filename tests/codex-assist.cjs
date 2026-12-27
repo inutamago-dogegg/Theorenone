@@ -6,6 +6,11 @@ const url = require("./app.cjs").url;
   try {
     const page = await b.newPage({viewport:{width:980,height:850}});
     page.setDefaultTimeout(30000);
+    const connections = [];
+    page.on("request",r=>{
+      if (["prepare","hide","ask"].some(a=>r.url()===url+"/codex/"+a))
+        connections.push([r.url().split("/").pop(),r.postData() || ""]);
+    });
     await page.goto(url);
     assert.equal(await page.evaluate(()=>codexPost("test").catch(()=>"")), "fake",
       "Start the headless application with THEORENONE_TEST_CODEX=1");
@@ -13,12 +18,17 @@ const url = require("./app.cjs").url;
       assert.equal((await page.request.post(url+"/codex/ask",{headers})).status(),403);
     const click = id=>page.click("#"+id);
     await click("control");
-    await page.selectOption("#engine",{index:1});
+    assert.deepEqual(connections,[]);
+    const connection = action=>page.waitForRequest(r=>r.url()===url+"/codex/"+action);
+    await Promise.all([connection("prepare"),page.selectOption("#engine",{index:1})]);
+    assert.deepEqual(connections,[["prepare",""]]);
     assert.equal(await page.inputValue("#provider"),"codex");
-    await page.selectOption("#provider","local");
+    await Promise.all([connection("hide"),page.selectOption("#provider","local")]);
     await page.reload();
     assert.equal(await page.inputValue("#provider"),"local");
-    await page.selectOption("#provider","codex");
+    assert.deepEqual(connections,[["prepare",""],["hide",""]]);
+    await Promise.all([connection("prepare"),page.selectOption("#provider","codex")]);
+    assert.deepEqual(connections.at(-1),["prepare",""]);
     async function visibleInRail(...state) {
       const clipped = await page.evaluate(selectors => {
         const rail = document.querySelector("#aiRail");
@@ -105,6 +115,13 @@ const url = require("./app.cjs").url;
     await start("記号 & echo INJECTED > marker ; $(exit 1) | %PATH%");
     await reviewReady(); await click("cancel");
     await start("wait shift");
+    const phase = text=>page.waitForFunction(t=>document.querySelector("#codexState")?.textContent.includes(t),text);
+    await phase("考えています");
+    const height = ()=>page.locator("#codexState").evaluate(el=>el.offsetHeight);
+    const beforeWriting = await height();
+    await phase("返事を書いています");
+    assert.equal(await height(),beforeWriting);
+    assert.doesNotMatch(await page.innerText("#codexState"),/ideas|changes/);
     assert(await page.isDisabled("#execute"));
     assert.equal(await page.textContent("#execute"),"依頼中…");
     await page.evaluate(()=>update("key D\n"+src));

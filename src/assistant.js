@@ -178,6 +178,7 @@ function updateExecute() {
     : automatic ? "すぐに適用" : "変更を確認";
 }
 function assistantUI() {
+  watchCodexPanel();
   const box = document.createElement("div");
   box.innerHTML =
     '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo">依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div></div><div id="requestTrack" role="group"></div><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="'+shortcutLabel("Ctrl+Enterで変更案を作る")+'"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer" role="status"></p><div id="codexState"></div>';
