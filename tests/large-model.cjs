@@ -26,3 +26,23 @@ for (let i = 0; i < 8; i++) {
   samples.draftJSON.push(elapsed);
 }
 songs.report(samples);
+const edits = {open:[], edit:[], editSyntax:[], editArrange:[]};
+for (let i = 0; i < 8; i++) {
+  const cache = {};
+  const begin = performance.now();
+  engine.parse(long, cache);
+  const opened = performance.now();
+  const changed = long.replace("at 0/3840", "at 120/3840");
+  const start = performance.now();
+  const song = engine.parse(changed, cache);
+  const end = performance.now();
+  assert.equal(song.plan.notes[0].start, 120);
+  assert.equal(song.plan.notes.length, 15000);
+  assert.ok(split >= start && split <= end);
+  if (!i) continue;
+  edits.open.push(opened-begin);
+  edits.edit.push(end-start);
+  edits.editSyntax.push(split-start);
+  edits.editArrange.push(end-split);
+}
+songs.report(edits);
