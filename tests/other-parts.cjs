@@ -53,6 +53,8 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
       return $("roll").scrollTop;
     });
     assert.equal(top,1500);
+    // The faint notes are painted together with the next screen frame.
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     assert.equal(await bars.count(),0);
     await page.click("#otherParts");
     assert.equal(await page.evaluate(()=>src),score);

@@ -10,6 +10,7 @@ function diskDraft(data = "") {
   return req.responseText;
 }
 function saveDraft(score, pending) {
+  if (globalThis.theoTakes?.committed(score, pending)) return;
   const version = ++draftVersion;
   try {
     const result = diskDraft(JSON.stringify({ base: diskVersion, version, score, pending }));
@@ -162,6 +163,7 @@ function recoveryTools(song) {
     const name = $("snapshotName").value.trim();
     if (!name) return notice("復旧点の名前を入力してください");
     const item = {
+      backupOnly: !!globalThis.theoTakes,
       name,
       title: $("title").value,
       text: model.lines.join("\n"),

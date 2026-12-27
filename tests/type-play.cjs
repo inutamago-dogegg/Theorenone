@@ -64,7 +64,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await key.up("d");
     await page.click("#closeTrial");
     await page.evaluate(()=>select(1,0));
-    await page.selectOption("#voice","Drums");
+    await require("./sound-steps.cjs").choose(page,"Drums");
     await page.focus("#rest");
     await key.press("s");
     assert.equal((await notes())[0][1],38);

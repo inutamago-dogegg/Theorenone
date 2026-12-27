@@ -14,7 +14,9 @@ const assert = require("node:assert/strict");
           .filter(el => el.scrollWidth > el.clientWidth)
           .map(el => el.id || el.tagName)), [], String(width));
     }
-    assert.equal(await p.isVisible("#applyTone"),false);
+    await p.click("#openSoundList");
+    assert.equal(await p.isVisible("#soundAccept"),false);
+    await p.click("#soundClose");
     assert.equal(await p.isVisible("#refLane .refTransport"),false);
     assert.equal(await p.isVisible("#listenActions"),false);
     assert.equal(await p.isVisible(".examples button"),false);

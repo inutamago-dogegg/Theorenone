@@ -13,9 +13,8 @@ const repeatSelection = (() => {
   button.style.cssText = "position:absolute;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
   const actions = rangeActions(arr,band,action,button,()=>range,choose,clear,x,commit);
   function position() {
-    const offset = $("timeline").scrollLeft;
+    button.style.left = $("timeline").scrollLeft + 8 + "px";
     if (!range) {
-      button.style.left = offset + 8 + "px";
       button.style.maxWidth = trackWidth - 20 + "px";
       return;
     }
@@ -23,6 +22,7 @@ const repeatSelection = (() => {
   }
   function draw() {
     if (range && (range.song !== model || selected!==-1 || noteGroup.size)) range = null;
+    takeRail.range(range);
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
@@ -31,8 +31,10 @@ const repeatSelection = (() => {
       band.remove();
       actions.group.remove();
       // The empty corner beside the bar numbers, next to the tracks it repeats.
-      arr.querySelector(".ruler").append(button);
-      position();
+      const ruler = arr.querySelector(".ruler");
+      if (button.parentNode !== ruler) ruler.append(button);
+      button.style.maxWidth = trackWidth - 20 + "px";
+      if (!button.style.left) button.style.left = "8px";
       return;
     }
     arr.append(band);
@@ -59,7 +61,7 @@ const repeatSelection = (() => {
       return msg("参考曲の固定を解除してから小節を編集してください。曲は変更していません");
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください。曲は変更していません");
-    if (showA) return msg("編集するには B を選択してください");
+    if (showA) return msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
     const phase = tick - p.start;
     let next;
     try { next = change(); }
@@ -95,5 +97,5 @@ const repeatSelection = (() => {
     if (!e.repeat) run();
     return true;
   }
-  return { draw, key, clear };
+  return { draw, key, clear, keepRange(other) { if (range) range.song = other; } };
 })();

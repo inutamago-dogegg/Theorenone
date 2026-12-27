@@ -12,7 +12,7 @@ const assert = require("node:assert/strict");
     await p.evaluate(() => update(blank + "\n" + trackText("Bass") + "\n" + trackText("Drums")));
     for (const [width,height] of [[1440,900],[1280,720]]) {
       await p.setViewportSize({width,height});
-      for (const id of ["voice","prompt","waveform","trackActions","roll"]) {
+      for (const id of ["openSoundList","prompt","waveform","trackActions","roll"]) {
         const el = p.locator(id === "trackActions" ? ".trackActions" : "#" + id);
         const box = await el.boundingBox();
         assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, id);
@@ -25,9 +25,10 @@ const assert = require("node:assert/strict");
     assert.equal(await p.inputValue("#prompt"),"音量を65");
     await p.fill("#phraseIntent","キックと同期");
     await p.click("#recordIntent");
-    await p.selectOption("#voice","Bass");
+    await require("./sound-steps.cjs").choose(p,"Bass","try");
     assert.equal(await p.evaluate(() => tr.voice),0);
-    await p.click("#applyTone");
+    await p.click("#soundAccept");
+    await p.click("#soundClose");
     assert.equal(await p.evaluate(() => voices[tr.voice]),"Bass");
     await p.click("#execute");
     await p.locator(".row b").nth(2).click();

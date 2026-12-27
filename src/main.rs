@@ -31,6 +31,7 @@ mod import;
 mod library;
 mod media;
 mod mixer;
+mod song_number;
 mod song_volume;
 mod native;
 mod sampler;
@@ -646,7 +647,12 @@ impl Plan {
 }
 
 mod songs;
+mod takes;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if let Some(action) = path.strip_prefix("/takes/") {
+        let root = library::root();
+        return takes::handle(root.parent().unwrap(), action, data);
+    }
     if let Some(action) = path.strip_prefix("/codex/") {
         return codex::handle(action, data);
     }
@@ -720,6 +726,31 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
 }
+// The parser and the one-line difference, without anything that needs the page.
+const TAKE_WORKER: &str = concat!(
+    include_str!("language.js"),
+    "\n",
+    include_str!("pattern.js"),
+    "\n",
+    include_str!("functions.js"),
+    "\n",
+    include_str!("model.js"),
+    "\n",
+    include_str!("volume-move.js"),
+    "\n",
+    include_str!("volume-line.js"),
+    "\n",
+    include_str!("bar-names.js"),
+    "\n",
+    include_str!("repeat-changes.js"),
+    "\n",
+    include_str!("repeat-model.js"),
+    "\n",
+    include_str!("song-changes.js"),
+    "\n",
+    include_str!("earlier-takes.js"),
+);
+
 fn html() -> &'static [u8] {
     static PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         let mut text = include_str!("index.html").to_owned();
@@ -740,6 +771,8 @@ fn html() -> &'static [u8] {
         embed!("bounce", "bounce.js");
         embed!("instruments", "instruments.js");
         embed!("live-effects", "live-effects.js");
+        embed!("sound-catalog", "sound-catalog.js");
+        embed!("sound-preview", "sound-preview.js");
         embed!("studio", "studio.js");
         embed!("slow-reference", "slow-reference.js");
         embed!("reference", "reference.js");
@@ -765,6 +798,8 @@ fn html() -> &'static [u8] {
         embed!("repeat-changes", "repeat-changes.js");
         embed!("repeat-model", "repeat-model.js");
         embed!("range-model", "range-model.js");
+        embed!("song-changes", "song-changes.js");
+        embed!("restore-bars", "restore-bars.js");
         embed!("range-edit", "range-edit.js");
         embed!("repeat-bars", "repeat-bars.js");
         embed!("volume-move", "volume-move.js");
@@ -773,6 +808,10 @@ fn html() -> &'static [u8] {
         embed!("clip-edit", "clip-edit.js");
         embed!("clip-menu", "clip-menu.js");
         embed!("clip-shape", "clip-shape.js");
+        embed!("takes-store", "takes-store.js");
+        embed!("earlier-takes", "earlier-takes.js");
+        embed!("song-lanes", "song-lanes.js");
+        embed!("sound-panel", "sound-panel.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text
@@ -827,6 +866,7 @@ fn serve(server: Server, host: &str) {
                     let path = req.url().to_owned();
                     if (path.starts_with("/codex/")
                         || path.starts_with("/control/")
+                        || path.starts_with("/takes/")
                         || path.starts_with("/songs/"))
                         && (!req
                             .headers()
@@ -844,11 +884,16 @@ fn serve(server: Server, host: &str) {
                     let (mime, body) = match path.as_str() {
                         "/" => ("text/html; charset=utf-8", html().to_vec()),
                         "/tick.wav" => ("audio/wav", include_bytes!("tick.wav").to_vec()),
+                        "/takes-store.js" => ("text/javascript", include_bytes!("takes-store.js").to_vec()),
+                        "/take-worker.js" => {
+                            ("text/javascript", TAKE_WORKER.as_bytes().to_vec())
+                        }
                         "/analysis.js" => {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
                         }
                         _ => {
                             if (path.starts_with("/codex/")
+                                || path.starts_with("/takes/")
                                 || path.starts_with("/songs/") || path.starts_with("/separate/")
                                 || path.starts_with("/native/")
                                 || path.starts_with("/sf2")
@@ -865,7 +910,7 @@ fn serve(server: Server, host: &str) {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path.starts_with("/songs/") || path.starts_with("/separate/start/")
+                            let limit = if path.starts_with("/takes/") || path.starts_with("/songs/") || path.starts_with("/separate/start/")
                                 || path == "/native/open"
                                 || path == "/sf2"
                             {
@@ -909,7 +954,25 @@ fn serve(server: Server, host: &str) {
 }
 
 #[cfg(test)]
+#[test]
+fn sound_panel_precedes_app() {
+    let page = std::str::from_utf8(html()).unwrap();
+    assert!(
+        page.find("const soundPicker =").unwrap() < page.find("function chosenVoice()").unwrap()
+    );
+}
+
+#[cfg(test)]
 mod tests;
+
+#[test]
+fn embeds_sound_preview_after_live_effects() {
+    let page = std::str::from_utf8(html()).unwrap();
+    let effects = page.find("const liveEffects =").unwrap();
+    let preview = page.find("const soundPreview =").unwrap();
+    assert!(effects < preview);
+    assert!(!page.contains("src=\"/sound-preview.js\""));
+}
 
 #[test]
 fn embeds_slow_reference_before_player() {

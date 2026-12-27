@@ -94,7 +94,7 @@ assert.throws(()=>edit(lines=>applyBarGain(lines,model.tracks[0],0,3840,12)),/20
 `);
 async function verifySave(){
   const requests=[], title={value:"Song"};
-  const state={model:{},src:"content",songIdentity:1,activeFile:null,saving:false,
+  const state={model:{},src:"content",songIdentity:1,activeFile:null,saving:false,takeRail:{active:false},
     $:()=>title,removeSavedDraft(){},markSong(){},msg(){},confirm(){return false},
     async songRequest(action,meta,body){
       requests.push({action,meta,body});

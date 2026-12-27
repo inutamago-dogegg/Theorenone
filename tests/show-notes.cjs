@@ -111,7 +111,7 @@ const {chromium} = require("playwright");
       assert(await visible());
       await page.evaluate(()=>zoomRows(-1));
       await clips.nth(3).click();
-      assert(await page.evaluate(()=>$("otherNotes").childElementCount>0));
+      await page.waitForFunction(()=>$("otherNotes").childElementCount>0,null,{timeout:5000});
     }
     // An empty drum clip must show its rows, also right after the voice changes.
     const rowsVisible=()=>page.evaluate(()=>{
@@ -123,7 +123,7 @@ const {chromium} = require("playwright");
     await page.evaluate(()=>update(["tempo 120","meter 4/4",trackText("Lead").replace("bars 4","bars 4\n    C4:1/4"),
       trackText("Empty")].join("\n")));
     await clips.nth(1).click();
-    await page.locator("#inspect select").first().selectOption({label:"Drums"});
+    await require("./sound-steps.cjs").choose(page,"Drums");
     assert(await rowsVisible());
     await clips.nth(0).click();
     assert(await visible());

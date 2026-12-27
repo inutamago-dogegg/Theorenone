@@ -74,7 +74,7 @@ function barNamesUI(arr,group,get,choose,x,commit) {
   function sync(ruler) {
     if (owner!==model || !get()) close();
     const names = model.arrangement.barNames;
-    if (owner!==model || !row.isConnected) {
+    if (owner!==model || !row.isConnected || row.nextSibling!==ruler) {
       owner = model;
       row.replaceChildren();
       if (!names) {
