@@ -54,8 +54,11 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await p.locator("#soundPads button").first().click();
     assert.equal(await state(),base);
     await p.check("#playIn");
+    // 印は音が鳴る間だけ出る。画面の更新が遅れても見えるよう、長い音で確かめる。
+    await p.selectOption("#noteLength","3840");
     await p.locator("#soundPads button").first().click();
     const one=await state();
+    await p.selectOption("#noteLength","960");
     assert.equal(await p.evaluate(()=>c.notes.length),1);
     await p.click("#explore");
     await p.locator("#listenSlider").press("ArrowRight");
