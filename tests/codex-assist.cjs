@@ -46,7 +46,7 @@ const url = require("./app.cjs").url;
     async function start(text) {
       await page.fill("#prompt",text);
       if (text === "two") await visibleInRail();
-      await page.press("#prompt","Control+Enter");
+      await page.press("#prompt","ControlOrMeta+Enter");
     }
     const done = ()=>page.waitForFunction(()=>!codexJob);
     const reviewReady = async()=>{

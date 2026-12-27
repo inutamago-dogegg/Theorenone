@@ -1,4 +1,6 @@
 if (require("./app.cjs").standalone(module)) return;
+if(!require("./own-worker.cjs")(true)) return;
+const songs=require('./own-songs.cjs'), {short,wave}=songs.create();
 const {chromium}=require("playwright"),path=require("node:path"),assert=require("node:assert/strict")
 ;(async()=>{
  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
@@ -6,8 +8,7 @@ const {chromium}=require("playwright"),path=require("node:path"),assert=require(
  const p=await browser.newPage()
  p.setDefaultTimeout(120000)
  await p.goto(require("./app.cjs").url)
- await p.setInputFiles("#file",path.join(process.env.THEORENONE_FIXTURES,"roundtrip.theo"))
- await p.waitForFunction(()=>model.plan.notes.length===2076)
+ await songs.open(p,short);
  const results=await p.evaluate(async()=>{
    const events=model.plan.notes
    const first=Math.min(...events.map(n=>n.start))

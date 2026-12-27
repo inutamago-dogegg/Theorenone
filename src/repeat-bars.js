@@ -24,7 +24,7 @@ const repeatSelection = (() => {
     if (range && (range.song !== model || selected!==-1 || noteGroup.size)) range = null;
     takeRail.range(range);
     SongTools.mark();
-    action.title="全パートの小節を直後に複製（Ctrl+D）";
+    action.title=shortcutLabel("全パートの小節を直後に複製（Ctrl+D）");
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
@@ -94,7 +94,7 @@ const repeatSelection = (() => {
   document.getElementById("timeline").addEventListener("scroll", position);
   function key(e) {
     if (actions.key(e)) return true;
-    if (e.code !== "KeyD" || !e.ctrlKey || e.shiftKey || e.metaKey || e.altKey ||
+    if (e.code !== "KeyD" || !primaryModifier(e) || e.shiftKey || (e.metaKey && !macShortcuts()) || e.altKey ||
         selectedNotes().length) return false;
     if (!e.repeat) run();
     return true;

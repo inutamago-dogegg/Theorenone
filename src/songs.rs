@@ -8,17 +8,14 @@ use std::{
 };
 static SESSION: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 mod recent;
+mod requests;
+pub(crate) use requests::{Numbered, commit, lookup};
 pub(crate) fn id(value: impl Hash) -> String {
     let mut h = DefaultHasher::new();
     value.hash(&mut h);
     format!("{:016x}", h.finish())
 }
 fn replace(path: &Path, bytes: &[u8], expected: Option<&str>) -> io::Result<()> {
-    // Keep refusing to overwrite a file with an interrupted legacy write.
-    let old_tmp = path.with_file_name(format!(".theorenone-{:?}-{}.tmp", std::process::id(), id(path)));
-    if old_tmp.try_exists()? {
-        return Err(io::ErrorKind::AlreadyExists.into());
-    }
     let current = match fs::read(path) {
         Ok(data) => Some(data),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
@@ -27,8 +24,16 @@ fn replace(path: &Path, bytes: &[u8], expected: Option<&str>) -> io::Result<()> 
     if current.as_deref().map(id).as_deref() != expected {
         return Err(io::Error::other("ほかで変更または削除されました"));
     }
+    replace_known(path, bytes, current.as_deref())
+}
+fn replace_known(path: &Path, bytes: &[u8], current: Option<&[u8]>) -> io::Result<()> {
+    // Keep refusing to overwrite a file with an interrupted legacy write.
+    let old_tmp = path.with_file_name(format!(".theorenone-{:?}-{}.tmp", std::process::id(), id(path)));
+    if old_tmp.try_exists()? {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
     use theocore::history::Error;
-    theocore::history::replace_file(path, current.as_deref(), bytes).map_err(|e| {
+    theocore::history::replace_file(path, current, bytes).map_err(|e| {
         let (kind, text) = match e {
             Error::Changed(_) => (io::ErrorKind::Other, "ほかで変更または削除されました"),
             Error::Full(..) => (io::ErrorKind::StorageFull, "ディスクの空きが足りないため、保存できませんでした"),
@@ -88,6 +93,9 @@ pub(crate) fn take_path(root: &Path, key: &str) -> io::Result<PathBuf> {
 }
 
 pub(crate) fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
+    write_draft(path, data, None)
+}
+fn write_draft(path: &Path, data: &[u8], request: Option<(&Numbered, &Value)>) -> io::Result<Vec<u8>> {
     static WRITER: Mutex<()> = Mutex::new(());
     let _writer = WRITER.lock().map_err(|_| io::Error::other("下書きを開き直してください"))?;
     let _guard = if data.is_empty() { None } else {
@@ -104,8 +112,17 @@ pub(crate) fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
     if data.is_empty() {
         return Ok(old.unwrap_or_else(|| b"{}".to_vec()));
     }
-    let current: Value = serde_json::from_slice(old.as_deref().unwrap_or(b"{}"))?;
+    let (current, records) = requests::split(old.as_deref().unwrap_or(b"{}"))?;
     let next: Value = serde_json::from_slice(data)?;
+    if next.get("controlState").is_some() {
+        return Err(io::Error::other("操作の記録を変更できません"));
+    }
+    let records = if let Some((number, result)) = request {
+        match requests::confirm(records, number, result)? {
+            Ok(text) => Some(text),
+            Err(previous) => return Ok(previous.into_bytes()),
+        }
+    } else { records };
     let version = current["version"].as_u64().unwrap_or(0);
     if next["base"] != version {
         return Ok(b"conflict".to_vec());
@@ -115,7 +132,8 @@ pub(crate) fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
     {
         return Err(io::Error::other("下書きが更新されています"));
     }
-    replace(path, data, old.map(id).as_deref())?;
+    let bytes = records.map(|text| requests::join(data, text));
+    replace_known(path, bytes.as_deref().unwrap_or(data), old.as_deref())?;
     Ok(vec![])
 }
 fn snapshot(index: &Path, session: &[PathBuf]) -> io::Result<(Option<Vec<u8>>, Vec<PathBuf>)> {

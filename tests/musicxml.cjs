@@ -1,4 +1,5 @@
 if (require("./app.cjs").standalone(module)) return;
+const songs=require('./own-songs.cjs'), {dir,short}=songs.create();
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path')
 ;(async()=>{
  const browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
@@ -6,8 +7,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  const p=await browser.newPage()
  p.setDefaultTimeout(45000)
  await p.goto(require("./app.cjs").url)
- await p.setInputFiles('#file',path.join(process.env.THEORENONE_FIXTURES,'roundtrip.theo'))
- await p.waitForFunction(()=>model.plan.notes.length===2076)
+ await songs.open(p,short);
  const check=await p.evaluate(async()=>{
    for(const drum of [true,false]){
      const sample=parse(blank.replace("Keys",drum?"Drums":"Keys").replace("bars 4","bars 4\n F##4(+15c)"));
@@ -25,12 +25,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  })
  console.log(check)
  assert.deepEqual(check,[true,true,true])
+ if(!songs.ffmpeg('AAC/M4A')) return
  await p.click('#fresh');await p.click('#render')
  await p.fill('#toFrame','44100')
  for(const fmt of ['aac','m4a']){
    await p.selectOption('#format',fmt)
    const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#bounce')])
-   await dl.saveAs(path.join(process.env.TEMP,'theotest','test.'+fmt))
+   await dl.saveAs(path.join(dir,'test.'+fmt))
  }
  }finally{await browser.close()}
 })()

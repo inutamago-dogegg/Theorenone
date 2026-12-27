@@ -100,7 +100,7 @@ async function screen() {
         await page.mouse.up();
         if (action==="commit") {
           assert.notEqual(await score(),first);
-          await page.keyboard.press("Control+z");
+          await page.keyboard.press("ControlOrMeta+z");
         }
         assert.equal(await score(),first);
       }
@@ -112,7 +112,7 @@ async function screen() {
     await row.locator(".volumeToggle").click();
     assert.equal(await menu.inputValue(),"5");
     for (const word of ["音量の線","パンの線","残響の線"]) {
-      await page.keyboard.press("Control+k");
+      await page.keyboard.press("ControlOrMeta+k");
       await page.fill("#commandSearch",word);
       assert(await page.locator("#commandList").getByRole("button",{name:"音量や効果を線で変える",exact:true}).isVisible(),word);
       await page.keyboard.press("Escape");
@@ -163,7 +163,7 @@ async function screen() {
     await row.locator("[data-point]").last().press("ArrowUp");
     assert.match(await score(),/room_send 960 45 6/);
     assert.deepEqual(await page.evaluate(()=>tr.clipPoints.map(p=>p.value)),[.45,.45]);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await score(),shared);
     for (const [definition,line,reason] of [
       ["macro room {\n map reverb.mix 10%..90%\n}","macro room 0.5","マクロ"],
@@ -198,7 +198,7 @@ async function screen() {
     });
     assert.deepEqual(audio,[true,true,true,true]);
     // MP3はFFmpegがある環境だけで書き出せる。
-    const formats=require("node:child_process").spawnSync("ffmpeg",["-version"]).status===0 ? ["wav","mp3"] : ["wav"];
+    const formats=require("./own-songs.cjs").ffmpeg("MP3") ? ["wav","mp3"] : ["wav"];
     for (const stem of [-1,0]) {
       const download=page.waitForEvent("download");
       await page.evaluate(([stem,formats])=>exportAudio(model,{stem,formats}),[stem,formats]);

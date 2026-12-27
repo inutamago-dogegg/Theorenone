@@ -77,7 +77,7 @@ async function controls(items) {
       const length = page.getByLabel("長さ (小節)",{exact:true});
       await edit(voice+" 8小節",async()=>{
         await length.click();
-        await key("Control+a");
+        await key("ControlOrMeta+a");
         await key("8");
         await key("Tab");
       });
@@ -150,6 +150,7 @@ async function controls(items) {
       return {x:r.left+trackWidth,y:r.top+12,w:barWidth};
     });
     async function drag(from,to) {
+      await page.locator("#arr .ruler").scrollIntoViewIfNeeded();
       const {x,y,w} = await geometry();
       await page.mouse.move(x+from*w,y);
       await page.mouse.down();

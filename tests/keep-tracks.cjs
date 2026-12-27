@@ -71,7 +71,7 @@ const deadline = setTimeout(()=>{ console.error("150秒で中断",step); process
     assert.deepEqual(await page.evaluate(()=>[!!review,tr.gain]),[false,80]);
     step = "候補を選ばず送信";
     await fill("ピアノはそのまま");
-    await page.press("#prompt","Control+Enter");
+    await page.press("#prompt","ControlOrMeta+Enter");
     await page.waitForFunction(()=>!codexJob);
     assert.equal(requests.at(-1).protected,null);
     assert(await page.evaluate(()=>!!review),await page.textContent("#answer"));

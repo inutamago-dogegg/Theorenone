@@ -118,6 +118,7 @@ function createSongLanes() {
     volumeHandles(el,box,j);
     SongTools.edges(box,i,j);
     box.onpointerdown = (e) => {
+      if (macContextClick(e)) return;
       if (e.button !== 0) return;
       const t = model.tracks[i], q = t.places[j], bar = model.bar;
       const hint = document.createElement("span");

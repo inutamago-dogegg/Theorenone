@@ -84,7 +84,7 @@ const root = require("./app.cjs").url;
     assert.match(melody,/C4:1\/4/);
     await page.fill("#title","曲");
     assert.equal(await page.innerText("#dirty"),"●");
-    const save = async (key="Control+s") => {
+    const save = async (key="ControlOrMeta+s") => {
       const count = writes.length;
       const response = page.waitForResponse("**/songs/save");
       await page.keyboard.press(key);
@@ -105,7 +105,7 @@ const root = require("./app.cjs").url;
     takesFail = false;
     assert.equal(writes[1].version,"1");
     assert.equal(writes[1].id,"a");
-    await save("Control+Shift+s");
+    await save("ControlOrMeta+Shift+s");
     assert.equal(writes[2].id,undefined);
     await page.fill("#title","途中");
     failure=true;
@@ -261,7 +261,7 @@ const root = require("./app.cjs").url;
     assert(await page.isVisible("#editScope"));
     await page.selectOption("#engine",{index:0});
     await page.fill("#prompt","音量を65");
-    await page.press("#prompt","Control+Enter");
+    await page.press("#prompt","ControlOrMeta+Enter");
     await page.waitForFunction(()=>original!==null);
     await click("cancel");
     for(const mode of ["gain","pitch"]){

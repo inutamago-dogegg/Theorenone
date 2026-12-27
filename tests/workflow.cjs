@@ -3,6 +3,7 @@ const read=name=>fs.readFileSync("src/"+name+".js","utf8").replace(/\r/g,"");
 const app=read("app"), slice=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j)};
 const fields={noteLength:{value:"960"}}, ctx={assert,$:id=>fields[id],s:240,x:301,unit:1,rowHeight:20,pitch:60};
 const run=code=>vm.runInNewContext(code,ctx);
+run(read("commands"));
 run(slice(app,"function inputLength","const drumTrack"));
 const place=()=>run("(()=>{"+app.match(/let n = \{ start: Math.floor\(x \/ unit.*;/)[0]+"return n})()");
 assert.equal(place().len,960);
@@ -22,7 +23,7 @@ for(const tagName of ["I","DIV"]){
  run("(()=>{"+read("note-tools")+"\nNoteTools.drag(e,el,n,unit,s,max)})();");
  el.onpointermove({clientX:240,clientY:20});
  assert.equal(tagName==="I"?el.style.width:el.style.left,tagName==="I"?"1200px":"294px");
- run(slice(app,"document.onkeydown = (e) => {","  if (e.isComposing")+"};");
+ run(slice(app,"document.onkeydown = (e) => {","  if (e.defaultPrevented")+"};");
  ctx.document.onkeydown({key:"Escape",preventDefault(){}});
  el.onpointerup?.();
  assert.equal(el.onpointerup,null);

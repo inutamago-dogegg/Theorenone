@@ -1,4 +1,5 @@
 if (require("./app.cjs").standalone(module)) return;
+const songs=require('./own-songs.cjs'), {wave:reference}=songs.create();
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
   path = require("node:path");
@@ -14,15 +15,11 @@ const { chromium } = require("playwright"),
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto(require("./app.cjs").url);
     await p.click("#library");
-    const file =
-      process.env.THEO_REFERENCE ||
-      path.join(
-        process.env.THEORENONE_FIXTURES,
-        "layers.wav",
-      );
+    const file = reference.file;
     await p.setInputFiles("#refFile", file);
     await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));
     const before = await p.evaluate(() => src);
+    await p.locator("#waveform").scrollIntoViewIfNeeded();
     const wave = await p.locator("#waveform").boundingBox();
     const point = (x) => [wave.x + x * wave.width, wave.y + 20];
     await p.mouse.click(...point(0.3));

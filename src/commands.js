@@ -30,15 +30,35 @@ function shortcuts() {
     return { ...defaultBindings };
   }
 }
+function macShortcuts() {
+  return /^Mac/i.test(globalThis.navigator?.platform);
+}
+function macContextClick(e) {
+  return macShortcuts() && !!e.ctrlKey && /^(pointerdown|mousedown|click)$/.test(e.type);
+}
+function primaryModifier(e) {
+  if (e.isComposing || e.keyCode === 229 || macContextClick(e)) return false;
+  return !!e.ctrlKey || (!!e.metaKey && macShortcuts());
+}
+function reservedShortcut(e) {
+  if (e.isComposing || e.keyCode === 229) return true;
+  if (!macShortcuts()) return !!e.metaKey;
+  return e.metaKey && (e.ctrlKey || ["KeyQ","KeyH","KeyM","KeyW","Space","Tab"].includes(e.code));
+}
+function shortcutLabel(text) {
+  if (!macShortcuts()) return text;
+  return text.replace(/Ctrl[+＋ ]/g, "⌘").replace(/Key([A-Z])\b/g, "$1").replace(/Digit(\d)\b/g, "$1");
+}
 function chordName(e) {
   return (
-    (e.ctrlKey ? "Ctrl+" : "") +
+    (primaryModifier(e) ? "Ctrl+" : "") +
     (e.altKey ? "Alt+" : "") +
     (e.shiftKey ? "Shift+" : "") +
     e.code
   );
 }
 function shortcutTarget(e) {
+  if (reservedShortcut(e)) return null;
   const chord = chordName(e);
   return (
     Object.keys(shortcuts()).find((id) => shortcuts()[id] === chord) ??
@@ -159,10 +179,11 @@ function commandPalette() {
         d.close();
         run();
       };
-      bind.textContent = bindings[id] || "キーを割り当てる";
+      bind.textContent = shortcutLabel(bindings[id] || "キーを割り当てる");
       bind.onclick = () => {
         bind.textContent = "キーを入力　Esc で取消";
         bind.onkeydown = (e) => {
+          if (reservedShortcut(e)) return;
           e.preventDefault();
           e.stopPropagation();
           if (e.key === "Escape") {
@@ -173,8 +194,7 @@ function commandPalette() {
             !/^(Key[A-Z]|Digit[0-9]|Space|Delete|F[1-9]|F1[0-2])$/.test(
               e.code,
             ) ||
-            e.code === "F6" ||
-            e.metaKey
+            e.code === "F6"
           )
             return;
           const combo = chordName(e);

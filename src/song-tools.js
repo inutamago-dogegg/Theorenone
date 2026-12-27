@@ -182,10 +182,10 @@ const SongTools = (() => {
     el.scrollLeft=old?old[1]:0;
   }
   function key(e) {
-    if (e.altKey || e.metaKey || e.target.isContentEditable) return false;
-    if (!e.ctrlKey && !e.shiftKey && e.code==="Home") home();
-    else if (!e.ctrlKey && e.shiftKey && e.code==="KeyX") { if (!e.repeat) fit(); }
-    else if (e.ctrlKey && !e.shiftKey && e.code==="KeyD" && !selectedNotes().length && !repeatSelection.range()) {
+    if (e.altKey || (e.metaKey && !macShortcuts()) || e.target.isContentEditable) return false;
+    if (!primaryModifier(e) && !e.shiftKey && e.code==="Home") home();
+    else if (!primaryModifier(e) && e.shiftKey && e.code==="KeyX") { if (!e.repeat) fit(); }
+    else if (primaryModifier(e) && !e.shiftKey && e.code==="KeyD" && !selectedNotes().length && !repeatSelection.range()) {
       if (!e.repeat) $("copy").click();
     } else return false;
     return true;
@@ -202,7 +202,7 @@ const SongTools = (() => {
       const job=make();
       if (job && update(job.source)) {
         select(part?job.index:i,part?0:job.index,true);
-        if (job.notice) msg(job.notice);
+        if (job.notice) msg(shortcutLabel(job.notice));
       }
     } catch (err) { msg(err.message); }
   }
@@ -258,6 +258,7 @@ const SongTools = (() => {
   }
   function header(row,i) {
     row.onpointerdown=e=>{
+      if (macContextClick(e)) return;
       if (e.button || e.target.closest("button,input,select")) return;
       let target=i;
       watch(row,e,ev=>{
@@ -288,6 +289,7 @@ const SongTools = (() => {
       grip.dataset.edge=side;
       grip.style.cssText="position:absolute;top:15px;bottom:2px;width:min(7px,23%);cursor:ew-resize;z-index:3;"+side+":0;border-"+side+":2px solid currentColor";
       grip.onpointerdown=e=>{
+        if (macContextClick(e)) return;
         if (e.button) return;
         e.stopPropagation();
         const t=model.tracks[i], q=t.places[j], start=side==="left"?q.start:q.stop;
@@ -309,7 +311,7 @@ const SongTools = (() => {
     const reasons=new Map();
     watch(box,e,ev=>{
       dest=hit(ev.clientY);
-      copying=ev.ctrlKey;
+      copying=primaryModifier(ev);
       why=reason(t);
       if (dest===i && !copying && !why) return ordinary(ev);
       if (dest<0) why="パートの上に置いてください";

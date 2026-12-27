@@ -96,6 +96,7 @@ async function wav(page, bars) {
     }
     // 目盛りの左端を0小節とする。移動も必ずこの段から始める。
     async function ruler(from, to) {
+      await page.locator("#arr .ruler").scrollIntoViewIfNeeded();
       const [x,y,w] = await page.locator("#arr .ruler").evaluate(el => {
         const r = el.getBoundingClientRect();
         return [r.left + trackWidth, r.top + 12, barWidth];
@@ -126,7 +127,7 @@ async function wav(page, bars) {
       const length = page.getByLabel("長さ (小節)", {exact:true});
       await edit("8小節 " + voice, async () => {
         await length.click();
-        await key("Control+a");
+        await key("ControlOrMeta+a");
         await key("8");
         await key("Tab");
       });
@@ -184,6 +185,7 @@ async function wav(page, bars) {
     await edit("末尾をもう一回", () => button("この2小節をもう一回").click());
     const repeated = await song(8);
     checkOrder(repeated, [4,5,6,7,2,3,2,3]);
+    await clip(repeated,"Keys",6).scrollIntoViewIfNeeded();
     const box = await clip(repeated,"Keys",6).boundingBox();
     const w = await page.evaluate(() => barWidth);
     await edit("旋律だけ右へ", () => drag(box.x+w/2,box.y+box.height/2,box.x+1.5*w));
@@ -224,8 +226,8 @@ async function wav(page, bars) {
     assert.deepEqual(front(changed.Keys),front(six.Keys));
     assert.notDeepEqual(measure(changed.Keys,5),measure(six.Keys,5));
     await back.click();
-    await key("Control+c");
-    await edit("すぐ後ろに貼る", () => key("Control+v"));
+    await key("ControlOrMeta+c");
+    await edit("すぐ後ろに貼る", () => key("ControlOrMeta+v"));
     const pasted = await song(7);
     assert.deepEqual(pasted.Keys.clips.map(q => [q.start,q.stop]),
       [...changed.Keys.clips.map(q => [q.start,q.stop]),[6*bar,7*bar]]);
