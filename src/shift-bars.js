@@ -1,6 +1,30 @@
-// Removing transpose at zero loses its position among other settings.
-// Remember the spelling for an immediate reverse edit, only for this exact score.
+// Keep the original spelling while stepping up or down over the same bars.
 let lastBarShift;
+function shiftWrittenNotes(lines,t,q,value,uses) {
+  const clip=q.clip;
+  if (uses.get(clip.row)!==1 || clip.generated || clip.origin || q.overrides || q.holds ||
+      q.invert!=null || q.factor!==1 || q.fill || t.follow || t.apply || t.programRow!=null) return false;
+  const rows=new Map();
+  for (const n of clip.notes) {
+    if (n.pitch+value<0 || n.pitch+value>127 || !n.spelling) return false;
+    if (!rows.has(n.row)) rows.set(n.row,[]);
+    rows.get(n.row).push(n);
+  }
+  for (const [row,notes] of rows) {
+    let i=0;
+    // Skip comments and options. A chord() call has no literal pitches to edit.
+    const line=lines[row].replace(/\/\/.*|\([^()]*\)|(?<![\w#])[A-G](?:##|bb|[#b]?)(?:-?\d+)?(?=[:*(\s\]|}]|$)/g,token=>{
+      if (token.startsWith("/") || token.startsWith("(")) return token;
+      const n=notes[i++];
+      return n && value ? label(n.pitch+value) : token;
+    });
+    if (i!==notes.length) return false;
+    rows.set(row,line);
+  }
+  for (const [row,line] of rows) lines[row]=line;
+  return true;
+}
+
 function shiftBars(source,first,last,delta,lock=null) {
   const originalSong = parse(source);
   let song = originalSong;
@@ -55,6 +79,13 @@ function shiftBars(source,first,last,delta,lock=null) {
     }
   }
   const lines = song.lines.slice();
+  const uses=new Map();
+  for (const t of song.tracks) for (const q of t.places) {
+    const row=t.clips.find(c=>c.name===q.name)?.row;
+    uses.set(row,(uses.get(row)??0)+1);
+  }
+  const prior=lastBarShift?.result===source && lastBarShift.first===first && lastBarShift.last===last
+    ? lastBarShift : null;
   for (const i of targets) {
     const t = song.tracks[i];
     for (const q of t.places) {
@@ -62,8 +93,12 @@ function shiftBars(source,first,last,delta,lock=null) {
       if (!events.some(inside)) continue;
       if (!events.every(inside) || q.section || q.blockEnd!=null)
         throw Error(labelOf(t)+" は配置をそのまま移調できません。「ここで切る」で分けてください"+unchanged);
-      const value = (q.transpose ?? 0)+delta;
+      let value = (q.transpose ?? 0)+delta;
       totals.add(value);
+      if (shiftWrittenNotes(lines,t,q,value,uses)) {
+        if (q.transpose==null) continue;
+        value=0;
+      }
       if (q.implicit) {
         lines.splice(t.end,0,"  at bar 1 use "+q.name+" transpose="+value+" // implicit");
         continue;
@@ -80,9 +115,8 @@ function shiftBars(source,first,last,delta,lock=null) {
     }
   }
   let result = lines.join("\n");
-  if (song===originalSong && lastBarShift?.result===source &&
-      lastBarShift.first===first && lastBarShift.last===last && lastBarShift.delta===-delta)
-    result = lastBarShift.source;
+  const distance=(prior?.distance??0)+delta;
+  if (!distance && prior) result=prior.source;
   const after = parse(result);
   if (song!==originalSong) {
     // A cut can change the timing of a groove. Reject the whole edit in that case.
@@ -95,9 +129,10 @@ function shiftBars(source,first,last,delta,lock=null) {
         throw Error(labelOf(t)+" は切ると演奏が変わります。クリップ全体を選んでください"+unchanged);
     }
   }
-  lastBarShift = song===originalSong ? {source,result,first,last,delta} : null;
-  const total = totals.values().next().value;
-  const sum = totals.size===1 ? "(合わせて"+(total>0?"+":"")+total+")" : "";
+  const total = prior ? (prior.total==null ? null : prior.total+delta) :
+    totals.size===1 ? totals.values().next().value : null;
+  lastBarShift = {source:prior?.source??song.lines.join("\n"),result,first,last,distance,total};
+  const sum = total!=null ? "(合わせて"+(total>0?"+":"")+total+")" : "";
   return {source:result,first,last,message:first+"〜"+(last-1)+"小節を、全部のパートで半音"+
     (delta>0?"上げ":"下げ")+"ました"+sum+notice};
 }

@@ -1205,7 +1205,7 @@ function compareNotes(unit,otherPlace) {
     ghost.style.left = 54 + n.start*unit + "px";
     ghost.style.top = 25 + pitchRow(n.pitch) * rowHeight + "px";
     ghost.style.width = (drumRows?step()*unit:Math.max(4,n.len*unit)) + "px";
-    ghost.textContent = (showA ? "+ " : "− ") + label(n.pitch);
+    ghost.textContent = (showA ? "+ " : "− ") + gridLabel(n.pitch);
     ghosts.append(ghost);
   }
   layer.append(ghosts);
@@ -1328,7 +1328,7 @@ function inspect(selectionOnly = false) {
     inspector.innerHTML = `
 ${
   n
-    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">音符 <strong>${(drumTrack(tr) && drumNames.get(n.pitch)) || label(n.pitch)}</strong><button id="del">削除</button></div>
+    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">音符 <strong>${(drumTrack(tr) && drumNames.get(n.pitch)) || gridLabel(n.pitch)}</strong><button id="del">削除</button></div>
 <div class="noteFields"><label>強さ<input type="number" id="vel" value="${n.vel}"></label>
 <label>ずれ (ms)<input id="noteOffset" type="number" min="-2000" max="2000" value="${n.offsetMs ?? 0}"></label>
 <label>音程 (cent)<input id="noteCents" type="number" min="-1200" max="1200" step="any" value="${n.cents ?? 0}"></label></div></div>`
@@ -1432,7 +1432,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
           "共有元の音符が見つかりません。個別の音符として保持中　" +
           orphans
             .slice(0, 8)
-            .map((n) => label(n.pitch) + " @" + n.start)
+            .map((n) => gridLabel(n.pitch) + " @" + n.start)
             .join("、") +
           "（" +
           orphans.length +
@@ -1866,7 +1866,8 @@ function piano(ruler, explicit) {
   $("extendDrums").disabled=showA || !gridNotes.length || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);
-  const signature = [rowHeight, drumRows, !!externalKit()].join("/");
+  const shift=gridShift();
+  const signature = [rowHeight, drumRows, !!externalKit(),shift].join("/");
   const scale = [gridClip.bars, model.bar, unit, p.bar].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
@@ -1877,9 +1878,9 @@ function piano(ruler, explicit) {
         { length: drumRows?.length??128 },
         (_, i) =>
           '<div class="pitch ' +
-          (!isDrums && label(127 - i).includes("#") ? "black" : "") +
-          '"><div class="key" title="Shift＋クリックで、この高さの音をまとめて選ぶ">' +
-          (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i)%12 ? "" : label(127-i)) +
+          (!isDrums && gridLabel(127-i,shift).includes("#") ? "black" : "") +
+          '"><div class="key" aria-label="'+(isDrums ? drumName(rowPitch(i)) : gridLabel(127-i,shift))+'" title="Shift＋クリックで、この高さの音をまとめて選ぶ">' +
+          (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i+shift)%12 ? "" : gridLabel(127-i,shift)) +
           "</div></div>",
       ).join("") +
       '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
@@ -1902,7 +1903,7 @@ function piano(ruler, explicit) {
         "px;width:" +
         (isDrums ? step()*unit : Math.max(4, n.len * unit)) +
         'px">' +
-        (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : label(n.pitch)+"<i></i>") + "</div>",
+        (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : gridLabel(n.pitch,shift)+"<i></i>") + "</div>",
     )
     .join("");
   const layer = $("noteLayer");
@@ -1947,7 +1948,8 @@ function piano(ruler, explicit) {
       draw();
       return msg(noteGroup.size + " 音を選択");
     }
-    if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch,96,null,0,chosenVoice());
+    if (!isDrums && !gridLabel(pitch,shift)) return;
+    if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch+shift,96,null,0,chosenVoice());
     if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");
@@ -1991,7 +1993,7 @@ function piano(ruler, explicit) {
         }
         if (added) {
           $("listening").moveInput(n.start + n.len);
-          preview(pitch);
+          preview(pitch+shift);
         }
       });
     }

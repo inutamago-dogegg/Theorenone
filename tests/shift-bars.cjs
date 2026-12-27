@@ -1,8 +1,9 @@
 const assert = require("node:assert/strict"), fs = require("node:fs");
 const code = ["feel-model","language","pattern","functions","model","volume-move","volume-line","clip-edit","shift-bars"]
   .map(f=>fs.readFileSync("src/"+f+".js","utf8")).join("\n");
-const {parse,blank,shiftBars,trackText,readCount} = Function(code+
-  "\nlet reads=0; const whole=parse; parse=t=>(reads++,whole(t));\nreturn {parse,blank,shiftBars,trackText,readCount:()=>reads}")();
+const {parse,blank,shiftBars,trackText,readCount,gridLabel,gridShift,ChordModel} = Function(code+
+  "\n"+fs.readFileSync("src/selection.js","utf8")+"\n"+fs.readFileSync("src/chord-model.js","utf8")+
+  "\nlet reads=0; const whole=parse; parse=t=>(reads++,whole(t));\nreturn {parse,blank,shiftBars,trackText,gridLabel,gridShift,ChordModel,readCount:()=>reads}")();
 const bar = 3840;
 const score = blank.replace("bars 4","bars 4\n    at 0/1 C4:5/4\n    at 1/1 D4:5/4\n    at 2/1 E4:1/4");
 const notes = s=>parse(s).plan.notes.map(n=>[n.start,n.pitch,n.len]).sort((a,b)=>a[0]-b[0]);
@@ -17,6 +18,21 @@ const zero = check(spaced,1,5,1);
 assert.doesNotMatch(zero.source,/transpose=/);
 assert.equal(check(zero.source,1,5,-1).source,spaced);
 const raised = check(shared,5,11,1);
+assert.match(raised.source,/at bar 5 use part1 transpose=1/);
+assert.equal(gridLabel(64,gridShift({transpose:2},false)),"F#4");
+assert.equal(gridLabel(64,gridShift({transpose:2,invert:60},false)),"E4");
+assert.equal(gridLabel(64,gridShift({transpose:2},true)),"E4");
+for (const settings of ["invert=60","scale=80","override=0:60:0=0:61:960:96"])
+  assert.match(check(score.replace("use part1","use part1 "+settings),1,5,1).source,/transpose=1/);
+const spelled=blank.replace("bars 4","bars 4\n    at 0/1  [Db4  E4 G4]:1/4  // E4\n    at 960/3840 E4:1/4(vel=87,+7c,offset=-3ms,played=-5)")
+  .replace("use part1","use part1 transpose=1  // D4");
+const once=check(spelled,1,5,1);
+assert.equal(once.source,spelled.replace("Db4  E4 G4","D#4  F#4 A4").replace(" E4:"," F#4:").replace(" transpose=1",""));
+assert.match(once.message,/合わせて\+2/);
+assert.doesNotThrow(()=>ChordModel.open(once.source,parse(once.source),{ti:0,pi:0,a:0,b:1920}));
+const twice=check(once.source,1,5,1);
+assert.match(twice.message,/合わせて\+3/);
+assert.equal(check(check(twice.source,1,5,-1).source,1,5,-1).source,spelled);
 assert.equal(check(raised.source,5,11,-1).source,shared);
 assert.match(check(raised.source,5,11,1).message,/合わせて\+2/);
 assert.match(check(score.replace("use part1","use part1 transpose=3"),2,3,1).message,/合わせて\+4/);
@@ -58,6 +74,18 @@ for (let i=0;i<1000;i++) {
   const a=1+random(2*size);
   check(s,a,a+1+random(2*size),random(2)?1:-1);
 }
+// Compare the complete performance against changing only the placement transpose.
+for (let i=0;i<1000;i++) {
+  const transpose=random(13)-6, delta=random(2)?1:-1;
+  const body=Array.from({length:1+random(6)},(_,j)=>
+    "    at "+j+"/8 "+(random(2)?"[C4 Eb4 G4]:1/8":"D4:1/8(vel="+(40+random(80))+",+9c,offset=-4ms,played=15)")+" // C4").join("\n");
+  const fixture=blank.replace("bars 4","bars 4\n"+body).replace("use part1",
+    "use part1 transpose="+transpose+" velocity="+(60+random(80))+" bounce="+random(90)+" tight=40"+
+    (random(2)?"\n  at bar 5 use part1":""));
+  const sound=s=>parse(s).plan.notes.map(n=>[n.start,n.len,n.pitch,n.vel,n.cents??0,n.offsetMs??0]);
+  assert.deepEqual(sound(shiftBars(fixture,1,5,delta).source),
+    sound(fixture.replace("transpose="+transpose,"transpose="+(transpose+delta))));
+}
 // 長い曲で待たせないよう、パートが増えても読み直しを増やさない。
 {
   const many = "tempo 120\nmeter 4/4\n"+Array.from({length:20},(_,i)=>
@@ -75,4 +103,4 @@ for (let i=0;i<1000;i++) {
   assert.deepEqual(sound(now),sound({plan:{notes:wanted}}));
   assert.ok(reads<=6,"read "+reads+" times");
 }
-console.log("shift-bars OK (1000)");
+console.log("shift-bars OK (1000 ranges + 1000 performances)");

@@ -172,7 +172,8 @@ assert.equal(F.record(NaN,0,240,null),0);
 // Exercise the actual event handlers with a fixed clock and no DOM or audio device.
 const listening=read("listening"), devices=read("devices");
 const section=(source,a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
-const handlers=read("song-tools")+"\n"+section(listening,"function snapped(","function resetInput(")+
+const handlers=read("song-tools")+"\n"+section(read("selection"),"function gridShift(","function gridLabel(")+
+  section(listening,"function snapped(","function resetInput(")+
   section(listening,"box.playIn=","const pads=")+section(listening,"function press(code","window.addEventListener")+
   section(listening,"box.typePlay=","function shift(")+section(listening,"pad.onpointerdown=","pads.append(pad)")+
   section(devices,"function midiMessage(","async function selectKeyboard(");
@@ -187,7 +188,7 @@ function input(kind,stamp,latency,output,tick=480,now=1) {
     soundPicker={blocked:()=>false},chosenVoice=()=>0,preview=async()=>{},hardware=null,
     pad={dataset:{pitch:60},setPointerCapture(){},setAttribute(){}},pads={querySelector:()=>pad,getClientRects:()=>[1]},
     document={querySelector:()=>null},playable=()=>true,shortcutTarget=()=>false,primaryModifier=e=>!!e.ctrlKey,
-    pitchRow=()=>0,drums=kind==="pad",releaseKey=()=>{},$=id=>id==="listening"?box:{contains:()=>false,querySelectorAll:()=>[]};
+    pitchRow=()=>0,drums=kind==="pad",drumRows=drums,releaseKey=()=>{},$=id=>id==="listening"?box:{contains:()=>false,querySelectorAll:()=>[]};
   let watching=true,note;
   const insert=n=>{note=n;return true};
   const midi=eval(handlers+"\nmidiMessage");
