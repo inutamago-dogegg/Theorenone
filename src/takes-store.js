@@ -81,7 +81,7 @@ async function importTakePoints(send) {
       for (const id of plan[kind]) {
         const item = await read(s=>s.get(id));
         const ref = titles.get(item?.title);
-        if (!ref || typeof item?.text !== "string" || !Number.isSafeInteger(item.time)) continue;
+        if (!ref || item.backupOnly || typeof item?.text !== "string" || !Number.isSafeInteger(item.time)) continue;
         await send("import",{...ref,key:kind+":"+id,time:item.time,name:item.name},item.text);
       }
     }
@@ -90,11 +90,13 @@ async function importTakePoints(send) {
 }
 
 function startTakeStore(send = takeTransport()) {
-  let warned = false, tail = Promise.resolve(), timer, dirty = false, applied;
+  let warned = false, tail = Promise.resolve(), timer, dirty = false, applied, session;
   const identity = () => activeFile ? {file:activeFile.id} : {draftKey};
   function warn() {
     if (warned) return;
     warned = true;
+    const points = globalThis.document?.getElementById("legacyPoints");
+    if (points) points.hidden = false;
     msg("前の形を残せませんでした。作業は続けられます");
   }
   function enqueue(work) {
@@ -102,26 +104,46 @@ function startTakeStore(send = takeTransport()) {
     tail = result.catch(warn);
     return result;
   }
-  const delayed = new Map();
-  function record(action, ref, score) {
-    enqueue(async () => {
-      // Retry a busy song even after the user has switched to another one.
-      for (const [key,args] of delayed) {
-        try { await send(...args); delayed.delete(key); }
-        catch (error) {
-          if (error.message !== "Busy") { delayed.delete(key); warn(); }
-        }
-      }
-      try { await send(action,ref,score); }
+  async function retry(work) {
+    for (let attempt = 1; ; attempt++) {
+      try { return await work(); }
       catch (error) {
-        if (error.message !== "Busy") throw error;
-        delayed.set(JSON.stringify(ref),[action,ref,score]);
-        warn();
+        if (error.message !== "Busy" || attempt >= 3) throw error;
+        await new Promise(resolve => setTimeout(resolve,250));
       }
+    }
+  }
+  function report(opened, result) {
+    if (result !== "unreadable" || opened !== session || opened.notified) return;
+    opened.notified = true;
+    msg("読めない前の形がありますが、作業は続けられます");
+  }
+  // Theocore verifies older points in the background, after open returns.
+  // Later writes report damage themselves, so stop asking after a minute.
+  function watch(opened, ref, left = 12) {
+    if (!left || opened !== session || opened.notified) return;
+    setTimeout(async () => {
+      if (opened !== session || opened.notified) return;
+      try { report(opened, await send("warning",ref)); }
+      catch { /* A failed poll says nothing about the last write. */ }
+      watch(opened, ref, left-1);
+    },5000);
+  }
+  function record(action, ref, score) {
+    const opened = session;
+    enqueue(async () => {
+      const result = await retry(() => send(action,ref,score));
+      report(opened, result);
+      if (action === "open") watch(opened, ref);
     });
   }
-  function capture(action) { record(action,identity(),original ?? src); }
+  function capture(action, reason) {
+    const ref = identity();
+    if (action === "save") ref.reason = reason;
+    record(action,ref,original ?? src);
+  }
   function open() {
+    session = {notified:false};
     clearInterval(timer);
     dirty = false;
     capture("open");
@@ -134,17 +156,18 @@ function startTakeStore(send = takeTransport()) {
   open();
   setTimeout(async () => {
     await tail;
-    try { await navigator.locks.request("theorenone-takes",()=>importTakePoints(send)); }
+    try { await navigator.locks.request("theorenone-takes",()=>importTakePoints((...args)=>retry(()=>send(...args)))); }
     catch { warn(); }
-    try { await send("prune",{offset:-new Date().getTimezoneOffset()}); }
-    catch { warn(); }
+    try { await retry(()=>send("prune",{offset:-new Date().getTimezoneOffset()})); }
+    catch { msg("前の形の整理を見送りました"); }
   },0);
   return {
     identity, open, capture,
+    get failed() { return warned; },
     edit() { dirty = true; },
     saved(file, text) {
       if (file.takeWarning) warn();
-      record("save",{file:file.id},text);
+      record("save",{file:file.id,reason:"Saved"},text);
     },
     async list() {
       const ref = identity();
@@ -158,7 +181,7 @@ function startTakeStore(send = takeTransport()) {
       await tail;
       if (rescueInPlace || epoch !== songIdentity || before !== src || original !== null ||
           base !== diskVersion || typeof target !== "string")
-        throw Error("今の曲を残せませんでした");
+        throw Error("下書きを確認してから、もう一度お試しください");
       const version = Math.max(base,draftVersion)+1;
       let result;
       try { result = await send("restore",{...ref,id,partial,base,version},before,target); }
@@ -170,7 +193,7 @@ function startTakeStore(send = takeTransport()) {
       if (epoch !== songIdentity || before !== src || base !== diskVersion)
         throw Error("曲が変わりました。もう一度選んでください");
       diskVersion = draftVersion = result.version;
-      try { mirrorDraft(target,null,result.version); } catch { warn(); }
+      try { mirrorDraft(target,null,result.version); } catch { msg("下書きの控えを更新できませんでした"); }
       applied = target;
       setTimeout(()=>{ applied = undefined; },0);
       return target;

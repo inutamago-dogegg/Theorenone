@@ -75,7 +75,7 @@ function update(next, record = true, keepPlaying = false) {
     future = [];
   }
   if (original === null && src !== next) revision = crypto.randomUUID();
-  if (original === null && src !== next && !globalThis.theoTakes)
+  if (original === null && src !== next)
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
   noteGroup.clear();
@@ -191,8 +191,8 @@ function finish(adopt) {
   $("aiRail").classList.remove("reviewWide");
   showA = false;
   [past, future] = historyA;
+  if (adopt) globalThis.theoTakes?.capture("save", "BeforeAi");
   update(chosen);
-  if (adopt) globalThis.theoTakes?.capture("save");
   msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
 }
 click("accept", () => finish(true));
@@ -220,7 +220,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
     return;
   }
   takeRail.endPreview();
-  globalThis.theoTakes?.capture("save");
+  globalThis.theoTakes?.capture("save", "Other");
   const persisted = keepSongDraft();
   clearDraft();
   draftKey = key;
