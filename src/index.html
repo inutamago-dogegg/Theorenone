@@ -2156,9 +2156,16 @@
     #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
     #firstSound,#soundExperiment,#listenHeader {grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
     #rollDesk #listening:is(.padsVisible,#firstSound:not([hidden])) {padding-block:0;}
-    #firstSound {gap:3px;flex-wrap:nowrap;}
+    #firstSound {gap:3px;flex-wrap:nowrap;min-width:0;}
     #firstSound > button {padding:2px;min-width:30px;height:46px;}
-    #soundPads {display:flex;position:relative;flex:1;min-width:0;margin:0;gap:0;}
+    #padView {flex:1;min-width:0;overflow:hidden;contain:inline-size;}
+    #soundPads {display:flex;position:relative;min-width:380px;margin:0;gap:0;}
+    #soundPads.hits {min-width:300px;}
+    #rollDesk {container-type:inline-size;}
+    @container (max-width:480px) {
+      #firstSound {flex-wrap:wrap;}
+      #rollDesk #firstSound .listenLine {flex-basis:100%;flex-direction:row;margin:2px 0;}
+    }
     #listening #soundPads button {flex:1;min-width:0;height:46px;padding:0;border:1px solid #999;border-radius:0 0 3px 3px;
       display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
       background:#faf9f4;color:#292929;font:11px/12px sans-serif;}

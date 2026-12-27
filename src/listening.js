@@ -8,7 +8,7 @@ function setupListening() {
       <button id="closeTrial" title="変更を破棄して閉じる">閉じる</button></div>
     <div id="firstSound">
       <button id="lowerKeys" title="1オクターブ下げる (Z)">◀ Z</button>
-      <div id="soundPads"></div>
+      <div id="padView"><div id="soundPads"></div></div>
       <button id="higherKeys" title="1オクターブ上げる (X)">X ▶</button>
       <div class="listenLine"><button id="rest" title="音の長さだけ進む">休み</button>
         <label><input type="checkbox" id="playIn">鳴らした音を入れる</label></div>
