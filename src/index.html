@@ -2331,13 +2331,14 @@
     <div class="spacer"></div>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
-    グリッド<select id="snap">
+    グリッド<select id="snap" style="field-sizing:content" aria-label="グリッド">
       <option>1/4</option>
       <option>1/8</option>
       <option selected>1/16</option>
       <option>1/32</option>
-      <option>1/12</option></select
-    ><label>音の長さ<select id="noteLength"><option value="960">1/4</option><option value="1920">1/2</option><option value="480">1/8</option><option value="320">1/12</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
+      <option value="1/12">1/12(八分三連)</option>
+      <option value="1/24">1/24(十六分三連)</option></select
+    ><label>音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
     横<button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
     縦<button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
   </div>
@@ -2509,5 +2510,6 @@
   <script src="/sound-panel.js"></script>
   <script src="/app.js"></script>
   <script src="/feel-panel.js"></script>
+  <script src="/note-tools.js"></script>
   <script src="/source-tools.js"></script>
 </html>

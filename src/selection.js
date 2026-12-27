@@ -22,7 +22,7 @@ function toggleNote(n) {
   msg(noteGroup.size + " 音を選択");
 }
 function batchNotes(items, transform) {
-  if (!items.length || showA) return;
+  if (!items.length || showA || original!==null) return;
   const changed = new Map(items.map((n) => [n, transform(n)]));
   const next = (n) => (changed.has(n) ? changed.get(n) : n);
   const valid = gridNotes.map(next).filter(Boolean);
@@ -38,7 +38,15 @@ function batchNotes(items, transform) {
   )
     return msg("クリップの長さか音域を超えます。範囲を狭めてください");
   if (drumRows) return drumEdit(items,items.map(next).filter(Boolean));
-  if (onlyHere || p.overrides) return writeOverrides(items, next);
+  if (onlyHere || p.overrides) {
+    const ids=new Set(items.filter(next).map(n=>n.localKey));
+    if (writeOverrides(items,next) && ids.size) {
+      for (const n of gridNotes) if (ids.has(n.localKey)) noteGroup.add(noteKey(n));
+      selected=[...noteGroup].at(-1)??-1;
+      draw(true);
+    }
+    return;
+  }
   const indices = c.notes
     .map((n, i) => (changed.has(n) ? i : -1))
     .filter((i) => i >= 0);
@@ -129,7 +137,7 @@ function editKey(e) {
     );
     return true;
   }
-  if (showA) return false;
+  if (showA || original!==null) return false;
   if (e.ctrlKey && e.code === "KeyV" && localCopy) {
     if (localCopy.notes)
       pasteNotes(
