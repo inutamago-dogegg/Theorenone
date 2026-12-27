@@ -425,7 +425,7 @@ function setupListening() {
     held.delete(code);
     if(![...held.values()].includes(pad)) pad.removeAttribute("aria-pressed");
     if(![...held.values()].some(p=>p.dataset.pitch===pad.dataset.pitch))
-      $("grid").querySelectorAll(".pitch")[pitchRow(+pad.dataset.pitch)]?.classList.remove("pressed");
+      $("grid").querySelectorAll(".pitch")[pitchRow(+pad.dataset.pitch-gridShift())]?.classList.remove("pressed");
     const pending=liveKeys.get(code);
     if(tap && pending && !pending.node) pending.tap=true;
     releaseKey(code);
@@ -448,7 +448,7 @@ function setupListening() {
     if(!watching) watching=requestAnimationFrame(watch);
     held.set(code,pad);
     pad.setAttribute("aria-pressed","true");
-    $("grid").querySelectorAll(".pitch")[pitchRow(pitch)]?.classList.add("pressed");
+    $("grid").querySelectorAll(".pitch")[pitchRow(pitch-gridShift())]?.classList.add("pressed");
     liveKeys.set(code,pending);
     preview(pitch,96,{key:code,pending},0,chosenVoice());
     pending.release=box.playIn(pitch,96,false,code.startsWith("Key"),eventMs);
@@ -474,7 +474,7 @@ function setupListening() {
   function shift(amount) {
     octaves.set(ti,base+amount);
     box.syncPads();
-    $("roll").scrollTop=(127-base-12)*rowHeight-($("roll").clientHeight-25)/2;
+    $("roll").scrollTop=(127-base-12+gridShift())*rowHeight-($("roll").clientHeight-25)/2;
     paintParts();
   }
   lower.onclick=()=>shift(-12);
@@ -489,11 +489,11 @@ function setupListening() {
     base=octaves.get(ti) ?? (voice===3 ? 36 : 60);
     // 音のないパートで低い楽器を選んだら、マス目も鍵盤と同じ高さを見せる。
     const last=(pads.dataset.layout ?? "").split("/");
-    if(!drums && last[0]===String(song) && last[1]===String(ti) && last[3]!==String(base) &&
+    if(!drums && last[0]===String(song) && last[1]===String(ti) && (last[3]!==String(base) || last[5]!==String(gridShift())) &&
       !gridNotes.length && $("roll").clientHeight>25)
-      $("roll").scrollTop=base===60 ? 67.5*rowHeight-($("roll").clientHeight-25)/2 :
-        (129-base)*rowHeight-($("roll").clientHeight-25);
-    const layout=[song,ti,drums,base,!!externalKit()].join("/");
+      $("roll").scrollTop=base===60 ? (67.5+gridShift())*rowHeight-($("roll").clientHeight-25)/2 :
+        (129-base+gridShift())*rowHeight-($("roll").clientHeight-25);
+    const layout=[song,ti,drums,base,!!externalKit(),gridShift()].join("/");
     if(pads.dataset.layout===layout) return;
     pads.dataset.layout=layout;
     pads.replaceChildren();
