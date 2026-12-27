@@ -165,7 +165,8 @@ const SongTools = (() => {
   function fit() {
     const el=$("timeline"), old=zoom;
     zoom=old?null:[barWidth,el.scrollLeft];
-    barWidth=old?old[0]:Math.max(1,el.clientWidth-trackWidth-2)/(parseFloat($("arr").style.width)-trackWidth)*barWidth;
+    // The board keeps empty bars after the song; fit the song itself.
+    barWidth=old?old[0]:Math.min(400,Math.max(1,el.clientWidth-trackWidth-2)*model.bar/Math.max(model.bar,model.plan.end));
     draw();
     el.scrollLeft=old?old[1]:0;
   }
@@ -273,7 +274,7 @@ const SongTools = (() => {
     for (const side of ["left","right"]) {
       const grip=document.createElement("span");
       grip.dataset.edge=side;
-      grip.style.cssText="position:absolute;top:25%;height:50%;width:min(7px,23%);cursor:ew-resize;z-index:3;"+side+":0;border-"+side+":2px solid currentColor";
+      grip.style.cssText="position:absolute;top:15px;bottom:2px;width:min(7px,23%);cursor:ew-resize;z-index:3;"+side+":0;border-"+side+":2px solid currentColor";
       grip.onpointerdown=e=>{
         if (e.button) return;
         e.stopPropagation();

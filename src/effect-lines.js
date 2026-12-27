@@ -71,7 +71,7 @@ const EffectLines = (() => {
     return {...old,automation:[...old.automation.filter(p=>p.lane!==lane),...list.map(p=>({...p,lane}))]};
   }
   function writable() {
-    if (showA || original!==null || alternate || listeningRange || liveEffects.comparing()) {
+    if (showA || alternate || listeningRange || liveEffects.comparing()) {
       msg("聴き比べを終えてから線を編集してください");
       return false;
     }
