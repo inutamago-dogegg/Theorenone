@@ -122,21 +122,19 @@ fn serve(
     let mut away = None;
     let mut deadline = None;
     loop {
-        let action = match deadline.map(|end: Instant| away.map_or(end, |at: Instant| at.min(end)))
+        let action = match deadline.map(|end: Instant| away.map_or(end, |at: Instant| end.min(at)))
         {
-            Some(at) => {
-                match rx.recv_timeout(Instant::saturating_duration_since(at, Instant::now())) {
-                    Ok(action) => action,
-                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                    Err(_) => {
-                        if let Some(p) = provider.take() {
-                            p.close();
-                        }
-                        deadline = None;
-                        continue;
+            Some(at) => match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(action) => action,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(_) => {
+                    if let Some(p) = provider.take() {
+                        p.close();
                     }
+                    deadline = None;
+                    continue;
                 }
-            }
+            },
             None => match rx.recv() {
                 Ok(a) => a,
                 Err(_) => break,
