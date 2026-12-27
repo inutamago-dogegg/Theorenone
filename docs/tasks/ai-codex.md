@@ -1,7 +1,7 @@
 # 依頼　「文章でAIに頼む」から、パソコンのCodexに曲の直しを頼めるようにする
 
 ## 目的
-作曲している本人が「この伴奏を広げたい。メロディーはそのまま」と書くだけで、変更案を曲の上で聴き比べ、気に入った変更だけを残せるようにする。今の方法は、別のAIをパソコンに入れる必要があり、変えられるのも選んだトラックの数値と、既にある素材の割り当てだけ。本人はCodexにログイン済みで、ほかのTheoツールもCodexに頼む。
+作曲している本人が「この伴奏を広げたい。メロディーはそのまま」と書くだけで、変更案を曲の上で聴き比べ、気に入った変更だけを残せるようにする。今の方法は、別のAIをパソコンに入れる必要があり、変えられるのも選んだトラックの数値と、既にある素材の割り当てだけ。ほかのTheoツールもCodexに頼む。
 
 先に読むもの。`AGENTS.md`、`.claude/skills/theo-workflow/ui-check.md`、`API.md`、`CHATGPT.md`、`src/assistant.js`、`src/control.js`、`src/review.js`、Language-Spec.md。つなぎ方の手本は theotale の `mocks/Theotale-Trial-Agent.cjs`(branch claude/project-thread-kjv4sk)。写さず、考え方だけを使う。
 
