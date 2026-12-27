@@ -113,7 +113,8 @@ function writeBars(source, first, last, parts, repeat = false) {
     }
     const writeNote = edit ? edit.note : repeatNoteWriter(t, end, width, time);
     for (const p of t.places) {
-      const notes = [...placedNotes(p, owner.bar, () => {})];
+      const feel = typeof FeelModel !== "undefined" ? FeelModel.slice(p) : null;
+      const notes = [...placedNotes(feel?.score ?? p, owner.bar, () => {})];
       if (edit) {
         edit.place(p,piece,extra,notes);
         continue;
@@ -130,6 +131,11 @@ function writeBars(source, first, last, parts, repeat = false) {
       // Write what actually plays, including local edits and each loop iteration.
       function piece(a, b, shift, limit, name = fresh("part")) {
         const length = b - a;
+        const whole = feel?.whole(a,b,owner.bar,outputBar,name);
+        if (whole && (limit==null || !notes.some(n=>n.start+n.len>limit))) {
+          extra.push(...whole.lines.map(line=>line.slice(2)));
+          return placeLine(null,name,nextGrid,a+shift)+whole.suffix;
+        }
         if (length > 1024 * outputBar)
           stop("1024小節を超える配置は分けられません");
         extra.push("clip " + name + " {", "  bars " + Math.ceil(length / outputBar));
@@ -141,7 +147,7 @@ function writeBars(source, first, last, parts, repeat = false) {
           if (a <= n.start && n.start < b)
             extra.push("  " + writeNote(n, a, shift, limit));
         extra.push("}");
-        return placeLine(position(p,a,shift),name,nextGrid,a+shift);
+        return placeLine(feel?.suffix ? null : position(p,a,shift),name,nextGrid,a+shift)+(feel?.suffix ?? "");
       }
       if (p.stop > end) {
         const left = piece(p.start, end, 0);
