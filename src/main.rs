@@ -647,7 +647,12 @@ impl Plan {
 }
 
 mod songs;
+mod takes;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if let Some(action) = path.strip_prefix("/takes/") {
+        let root = library::root();
+        return takes::handle(root.parent().unwrap(), action, data);
+    }
     if let Some(action) = path.strip_prefix("/codex/") {
         return codex::handle(action, data);
     }
@@ -803,6 +808,7 @@ fn html() -> &'static [u8] {
         embed!("clip-edit", "clip-edit.js");
         embed!("clip-menu", "clip-menu.js");
         embed!("clip-shape", "clip-shape.js");
+        embed!("takes-store", "takes-store.js");
         embed!("earlier-takes", "earlier-takes.js");
         embed!("sound-panel", "sound-panel.js");
         embed!("app", "app.js");
@@ -859,6 +865,7 @@ fn serve(server: Server, host: &str) {
                     let path = req.url().to_owned();
                     if (path.starts_with("/codex/")
                         || path.starts_with("/control/")
+                        || path.starts_with("/takes/")
                         || path.starts_with("/songs/"))
                         && (!req
                             .headers()
@@ -876,6 +883,7 @@ fn serve(server: Server, host: &str) {
                     let (mime, body) = match path.as_str() {
                         "/" => ("text/html; charset=utf-8", html().to_vec()),
                         "/tick.wav" => ("audio/wav", include_bytes!("tick.wav").to_vec()),
+                        "/takes-store.js" => ("text/javascript", include_bytes!("takes-store.js").to_vec()),
                         "/take-worker.js" => {
                             ("text/javascript", TAKE_WORKER.as_bytes().to_vec())
                         }
@@ -884,6 +892,7 @@ fn serve(server: Server, host: &str) {
                         }
                         _ => {
                             if (path.starts_with("/codex/")
+                                || path.starts_with("/takes/")
                                 || path.starts_with("/songs/") || path.starts_with("/separate/")
                                 || path.starts_with("/native/")
                                 || path.starts_with("/sf2")
@@ -900,7 +909,7 @@ fn serve(server: Server, host: &str) {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path.starts_with("/songs/") || path.starts_with("/separate/start/")
+                            let limit = if path.starts_with("/takes/") || path.starts_with("/songs/") || path.starts_with("/separate/start/")
                                 || path == "/native/open"
                                 || path == "/sf2"
                             {

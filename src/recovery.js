@@ -10,6 +10,7 @@ function diskDraft(data = "") {
   return req.responseText;
 }
 function saveDraft(score, pending) {
+  if (globalThis.theoTakes?.committed(score, pending)) return;
   const version = ++draftVersion;
   try {
     const result = diskDraft(JSON.stringify({ base: diskVersion, version, score, pending }));
