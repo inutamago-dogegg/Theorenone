@@ -1,0 +1,78 @@
+const assert = require("node:assert/strict"), fs = require("node:fs");
+const code = ["feel-model","language","pattern","functions","model","volume-move","volume-line","clip-edit","shift-bars"]
+  .map(f=>fs.readFileSync("src/"+f+".js","utf8")).join("\n");
+const {parse,blank,shiftBars,trackText,readCount} = Function(code+
+  "\nlet reads=0; const whole=parse; parse=t=>(reads++,whole(t));\nreturn {parse,blank,shiftBars,trackText,readCount:()=>reads}")();
+const bar = 3840;
+const score = blank.replace("bars 4","bars 4\n    at 0/1 C4:5/4\n    at 1/1 D4:5/4\n    at 2/1 E4:1/4");
+const notes = s=>parse(s).plan.notes.map(n=>[n.start,n.pitch,n.len]).sort((a,b)=>a[0]-b[0]);
+function check(s,a,b,d) {
+  const next = shiftBars(s,a,b,d);
+  assert.deepEqual(notes(next.source),notes(s).map(([t,n,l])=>[t,n+(t>=(a-1)*bar && t<(b-1)*bar ? d : 0),l]));
+  return next;
+}
+const shared = score.replace("use part1","use part1  // memo\n  at bar 5 use part1");
+const spaced = score.replace("use part1","use part1   transpose=-1 velocity=90  // memo");
+const zero = check(spaced,1,5,1);
+assert.doesNotMatch(zero.source,/transpose=/);
+assert.equal(check(zero.source,1,5,-1).source,spaced);
+const raised = check(shared,5,11,1);
+assert.equal(check(raised.source,5,11,-1).source,shared);
+assert.match(check(raised.source,5,11,1).message,/合わせて\+2/);
+assert.match(check(score.replace("use part1","use part1 transpose=3"),2,3,1).message,/合わせて\+4/);
+assert.doesNotMatch(check(mixedScore(),2,3,1).message,/合わせて/);
+function mixedScore() {
+  return score+"\n"+trackText("Bass").replace("bars 4","bars 4\n    at 1/1 A2:1/4").replace("use part1","use part1 transpose=2");
+}
+const split = check(score,2,3,1);
+assert.equal(parse(split.source).tracks[0].places.length,3);
+assert.deepEqual(notes(check(split.source,2,3,-1).source),notes(score));
+const implicit = score.replace("  at bar 1 use part1\n","");
+assert.equal(check(check(implicit,1,5,1).source,1,5,-1).source,implicit);
+const other = score.slice(score.indexOf("track ")).replace("Track_01","Low");
+for (const voice of ["Drums","Taiko"]) {
+  const kit = other.replace("Keys",voice);
+  assert(shiftBars(score+"\n"+kit,2,3,1).source.endsWith(kit));
+  assert.throws(()=>shiftBars("tempo 120\nmeter 4/4\n"+kit,2,3,1),/打楽器/);
+}
+const mixed = score+"\n"+other.replace("use part1","use part1 transpose=3");
+assert.doesNotMatch(check(mixed,1,7,1).message,/合わせて/);
+for (const lock of [{manual:["Low"]},{keep:["Low"]},{name:"Low"}])
+  assert.throws(()=>shiftBars(mixed,1,3,1,lock),/Low.*固定/);
+const insert = line=>score+"\n"+other.replace("  mix","  "+line+"\n  mix");
+const follow = "chords song { C | G | Am | F | }\n"+insert("follow song");
+assert.throws(()=>shiftBars(follow,2,3,1),/Low.*進行/);
+const key = "a".repeat(32), region = "region "+key+" 0 0 44100";
+assert.match(check(insert(region),1,2,1).message,/音声の素材はそのままです/);
+assert.throws(()=>shiftBars(insert(region+"\n  vst demo.vst3 "+"1".repeat(32)+" "+key),1,2,1),/Low.*フリーズ/);
+assert.throws(()=>shiftBars(score.replace("D4","G9"),2,3,1),/127/);
+assert.throws(()=>shiftBars(score,4,6,1),/ありません/);
+assert.throws(()=>shiftBars(blank,1,5,1),/ありません/);
+let seed = 5432;
+const random = n=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)%n;
+for (let i=0;i<1000;i++) {
+  const size = 1+random(8);
+  const lines = Array.from({length:size},(_,j)=>"    at "+(4*j+random(4))+"/4 "+"CDEFGAB"[random(7)]+(2+random(5))+":"+(1+random(7))+"/4");
+  const s = blank.replace("bars 4","bars "+size+"\n"+lines.join("\n"))
+    .replace("use part1","use part1 transpose="+(random(11)-5)+"\n  at bar "+(size+1)+" use part1");
+  const a=1+random(2*size);
+  check(s,a,a+1+random(2*size),random(2)?1:-1);
+}
+// 長い曲で待たせないよう、パートが増えても読み直しを増やさない。
+{
+  const many = "tempo 120\nmeter 4/4\n"+Array.from({length:20},(_,i)=>
+    score.slice(score.indexOf("track ")).replace("Track_01","P"+i).replace("use part1","use part1\n  at bar 5 use part1")).join("\n");
+  const before = readCount();
+  const next = shiftBars(many,2,7,1);
+  const reads = readCount()-before;
+  const old = parse(many), now = parse(next.source);
+  for (const [i,t] of old.tracks.entries()) {
+    const line = x=>x.places.flatMap(q=>q.clip.notes.map(n=>q.start+n.start)).sort((a,b)=>a-b);
+    assert.deepEqual(line(now.tracks[i]),line(t));
+  }
+  const sound = p=>p.plan.notes.map(n=>[n.start,n.track??n.lane??0,n.pitch,n.len].join()).sort();
+  const wanted = old.plan.notes.map(n=>({...n,pitch:n.pitch+(n.start>=bar && n.start<6*bar ? 1 : 0)}));
+  assert.deepEqual(sound(now),sound({plan:{notes:wanted}}));
+  assert.ok(reads<=6,"read "+reads+" times");
+}
+console.log("shift-bars OK (1000)");

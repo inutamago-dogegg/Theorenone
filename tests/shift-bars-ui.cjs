@@ -1,0 +1,52 @@
+if (require("./app.cjs").standalone(module)) return;
+const {chromium}=require("playwright"), assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    const page=await browser.newPage({viewport:{width:980,height:800}});
+    await page.goto(require("./app.cjs").url);
+    await page.waitForFunction(()=>typeof model!=="undefined" && model);
+    const base=await page.evaluate(()=>{
+      update(blank.replace("bars 4","bars 4\n    at 0/1 C4:1/2\n    at 3/1 D4:1/2"));
+      return src;
+    });
+    async function palette() {
+      await page.keyboard.press("Control+k");
+      await page.fill("#commandSearch","キーを上げる");
+      await page.locator("#commandList button").filter({hasText:"半音上げる"}).first().click();
+    }
+    await palette();
+    assert.match(await page.innerText("body"),/目盛りを横に引いて/);
+    await page.locator("#arr .ruler").scrollIntoViewIfNeeded();
+    const [x,y,w]=await page.evaluate(()=>{
+      const r=$("arr").querySelector(".ruler").getBoundingClientRect();
+      return [r.left+trackWidth,r.top+12,barWidth];
+    });
+    await page.mouse.move(x+3,y);
+    await page.mouse.down();
+    await page.mouse.move(x+4*w-3,y,{steps:8});
+    await page.mouse.up();
+    for (const id of ["repeatRange","deleteRange","nameBars","fadeBars","shiftDown","shiftUp"]) {
+      await page.locator("#"+id).click({trial:true});
+      assert(await page.locator("#"+id).evaluate(el=>{
+        const r=el.getBoundingClientRect(), h=document.querySelector("#rangeHandle").getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth && (r.top>=h.bottom || r.right<=h.left || r.left>=h.right);
+      }),id);
+    }
+    await page.keyboard.press("Space");
+    await page.waitForFunction(()=>playing && tick>100);
+    const before=await page.evaluate(()=>tick);
+    for(const pitch of [61,62]) {
+      await page.click("#shiftUp");
+      assert.deepEqual(await page.evaluate(()=>[playing,document.activeElement.id,...repeatSelection.range(),model.plan.notes[0].pitch]),[true,"shiftUp",1,5,pitch]);
+    }
+    assert(await page.evaluate(t=>tick>=t,before));
+    await palette();
+    assert.equal(await page.evaluate(()=>model.plan.notes[0].pitch),63);
+    for(const pitch of [62,61,60]) {
+      await page.keyboard.press("Control+z");
+      assert.equal(await page.evaluate(()=>model.plan.notes[0].pitch),pitch);
+    }
+    assert.equal(await page.evaluate(()=>src),base);
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

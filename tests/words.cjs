@@ -60,6 +60,13 @@ for(const [term,expected] of [["残響",/余韻/],["ディレイ",/繰り返し/
   search.oninput();
   assert.match(rows.find(r=>r.go.textContent.startsWith("音量や効果を線で変える")).detail.textContent,expected);
 }
+for (const term of ["転調","移調","キーを上げる","キーを下げる","半音"]) {
+  search.value=term;
+  search.oninput();
+  const labels=rows.map(r=>r.go.textContent);
+  for (const verb of ["上げる","下げる"])
+    assert.equal(labels.includes("選んだ小節を半音"+verb),!term.startsWith("キー") || term.endsWith(verb));
+}
 search.value="ざらつき";
 search.oninput();
 assert.equal(rows.length,0);

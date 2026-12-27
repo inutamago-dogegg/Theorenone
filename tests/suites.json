@@ -88,6 +88,8 @@
   "clip-edit",
   "range-model",
   "range-edit",
+  "shift-bars",
+  "shift-bars-ui",
   "fade-bars",
   "text-select",
   "globals",
