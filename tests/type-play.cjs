@@ -133,6 +133,10 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
         await page.waitForFunction(([n,v])=>document.activeElement===document.querySelectorAll("#rack .strip input[type=range]")[n] &&
           +document.activeElement.value===v,[at,first-i]);
       }
+      // 遅いパソコンで描き直しが遅れても、焦点は戻る。
+      await page.waitForTimeout(300);
+      await page.evaluate(()=>mixView());
+      await page.waitForFunction(n=>document.activeElement===document.querySelectorAll("#rack .strip input[type=range]")[n],at);
       await key.press("Space");
       await page.waitForFunction(()=>playing);
       await key.press("Space");
