@@ -55,7 +55,8 @@ function persist() {
     msg("自動保存できません。ファイルに保存してください");
   }
 }
-function update(next, record = true, keepPlaying = false, committed = null) {
+let editReadCache = {};
+function update(next, record = true, keepPlaying = false, committed = null, opened = null) {
   if (globalThis.theoTakes?.closing) return false;
   if (showA) {
     msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
@@ -64,7 +65,7 @@ function update(next, record = true, keepPlaying = false, committed = null) {
   }
   let parsed;
   try {
-    parsed = committed?.parsed ?? parse(next);
+    parsed = committed?.parsed ?? opened ?? parse(next, editReadCache);
   } catch (e) {
     msg(e.message);
     draw();
@@ -225,8 +226,10 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   if (globalThis.theoTakes?.closing) return;
   if (original !== null)
     return msg("比較案を採用または取り消してから別の曲を開いてください");
+  const fresh = {};
+  let opened;
   try {
-    parse(text);
+    opened = parse(text, fresh);
   } catch (e) {
     msg(e.message);
     return;
@@ -266,7 +269,8 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   ti = pi = tick = 0;
   selected = -1;
   $("title").value = name;
-  update(text, false);
+  editReadCache = fresh;
+  update(text, false, false, null, opened);
   globalThis.theoTakes?.open();
   takeRail.reset();
   markSong();
@@ -1104,10 +1108,9 @@ function select(i, j, keepPosition = false) {
     ]?.();
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start, false);
-  $("timeline").scrollLeft = Math.max(
-    0,
-    (p.start / model.bar) * barWidth - barWidth,
-  );
+  const view = $("timeline"), left = p.start/model.bar*barWidth, right = p.stop/model.bar*barWidth;
+  const room = view.clientWidth-trackWidth;
+  if (left<view.scrollLeft || Math.min(right,left+room)>view.scrollLeft+room) view.scrollLeft = Math.max(0,left-barWidth);
 }
 function trackIntent(track, place) {
   const from = Math.floor(model.grid.number(place.start));
@@ -1488,9 +1491,9 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     );
   }
 }
-function unique() {
+function unique(track=tr) {
   let i = 1;
-  while (tr.clips.some((x) => x.name === "part" + i)) i++;
+  while (track.clips.some((x) => x.name === "part" + i)) i++;
   return "part" + i;
 }
 for (let id of ["add", "copy", "link"])

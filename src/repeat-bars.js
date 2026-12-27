@@ -10,7 +10,7 @@ const repeatSelection = (() => {
   let range;
   const bars = () => range ?? [Math.floor(model.grid.number(p.start)), Math.ceil(model.grid.number(p.stop))];
   const x = bar => trackWidth + model.grid.at(bar) / model.bar * barWidth;
-  button.style.cssText = "position:absolute;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
+  button.style.cssText = "position:absolute;z-index:2;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
   const actions = rangeActions(arr,band,action,button,()=>range,choose,clear,x,commit);
   function position() {
     button.style.left = $("timeline").scrollLeft + 8 + "px";

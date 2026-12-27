@@ -83,7 +83,35 @@ const clipEdit = (() => {
     menu?.remove();
     menu = null;
   }
-  function open(x,y,at,empty=false) {
+  // 押した小節から、名前の付いた区間の終わりか4小節先まで。次のクリップには重ねない。
+  function room(track,at) {
+    const grid = model.grid, first = Math.floor(grid.number(at)+1e-6), start = grid.at(first);
+    const named = model.arrangement.barNames?.find(n=>n.first<=first && first<n.last);
+    let stop = grid.at(named?.last ?? first+4);
+    for (const q of track.places) if (q.stop>start && q.start<stop) {
+      if (q.start<=start) return null;
+      stop = q.start;
+    }
+    return {first,length:stop-start};
+  }
+  function makeReason(i,at) {
+    const why = reason("make",at,model.tracks[i]);
+    return why || (room(model.tracks[i],at) ? "" : "ここにはもうクリップがあります");
+  }
+  function make(i,at) {
+    const why = makeReason(i,at);
+    if (why) return msg(why+"。曲は変更していません");
+    const track = model.tracks[i], {first,length} = room(track,at), j = track.places.length;
+    const name = unique(track), bars = Math.ceil(length/model.bar);
+    if (editPlacement(track,lines=>{
+      const added = ["  clip "+name+" {","    bars "+bars];
+      if (bars*model.bar!==length) added.push("    span "+length);
+      added.push("  }");
+      if (track.places[0]?.implicit) added.unshift("  at bar 1 use "+track.places[0].clip.name);
+      lines.splice(track.end,0,...added,"  at bar "+first+" use "+name);
+    })) select(i,j,playing);
+  }
+  function open(x,y,at,empty=false,target=ti) {
     close();
     const current = model;
     menu = document.createElement("div");
@@ -91,9 +119,9 @@ const clipEdit = (() => {
     menu.setAttribute("role","menu");
     menu.setAttribute("aria-label","クリップ");
     menu.style.cssText = "position:fixed;z-index:10000;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);overflow:auto;background:var(--panel,#eee);color:var(--ink,#222);border:1px solid var(--edge,#888);padding:3px;box-sizing:border-box;box-shadow:0 3px 12px #0004";
-    for (const [action,label,key] of commands) {
-      const why = reason(action,at);
-      if (empty && (action!=="paste" || why)) continue;
+    for (const [action,label,key] of empty ? [["make","ここにクリップを作る","ダブルクリック"],...commands] : commands) {
+      const why = action==="make" ? makeReason(target,at) : reason(action,at);
+      if (empty && (!["make","paste"].includes(action) || why)) continue;
       const button = document.createElement("button");
       button.setAttribute("role","menuitem");
       button.style.cssText = "display:grid;grid-template-columns:1fr auto;gap:2px 24px;width:100%;text-align:left;height:auto;padding:5px 9px;white-space:normal";
@@ -107,7 +135,8 @@ const clipEdit = (() => {
         if (why) return;
         close();
         if (model!==current) return msg("曲が変わりました。クリップを選び直してください");
-        run(action,at);
+        if (action==="make") make(target,at);
+        else run(action,at);
       };
       menu.append(button);
     }
@@ -140,9 +169,16 @@ const clipEdit = (() => {
     const i = [...arr.querySelectorAll(".lane")].indexOf(lane);
     const j = box ? [...lane.querySelectorAll(".clip")].indexOf(box) : 0;
     const pos = (e.clientX-lane.getBoundingClientRect().left-trackWidth)*model.bar/barWidth;
-    if (!box && reason("paste",pos,model.tracks[i])) return;
+    if (!box && reason("paste",pos,model.tracks[i]) && makeReason(i,pos)) return;
     select(i,j,true);
-    open(e.clientX,e.clientY,Math.round(Math.round(pos/step())*step()),!box);
+    open(e.clientX,e.clientY,Math.round(Math.round(pos/step())*step()),!box,i);
+  });
+  arr.addEventListener("dblclick",e=>{
+    const lane = e.target.closest(".lane");
+    if (!lane || e.target.closest(".row,.clip,svg,button,input,select,textarea")) return;
+    const box = lane.getBoundingClientRect();
+    if (e.clientX<box.left+trackWidth) return;
+    make([...arr.querySelectorAll(".lane")].indexOf(lane),(e.clientX-box.left-trackWidth)*model.bar/barWidth);
   });
   function rangeKey(e) {
     return !!document.getElementById("barRange") &&
