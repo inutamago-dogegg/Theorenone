@@ -654,6 +654,7 @@ function setupListening() {
   box.started=name=>{auditioning=true;status.textContent="試聴準備中　"+name;};
   box.ready=name=>{if(auditioning)status.textContent="試聴中　"+name+" ・ "+(name.startsWith("音色 ")? "全トラック":mix.selectedOptions[0].text);};
   box.stopped=()=>{
+    if(typeof NoteTools!=="undefined") NoteTools.silence();
     if(auditioning) {
       auditioning=false;
       plot.querySelector("i").hidden=true;
@@ -674,6 +675,7 @@ function setupListening() {
       return;
     }
     discard();
+    if(typeof NoteTools!=="undefined") NoteTools.silence();
     place=p; selection=nextSelection;
     if(original!==null) return show(false);
     drum=drumTrack(tr);
