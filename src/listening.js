@@ -331,32 +331,18 @@ function setupListening() {
       return;
     }
     const limit=playing && loop ? Math.min(c.span??c.bars*model.bar,Math.round((p.stop-p.start)/p.factor)) : Infinity;
-    const rounded=playing?snapped(tick):position;
+    // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
+    const heard=playing ? heardTick(eventMs) : null;
+    const rounded=playing ? Math.max(0,snapped(heard??tick)) : position;
     const start=rounded>=limit?0:rounded;
     const written=pitch-(p.transpose??0);
     const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
-    let shortened=false;
-    if(playing && Number.isFinite(eventMs) && playbackBus?.position) {
-      const time=FeelModel.contextTime(ctx,eventMs);
-      if(Number.isFinite(time)) {
-        let at=playbackBus.position(time);
-        if(time<anchor) {
-          const seconds=speed.seconds(playbackBus.position(anchor))+time-anchor;
-          at=seconds<0 ? seconds/speed.seconds(1) : speed.tick(seconds);
-        }
-        const period=Number.isFinite(limit)?limit:p.fill==="loop"?(c.span??c.bars*model.bar):null;
-        const local=(at-p.start)/p.factor;
-        const delta=FeelModel.residual(local,rounded,period);
-        const played=FeelModel.record(local,rounded,step(),period);
-        if(played) n.played=played;
-        shortened=Math.abs(delta)>step()/2;
-      }
+    if(heard!=null) {
+      const period=Number.isFinite(limit)?limit:p.fill==="loop"?(c.span??c.bars*model.bar):null;
+      const local=(heard-p.start)/p.factor;
+      const played=FeelModel.record(local,rounded,step(),period);
+      if(played) n.played=played;
     }
-    const commit=()=>{
-      const ok=insert(n);
-      if(ok && shortened) status.textContent="弾いたずれを短くしました";
-      return ok;
-    };
     n.len=Math.min(n.len,limit-start);
     if(playing && (midi || typing)) {
       const remaining=loop ? p.stop-tick : Infinity;
@@ -366,10 +352,10 @@ function setupListening() {
         const elapsed=clock.tick(clock.seconds(at)+ctx.currentTime-time)-at;
         const held=Math.max(1,Math.round(Math.min(remaining,elapsed)/factor));
         n.len=elapsed>=remaining && rounded<limit ? limit-start : Math.min(limit-start,held);
-        commit();
+        insert(n);
       };
     }
-    if(!commit() || playing) return;
+    if(!insert(n) || playing) return;
     const group=chord??={held:0,end:start+n.len,pitches:[]};
     group.pitches.push(n.pitch);
     group.held++;
@@ -379,6 +365,14 @@ function setupListening() {
       advance(group.end,false);
     };
   };
+  function heardTick(eventMs) {
+    if(!Number.isFinite(eventMs) || !playbackBus?.position) return null;
+    const time=FeelModel.contextTime(ctx,eventMs);
+    if(!Number.isFinite(time)) return null;
+    if(time>=anchor) return playbackBus.position(time);
+    const seconds=speed.seconds(playbackBus.position(anchor))+time-anchor;
+    return seconds<0 ? seconds/speed.seconds(1) : speed.tick(seconds);
+  }
   const pads=$("soundPads"), lower=$("lowerKeys"), higher=$("higherKeys");
   const octaves=new Map(), held=new Map();
   let song, base, drums;
