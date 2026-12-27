@@ -370,7 +370,7 @@ async function importMidiFile(file) {
   const menu = dialog.querySelector("select");
   for (const s of data.sequences) {
     const option = new Option(
-      s.index + 1 + " · " + (s.name ?? "無題") + " · " + s.notes + "音",
+      s.index + 1 + " · " + (midiImport.decode(s.nameBytes) || "無題") + " · " + s.notes + "音",
       s.index,
     );
     option.disabled = !s.notes;
@@ -415,45 +415,14 @@ async function openProjectFile(f) {
     if (!/\.midi?$/i.test(f.name)) return setSong(await f.text(), name);
     const data = await importMidiFile(f);
     if (!data) return;
-    let lines = [
-      "tempo " + data.bpm,
-      "meter " + data.beats + "/" + data.denominator,
-      "midi_original " + data.original,
-      "midi_controls",
-      ...data.controls.map(midiEventText),
-      ...data.meters.map(([t, n, d]) => "meter_at " + t + " " + n + "/" + d),
-      ...data.tempos.map((t) => "tempo_at " + t.tick + " " + t.us),
-    ];
-    data.tracks.forEach((notes, i) => {
-      const end = notes.reduce(
-        (t, n) => Math.max(t, n.start + n.len),
-        data.end,
-      );
-      let bars = Math.ceil(end / ((3840 / data.denominator) * data.beats));
-      let part = trackText("MIDI_" + (i + 1)).replace(
-        "bars 4",
-        "bars " +
-          bars +
-          "\n    span " +
-          end +
-          "\n" +
-          notes.map((n) => "    " + noteText(n)).join("\n"),
-      );
-      lines.push(
-        part.replace(
-          "  mix ",
-          "  midi_channel " + (data.channels[i] + 1) + "\n  mix ",
-        ),
-      );
-    });
-    let next = lines.join("\n");
-    parse(next);
-    setSong(next, name);
-    msg(
-      "MIDI 読込　音符・強さ・テンポ変化を反映。拍子変更とCC等は再出力用に保持します。配置は拍子変更に追従します",
-    );
+    const {source, message} = midiImport.build(data);
+    parse(source);
+    setSong(source, name);
+    msg(message);
   } catch (err) {
-    msg(err.message);
+    msg(/\.midi?$/i.test(f.name)
+      ? "MIDIを開けませんでした。" + err.message + "。今の曲はそのままです。元のソフトで音符のあるMIDIを書き出し直してください"
+      : err.message);
   }
 }
 function download(data, ext, title = $("title").value) {
@@ -685,7 +654,7 @@ for (let ext of ["wav", "midi"])
       }
       msg("書き出し中…");
       if (ext === "wav") return exportAudio(model, { tail: true }, "wav");
-      download(await request(ext, model.plan), ".mid");
+      download(await request(ext, midiPlan(model)), ".mid");
       msg("書き出しました");
     } catch (e) {
       msg(e.message);
@@ -1286,6 +1255,13 @@ function trackLabel(t, numbered = true) {
   const instrument = t.vst?.plugin ?? voices[t.voice];
   return numbered ? instrument + " " + Number(t.name.slice(6)) : instrument;
 }
+function midiPlan(song) {
+  return {...song.plan, track_names: song.tracks.map(t => trackLabel(t))};
+}
+function xmlTrackLabel(track) {
+  return trackLabel(track).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
 function trackLabelFor(name) {
   const track = model.tracks.find(t => t.name === name);
   return track ? trackLabel(track) : name;
@@ -1442,6 +1418,10 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   $("rename").onchange = (e) => {
     if (e.target.value === trackLabel(tr)) return;
     edit((lines) => {
+      if (tr.meta?.display_name) {
+        lines[tr.metaRow] = "  // @track-meta " + JSON.stringify({...tr.meta, display_name:e.target.value});
+        return;
+      }
       patch(lines, tr.row, "track " + e.target.value + " {");
       for (let other of model.tracks) {
         let r = other.route;

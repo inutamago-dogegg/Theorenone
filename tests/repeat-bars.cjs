@@ -76,8 +76,8 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await page.evaluate(()=>update(src.replace("use part1","use part1 scale=150")));
     assert.equal(await page.textContent("#repeatBars"),"この6小節をもう一回");
     const pinned = await score();
-    await page.evaluate(()=>$("pinReference").setAttribute("aria-pressed","true"));
-    await page.click("#repeatBars");
+    // 参考曲の描き直しが、見本に付けた印を間で戻すことがある。印を付けた所で押す。
+    await page.evaluate(()=>{$("pinReference").setAttribute("aria-pressed","true");$("repeatBars").click();});
     assert.equal(await score(),pinned);
     await page.evaluate(()=>$("pinReference").setAttribute("aria-pressed","false"));
     await page.click("#play");

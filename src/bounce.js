@@ -260,7 +260,7 @@ function exportAudio(song, options, screen) {
           zip[file] = padded;
         }
       }
-      const midi = await request("midi", song.plan);
+      const midi = await request("midi", midiPlan(song));
       if (job.cancelled) return;
       zip["full-song.mid"] = new Uint8Array(midi);
       const frame = (t) => Math.floor(tm.seconds(t) * rate + 1e-6);
@@ -294,7 +294,7 @@ function exportAudio(song, options, screen) {
                 }
               : null,
             layers: song.tracks.map((t, i) => ({
-              track: t.name,
+              track: trackLabel(t),
               midiChannel: plan.midi_channels[i] + 1,
               seamDelta: seams[i + 1],
               file: job.files[i + 1],

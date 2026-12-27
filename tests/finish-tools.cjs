@@ -5,13 +5,14 @@ const score = "tempo 120\nmeter 4/4\nbus 1 75 0\ntrack One {\n instrument \"Keys
 async function modelOnly() {
   const code = ["clip-shape","language","pattern","functions","model","volume-line","instruments",
     "finish-tools","export-tail","bounce"].map(read).join("\n");
-  let saved, limited = false, requests = [], encoded;
+  let saved, limited = false, requests = [], midi, encoded;
   const zip = {zipSync:files=>files,strToU8:s=>Buffer.from(s)};
   const api = Function("$","request","download","notice","fflate","fetch",
     code + "\n" + read("studio").match(/function wavBytes[\s\S]*?\n}/)[0] +
+    ["trackLabel","midiPlan"].map(name=>"\n"+read("app").match(RegExp("function "+name+"\\([\\s\\S]*?\\n}"))[0]).join("") +
     "\nreturn {parse,timeline,extendExport,FinishTools,exportAudio,wavBytes,job:()=>lastBounce}")(
     () => ({value:"Test"}), async (path, plan) => {
-      if (path === "midi") return new ArrayBuffer(8);
+      if (path === "midi") { midi = plan; return new ArrayBuffer(8); }
       requests.push(plan);
       const wav = api.wavBytes(Math.floor(api.timeline(plan).seconds(plan.end)*44100 + 1e-6));
       const pcm = new Int16Array(wav,44);
@@ -98,7 +99,7 @@ async function modelOnly() {
     assert.ok(x>=0 && x<=150);
   }
   async function run(options) {
-    requests=[]; saved=null;
+    requests=[]; saved=null; midi=null;
     api.exportAudio(song,{from:107,to:22050,...options});
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(api.job().state,"done",api.job().error);
@@ -115,6 +116,8 @@ async function modelOnly() {
   assert.deepEqual(Buffer.from(encoded),Buffer.from(wav));
   const game=await run({tail:true,game:true,master:true,intro:true});
   const loop=JSON.parse(game["loop.json"]);
+  assert.deepEqual(midi.track_names,["One"]);
+  assert.equal(loop.layers[0].track,"One");
   assert.equal(loop.end,22050-107);
   assert.equal(loop.tailFrames,(game[loop.mix].length-44)/4-loop.end);
   assert.equal(game[loop.mix].length,game[loop.layers[0].file].length);

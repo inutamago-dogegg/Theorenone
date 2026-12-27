@@ -4,7 +4,9 @@ fn fixture() -> Plan {
         song_volume: None,
         original: String::new(),
         midi_channels: vec![],
+        track_names: vec![],
         controls: None,
+        midi_mix: false,
         zones: vec![],
         channels: vec![],
         regions: vec![],
@@ -26,6 +28,21 @@ fn fixture() -> Plan {
             pan: -1.0,
         }],
     }
+}
+#[test]
+fn imported_mix_only_skips_initial_playback_controls() {
+    let mut plan = fixture();
+    plan.midi_mix = true;
+    let events = vec![(0, 0, 0, 7, 64), (0, 0, 0, 10, 127), (120, 0, 0, 7, 0)];
+    plan.controls = Some(events.clone());
+    let states = performance::channels(&plan, |tick| tick as usize);
+    assert_eq!(states[0].len(), 2);
+    assert_eq!(states[0][0].gain, 1.);
+    assert_eq!(states[0][0].pan, 0.);
+    assert_eq!(states[0][1].gain, 0.);
+    let data = import::read(&plan.midi().unwrap()).unwrap();
+    let doc: serde_json::Value = serde_json::from_slice(&data).unwrap();
+    assert_eq!(doc["controls"], serde_json::json!(events));
 }
 #[test]
 fn midi_ticks_survive_roundtrip() {
@@ -313,5 +330,41 @@ fn note_off_strength_follows_only_the_same_event() {
             )
         );
         plan.notes[0].start += 1;
+    }
+}
+
+#[test]
+fn imported_song_with_an_added_part_keeps_its_utf8_label() {
+    let mut plan = fixture();
+    let original = plan.midi().unwrap();
+    let data: serde_json::Value =
+        serde_json::from_slice(&import::read(&original).unwrap()).unwrap();
+    plan.original = data["original"].as_str().unwrap().to_owned();
+    plan.track_names.push("Keys".into());
+    assert_eq!(plan.midi().unwrap(), original);
+    let mut added = fixture().notes.remove(0);
+    added.track = 1;
+    added.pitch = 67;
+    plan.notes.push(added);
+    plan.track_names.push("弦 2".into());
+    let bytes = plan.midi().unwrap();
+    let read: serde_json::Value = serde_json::from_slice(&import::read(&bytes).unwrap()).unwrap();
+    assert_eq!(read["names"][1], serde_json::json!("弦 2".as_bytes()));
+    assert_eq!(read["tracks"][1][0]["pitch"], 67);
+    for bytes in [
+        plan.single_track().unwrap(),
+        plan.export_midi(true).unwrap(),
+    ] {
+        let file = Smf::parse(&bytes).unwrap();
+        let names: Vec<_> = file
+            .tracks
+            .iter()
+            .flatten()
+            .filter_map(|e| match e.kind {
+                Kind::Meta(Meta::TrackName(name)) => Some(name),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(names, vec!["Keys / 弦 2".as_bytes()]);
     }
 }

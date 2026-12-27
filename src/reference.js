@@ -2445,7 +2445,7 @@ function setupParts(getAudio, range, run, stopSample, monitor, commitMelody) {
         len: Math.max(1, tick(n.end) - tick(n.start)),
       }))
       .sort((a, b) => a.start - b.start);
-    download(await request("midi", plan), "-transcription.mid");
+    download(await request("midi", {...plan, track_names:["採譜"]}), "-transcription.mid");
   });
   return {
     snapshot(buffer, a, b) {
