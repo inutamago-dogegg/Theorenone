@@ -13,12 +13,12 @@ assert.equal(place().len,480);
 fields.noteLength.value="-1";
 assert.equal(place().len,960);
 for(const tagName of ["I","DIV"]){
- const target={tagName},el={style:{},querySelector:()=>tagName==="I"?target:{},setPointerCapture(){},hasPointerCapture:()=>false};
+ const target={tagName},el={style:{},firstChild:{},querySelector:()=>tagName==="I"?target:{},setPointerCapture(){},hasPointerCapture:()=>false};
  Object.assign(ctx,{el,e:{target,clientX:0,clientY:0},src:"song",selected:9,past:[],n:{start:0,len:960,pitch:60},max:3840,clamp:(v,l,h)=>Math.min(h,Math.max(l,v)),draw(){el.style={}},document:{}});
  const win={addEventListener(){},removeEventListener(){}};
  Object.assign(el,{isConnected:true,ownerDocument:{defaultView:win}});
  Object.assign(ctx,{setInterval,clearInterval,model:{},p:{},onlyHere:false,showA:false,original:null,
-   gridNotes:[ctx.n],c:{},selectedNotes:()=>[ctx.n]});
+   gridNotes:[ctx.n],c:{},selectedNotes:()=>[ctx.n],gridShift:()=>0,gridLabel:String});
  fields.noteLayer={children:[el]};
  run("(()=>{"+read("note-tools")+"\nNoteTools.drag(e,el,n,unit,s,max)})();");
  el.onpointermove({clientX:240,clientY:20});

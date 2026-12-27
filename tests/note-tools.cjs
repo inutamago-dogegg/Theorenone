@@ -12,13 +12,13 @@ const ref={ti:0,pi:0};
 async function modelOnly() {
   // Exercise capture cleanup with an event target and no browser.
   for(const action of ["escape","blur","lost","changed","commit"]) {
-    const handlers={}, el={style:{cssText:""},isConnected:true,
+    const handlers={}, el={style:{cssText:""},firstChild:{},isConnected:true,
       setPointerCapture(){},hasPointerCapture:()=>false,
       ownerDocument:{defaultView:{addEventListener(k,fn){handlers[k]=fn;},removeEventListener(k){delete handlers[k];}}}};
     const n={pitch:60,vel:72,start:0,len:480}, writes=[];
     const setup=Function("el","n","writes","noteText",read("note-tools")+`
       let model={},p={},c={},src="test",cancelNoteDrag,onlyHere=false,showA=false,original=null;
-      const gridNotes=[n],selectedNotes=()=>gridNotes,rowHeight=20,$=()=>({children:[el]});
+      const gridNotes=[n],selectedNotes=()=>gridNotes,rowHeight=20,gridShift=()=>0,gridLabel=String,$=()=>({children:[el]});
       function batchNotes(items,fn){writes.push(items.map(fn));}
       function preview(){}
       NoteTools.drag({pointerId:1,target:el,clientX:0,clientY:0},el,n,1,240,3840);
@@ -48,7 +48,7 @@ async function modelOnly() {
       const win={addEventListener(k,f){events[k]=f},removeEventListener(k){delete events[k]}};
       const children=gridNotes.map(n=>({style:{left:n.start+54+"px",top:"30px"},isConnected:true,
         querySelector:()=>null,ownerDocument:{defaultView:win},setPointerCapture(){},hasPointerCapture:()=>false}));
-      const $=()=>({children}),selectedNotes=()=>gridNotes,preview=p=>heard.push(p);
+      const $=()=>({children}),selectedNotes=()=>gridNotes,preview=p=>heard.push(p),gridShift=()=>0,gridLabel=String;
       function batchNotes(items,fn){writes.push(items.map(fn))}
       const el=children[0];
       NoteTools.drag({target:el,altKey:true,clientX:0,clientY:0},el,gridNotes[0],1,240,15360,true);
