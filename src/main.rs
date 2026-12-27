@@ -31,6 +31,7 @@ mod import;
 mod library;
 mod media;
 mod mixer;
+mod song_number;
 mod song_volume;
 mod native;
 mod sampler;
@@ -765,6 +766,7 @@ fn html() -> &'static [u8] {
         embed!("repeat-changes", "repeat-changes.js");
         embed!("repeat-model", "repeat-model.js");
         embed!("range-model", "range-model.js");
+        embed!("song-changes", "song-changes.js");
         embed!("range-edit", "range-edit.js");
         embed!("repeat-bars", "repeat-bars.js");
         embed!("volume-move", "volume-move.js");
