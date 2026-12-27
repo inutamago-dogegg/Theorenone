@@ -1,0 +1,327 @@
+const ChordModel = (() => {
+  const kinds = ["","m","7","maj7","m7","sus4","sus2","dim","aug","6","add9","m7b5"];
+  const sharp = "C C# D D# E F F# G G# A A# B".split(" ");
+  const flat = "C Db D Eb E F Gb G Ab A Bb B".split(" ");
+  const natural = [0,2,4,5,7,9,11];
+  const mod = x => (x+12)%12;
+  const sum = xs => xs.reduce((a,b)=>a+b,0);
+  const mask = xs => xs.reduce((bits,x)=>bits | (1<<mod(x)),0);
+  const asc = (a,b)=>a-b;
+  const all = kinds.flatMap(kind=>sharp.map((name,root)=>{
+    const pcs=chord(name+kind,"C","close").map(mod);
+    return {kind,root,pcs,bits:mask(pcs)};
+  }));
+  const errors = {
+    RANGE:"一つのクリップの中か、空いた場所を選んでください",
+    LOCKED:"通常のクリップを選んでください",
+    VALUE:"音と種類を選び直してください",
+    VOICE:"その積み方では上の音を残せません",
+    STALE:"曲が変わりました。場所を選び直してください"
+  };
+  function fail(code,message=errors[code]) {
+    throw Object.assign(Error(message),{code});
+  }
+  const check = ok=>{ if (!ok) fail("VALUE"); };
+  const valid = x=>Number.isInteger(x) && x>=0 && x<12;
+  function entry(root,kind) {
+    check(valid(root) && kinds.includes(kind));
+    return all[kinds.indexOf(kind)*12+root];
+  }
+  function major(key) {
+    return mod(pitchClass(key.replace(/m$/,""))+(key.endsWith("m")?3:0));
+  }
+  function spelling(key) {
+    return key.includes("b") || (!key.includes("#") && [5,10,3,8,1,6].includes(major(key))) ? flat : sharp;
+  }
+  const sessions=new WeakMap(), indexes=new WeakMap();
+  function choice(s,root,kind) {
+    const {pcs}=entry(root,kind), name=spelling(s.song.key)[root];
+    const letter="CDEFGAB".indexOf(name[0]);
+    const degrees=[0,kind==="sus2"?1:kind==="sus4"?3:2,4,kind==="6"?5:kind==="add9"?8:6];
+    const tones=pcs.map((pc,i)=>{
+      const j=(letter+degrees[i])%7, d=mod(pc-natural[j]+6)-6;
+      return ["ド","レ","ミ","ファ","ソ","ラ","シ"][j]+(d<0?"♭":"♯").repeat(Math.abs(d));
+    });
+    const common=tones.filter((_,i)=>sessions.get(s).H[pcs[i]]>0);
+    return {root,kind,name:name+kind,tones,common};
+  }
+  function held(pitches,key) {
+    if (!pitches.length) return "";
+    const bits=mask(pitches), bass=mod(pitches.reduce((x,y)=>Math.min(x,y)));
+    const matches=all.filter(c=>c.bits===bits);
+    const c=matches.find(x=>x.root===bass) ?? matches[0];
+    if (!c) return "—";
+    const labels=spelling(key);
+    return labels[c.root]+c.kind+(bass===c.root?"":"/"+labels[bass]);
+  }
+
+  // Prefix maxima keep notes sustained across the left edge in the search.
+  function intervals(notes) {
+    notes.sort((x,y)=>x.start-y.start);
+    let end=0;
+    const ends=notes.map(n=>end=Math.max(end,n.start+n.len));
+    return (a,b)=>{
+      let lo=0, hi=ends.length;
+      while (lo<hi) {
+        const mid=(lo+hi)>>1;
+        if (ends[mid]<=a) lo=mid+1;
+        else hi=mid;
+      }
+      const result=[];
+      for (let i=lo;i<notes.length && notes[i].start<b;i++) {
+        const n=notes[i];
+        if (n.start+n.len>a) result.push(n);
+      }
+      return result;
+    };
+  }
+  const zero=()=>Array(12).fill(0);
+  function index(song) {
+    if (indexes.has(song)) return indexes.get(song);
+    const drums=song.tracks.map(t=>drumPart(song,t));
+    const durations=zero(), parts=song.tracks.map(()=>[]), offsets=[];
+    let total=0;
+    for (const n of song.plan.notes) {
+      parts[n.track].push(n);
+      if (!drums[n.track] && n.voice!==12) durations[mod(n.pitch)]+=n.len;
+    }
+    for (const part of parts) {
+      offsets.push(total);
+      total+=part.length;
+    }
+    const preferred=major(song.key);
+    const scales=sharp.map((_,root)=>{
+      const pcs=natural.map(x=>mod(root+x));
+      return {root,pcs,total:sum(pcs.map(x=>durations[x]))};
+    });
+    scales.sort((x,y)=>y.total-x.total || +(y.root===preferred)- +(x.root===preferred));
+    const data={parts:parts.map(intervals),offsets,scale:scales[0].pcs,
+      solo:song.tracks.some(t=>t.solo),source:song.lines.join("\n")};
+    indexes.set(song,data);
+    return data;
+  }
+  function names(song,ranges) {
+    const {parts}=index(song);
+    return ranges.map(({ti,a,b})=>{
+      const notes=parts[ti](a,b);
+      if (!notes.length) return "";
+      const events=[];
+      for (const n of notes) events.push([Math.max(a,n.start),n,true],[Math.min(b,n.start+n.len),n,false]);
+      events.sort((x,y)=>x[0]-y[0]);
+      let longest=0, name="—", last=a;
+      const active=new Set();
+      for (const [tick,n,on] of events) {
+        if (tick-last>longest && active.size) {
+          const label=held(Array.from(active,x=>x.pitch),song.key);
+          if (label!=="—") { name=label; longest=tick-last; }
+        }
+        if (on) active.add(n);
+        else active.delete(n);
+        last=tick;
+      }
+      return name;
+    });
+  }
+  function weight(c,W,T,scale) {
+    return 12*sum(c.pcs.map(i=>W[i]))-(c.pcs.length-3)*T+W[c.root]
+      -3*T*c.pcs.filter(i=>!scale.includes(i)).length;
+  }
+  function rank(s,refs,data) {
+    const {song,range:{ti,a,b}}=s, {grid}=song;
+    const {parts,scale}=index(song), H=zero(), R=zero();
+    const first=Math.floor(grid.number(a));
+    const beats=[...grid.beatsBetween(grid.at(first),b),[b,false]];
+    for (let i=0;i<parts.length;i++) if (i!==ti && !drumPart(song,song.tracks[i])) {
+      for (const n of parts[i](a,b)) {
+        if (n.voice===12) continue;
+        const left=Math.max(a,n.start), right=Math.min(b,n.start+n.len);
+        let ticks=right-left;
+        for (let j=0;j<beats.length-1 && beats[j][0]<right;j++)
+          if (beats[j][1]) ticks+=Math.max(0,Math.min(right,beats[j+1][0])-Math.max(left,beats[j][0]));
+        H[mod(n.pitch)]+=ticks;
+      }
+    }
+    for (const {bar,symbol} of refs) {
+      if (!Number.isInteger(bar) || bar<first) continue;
+      const length=Math.min(b,grid.at(bar+1))-Math.max(a,grid.at(bar));
+      if (length<=0) continue;
+      let pcs;
+      try { pcs=new Set(chord(symbol,song.key,"close").map(mod)); }
+      catch { continue; }
+      for (const pc of pcs) R[pc]+=length/4;
+    }
+    const W=H.map((h,i)=>4*(h+R[i])), T=sum(W);
+    Object.assign(data,{H,R,W,T});
+    if (!T) return [0,5,3,4,1,2].map(i=>choice(s,scale[i],[1,2,5].includes(i)?"m":""));
+    const sorted=all.map(c=>({c,value:weight(c,W,T,scale)})).sort((x,y)=>y.value-x.value);
+    const seen=new Set(), choices=[];
+    for (const {c} of sorted) if (!seen.has(c.bits)) {
+      seen.add(c.bits);
+      choices.push(choice(s,c.root,c.kind));
+      if (choices.length===6) break;
+    }
+    return choices;
+  }
+  function distance(v,u) {
+    let d=0;
+    if (u.length) for (let i=0;i<Math.max(v.length,u.length);i++)
+      d+=Math.abs((v[i]??v.at(-1))-(u[i]??u.at(-1)));
+    return d;
+  }
+  function cost(v,before,after) {
+    return 10*(distance(v,before)+distance(v,after))+sum(v.map(x=>Math.abs(x-60)))+v.at(-1)-v[0];
+  }
+  function voice({before,after},{root,kind,bass,top,replace}) {
+    const {pcs}=entry(root,kind);
+    check((bass==null || valid(bass) && pcs.includes(bass)) &&
+      (top==null || Number.isInteger(top) && top>=0 && top<=127) && typeof replace==="boolean");
+    let best, min=Infinity;
+    function visit(v) {
+      if (v.length<pcs.length) {
+        for (let x=48+pcs[v.length];x<=72;x+=12) visit([...v,x]);
+        return;
+      }
+      v.sort(asc);
+      if (bass!=null && mod(v[0])!==bass || top!=null && v.at(-1)!==top) return;
+      const value=cost(v,before,after);
+      if (value<min || value===min && v.join()<best.join()) { best=v; min=value; }
+    }
+    visit([]);
+    if (!best) fail("VOICE");
+    return best;
+  }
+  function open(source,song,r,refs=[]) {
+    const {ti,pi,a,b}=r, t=song.tracks[ti], p=t?.places[pi];
+    if (!Number.isInteger(ti) || !t || pi!==null && (!Number.isInteger(pi) || !p) ||
+        !Number.isInteger(a) || !Number.isInteger(b) || a<0 || a>=b || b>20000000)
+      fail("RANGE");
+    const idx=index(song);
+    if (source!==idx.source) fail("STALE");
+    if (t.vst && t.vst.freeze!=="-") fail("LOCKED","フリーズを解除してください");
+    if (drumPart(song,t) || t.follow || t.apply || t.programRow!=null || p?.section ||
+        p?.holds || p?.fill==="loop" || p && p.factor!==1 || p?.reverse || p?.invert!=null ||
+        p?.transpose || p?.quantize || p?.groove && !p.feelMap || p?.swing && p.swing!==50 && !p.bounce)
+      fail("LOCKED");
+    const bar=Math.floor(song.grid.number(a)), last=Math.floor(song.grid.number(b-1));
+    const start=p?.start ?? song.grid.at(bar), stop=p?.stop ?? song.grid.at(last+1);
+    if (a<start || b>stop || t.places.some(q=>q!==p && q.start<(p?b:stop) && q.stop>(p?a:start)))
+      fail("RANGE");
+    const bars=Math.ceil((stop-start)/song.bar);
+    if (!p && (bars>1024 || bar>10000 || stop>20000000)) fail("RANGE");
+    const original=p && t.clips.find(c=>c.name===p.name);
+    const local=p ? (p.overrides?p.clip:localNotes(p,check)).notes : [];
+    const items=local.filter(n=>n.start+start<b && n.start+n.len+start>a);
+    const at=x=>idx.parts[ti](x,x+1).map(n=>n.pitch).sort(asc);
+    const before=at(a-1), after=at(b);
+    const notice=!p?"この場所にクリップを作ります":p.implicit?"1小節目のクリップを曲のテキストに残します":
+      p.overrides || song.tracks.some(track=>track.places.some(q=>q!==p && q.name===p.name &&
+        track.clips.includes(original)))?"このクリップだけ変わります":"";
+    const s={source,song,range:{...r},count:items.length,previousTop:before.at(-1)??null,notice};
+    const audible=!t.mute && (!idx.solo || t.solo);
+    let first=idx.offsets[ti];
+    if (audible) for (const q of t.places) {
+      if (q===p) break;
+      if (q.fill || q.quantize || q.swing || q.groove || q.factor!==1)
+        first+=Array.from(placedNotes(q,song.bar,check)).length;
+      else first+=q.clip.notes.length;
+    }
+    const data={p,t,original,items,before,after,bar,bars,start,stop,first,audible};
+    sessions.set(s,data);
+    s.choices=rank(s,refs,data);
+    return s;
+  }
+
+  function edit(s,pick) {
+    const data=sessions.get(s), {p,t,original,items,start,stop,bar,bars}=data;
+    const {a,b}=s.range, pitches=voice(data,pick);
+    const additions=[], removed=[], keep=new Map();
+    if (pick.replace) for (const n of items) {
+      const left=n.start+start, right=left+n.len;
+      removed.push({...n,start:left});
+      if (left<a) keep.set(n,{...n,len:a-left});
+      if (right>b) {
+        if (b>=stop) fail("LOCKED");
+        const tail={...n,start:b-start,len:right-b};
+        if (left<a) additions.push(tail);
+        else keep.set(n,tail);
+      }
+    }
+    for (const pitch of pitches) additions.push({start:a-start,len:b-a,pitch,vel:88,offsetMs:0});
+    if (!p) {
+      let serial=1;
+      while (s.song.tracks.some(track=>track.clips.some(c=>c.name==="chord"+serial))) serial++;
+      const name="chord"+serial, span=stop-start;
+      const clip={name,bars,span,notes:additions};
+      return {pitches,removed,place:{name,bar,start,stop,clip,factor:1}};
+    }
+    // Only take the encoded overrides. Reprinting the entire line would erase comments.
+    const line=overrideText(pick.replace?items:[],n=>keep.get(n),additions,{...p,bar:1});
+    const overrides=line.split(" ").filter(x=>x.startsWith("override=")).map(x=>x.slice(9));
+    const place={...p,overrides,clip:original,row:p.implicit?t.end:p.row};
+    return {pitches,removed,place};
+  }
+  function preview(s,pick) {
+    const {song,range:{ti}}=s, {p,t,first,audible}=sessions.get(s);
+    const {place,pitches,removed}=edit(s,pick);
+    if (p) place.clip=localNotes(place,check);
+    const plan=song.plan, part=[];
+    let end=Math.max(plan.end,place.stop), tm;
+    const feel=FeelModel.active(place);
+    for (const n of placedNotes(place,song.bar,check)) {
+      const sound={...n,track:ti,voice:t.voice,gain:t.gain/100,pan:t.pan/100,frozen:false};
+      delete sound.played;
+      end=Math.max(end,n.start+n.len);
+      if (song.tuning!==440 || n.cents)
+        sound.detune=1200*Math.log2(song.tuning/440)+(n.cents??0);
+      if (n.offsetMs && audible) {
+        tm??=timeline(plan);
+        const interval=FeelModel.intervals.get(n)??n;
+        const shift=x=>{
+          const seconds=(x<0?x*tm.seconds(1):tm.seconds(x))+n.offsetMs/1000;
+          return Math.round(seconds<0 && interval!==n?seconds/tm.seconds(1):tm.tick(Math.max(0,seconds)));
+        };
+        sound.scoreStart=n.start;
+        sound.scoreLen=n.len;
+        sound.start=shift(interval.start);
+        sound.len=Math.max(1,shift(interval.start+interval.len)-sound.start);
+        if (feel) FeelModel.bound(sound,place);
+        end=Math.max(end,sound.start+sound.len);
+      }
+      if (audible) part.push(sound);
+    }
+    const last=first+(audible && p?p.clip.notes.length:0);
+    const notes=plan.notes.slice(0,first).concat(part,plan.notes.slice(last));
+    check(notes.length<=100000 && end<=20000000);
+    return {plan:{...plan,notes,end},pitches,removed};
+  }
+  function write(s,pick,source) {
+    if (source!==s.source) fail("STALE");
+    const {p,t}=sessions.get(s), {place}=edit(s,pick);
+    const lines=s.song.lines.slice(), cr=source.includes("\r\n")?"\r":"";
+    const insert=rows=>lines.splice(t.end,0,...rows.map(row=>row+cr));
+    if (!p) {
+      const rows=[];
+      if (t.places[0]?.implicit) rows.push("  at bar 1 use "+t.places[0].name);
+      rows.push(...isolatedText(place.clip,place.name),"  at bar "+place.bar+" use "+place.name);
+      insert(rows);
+    } else if (p.implicit) {
+      insert(["  at bar 1 use "+p.name+" "+place.overrides.map(x=>"override="+x).join(" ")]);
+    } else {
+      const pending=new Map(place.overrides.map(x=>x.split("=")));
+      let last=0;
+      const line=lines[p.row].replace(/\/\/.*|\/\*[\s\S]*?\*\/|[^\s/]+/g,(token,pos)=>{
+        if (token.startsWith("/")) return token;
+        last=pos+token.length;
+        if (!token.startsWith("override=")) return token;
+        const id=token.split("=")[1], value=pending.get(id);
+        pending.delete(id);
+        return "override="+id+"="+value;
+      });
+      const extra=Array.from(pending,([id,v])=>" override="+id+"="+v).join("");
+      const tail=lines[p.row].slice(last);
+      lines[p.row]=line.slice(0,line.length-tail.length)+extra+tail;
+    }
+    return lines.join("\n");
+  }
+  return {open,choice,names,held,preview,write};
+})();
