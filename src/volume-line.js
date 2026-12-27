@@ -367,7 +367,7 @@ function volumeLine(el, track, index) {
     e.preventDefault();
     let movedPointer=false;
     const target = e.currentTarget, before=model;
-    const valid = () => before===model && target.isConnected && !showA && original===null &&
+    const valid = () => before===model && target.isConnected && !showA &&
       !alternate && !listeningRange && !liveEffects.comparing();
     EffectLines.cancelStale=()=>{ if (!valid()) clear(); };
     target.setPointerCapture(e.pointerId);

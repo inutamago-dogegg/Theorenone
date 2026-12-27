@@ -1886,7 +1886,7 @@ function piano(ruler, explicit) {
     }
     if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch,96,null,0,chosenVoice());
     if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
-    if (showA || original!==null) return;
+    if (showA) return;
     let el = e.target.closest(".note");
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
@@ -1958,6 +1958,12 @@ document.onkeydown = (e) => {
   }
   if (!e.defaultPrevented && $("listening").typePlay?.(e)) return;
   if (e.isComposing || e.defaultPrevented || e.target.isContentEditable) return;
+  // 選択欄やつまみを触った後でも、検索はすぐ開ける。
+  if (e.ctrlKey && shortcutTarget(e) === "commands" && !document.querySelector("dialog[open]:not(.docked)")) {
+    e.preventDefault();
+    $("commands").click();
+    return;
+  }
   if (e.ctrlKey && e.code === "KeyS" && !e.altKey) {
     const saveAction = shortcutTarget(e);
     if (saveAction === "save" || saveAction === "saveAs") {

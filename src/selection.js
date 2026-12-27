@@ -22,7 +22,7 @@ function toggleNote(n) {
   msg(noteGroup.size + " 音を選択");
 }
 function batchNotes(items, transform) {
-  if (!items.length || showA || original!==null) return;
+  if (!items.length || showA) return;
   const changed = new Map(items.map((n) => [n, transform(n)]));
   const next = (n) => (changed.has(n) ? changed.get(n) : n);
   const valid = gridNotes.map(next).filter(Boolean);
@@ -137,7 +137,7 @@ function editKey(e) {
     );
     return true;
   }
-  if (showA || original!==null) return false;
+  if (showA) return false;
   if (e.ctrlKey && e.code === "KeyV" && localCopy) {
     if (localCopy.notes)
       pasteNotes(

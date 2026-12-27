@@ -158,6 +158,7 @@ async function screen() {
     await page.dblclick("#pan");
     assert.equal(await page.inputValue("#panValue"),"0");
     const drag=async (locator,cancel=false)=>{
+      await locator.scrollIntoViewIfNeeded();
       const rect=await locator.boundingBox();
       await page.mouse.move(rect.x+20,rect.y+rect.height/2);
       await page.keyboard.down("Shift");
@@ -176,6 +177,10 @@ async function screen() {
     assert.equal(await strip.locator("input").count(),3);
     await strip.locator("input").first().dblclick();
     assert.equal(await page.evaluate(()=>tr.gain),80);
+    // 外部の効果はWindowsだけで鳴るので、鳴らしながら動かす確認は外して行う。
+    const setScore=text=>page.evaluate(text=>{update(text);select(0,0);workspace("Mix")},text);
+    const plain=score.replace(" processor gain 0 0\n","");
+    await setScore(plain);
     await page.click("#play");
     await page.waitForFunction(()=>playing && anchor!=null);
     const send=strip.locator("input").nth(2);
@@ -185,6 +190,8 @@ async function screen() {
     assert.ok(await page.evaluate(()=>playing && tr.aux[0].amount>25));
     await page.evaluate(()=>{stop();$("undo").click();mix(tr,{solo:1,mute:1})});
     assert.equal(await page.evaluate(()=>tr.aux[0].amount),25);
+    await setScore(score);
+    await page.evaluate(()=>mix(tr,{solo:1,mute:1}));
     await page.getByText("ソロを全部外す",{exact:true}).click();
     assert.deepEqual(await page.evaluate(()=>[tr.solo,tr.mute]),[0,1]);
     await page.getByText("ミュートを全部外す",{exact:true}).click();
@@ -207,6 +214,8 @@ async function screen() {
     },{capture:true,once:true})});
     await page.keyboard.press("Control+o");
     assert.equal(await page.getAttribute("body","data-opened"),"yes");
+    await setScore(plain);
+    await page.evaluate(()=>workspace("Arrange"));
     const ruler=await page.locator("#arr .ruler").first().boundingBox();
     const [left,width]=await page.evaluate(()=>[trackWidth,barWidth]);
     await page.mouse.move(ruler.x+left+5,ruler.y+10);
@@ -224,7 +233,7 @@ async function screen() {
     assert.equal((await save(false)).length,44+22050*4);
     const wet=await save(true);
     assert.ok(wet.length>44+22050*4);
-    await page.evaluate(text=>{workspace("Arrange");update(text);renderPanel()},score.replace(" at 1/4 D4:1/4\n",""));
+    await page.evaluate(text=>{workspace("Arrange");update(text);renderPanel()},plain.replace(" at 1/4 D4:1/4\n",""));
     await page.fill("#toFrame","22050");
     assert.deepEqual(await save(true),wet);
   } finally { await browser.close(); }
