@@ -770,8 +770,9 @@ let listeningRange = null, alternate = null;
 function stop(betweenTurns = false, keepPreview = false) {
   if (!keepPreview) soundPreview.cancel();
   $("recentList")?.stopPreview?.();
+  const turns = alternate;
   if (alternate && betweenTurns !== true) alternate.cancel();
-  if (playing && !listeningRange) $("listening").followInput?.();
+  if (playing && !listeningRange && !turns) $("listening").followInput?.();
   stopVoiceSample();
   listeningRange = null;
   $("listening").stopped?.();
@@ -815,10 +816,9 @@ async function start(experiment = null, switching = false, turn = null) {
   const ticket = generation,
     plan = experiment?.plan ?? model.plan,
     repeat = loop && !turn,
-    lo = turn?.start ?? experiment?.begin ?? (loop ? p.start : 0),
-    hi = turn?.stop ?? experiment?.end ?? (loop ? p.stop : plan.end);
+    [lo,hi] = turn ? [turn.start,turn.stop] : experiment ? [experiment.begin,experiment.end] : SongTools.loop();
   if (experiment || turn) tick = lo;
-  if (tick < lo || tick >= hi) tick = lo;
+  if (tick >= hi || (tick < lo && !SongTools.leadIn())) tick = lo;
   origin = Math.floor(tick);
   speed = timeline(plan);
   anchor = null;
@@ -1000,12 +1000,13 @@ click("stop", () => {
   if (alternate) return stop();
   $("waveform")?.stopReference?.();
   stop();
-  tick = loop ? p.start : 0;
+  tick = SongTools.loop()[0];
   $("listening").followInput();
 });
-click("home", () => seek(loop ? p.start : 0));
+click("home", () => SongTools.home());
 click("loop", () => {
   loop = !loop;
+  SongTools.toggle();
   $("loop").classList.toggle("on", loop);
   displayPlayback();
   refresh();
@@ -1423,12 +1424,11 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
       }
     });
   };
+  FinishTools.hint();
   for (let k of ["gain", "pan"]) {
-    const field = $(k + "Value"),
-      slider = $(k);
-    if (reuseTrack) field.value = slider.value = tr[k];
-    paintFader(slider);
-    slider.oninput = () => (field.value = slider.value);
+    const field = $(k + "Value"), slider = $(k);
+    FinishTools.bind(slider, field, ti, k);
+    field.disabled = slider.disabled;
     field.onchange = () => {
       if (!field.value || !field.checkValidity()) {
         field.value = slider.value;
@@ -1444,7 +1444,6 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         field.blur();
       }
     };
-    $(k).onchange = (e) => mix(tr, { [k]: Number(e.target.value) });
   }
   $("bar").onchange = (e) => editPlacement(tr, lines => movePlacement(lines,p,e.target.value));
   $("bars").onchange = (e) =>
@@ -1470,7 +1469,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         return msg("ずれは±2000ms以内の整数です");
       revise({ ...n, offsetMs: +e.target.value });
     };
-    $("vel").onchange = (e) => revise({ ...n, vel: +e.target.value });
+    NoteTools.inspector(n);
     click("del", () =>
       noteGroup.size > 1
         ? batchNotes(selectedNotes(), () => null)
@@ -1674,6 +1673,7 @@ function removeNote(n) {
   reviseNote(n, null);
 }
 function inputLength() {
+  if ($("noteLength").value === "grid") return step();
   const len = Number($("noteLength").value);
   return Number.isSafeInteger(len) && len > 0 ? len : 960;
 }
@@ -1891,7 +1891,8 @@ function piano(ruler, explicit) {
     let el = e.target.closest(".note");
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
-      if(hit && e.button===0 && (e.shiftKey || e.ctrlKey)) return toggleNote(hit);
+      if(e.button===0 && e.shiftKey) return NoteTools.marquee(e,g,()=>hit && toggleNote(hit));
+      if(hit && e.button===0 && e.ctrlKey) return toggleNote(hit);
       if(hit && e.button===2) {
         noteGroup.clear();
         selected=noteKey(hit);
@@ -1911,21 +1912,22 @@ function piano(ruler, explicit) {
     if (!el) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
       let n = { start: Math.floor(x / unit / s) * s, pitch, len: inputLength(), vel: 96 };
-      let added;
-      if (onlyHere || p.overrides) added = writeOverrides([], null, [n]);
-      else {
-        selected = c.end;
-        added = edit((l) => {
-          if (c.generated) return detachClip(l, [...c.notes, n]);
-          if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
-          l.splice(c.end, 0, "    " + noteText(n));
-        });
-      }
-      if (added) {
-        $("listening").moveInput(n.start + n.len);
-        preview(pitch);
-      }
-      return;
+      return NoteTools.marquee(e,g,()=>{
+        let added;
+        if (onlyHere || p.overrides) added = writeOverrides([], null, [n]);
+        else {
+          selected = c.end;
+          added = edit((l) => {
+            if (c.generated) return detachClip(l, [...c.notes, n]);
+            if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
+            l.splice(c.end, 0, "    " + noteText(n));
+          });
+        }
+        if (added) {
+          $("listening").moveInput(n.start + n.len);
+          preview(pitch);
+        }
+      });
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
@@ -1941,53 +1943,7 @@ function piano(ruler, explicit) {
     el.classList.add("sel");
     inspect();
     if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
-    const beforeDrag = src;
-    let resize = e.target === el.querySelector("i"),
-      next = { ...n };
-    el.setPointerCapture(e.pointerId);
-    el.onpointermove = (ev) => {
-      let delta = Math.round((ev.clientX - e.clientX) / unit / s) * s;
-      if (resize) next.len = Math.max(s, n.len + delta);
-      else {
-        next.start = clamp(n.start + delta, 0, max - s);
-        next.pitch = clamp(
-          n.pitch - Math.round((ev.clientY - e.clientY) / rowHeight),
-          0,
-          127,
-        );
-      }
-      el.style.left = 54 + next.start * unit + "px";
-      el.style.width = Math.max(4, next.len * unit) + "px";
-      el.style.top = 25 + (127 - next.pitch) * rowHeight + "px";
-    };
-    const release = () => {
-      el.onpointermove = el.onpointerup = el.onpointercancel = el.onlostpointercapture = null;
-      cancelNoteDrag = null;
-      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-    };
-    cancelNoteDrag = el.onpointercancel = el.onlostpointercapture = () => {
-      release();
-      draw();
-    };
-    el.onpointerup = () => {
-      release();
-      if (
-        n.start !== next.start ||
-        n.len !== next.len ||
-        n.pitch !== next.pitch
-      )
-        if (noteGroup.size > 1)
-          batchNotes(selectedNotes(), (x) => ({
-            ...x,
-            start: x.start + next.start - n.start,
-            pitch: x.pitch + next.pitch - n.pitch,
-            len: x.len + next.len - n.len,
-          }));
-        else reviseNote(n, next);
-      if (resize && next.len !== n.len && src !== beforeDrag) rememberLength(next.len);
-      preview(next.pitch, next.vel, null, next.cents);
-    };
-
+    NoteTools.drag(e,el,n,unit,s,max);
   };
   if (typeof ChordPanel !== "undefined") ChordPanel.paint(model,ti,pi,unit);
 }
@@ -2003,6 +1959,12 @@ document.onkeydown = (e) => {
   }
   if (!e.defaultPrevented && $("listening").typePlay?.(e)) return;
   if (e.isComposing || e.defaultPrevented || e.target.isContentEditable) return;
+  // 選択欄やつまみを触った後でも、検索はすぐ開ける。
+  if (e.ctrlKey && shortcutTarget(e) === "commands" && !document.querySelector("dialog[open]:not(.docked)")) {
+    e.preventDefault();
+    $("commands").click();
+    return;
+  }
   if (e.ctrlKey && e.code === "KeyS" && !e.altKey) {
     const saveAction = shortcutTarget(e);
     if (saveAction === "save" || saveAction === "saveAs") {
@@ -2022,7 +1984,9 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
-  if (repeatSelection.key(e) ||
+  if (NoteTools.key(e) ||
+      SongTools.key(e) ||
+      repeatSelection.key(e) ||
       ((!clipEdit.rangeKey(e) || selectedNotes().length) && (clipEdit.key(e) || editKey(e)))) {
     e.preventDefault();
     return;
@@ -2065,6 +2029,7 @@ for (let id of ["roll", "timeline"])
       if (id === "timeline" && e.ctrlKey) {
         e.preventDefault();
         let old = barWidth;
+        SongTools.resetZoom();
         barWidth = clamp(barWidth * (e.deltaY < 0 ? 1.25 : 0.8), 24, 360);
         let x = $("timeline").scrollLeft;
         draw();

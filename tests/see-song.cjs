@@ -164,7 +164,10 @@ async function controls(items) {
       const {x,w} = await geometry();
       const box = await item.boundingBox();
       near(box.x,x+w*start);
-      near(box.width,w*4);
+      // 名前の右には「▶」が並び、二つで区間の幅になる。
+      const play = page.locator("#barNames").getByTitle(await item.innerText()+"から再生",{exact:true});
+      const extra = await item.evaluate(el=>!!el.closest("#barNames")) ? (await play.boundingBox()).width : 0;
+      near(box.width+extra,w*4);
     }
     const lanes = ()=>Promise.all(parts.map(v=>lane(v).boundingBox()));
     assert.equal(await page.locator("#barNames").count(),0);

@@ -4,6 +4,7 @@ const defaultBindings = {
   redo: "Ctrl+KeyY",
   saveAs: "Ctrl+Shift+KeyS",
   save: "Ctrl+KeyS",
+  open: "Ctrl+KeyO",
   del: "Delete",
   commands: "Ctrl+KeyK",
 };
@@ -46,6 +47,7 @@ function shortcutTarget(e) {
 }
 
 const focusActions = {
+  effectLine: "線 ・ 音量の線 ・ パンの線 ・ 残響の線 ・ ディレイの線 ・ ドライブの線 ・ ローパスの線",
   pan: "パン ・ 音を左右に振る ・ 定位 ・ ステレオ位置",
   gain: "音量 ・ 音を大きくする ・ 音を小さくする ・ ボリューム",
   openSoundList: "音色を変える ・ 楽器を選ぶ",
@@ -53,6 +55,11 @@ const focusActions = {
   bars: "クリップの長さ ・ 小節数",
 };
 function focusControl(key) {
+  if (key === "clearsolo" || key === "clearmute") {
+    const actions = [];
+    FinishTools.actions(actions);
+    return actions.find(a => a.id === "focus." + key)?.run();
+  }
   const el = $(key);
   if (!el || el.disabled) return msg("今の選択では操作できません");
   el.scrollIntoView({ block: "nearest" });
@@ -70,6 +77,7 @@ function commandPalette() {
       run: () => b.click(),
       disabled: b.disabled,
     }));
+  if (typeof NoteTools !== "undefined") actions.unshift(...NoteTools.commands());
   if (!actions.some(action => action.id === "allOff"))
     actions.push({id:"allOff", title:"鳴り続ける音を止める", run:releaseKeys});
   for (const [key, title] of Object.entries(focusActions))
@@ -80,12 +88,14 @@ function commandPalette() {
       title: "パネル " + name,
       run: () => revealTile(name),
     });
+  FinishTools.actions(actions);
   for (const option of $("workspace").querySelectorAll("[data-view]"))
     actions.push({
       title: "画面 " + option.textContent,
       id: "workspace." + option.dataset.view,
       run: () => workspace(option.dataset.view),
     });
+  SongTools.commands(actions);
   function drawList() {
     list.replaceChildren();
     const bindings = shortcuts(), query = q.value.toLowerCase();
@@ -97,7 +107,7 @@ function commandPalette() {
         dualCode:"＋ ソース − ソース 楽曲ソース", remove:"配置を削除 消す",
         resetLayout:"配置を初期化", recoverPanels:"別窓を回収",
         boardCompare:"今の曲を残して聴き比べる", floatStudio:"浮動 固定", floatEditor:"浮動 固定",
-        steps:"ステップ", repeatBars:"全部のパートの同じ小節を、すぐ後ろに入れる（Ctrl+D）",
+        steps:"ステップ", repeatBars:"全部のパートの同じ小節を、すぐ後ろに入れる",
         resync:"再同期を比較", independent:"同期元を解除", soundDetails:"詳しい設定",
         loadPreset:"プリセット読込", savePreset:"プリセット保存", renderSF:"SF2 レンダー",
         fxRegion:"処理", indexListen:"素材試聴", chooseSound:"選択音色を適用",

@@ -57,21 +57,28 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
     if (energy[j] > energy[maxBlock]) maxBlock = j;
     flux[j] = Math.max(0, Math.sqrt(energy[j]) - Math.sqrt(energy[j - 1]));
   }
+  // One smoothed step on each side keeps a beat between two lags from being missed.
+  const pulse = flux.map((v, i) => ((flux[i - 1] ?? 0) + 2 * v + (flux[i + 1] ?? 0)) / 4);
   let best = 0,
+    beatLag = 0,
     bpm = null;
   if (blocks >= 400)
     for (let lag = 30; lag <= 100; lag++) {
       let sum = 0,
         div = 0;
       for (let i = lag; i < blocks; i++) {
-        sum += flux[i] * flux[i - lag];
-        div += flux[i] ** 2;
+        sum += pulse[i] * pulse[i - lag];
+        div += pulse[i] ** 2;
       }
       if (sum > best && sum / (div + 1e-9) > 0.15) {
         best = sum;
-        bpm = Math.round(6000 / lag);
+        beatLag = lag;
       }
     }
+  if (beatLag) {
+    bpm = beatTempo(flux, beatLag);
+    beatLag = 6000 / bpm;
+  }
   let start = Math.max(0, Math.min(left.length - 4096, maxBlock * hop));
   let root = null,
     confidence = 0;
@@ -92,9 +99,8 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
   }
   let offset = 0;
   if (bpm) {
-    const period = Math.round(6000 / bpm),
-      weights = new Float64Array(period);
-    for (let i = 0; i < blocks; i++) weights[i % period] += flux[i];
+    const weights = new Float64Array(Math.ceil(beatLag));
+    for (let i = 0; i < blocks; i++) weights[Math.floor(i % beatLag)] += flux[i];
     offset = weights.indexOf(Math.max(...weights)) / 100;
   }
 
@@ -102,13 +108,13 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
     downbeat = 0,
     meterScore = 0;
   if (bpm) {
-    const period = Math.round(6000 / bpm),
-      accents = [];
+    const accents = [];
     for (
-      let beat = Math.round(offset * 100);
-      beat + period < blocks;
-      beat += period
+      let at = offset * 100;
+      at + beatLag < blocks;
+      at += beatLag
     ) {
+      const beat = Math.round(at);
       let sum = 0;
       for (let i = Math.max(0, beat - 4); i <= beat + 4; i++) sum += flux[i];
       accents.push(sum);
@@ -138,6 +144,19 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
         downbeat = groups.indexOf(Math.max(...groups));
       }
     }
+    // Kick and snare alternate every two beats in common time. Take four, and let
+    // the place where the harmony moves decide which of them begins the bar.
+    if ((meter === 2 || meter === 4) && accents.length >= 8) {
+      meter = 4;
+      const moves = harmonyMoves(left, right, offset * 44100, beatLag * hop, accents.length);
+      const share = (values, k) => {
+        const own = values.filter((_, i) => i % 4 === k);
+        return (own.reduce((a, b) => a + b, 0) / own.length) * values.length /
+          (values.reduce((a, b) => a + b, 0) + 1e-9);
+      };
+      const score = [0, 1, 2, 3].map((k) => share(accents, k) + 2 * share(moves, k));
+      downbeat = score.indexOf(Math.max(...score));
+    }
   }
   const power = bands.reduce((a, b) => a + b, 0);
   const profile =
@@ -162,6 +181,66 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
   });
 };
 
+// A 10 ms lag alone is up to 1.7% off, which drifts by bars over a whole song.
+// Search between neighbouring lags for the pulse that stays in phase to the end.
+function beatTempo(flux, lag) {
+  const lo = 1 / (lag + 0.7), hi = 1 / (lag - 0.7);
+  const steps = Math.ceil((hi - lo) * flux.length * 12);
+  let best = -1, found = 1 / lag;
+  for (let k = 0; k <= steps; k++) {
+    const freq = lo + ((hi - lo) * k) / steps;
+    let score = 0;
+    for (const harmonic of [1, 2]) {
+      const turn = 2 * Math.PI * freq * harmonic;
+      const c = Math.cos(turn), s = Math.sin(turn);
+      let x = 1, y = 0, re = 0, im = 0;
+      for (let i = 0; i < flux.length; i++) {
+        re += flux[i] * x;
+        im += flux[i] * y;
+        const next = x * c - y * s;
+        y = x * s + y * c;
+        x = next;
+      }
+      score += Math.hypot(re, im);
+    }
+    if (score > best) {
+      best = score;
+      found = freq;
+    }
+  }
+  const bpm = 6000 * found, whole = Math.round(bpm);
+  // Most recordings keep a whole number; allow for the length of the excerpt.
+  return Math.abs(bpm - whole) < Math.max(0.1, 800 / flux.length) ? whole : Math.round(bpm * 100) / 100;
+}
+
+// How far the pitch classes of each beat are from those of the beat before.
+function harmonyMoves(left, right, offset, beat, count) {
+  const n = Math.min(2048, Math.floor(beat / 4)), window = new Float64Array(n);
+  let previous;
+  return Array.from({ length: count }, (_, i) => {
+    const start = Math.floor(offset + (i + 0.55) * beat - n * 2);
+    for (let j = 0; j < n; j++) {
+      const k = start + 4 * j;
+      window[j] = k < 0 || k + 3 >= left.length ? 0 :
+        (left[k] + left[k + 1] + left[k + 2] + left[k + 3] +
+         right[k] + right[k + 1] + right[k + 2] + right[k + 3]) *
+        (1 - Math.cos((2 * Math.PI * j) / n));
+    }
+    const chroma = new Float64Array(12);
+    for (let bin = 0; bin < 36; bin++) {
+      const coeff = 2 * Math.cos((2 * Math.PI * 440 * 2 ** ((bin + 48 - 69) / 12)) / 11025);
+      let a = 0, b = 0;
+      for (let j = 0; j < n; j++) [a, b] = [window[j] + coeff * a - b, a];
+      chroma[bin % 12] += Math.sqrt(Math.max(0, a * a + b * b - coeff * a * b));
+    }
+    const sum = chroma.reduce((x, y) => x + y, 0) + 1e-9;
+    const current = chroma.map((x) => x / sum);
+    const move = previous ? current.reduce((t, x, k) => t + Math.abs(x - previous[k]), 0) : 0;
+    previous = current;
+    return move;
+  });
+}
+
 // Downsampled, windowed Goertzel measurements aggregated into pitch classes.
 function estimateHarmony(left, right, { bar, offset }) {
   const names = "C C# D D# E F F# G G# A A# B".split(" ");
@@ -178,7 +257,8 @@ function estimateHarmony(left, right, { bar, offset }) {
       spectrum = new Float64Array(bins.length);
     if (n < 512) break;
     const data = new Float64Array(n);
-    for (const center of [0.2, 0.5, 0.8]) {
+    // Listen late in each beat, after the drums have decayed.
+    for (const center of [0.17, 0.42, 0.67, 0.92]) {
       let start = Math.floor(pos + center * (width - n * 4));
       for (let j = 0; j < n; j++) {
         const k = start + 4 * j;

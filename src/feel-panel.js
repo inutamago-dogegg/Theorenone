@@ -78,7 +78,7 @@ const FeelPanel = (() => {
             return;
           }
           const r=a.s.refs[0], q=result.tracks?.[r.ti].places[r.pi] ?? a.s.song.tracks[r.ti].places[r.pi];
-          const node=await soundPreview.loopClip(input,q.start,q.stop,current,()=>ctx.currentTime-(a.start??ctx.currentTime));
+          const node=await soundPreview.loopClip(input,...(typeof SongTools==="undefined" ? [q.start,q.stop] : SongTools.hearing(q)),current,()=>ctx.currentTime-(a.start??ctx.currentTime));
           if (!current()) return node?.stop();
           a.start??=ctx.currentTime;
           a.node?.stop();
@@ -160,7 +160,7 @@ const FeelPanel = (() => {
     }
     let base;
     const q=song.tracks[r.ti]?.places[r.pi];
-    const unchanged=q?.clip && !q.bounce && !q.scatter && !q.feelMap &&
+    const unchanged=q?.clip && !q.bounce && !q.scatter && !q.feelMap && !notes.some(n=>n.offsetMs) &&
       ((q.tight??100)===100 || !notes.some(n=>n.played));
     try { base=unchanged ? notes : FeelModel.boxes(song,r); } catch { view=null; sync(); return; }
     view={layer,song,r,notes,unit,base,original:[]};

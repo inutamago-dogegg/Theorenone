@@ -335,7 +335,10 @@ impl Plan {
             return Ok(out);
         }
         smf.tracks.push(track(self.end, conductor));
-        for id in 0..=self.notes.iter().map(|n| n.track).max().unwrap_or(0) {
+        let last = self.notes.iter().map(|n| n.track)
+            .chain(self.channels.iter().filter_map(mixer::Channel::pan_track)).max().unwrap_or(0);
+        let clock = self.tempo_clock();
+        for id in 0..=last {
             let channel = self
                 .midi_channels
                 .get(id as usize)
@@ -343,6 +346,14 @@ impl Plan {
                 .unwrap_or(id % 16)
                 % 16;
             let mut events = std::mem::take(&mut controllers[channel as usize]);
+            if let Some(strip) = self.channels.iter().find(|c| c.pan_track() == Some(id)) {
+                for (tick, value) in strip.pan_events(|t| Self::elapsed(&clock, t) as f64) {
+                    events.push((tick, Kind::Midi {
+                        channel: channel.into(),
+                        message: Msg::Controller { controller: 10.into(), value: value.into() },
+                    }));
+                }
+            }
             for n in self.notes.iter().filter(|n| n.track == id) {
                 let msg = |message| Kind::Midi {
                     channel: channel.into(),
@@ -413,6 +424,18 @@ impl Plan {
         output.write_std(&mut out).map_err(|e| e.to_string())?;
         Ok(out)
     }
+    fn tempo_clock(&self) -> Vec<(u32, u64, u32)> {
+        let mut points = vec![(0, 0u64, 60000000 / self.bpm)];
+        for t in &self.tempos {
+            let &(at, time, us) = points.last().unwrap();
+            points.push((t.tick, time + (t.tick - at) as u64 * us as u64, t.us));
+        }
+        points
+    }
+    fn elapsed(points: &[(u32, u64, u32)], t: u32) -> u128 {
+        let (at, time, us) = points[points.partition_point(|v| v.0 <= t) - 1];
+        time as u128 + (t - at) as u128 * us as u128
+    }
     fn wav(&self, from: u32, to: u32) -> Result<Vec<u8>, String> {
         self.render_pcm(from, to, false)
     }
@@ -427,15 +450,8 @@ impl Plan {
         strip: bool,
     ) -> Result<Vec<u8>, String> {
         const RATE: u32 = 44100;
-        let mut points = vec![(0, 0u64, 60000000 / self.bpm)];
-        for t in &self.tempos {
-            let &(at, time, us) = points.last().unwrap();
-            points.push((t.tick, time + (t.tick - at) as u64 * us as u64, t.us));
-        }
-        let sample = |t: u32| {
-            let (at, time, us) = points[points.partition_point(|v| v.0 <= t) - 1];
-            (((time as u128 + (t - at) as u128 * us as u128) * RATE as u128) / 960000000) as usize
-        };
+        let points = self.tempo_clock();
+        let sample = |t: u32| (Self::elapsed(&points, t) * RATE as u128 / 960000000) as usize;
         let a = sample(from);
         let b = sample(to);
         if b <= a || b - a > RATE as usize * 900 {
@@ -540,7 +556,7 @@ impl Plan {
             }
             active.retain(|n| n.1 > base);
             for &(start, end, w, n, ref voice) in &active {
-                let bus = mixer.channel(n.track);
+                let (bus, line) = mixer.panned_channel(n.track);
                 let gain = n.gain * n.vel as f32 / 127. * 0.21;
 
                 let channel = self
@@ -578,7 +594,7 @@ impl Plan {
                     } else {
                         gain
                     };
-                    let pan = (n.pan + state.pan).clamp(-1., 1.);
+                    let pan = (line.as_ref().map_or(n.pan, |f| f(i)) + state.pan).clamp(-1., 1.);
                     let l = gain * state.gain * (1. - pan).sqrt();
                     let r = gain * state.gain * (1. + pan).sqrt();
                     let position = state.position(i) - origin;
@@ -618,7 +634,18 @@ impl Plan {
                 }
             }
             for stream in &mut streams {
-                stream.mix(base, &mut mixer.channel(stream.region.track)[..stop - base])?
+                let (bus, line) = mixer.panned_channel(stream.region.track);
+                if let Some(pan) = line {
+                    let mut raw = [[0.; 2]; 2048];
+                    stream.mix(base, &mut raw[..stop - base])?;
+                    for j in 0..stop - base {
+                        let p = pan(base + j);
+                        bus[j][0] += raw[j][0] * (1. - p).sqrt();
+                        bus[j][1] += raw[j][1] * (1. + p).sqrt();
+                    }
+                } else {
+                    stream.mix(base, &mut bus[..stop - base])?
+                }
             }
             mixer.process(base, &mut buf[..stop - base]);
             if stop <= a {
@@ -701,9 +728,15 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
             Some(s.parse().map_err(|_| "シーケンス番号が不正です")?),
         );
     }
-    let p: Plan = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    let mut p: Plan = serde_json::from_slice(data).map_err(|e| e.to_string())?;
     if !p.valid() {
         return Err("演奏データが範囲外です".into());
+    }
+    // Stream::mix applies the fixed balance. Automated regions are balanced per frame.
+    for region in &mut p.regions {
+        if p.channels.iter().any(|c| c.pan_track() == Some(region.track)) {
+            region.pan = 0.;
+        }
     }
     match path {
         "/midi" => p.midi(),
@@ -771,6 +804,7 @@ fn html() -> &'static [u8] {
         embed!("functions", "functions.js");
         embed!("model", "model.js");
         embed!("export-tail", "export-tail.js");
+        embed!("finish-tools", "finish-tools.js");
         embed!("song-volume", "song-volume.js");
         embed!("bounce", "bounce.js");
         embed!("instruments", "instruments.js");
@@ -808,6 +842,7 @@ fn html() -> &'static [u8] {
         embed!("repeat-bars", "repeat-bars.js");
         embed!("volume-move", "volume-move.js");
         embed!("volume-line", "volume-line.js");
+        embed!("effect-lines", "effect-lines.js");
         embed!("show-notes", "show-notes.js");
         embed!("clip-edit", "clip-edit.js");
         embed!("clip-menu", "clip-menu.js");
@@ -815,11 +850,13 @@ fn html() -> &'static [u8] {
         embed!("takes-store", "takes-store.js");
         embed!("earlier-takes", "earlier-takes.js");
         embed!("song-lanes", "song-lanes.js");
+        embed!("song-tools", "song-tools.js");
         embed!("sound-panel", "sound-panel.js");
         embed!("app", "app.js");
         embed!("chord-model", "chord-model.js");
         embed!("chord-panel", "chord-panel.js");
         embed!("feel-panel", "feel-panel.js");
+        embed!("note-tools", "note-tools.js");
         embed!("source-tools", "source-tools.js");
         text
     });
@@ -973,6 +1010,49 @@ fn sound_panel_precedes_app() {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn pan_line_replaces_track_before_cc_and_survives_seeking() {
+    let mut song = serde_json::json!({
+        "bpm":120,"beats":4,"end":3840,"controls":[[0,0,0,10,96]],
+        "notes":[{"start":0,"len":3840,"pitch":60,"vel":90,"track":0,"voice":1,"gain":0.8,"pan":-0.3}],
+        "channels":[{"track":0,"lowpass":22000,"send":0,"delay":0,"drive":0,"invert":false,"mono":false,
+                     "automation":[]}]
+    });
+    let render = |data: &serde_json::Value| -> Plan { serde_json::from_value(data.clone()).unwrap() };
+    let fixed = render(&song).wav(0, 3840).unwrap();
+    song["channels"][0]["automation"] = serde_json::json!([{"lane":5,"tick":960,"value":-0.3,"curve":2}]);
+    assert_eq!(fixed, render(&song).wav(0, 3840).unwrap());
+    song["channels"][0]["automation"][0]["value"] = serde_json::json!(-1);
+    song["channels"][0]["automation"].as_array_mut().unwrap().push(
+        serde_json::json!({"lane":5,"tick":2880,"value":1,"curve":1})
+    );
+    let plan = render(&song);
+    let full = plan.wav(0, 3840).unwrap();
+    assert_ne!(fixed, full);
+    assert_eq!(&full[44 + 44100 * 4..], &plan.wav(1920, 3840).unwrap()[44..]);
+    assert!(full[44 + 66150 * 4..].as_chunks::<4>().0.iter().all(|f| f[..2] == [0, 0]));
+}
+
+#[test]
+fn exports_pan_as_cc10() {
+    let p: Plan = serde_json::from_value(serde_json::json!({
+        "bpm":120,"beats":4,"end":960,"notes":[],"midi_channels":[3],
+        "channels":[{"track":0,"lowpass":22000,"send":0,"delay":0,"drive":0,"invert":false,"mono":false,
+          "automation":[{"lane":5,"tick":0,"value":-1,"curve":0},
+                        {"lane":5,"tick":960,"value":1,"curve":0}]}]
+    })).unwrap();
+    let midi = p.midi().unwrap();
+    let smf = Smf::parse(&midi).unwrap();
+    let values: Vec<_> = smf.tracks.iter().flatten().filter_map(|e| match e.kind {
+        Kind::Midi { channel, message: Msg::Controller { controller, value } }
+            if channel.as_int() == 3 && controller.as_int() == 10 => Some(value.as_int()),
+        _ => None,
+    }).collect();
+    assert_eq!(values.first(), Some(&0));
+    assert!(values.contains(&64));
+    assert_eq!(values.last(), Some(&127));
+}
 
 #[test]
 fn embeds_sound_preview_after_live_effects() {

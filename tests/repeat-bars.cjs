@@ -52,7 +52,7 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     assert.equal(await score(),source);
     await page.evaluate(()=>document.activeElement.blur());
     await press("Control+d");
-    assert.equal(await page.evaluate(()=>model.plan.end),30720);
+    assert.deepEqual(await page.evaluate(()=>[model.plan.end,model.tracks.map(t=>t.places.length)]),[30720,[2,1,1]]);
     await press("Control+z");
     await page.evaluate(()=>update(src.replace("  mix","  level 0 30 0\n  level 12000 100 0\n  mix")));
     const lined = await score();
@@ -77,12 +77,12 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     assert.equal(await page.textContent("#repeatBars"),"この6小節をもう一回");
     const pinned = await score();
     await page.evaluate(()=>$("pinReference").setAttribute("aria-pressed","true"));
-    await press("Control+d");
+    await page.click("#repeatBars");
     assert.equal(await score(),pinned);
     await page.evaluate(()=>$("pinReference").setAttribute("aria-pressed","false"));
     await page.click("#play");
     await page.waitForFunction(()=>playing && tick>0);
-    await press("Control+d");
+    await page.click("#repeatBars");
     assert.deepEqual(await page.evaluate(()=>[playing,model.plan.end]),[true,46080]);
     console.log("repeat-bars OK");
   } finally { await browser.close(); }
