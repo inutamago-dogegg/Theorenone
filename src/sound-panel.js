@@ -58,6 +58,7 @@ const soundPicker = (() => {
     let grouped = false;
     return {
       track:tr, clip:p,
+      current() { return soundCatalog.current(this.track); },
       get immediate() { return !this.track.performance?.length && !this.track.regions?.length; },
       write(next) {
         const changed = next !== src;
@@ -122,8 +123,13 @@ const soundPicker = (() => {
         }
         refresh();
       },
+      finish(current) {
+        if (state.ready && pending.key !== current) return state.accept();
+        state.cancel();
+      },
       async accept() {
         if (!state.ready) return;
+        if (target.current?.() === pending.key) return state.cancel();
         committing = true;
         refresh();
         const key = pending.key;
@@ -152,8 +158,8 @@ const soundPicker = (() => {
     if (view.player.busy) return false;
     const old = view;
     view = null;
-    // 選んですぐ閉じても、読み込みを待って、その音にする。
-    if (!keepChoice || !old.target.immediate || old.player.active?.status !== "loading") old.player.cancel();
+    if (keepChoice && !old.target.immediate) old.player.finish(old.target.current());
+    else if (!keepChoice || old.player.active?.status !== "loading") old.player.cancel();
     $("listening").syncPads?.();
     old.observer.disconnect();
     window.removeEventListener("keydown", old.keys, true);

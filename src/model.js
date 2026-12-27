@@ -44,6 +44,7 @@ function parse(source) {
     original = "",
     tuning = 440,
     tuningRow = null,
+    midiMix = false,
     controlRow = null,
     controllerRows = [],
     key = "C",
@@ -937,6 +938,8 @@ function parse(source) {
       tuning = Number(a[1].slice(0, -2));
       check(tuning >= 300 && tuning <= 600, "基準周波数は300〜600Hzです");
       tuningRow = row;
+    } else if (line === "midi_mix") {
+      midiMix = true;
     } else if (a[0] === "midi_controls" && a.length === 1) {
       check(controlRow == null);
       controlRow = row;
@@ -1457,6 +1460,7 @@ function parse(source) {
       ),
       inserts: tracks.map((t) => t.inserts ?? []),
       freezes: tracks.map((t) => t.vst?.freeze ?? null),
+      midi_mix: midiMix,
       controls:
         controlRow != null || controllerRows.length
           ? controllerRows.map((x) => x.event)

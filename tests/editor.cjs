@@ -138,7 +138,7 @@ const { chromium } = require("playwright"),
           mimeType: "audio/midi",
           buffer: data,
         });
-        await page.waitForFunction(() => tr.name === "MIDI_1");
+        await page.waitForFunction(() => model.plan.original && !/^MIDI_\d+$/.test(tr.name));
         assert.deepEqual(await state(), [
           [0, 960],
           [15360, 1440],

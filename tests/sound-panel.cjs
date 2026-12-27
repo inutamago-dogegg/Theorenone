@@ -63,6 +63,19 @@ async function modelOnly() {
   await player.choose({...rows[6], problem:"利用できません"});
   assert.equal(player.ready, false);
   assert.equal(player.errors.get("6"), "利用できません");
+  await player.finish("4");
+  await player.finish("4");
+  const loading = player.choose(rows[1]);
+  await player.finish("4");
+  release();
+  await loading;
+  await player.choose(rows[4]);
+  await player.finish("4");
+  assert.equal(commits,1);
+  await player.choose(rows[5]);
+  await player.finish("4");
+  assert.equal(commits,2);
+  assert.equal(current,"5");
 }
 
 if (process.argv.includes("--model-only")) {
@@ -125,6 +138,20 @@ const {chromium} = require("playwright");
       await page.click("#soundClose");
       await page.close();
     }
+    // 1トラックの2チャンネルを開き、小節末とレンダー結果を確かめる。
+    const midiPage = await browser.newPage();
+    await midiPage.goto(require("./app.cjs").url);
+    const events = [0,255,3,3,...Buffer.from("弦"),0,192,40,0,144,60,90,0,153,38,90,
+      0x87,0x40,128,60,0,0,137,38,0,0,255,47,0];
+    const buffer = Buffer.from([...Buffer.from("MThd"),0,0,0,6,0,0,0,1,3,192,
+      ...Buffer.from("MTrk"),0,0,0,events.length,...events]);
+    await midiPage.setInputFiles("#file",{name:"parts.mid",mimeType:"audio/midi",buffer});
+    await midiPage.waitForFunction(()=>$("status").textContent.includes("2つのパート、1小節"));
+    assert.deepEqual(await midiPage.evaluate(()=>model.tracks.map(t=>[t.name,voices[t.voice],t.clips[0].span])),
+      [["弦_ch1","Strings",3840],["弦_ch10","Drums",3840]]);
+    const [wav] = await Promise.all([midiPage.waitForEvent("download"),midiPage.click("#wav")]);
+    assert(require("node:fs").readFileSync(await wav.path()).subarray(44).some(v=>v));
+    await midiPage.close();
     // 日本語で探して Enter を押せば決まり、そのまま鍵盤で弾ける。
     const page = await browser.newPage({viewport:{width:1366,height:800}});
     await page.goto(require("./app.cjs").url);

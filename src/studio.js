@@ -985,14 +985,14 @@ function renderPanel() {
   });
   click("mpeExport", async () => {
     try {
-      download(await request("mpe", pedalPlayback(song.plan)), "-mpe.mid");
+      download(await request("mpe", pedalPlayback(midiPlan(song))), "-mpe.mid");
     } catch (e) {
       notice(e.message);
     }
   });
   click("midi0", async () => {
     try {
-      download(await request("midi0", song.plan), "-smf0.mid");
+      download(await request("midi0", midiPlan(song)), "-smf0.mid");
     } catch (e) {
       notice(e.message);
     }

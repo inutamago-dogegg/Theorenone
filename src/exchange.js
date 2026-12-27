@@ -28,7 +28,7 @@ async function exportDAW(song, includeAudio) {
       '<Track id="t' +
       i +
       '" name="' +
-      t.name +
+      xmlTrackLabel(t) +
       '" contentType="notes"><Channel id="c' +
       i +
       '" role="regular" destination="master" audioChannels="2" solo="' +
@@ -63,7 +63,7 @@ async function exportDAW(song, includeAudio) {
         '<Track id="a' +
         i +
         '" name="' +
-        t.name +
+        xmlTrackLabel(t) +
         '_stem" contentType="audio"><Channel id="ac' +
         i +
         '" role="regular" destination="master" audioChannels="2"><Mute value="' +
