@@ -93,10 +93,15 @@ function startTakeStore(send = takeTransport()) {
   let closing = false;
   let warned = false, tail = Promise.resolve(), timer, dirty = false, applied, session;
   const identity = () => activeFile ? {file:activeFile.id} : {draftKey};
+  // That the song was saved matters most, so add to that message instead of replacing it.
+  function tell(text) {
+    const shown = globalThis.document?.getElementById("status")?.textContent ?? "";
+    msg((shown.startsWith("保存しました") ? shown.replace(/。?$/,"。") : "")+text);
+  }
   function warn() {
     if (warned) return;
     warned = true;
-    msg("前の形を残せませんでした。作業は続けられます");
+    tell("前の形を残せませんでした。作業は続けられます");
   }
   function enqueue(work) {
     const result = tail.then(work);
@@ -115,7 +120,7 @@ function startTakeStore(send = takeTransport()) {
   function report(opened, result) {
     if (result !== "unreadable" || opened !== session || opened.notified) return;
     opened.notified = true;
-    msg("読めない前の形がありますが、作業は続けられます");
+    tell("読めない前の形がありますが、作業は続けられます");
   }
   // Theocore verifies older points in the background, after open returns.
   // Later writes report damage themselves, so stop asking after a minute.

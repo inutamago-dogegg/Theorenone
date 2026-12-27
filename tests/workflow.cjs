@@ -1,4 +1,3 @@
-if (require("./app.cjs").standalone(module)) return;
 const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
 const read=name=>fs.readFileSync("src/"+name+".js","utf8").replace(/\r/g,"");
 const app=read("app"), slice=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j)};
@@ -15,7 +14,7 @@ assert.equal(place().len,960);
 for(const tagName of ["I","DIV"]){
  const target={tagName},el={style:{},querySelector:()=>tagName==="I"?target:{},setPointerCapture(){},hasPointerCapture:()=>false};
  Object.assign(ctx,{el,e:{target,clientX:0,clientY:0},src:"song",selected:9,past:[],n:{start:0,len:960,pitch:60},max:3840,clamp:(v,l,h)=>Math.min(h,Math.max(l,v)),draw(){el.style={}},document:{}});
- run("(()=>{"+slice(app,"const beforeDrag = src","\n  };\n}\nclick(\"commands\"")+"})();");
+ run("(()=>{"+slice(app,"const beforeDrag = src","\n  };\n  if (typeof ChordPanel")+"})();");
  el.onpointermove({clientX:240,clientY:20});
  assert.equal(tagName==="I"?el.style.width:el.style.left,tagName==="I"?"1200px":"294px");
  run(slice(app,"document.onkeydown = (e) => {","  if (e.isComposing")+"};");
