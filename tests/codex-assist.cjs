@@ -86,6 +86,22 @@ const url = require("./app.cjs").url;
     assert.equal(await page.textContent("#execute"),"Codexに頼む");
     await click("undo");
     assert.equal(await page.evaluate(()=>tr.gain),80);
+    const [baseline,initial] = await page.evaluate(()=>{
+      update(blank+"\n"+trackText("Bass")+"\n"+trackText("Pad"));
+      return [src,model.tracks.map(t=>t.gain)];
+    });
+    await start("partial"); await reviewReady();
+    const gains = ()=>page.evaluate(()=>model.tracks.map(t=>t.gain));
+    await page.click("#comparison #a");
+    assert.deepEqual(await gains(),initial);
+    await page.click("#comparison #b");
+    assert.deepEqual(await gains(),[60,45,45]);
+    await page.locator("#changes input[type=checkbox]").last().uncheck();
+    await click("accept");
+    assert.deepEqual(await gains(),[60,45,initial[2]]);
+    await page.keyboard.press("Control+z");
+    assert.equal(await page.evaluate(()=>src),baseline);
+    await page.evaluate(()=>update(blank));
     await start("記号 & echo INJECTED > marker ; $(exit 1) | %PATH%");
     await reviewReady(); await click("cancel");
     await start("wait shift");
@@ -106,7 +122,7 @@ const url = require("./app.cjs").url;
       const n=requests.length;
       await start(test); await done();
       assert.equal(requests.length-n,2,test);
-      assert.ok(requests.at(-1).correction);
+      assert.match(requests.at(-1).correction,test==="broken"?/JSON/:/範囲|保護/);
       if (test==="repair") { await reviewReady(); await click("cancel"); }
       else {
         assert.equal(await page.evaluate(()=>original),null);

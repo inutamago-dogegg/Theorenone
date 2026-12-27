@@ -1,6 +1,11 @@
 const fs = require("node:fs"), assert = require("node:assert/strict");
-const args = process.argv.slice(2);
-assert.deepEqual(args,["exec","--sandbox","read-only","--ephemeral","--skip-git-repo-check","--color","never","-"]);
+// Adapter-specific: replace this check when the exec transport changes.
+function checkExec(args) {
+  assert.deepEqual(args,["exec","--sandbox","read-only","--ephemeral","--skip-git-repo-check","--color","never","-"]);
+}
+checkExec(process.argv.slice(2));
+
+// Keep these isolation checks for every transport.
 assert.deepEqual(fs.readdirSync("."),[]);
 assert.equal(process.env.THEORENONE_SESSION,undefined);
 const input = JSON.parse(fs.readFileSync(0,"utf8").split("\n").at(-1));
@@ -9,7 +14,11 @@ if (request === "login" || request === "limit" || request === "network") {
   console.error({login:"401 Unauthorized",limit:"usage limit",network:"offline"}[request]);
   process.exit(1);
 }
-if (request === "broken") {
+if (request === "shutdown") {
+  const child = require("node:child_process").spawn(process.execPath,["-e","setTimeout(()=>{},15000)"],
+    {stdio:"ignore",windowsHide:true});
+  child.once("spawn",()=>fs.writeFileSync(process.env.THEORENONE_TEST_READY,process.pid+" "+child.pid));
+} else if (request === "broken") {
   console.log("{{bad response");
 } else if (request === "timeout") {
   setTimeout(()=>{},30000);
@@ -21,6 +30,11 @@ if (request === "broken") {
       changes:[{line,before:[original],after:[outside ? "tempo 140" : original.replace(/mix \d+/,"mix "+gain)]}]};
   }
   if (request.startsWith("記号")) assert.equal(request,"記号 & echo INJECTED > marker ; $(exit 1) | %PATH%");
-  setTimeout(()=>console.log(JSON.stringify({ideas:request==="two" ? [idea(60),idea(50)] : [idea(60)]})),
+  const first = idea(60);
+  if (request==="partial") {
+    for (const [n,s] of score.filter(([,s])=>s.trim().startsWith("mix ")).slice(1))
+      first.changes.push({line:n,before:[s],after:[s.replace(/mix \d+/,"mix 45")]});
+  }
+  setTimeout(()=>console.log(JSON.stringify({ideas:["two","partial"].includes(request) ? [first,idea(50)] : [first]})),
     request.startsWith("wait") ? 950 : 0);
 }

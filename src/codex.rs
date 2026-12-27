@@ -240,3 +240,63 @@ pub fn handle(action: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         _ => Err("invalid".into()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shutdown_stops_request_tree() {
+        // CLOSED is permanent. Run only this test in a fresh process, passing
+        // the headless marker as a libtest skip filter (it matches no test).
+        let Some(path) = env::var_os("THEORENONE_TEST_READY") else {
+            let ready = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+            let status = Command::new(env::current_exe().unwrap())
+                .args(["shutdown_stops_request_tree", "--skip", "--headless"])
+                .env("THEORENONE_TEST_CODEX", "1")
+                .env("THEORENONE_TEST_READY", &ready)
+                .status()
+                .unwrap();
+            let started = ready.is_file();
+            let _ = fs::remove_file(ready);
+            assert!(status.success() && started);
+            return;
+        };
+        assert!(fake());
+        let ready = PathBuf::from(path);
+        let request = thread::spawn(|| handle("ask", br#"{"request":"shutdown"}"#));
+        let start = Instant::now();
+        let pids = loop {
+            if let Ok(ids) = fs::read_to_string(&ready)
+                && ids.split_whitespace().count() == 2
+            {
+                break ids;
+            }
+            assert!(!request.is_finished() && start.elapsed() < Duration::from_secs(6));
+            thread::sleep(Duration::from_millis(20));
+        };
+        shutdown();
+        assert_eq!(request.join().unwrap().unwrap_err(), "cancel");
+        // Signal zero only checks existence. Allow time for OS child reaping.
+        let check = r#"
+            const ids = process.argv.slice(1).map(Number);
+            const alive = id => {
+                try { process.kill(id, 0); return true; }
+                catch (e) { if (e.code !== 'ESRCH') throw e; return false; }
+            };
+            let retries = 40;
+            function poll() {
+                if (!ids.some(alive)) return;
+                if (!retries--) process.exit(1);
+                setTimeout(poll, 50);
+            }
+            poll();
+        "#;
+        let status = crate::worker_command("node")
+            .args(["-e", check])
+            .args(pids.split_whitespace())
+            .status()
+            .unwrap();
+        assert!(status.success(), "Codex process still alive: {pids}");
+    }
+}
