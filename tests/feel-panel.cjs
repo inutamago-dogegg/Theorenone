@@ -195,12 +195,13 @@ async function screen() {
     for(const width of [1366,980]) for(const theme of ["urban","indigo","fire","moon"]) {
       await page.setViewportSize({width,height:800});
       await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
-      assert(await page.evaluate(()=>{
+      // 窓の大きさを変えた後の並べ直しは、次の描画で行われる。
+      await page.waitForFunction(()=>{
         const panel=$("feelPanel"), rect=panel.getBoundingClientRect();
         return panel.scrollWidth<=panel.clientWidth && rect.right<=innerWidth &&
           rect.bottom<=$("roll").getBoundingClientRect().top && $("roll").clientHeight>0 &&
           $("timeline").clientHeight>0 && document.body.scrollHeight<=innerHeight;
-      }),theme+" "+width);
+      },null,{timeout:3000}).catch(()=>assert.fail(theme+" "+width));
     }
   } finally { await browser.close(); }
 }
