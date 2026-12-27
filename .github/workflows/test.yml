@@ -1,6 +1,6 @@
 name: test
 
-# 枝へpushするたびに、三つのOSで作り、WindowsとLinuxで全部の画面試験を分けて流す。標準の実行環境だけを使う。
+# 枝へpushするたびに、三つのOSで作り、全部の画面試験を分けて流す。標準の実行環境だけを使う。
 on:
   push:
     branches: ["claude/**"]
@@ -78,8 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Macの画面試験は、キーの割り当て(Cmd)をそろえてから足す。
-        os: [windows-latest, ubuntu-24.04]
+        os: [windows-latest, ubuntu-24.04, macos-latest]
         part: [1, 2, 3, 4]
     name: screens (${{ matrix.os }}, ${{ matrix.part }}/4)
     runs-on: ${{ matrix.os }}
@@ -90,7 +89,7 @@ jobs:
         with:
           name: app-${{ matrix.os }}
           path: target/release
-      - if: runner.os == 'Linux'
+      - if: runner.os != 'Windows'
         run: chmod +x target/release/theorenone
       - if: runner.os == 'Linux'
         run: |
@@ -98,5 +97,7 @@ jobs:
           sudo apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-0 ffmpeg
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
+      - if: runner.os == 'macOS'
+        run: brew install -q ffmpeg
       - run: npm install --no-save playwright
       - run: node tests/run.cjs --part ${{ matrix.part }}/4
