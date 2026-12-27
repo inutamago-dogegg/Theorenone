@@ -1984,6 +1984,7 @@ function piano(ruler, explicit) {
     };
 
   };
+  if (typeof ChordPanel !== "undefined") ChordPanel.paint(model,ti,pi,unit);
 }
 click("commands", commandPalette);
 document.onkeydown = (e) => {

@@ -374,6 +374,21 @@ function setupListening() {
     return seconds<0 ? seconds/speed.seconds(1) : speed.tick(seconds);
   }
   const pads=$("soundPads"), lower=$("lowerKeys"), higher=$("higherKeys");
+  const down = new Set(), input = box.playIn;
+  function notifyHeld() {
+    document.dispatchEvent(new CustomEvent("chord-held",{detail:[...down].map(k=>k.pitch)}));
+  }
+  box.playIn = (pitch,...args)=>{
+    const key = {pitch};
+    down.add(key);
+    notifyHeld();
+    const release = input(pitch,...args);
+    return ()=>{
+      down.delete(key);
+      notifyHeld();
+      release?.();
+    };
+  };
   const octaves=new Map(), held=new Map();
   let song, base, drums;
   function release(code,tap=false) {
