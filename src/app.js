@@ -1423,12 +1423,11 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
       }
     });
   };
+  FinishTools.hint();
   for (let k of ["gain", "pan"]) {
-    const field = $(k + "Value"),
-      slider = $(k);
-    if (reuseTrack) field.value = slider.value = tr[k];
-    paintFader(slider);
-    slider.oninput = () => (field.value = slider.value);
+    const field = $(k + "Value"), slider = $(k);
+    FinishTools.bind(slider, field, ti, k);
+    field.disabled = slider.disabled;
     field.onchange = () => {
       if (!field.value || !field.checkValidity()) {
         field.value = slider.value;
@@ -1444,7 +1443,6 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         field.blur();
       }
     };
-    $(k).onchange = (e) => mix(tr, { [k]: Number(e.target.value) });
   }
   $("bar").onchange = (e) => editPlacement(tr, lines => movePlacement(lines,p,e.target.value));
   $("bars").onchange = (e) =>

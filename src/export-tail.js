@@ -1,7 +1,7 @@
 function syncExportTail(end, preserve = false) {
   const box = $("tail");
-  box.disabled = +$("toFrame").value !== end;
-  if (box.disabled || !preserve) box.checked = !box.disabled;
+  if (!preserve && !box.dataset.chosen) box.checked = +$("toFrame").value === end;
+  box.onchange = () => { box.dataset.chosen = "1"; };
 }
 
 function extendExport(plan, tm) {

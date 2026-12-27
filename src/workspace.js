@@ -303,10 +303,9 @@ function mixView() {
     strip.querySelector("p").textContent =
       t.vst?.plugin ?? (t.zones ? "Sampler" : voices[t.voice]);
     strip.querySelectorAll("input").forEach((slider, k) => {
-      paintFader(slider);
-      slider.oninput = () => (slider.nextSibling.value = slider.value);
-      slider.onchange = () => mix(t, { [k ? "pan" : "gain"]: +slider.value });
+      FinishTools.bind(slider, slider.nextSibling, i, k ? "pan" : "gain");
     });
+    FinishTools.sends(strip, i);
     for (let [text, fn, on] of [
       ["M", () => mix(t, { mute: 1 - t.mute }), t.mute],
       ["S", () => mix(t, { solo: 1 - t.solo }), t.solo],
@@ -334,12 +333,14 @@ function mixView() {
       let button = document.createElement("button");
       button.textContent = text;
       button.onclick = fn;
+      if (text === "M" || text === "S") button.disabled = FinishTools.locked();
       button.classList.toggle("on", !!on);
       strip.append(button);
     }
     rack.append(strip);
   });
   mountSongVolume(rack);
+  FinishTools.resets($("songVolume"));
 }
 function floatPanel(d, rect) {
   d.classList.toggle("floating", !!rect);
@@ -984,6 +985,11 @@ function initWorkspace() {
   click("appearance", () => {
     theme.value = localStorage.theme || "urban";
     appearance.showModal();
+  });
+  click("deviceSettings", () => {
+    appearance.close();
+    diagnostics();
+    $("speaker").focus();
   });
   theme.onchange = () => displayTheme(theme.value);
   click("applyTheme", () => {
