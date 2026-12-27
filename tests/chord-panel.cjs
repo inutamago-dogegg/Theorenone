@@ -232,6 +232,13 @@ async function screen() {
     await page.selectOption("#chordBass","4"); await ready();
     assert.equal(await page.evaluate(()=>Math.min(...[...$("chordGhost").children].map(el=>
       127-Math.round((parseFloat(el.style.top)-25)/rowHeight)))%12),4);
+    // 開いた「ほかの和音」と種類は、次の場所でもそのまま使える。
+    await page.selectOption("#chordKind","maj7");
+    await cell(3840).click();
+    assert(await page.locator("#chordMore").evaluate(el=>el.open));
+    assert.equal(await page.inputValue("#chordKind"),"maj7");
+    await cell(0).click();
+    await page.click("#chordHear"); await ready();
     await page.focus("#chordHear");
     await page.keyboard.press("Escape"); await empty();
     assert.deepEqual(await source(),before);

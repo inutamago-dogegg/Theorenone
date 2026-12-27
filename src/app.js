@@ -1618,87 +1618,85 @@ function changeInitialTempo(keepSpeed) {
     }
   });
 }
-function showPoints() {
-  $("points").replaceChildren();
-  model.plan.meters.forEach(([at, n, d], i) => {
-    const b = document.createElement("button");
-    b.textContent = model.grid.number(at) + " 小節　" + n + "/" + d + " ×";
-    b.onclick = () => {
-      replace(model.meterRows[i], "");
-      showPoints();
-    };
-    $("points").append(b);
-  });
-  for (let t of model.tempoPoints) {
-    let btn = document.createElement("button");
-    btn.textContent =
-      model.grid.number(t.tick).toFixed(2) +
-      " 小節　" +
-      t.unit +
-      " · " +
-      convertBeat(60000000 / t.us, "1/4", t.unit).toFixed(2) +
-      " BPM　" +
-      (t.shape ?? "") +
-      " ×";
-    btn.onclick = () => {
-      replace(t.row, "");
-      showPoints();
-    };
-    $("points").append(btn);
-  }
+function showPoints(note = "") {
+  $("mapNote").textContent = note;
+  const {grid, plan, tempoPoints} = model;
+  const bpm = (us, unit) => +convertBeat(60000000 / us, "1/4", unit).toFixed(2);
+  const bar = tick => +grid.number(tick).toFixed(2);
+  const rows = plan.meters.map(([at, n, d], i) =>
+    ({at, row: model.meterRows[i], text: bar(at) + "小節目から " + n + "/" + d}));
+  tempoPoints.forEach((t, i) => rows.push({at: t.tick, row: t.row, text: t.shape && t.tick
+    ? bar(tempoPoints[i - 1]?.tick ?? 0) + "小節目の頭から" + bar(t.tick) + "小節目の頭まで、" +
+      (t.shape === "curve" ? "なめらかに " : "少しずつ ") + bpm(t.us, t.unit) + " BPM へ"
+    : bar(t.tick) + "小節目から " + bpm(t.us, t.unit) + " BPM"}));
+  $("points").replaceChildren(...rows.sort((a, b) => a.at - b.at).map(({row, text}) => {
+    const line = document.createElement("div"), remove = document.createElement("button");
+    remove.textContent = "この変更を消す";
+    remove.onclick = () => { replace(row, ""); showPoints(); };
+    line.append(text, remove);
+    return line;
+  }));
+}
+// 指定した小節での速さと拍子を欄に出す。
+function fillMap() {
+  const at = model.grid.at(+$("atBar").value);
+  if (!Number.isInteger(at) || at < 0) return;
+  $("newBpm").value = +convertBeat(60000000 / tempoAt(at), "1/4", $("mapUnit").value).toFixed(2);
+  const meter = model.plan.meters.findLast(m => m[0] <= at);
+  $("meterN").value = meter?.[1] ?? model.plan.beats;
+  $("meterD").value = meter?.[2] ?? model.plan.denominator;
+}
+function tempoAt(tick) {
+  const clock = timeline(model.plan);
+  return Math.round((clock.seconds(tick + 1) - clock.seconds(tick)) * 960000000);
 }
 click("tempoMap", () => {
   $("atBar").value = Math.floor(model.grid.number(tick));
   priorUnit = $("mapUnit").value = model.beatUnit;
-  $("newBpm").value = model.displayBpm;
+  fillMap();
   showPoints();
   $("map").showModal();
 });
+$("atBar").onchange = fillMap;
+$("tempoShape").onchange = () => { $("tempoSpan").hidden = !$("tempoShape").value; };
 click("setMeter", () => {
-  let bar = +$("atBar").value;
-  if (!Number.isInteger(bar) || bar < 2)
-    return msg("冒頭の拍子は上部で指定してください");
-  let at = model.grid.at(bar);
-  let i = model.plan.meters.findIndex((m) => m[0] >= at);
-  let text =
-    "meter_at " + at + " " + $("meterN").value + "/" + $("meterD").value;
-  if (i >= 0 && model.plan.meters[i][0] === at)
-    replace(model.meterRows[i], text);
-  else
-    edit((lines) =>
-      lines.splice(i < 0 ? model.tracks[0].row : model.meterRows[i], 0, text),
-    );
-  showPoints();
+  const bar = +$("atBar").value;
+  if (!Number.isInteger(bar) || bar < 1) return showPoints("小節は1以上の整数で入れてください");
+  const value = $("meterN").value + "/" + $("meterD").value;
+  if (bar === 1) {
+    const row = model.lines.findIndex(l => /^\s*meter\s/.test(l));
+    return showPoints(replace(row, "meter " + value) === false ? $("status").textContent : "");
+  }
+  const at = model.grid.at(bar), text = "meter_at " + at + " " + value;
+  const i = model.plan.meters.findIndex((m) => m[0] >= at);
+  const done = i >= 0 && model.plan.meters[i][0] === at
+    ? replace(model.meterRows[i], text)
+    : edit((lines) => lines.splice(i < 0 ? model.tracks[0].row : model.meterRows[i], 0, text));
+  showPoints(done === false ? $("status").textContent : "");
 });
 click("setTempo", () => {
-  let at = model.grid.at(Number($("atBar").value)),
-    bpm = convertBeat(Number($("newBpm").value), $("mapUnit").value, "1/4");
-  if (!Number.isInteger(at) || at < 0 || bpm < 30 || bpm > 300) return;
-  let point = model.tempoPoints.find((t) => t.tick >= at);
-  let text =
-    "tempo_at " +
-    at +
-    " " +
-    Math.round(60000000 / bpm) +
-    ($("tempoShape").value ? " " + $("tempoShape").value : "") +
-    ($("mapUnit").value === "1/4" ? "" : " " + $("mapUnit").value);
-  edit((lines) => {
-    if (at === 0)
-      patch(
-        lines,
-        lines.findIndex((l) => l.trim().startsWith("tempo ")),
-        tempoText($("newBpm").value, $("mapUnit").value),
-      );
-    if (point?.tick === at) patch(lines, point.row, text);
-    else
-      lines.splice(
-        point?.row ??
-          (model.tempoPoints.at(-1)?.row + 1 || model.tracks[0].row),
-        0,
-        text,
-      );
+  const bar = +$("atBar").value, unit = $("mapUnit").value, shape = $("tempoShape").value;
+  const bars = shape ? +$("tempoBars").value : 0, bpm = convertBeat(+$("newBpm").value, unit, "1/4");
+  if (!Number.isInteger(bar) || bar < 1 || !Number.isInteger(bars) || (shape && bars < 1))
+    return showPoints("小節は1以上の整数で入れてください");
+  if (!(bpm >= 30 && bpm <= 300)) return showPoints("速さは四分音符で30から300 BPMまでです");
+  const from = model.grid.at(bar), to = model.grid.at(bar + bars);
+  const line = (at, us, kind, beat) =>
+    ["tempo_at", at, us, kind || null, beat === "1/4" ? null : beat].filter(x => x != null).join(" ");
+  // 間にある変更は、新しい変わり方に置き換える。始めの速さは、今その場所で鳴っている速さのまま。
+  const kept = model.tempoPoints.filter(t => t.tick < from || t.tick > to || (shape && t.tick === from))
+    .map(t => [t.tick, model.lines[t.row]]);
+  if (shape && from > 0 && !kept.some(([at]) => at === from)) kept.push([from, line(from, tempoAt(from), "", "1/4")]);
+  if (shape || from > 0) kept.push([to, line(to, Math.round(60000000 / bpm), shape, unit)]);
+  kept.sort((a, b) => a[0] - b[0]);
+  const done = edit((lines) => {
+    if (!shape && from === 0)
+      patch(lines, lines.findIndex((l) => l.trim().startsWith("tempo ")), tempoText($("newBpm").value, unit));
+    const rows = model.tempoPoints.map(t => t.row).sort((a, b) => b - a), at = rows.at(-1) ?? model.tracks[0].row;
+    for (const row of rows) lines.splice(row, 1);
+    lines.splice(at, 0, ...kept.map(k => k[1]));
   });
-  showPoints();
+  showPoints(done === false ? $("status").textContent : "");
 });
 
 function zoomRows(direction, y) {
@@ -2025,11 +2023,6 @@ addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.isComposing && e.target.matches?.("input[type=number]") && !e.target.closest("dialog"))
     setTimeout(() => { if (document.activeElement === e.target) e.target.blur(); });
 }, true);
-// 窓の中のボタンで閉じて元のボタンへ焦点が戻った時も、Spaceは再生のままにする。
-addEventListener("close", e => {
-  if (pressedControl && (e.target.contains(pressedControl) || !pressedControl.isConnected))
-    pressedControl = document.activeElement;
-}, true);
 // マウスで始めた操作の続きで焦点が移っても、Spaceは再生のままにする。
 function followPressed(el) {
   if (pressedControl) pressedControl = el;
@@ -2065,7 +2058,9 @@ addEventListener("pointerdown", releaseSlider, true);
 function spacePlays(e) {
   if (e.code !== "Space" || shortcutTarget(e) !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
   if (e.target.matches?.("input[type=number],input[type=range]")) return true;
-  return e.target === pressedControl && !e.target.matches("input:not([type=checkbox])");
+  // 窓の中のボタンで閉じると、焦点は開いたボタンへ戻る。押したボタンが見えなくなっていたら、その続きとみなす。
+  const closed = pressedControl && !pressedControl.getClientRects().length;
+  return (closed || e.target === pressedControl) && !e.target.matches?.("input:not([type=checkbox]),textarea,[contenteditable]");
 }
 if (macShortcuts()) {
   $("commands").textContent = shortcutLabel($("commands").textContent);

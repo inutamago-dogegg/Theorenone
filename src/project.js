@@ -791,7 +791,7 @@ function writeMetadata(lines, track, value) {
 function metaPanel() {
   const target = tr;
   panel(
-    "トラック情報　／　" + target.name,
+    "トラック情報　／　" + trackLabel(target),
     '<p>表示名 <input id="metaName" maxlength="80"> 色 <input type="color" id="metaColor"></p><p>役割 <input id="metaRole" maxlength="160"></p><label>制作メモ<textarea id="metaMemo" maxlength="4096" style="height:130px"></textarea></label><p><button id="saveMeta" class="hot">保存</button> <button id="clearMeta">初期化</button></p>',
   );
   $("metaName").value = target.meta?.display_name ?? "";

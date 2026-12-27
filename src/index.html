@@ -397,6 +397,13 @@
       font: 14px/1.5 Consolas;
       tab-size: 2;
     }
+    /* 暗い面は、曲のテキストの編集だけに使う。 */
+    textarea:where(:not(#prompt,#source)) {
+      background: var(--raised);
+      color: var(--ink);
+      border: 1px solid var(--edge);
+      padding: 8px;
+    }
     #error {
       color: var(--alert, #ab2415);
     }
@@ -576,6 +583,15 @@
       background:#99cddd; color:#163440; border-radius:3px; cursor:grab;
       user-select:none; box-shadow:inset 0 0 0 1px #16344066;
     }
+    #map {width:min(680px,94vw);}
+    #map p {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0;}
+    #map p:last-child {justify-content:flex-end;}
+    #map p > b {width:3em;}
+    #map input[type=number] {width:72px;}
+    #map #tempoBars {width:52px;}
+    #mapNote:empty {display:none;}
+    #points {display:grid;gap:4px;max-height:30vh;overflow:auto;}
+    #points > div {display:flex;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid var(--edge);padding-top:4px;}
     #status .statusAction { border:1px solid var(--edge); background:var(--raised); height:22px; padding:0 8px; }
     .audioBlock.chosen { outline:2px solid var(--ink); }
     #arr .lane.audioChosen .clip.active { outline:none; }
@@ -2402,36 +2418,36 @@
     ><button id="console">ログ</button><span id="count"></span>
   </footer>
   <dialog id="map">
-    <h3>テンポ変化　・　四分音符基準</h3>
+    <h3>テンポと拍子</h3>
+    <p><input id="atBar" type="number" min="1" aria-label="変える小節" /> 小節目から変える</p>
     <p>
-      指定小節の拍子
-      <input type="number" id="meterN" min="1" max="12" value="4" /> /
-      <select id="meterD">
+      <b>速さ</b>
+      <select id="mapUnit" aria-label="基準の音符">
+        <option value="1/8">♪</option>
+        <option value="1/4" selected>♩</option>
+        <option value="1/4.">♩.</option></select
+      ><input type="number" id="newBpm" min="15" max="600" step="any" aria-label="変えた後の速さ" /> BPM
+      <select id="tempoShape" aria-label="変わり方">
+        <option value="">すぐに</option>
+        <option value="linear">少しずつ</option>
+        <option value="curve">なめらかに</option>
+      </select>
+      <label id="tempoSpan" hidden><input type="number" id="tempoBars" min="1" value="1" /> 小節かけて</label>
+      <button id="setTempo">速さを変える</button>
+    </p>
+    <p>
+      <b>拍子</b>
+      <input type="number" id="meterN" min="1" max="12" value="4" aria-label="1小節の拍の数" /> /
+      <select id="meterD" aria-label="拍の音符">
         <option>2</option>
         <option selected>4</option>
         <option>8</option>
         <option>16</option></select
-      ><button id="setMeter">拍子を設定</button>
+      ><button id="setMeter">拍子を変える</button>
     </p>
+    <div id="mapNote" role="status"></div>
     <div id="points"></div>
-    <p>
-      小節 <input id="atBar" type="number" min="1" /> BPM
-      <select id="tempoShape">
-        <option value="">瞬間</option>
-        <option value="linear">直線</option>
-        <option value="curve">曲線</option>
-      </select>
-      <select id="mapUnit">
-        <option value="1/8">八分</option>
-        <option value="1/4" selected>四分</option>
-        <option value="1/4.">付点四分</option></select
-      ><input type="number" id="newBpm" min="15" max="600" step="any" /><button
-        id="setTempo"
-      >
-        追加・変更
-      </button>
-      <button onclick="this.closest('dialog').close()">閉じる</button>
-    </p>
+    <p><button onclick="this.closest('dialog').close()">閉じる</button></p>
   </dialog>
   <dialog id="themeSettings">
     <h3>設定</h3>
