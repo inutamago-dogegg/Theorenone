@@ -31,6 +31,7 @@ Darwin)
     mkdir -p "$app/MacOS" "$app/Resources"
     cp target/release/theorenone "$app/MacOS/"
     licenses "$app/Resources/licenses"
+    cp LICENSE "$app/Resources/"
     cat >"$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -57,7 +58,9 @@ PLIST
 Linux)
     name="Theorenone-$version-linux-$(uname -m)"
     mkdir "$stage/$name"
-    cp target/release/theorenone README.md "$stage/$name/"
+    cp target/release/theorenone README.md LICENSE CHANGELOG.md "$stage/$name/"
+    mkdir "$stage/$name/docs"
+    cp docs/Manual.md "$stage/$name/docs/"
     licenses "$stage/$name/licenses"
     tar -C "$stage" -czf "target/$name.tar.gz" "$name"
     ;;
