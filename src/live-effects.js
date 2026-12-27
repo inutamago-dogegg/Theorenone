@@ -33,7 +33,7 @@ const liveEffects = (() => {
     schedule(0);
   }
   function adopt(previous) {
-    committed.set(previous, model.plan);
+    if (previous !== model.plan) committed.set(previous, model.plan);
     for (const n of nodes) {
       if (n.effect?.ticket !== generation) continue;
       if (n.effect.pass !== model.plan) committed.set(n.effect.pass, model.plan);
@@ -156,6 +156,7 @@ const liveEffects = (() => {
 
   function visible() { return !!$("liveEffects"); }
   function compare(before) {
+    if (before !== dry) soundPreview.cancel();
     dry = before;
     $("effectAB").dataset.mode = dry ? "dry" : "wet";
     for (const id of ["beforeEffect", "afterEffect"])

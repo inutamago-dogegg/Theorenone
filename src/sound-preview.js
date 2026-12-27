@@ -1,5 +1,5 @@
 const soundPreview = (() => {
-  let active, queued, running = 0;
+  let active, queued, running = 0, lastSample;
   // Leave room for a new choice to overtake a cancelled, non-interruptible load.
   function enqueue(job) {
     if (running >= 2) {
@@ -14,11 +14,15 @@ const soundPreview = (() => {
       if (next) enqueue(next);
     });
   }
-  const empty = "このクリップに音がありません";
   const failed = "この音を鳴らせませんでした。別の音を選んでください";
 
   function replaceSound(song, track, rows) {
     const lines = song.lines.slice();
+    if (rows.length === 1 && !track.vst && !track.zones?.length && track.instrument != null &&
+        /^instrument "[^"\r\n]+"$/.test(rows[0])) {
+      patch(lines, track.instrument, rows[0]);
+      return lines.join("\n");
+    }
     const remove = row => { if (row != null) patch(lines, row, ""); };
     remove(track.instrument);
     remove(track.vst?.row);
@@ -51,7 +55,7 @@ const soundPreview = (() => {
         ? { ...v, receives: [], returns: [] } : null),
     };
   }
-  function begin({track = tr, clip = p, onStatus}) {
+  function begin({track = tr, clip = p, onStatus, write, silent}) {
     active?.cancel();
     const song = model, text = src;
     let ticket = generation, live = playing;
@@ -60,6 +64,7 @@ const soundPreview = (() => {
     const place = typeof clip === "number" ? target?.places[clip] : clip === p?.clip ? p : clip;
     const from = place?.start ?? 0;
     const to = Math.min(place?.stop ?? 0, song.grid.at(song.grid.number(from) + 8));
+    const sample = !song.plan.notes.some(n => n.track === index && n.start >= from && n.start < to);
     let pending, current, node, ready = false, saving = false;
     const notify = (key, status) => (session.onStatus ?? api.onStatus)?.(key, status);
     const valid = () => active === session && model === song && src === text &&
@@ -76,6 +81,7 @@ const soundPreview = (() => {
       node?.stop();
       if (live) liveEffects.audition(null);
       if (!saving) release(current?.item);
+      if (!saving && ready) notify(current.key, "cancelled");
     }
     function follow() {
       if (!valid() || hardware) cancel();
@@ -95,13 +101,14 @@ const soundPreview = (() => {
     function select(key, reuse) {
       const result = (status, reason = "") => ({key, status, reason});
       if (active !== session || saving) return Promise.resolve(result("stale"));
+      lastSample?.stop();
+      lastSample = null;
       pending?.abort();
       ready = false;
       const reason = hardware ? "直接出力中は音を替えられません。通常の再生でお試しください"
         : alternate || listeningRange || audition || original !== null || showA
           ? "聴き比べを終えてから音を選んでください"
-        : !live && !song.plan.notes.some(n => n.track === index && n.start >= from && n.start < to)
-          ? empty : "";
+        : "";
       if (reason) {
         notify(key, "failed");
         return Promise.resolve(result("failed", reason));
@@ -128,14 +135,31 @@ const soundPreview = (() => {
             if (stale()) return resolve(result("stale"));
             if ((item.vst || item.zones?.length) && ["all","source",String(index)].includes(safeMode))
               throw Error("復旧モードでは内蔵音源を選んでください");
-            const plan = parse(replaceSound(song, target, assignment(item))).plan;
-            let input = safeAudioPlan(live ? plan : solo(plan,index,from,to));
-            // Use the existing SoundFont audition path without enabling other instruments.
-            if (item.vst?.plugin.startsWith("sf2:")) {
-              input = await renderVoices(input, item.vst.state, index);
+            const plan = liveEffects.plan(parse(replaceSound(song, target, assignment(item))).plan);
+            const example = sample;
+            const part = live && !example ? plan : solo(plan,index,from,to);
+            if (example) part.notes = [{track:index, start:0, len:480, pitch:voices[item.voice] === "Drums" ? 38 : 60,
+              vel:96, voice:item.voice, gain:1, pan:0, detune:0}];
+            let input = safeAudioPlan(part);
+            if (item.vst && !silent) {
+              input = await renderVoices(input, null, index, item.vst);
               if (stale()) return resolve(result("stale"));
             }
-            if (live) {
+            if (!silent && live && (!example || target.performance?.length)) {
+              if (example) {
+                const wav = await request("audio/0/720", input);
+                if (stale()) return resolve(result("stale"));
+                const buffer = await ctx.decodeAudioData(wav);
+                if (stale()) return resolve(result("stale"));
+                node?.stop();
+                node = ctx.createBufferSource();
+                node.buffer = buffer;
+                node.connect(outputNode());
+                node.start();
+                input = safeAudioPlan(plan);
+                if (item.vst) input = await renderVoices(input, null, index, item.vst);
+                if (stale()) return resolve(result("stale"));
+              }
               input = await prepareInstruments(input);
               if (stale()) return resolve(result("stale"));
               token.switching = true;
@@ -146,17 +170,17 @@ const soundPreview = (() => {
                 liveEffects.audition(current?.plan, current?.input);
                 throw Error(failed);
               }
-            } else {
-              const wav = await request("audio/" + from + "/" + to, input);
+            } else if (!silent) {
+              const wav = await request(example ? "audio/0/720" : "audio/" + from + "/" + to, input);
               if (stale()) return resolve(result("stale"));
               const buffer = await ctx.decodeAudioData(wav);
               if (stale()) return resolve(result("stale"));
               const next = ctx.createBufferSource();
               next.buffer = buffer;
-              next.loop = true;
+              next.loop = !example;
               next.connect(outputNode());
-              next.start();
               node?.stop();
+              next.start();
               node = next;
             }
             release(current?.item);
@@ -167,6 +191,11 @@ const soundPreview = (() => {
             resolve(result("playing"));
           } catch (error) {
             if (stale()) return resolve(result("stale"));
+            node?.stop();
+            node = null;
+            if (live) liveEffects.audition(null);
+            release(current?.item);
+            current = null;
             notify(key, "failed");
             const reason = error?.message;
             resolve(result("failed", reason && (!item || reason.includes("復旧モード")) ? reason : failed));
@@ -194,11 +223,15 @@ const soundPreview = (() => {
         // draw() calls follow synchronously inside update.
         active = null;
         clearInterval(watch);
-        node?.stop();
-        if (!update(next, true, true)) {
+        if (sample && node) {
+          lastSample = node;
+          node.onended = () => { if (lastSample === node) lastSample = null; };
+        } else node?.stop();
+        if (!(write ? write(next) : update(next, true, true))) {
           if (live) liveEffects.audition(null);
           return false;
         }
+        if (current.item.vst) enableInstrument(current.item.vst);
         if (live) liveEffects.adopt(song.plan);
         current = null;
         return true;
@@ -215,7 +248,11 @@ const soundPreview = (() => {
     const watch = setInterval(follow, 50);
     return session;
   }
-  const api = {begin, toSong: () => active?.toSong(), cancel: () => active?.cancel(), follow: () => active?.follow(),
+  function assignBuiltin(lines, track, voice) {
+    const text = replaceSound({lines, tracks:model.tracks}, track, assignment({voice}));
+    lines.splice(0, lines.length, ...text.split("\n"));
+  }
+  const api = {begin, assignBuiltin, toSong: () => active?.toSong(), cancel: () => active?.cancel(), follow: () => active?.follow(),
     failed: () => active?.failed()};
   return api;
 })();

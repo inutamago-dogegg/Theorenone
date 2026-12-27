@@ -81,7 +81,11 @@ async function calculations() {
   assert.equal((await late).status,"stale");assert.ok(starts[0].stopped);
   assert.equal(writes.length,0);
   load(run("blank"));s=begin();
-  assert.equal((await s.select("empty")).reason,"このクリップに音がありません");s.cancel();
+  const sample=s.select("empty");flush();jobs.at(-1).resolve(item("empty"));
+  assert.equal((await sample).status,"playing");
+  assert.equal(starts.at(-1).loop,false);
+  assert.equal(requests.at(-1).plan.notes[0].voice,1);
+  assert.equal(c.src,run("blank"));s.cancel();
   load(source);c.hardware={};s=begin();
   assert.match((await s.select("direct")).reason,/直接出力/);assert.ok(c.hardware);
   s.cancel();c.hardware=null;

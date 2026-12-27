@@ -921,7 +921,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
   try {
     let plan = {
       bpm: 120,
-      zones: model.plan.zones.filter((z) => z.track === ti),
+      zones: soundPicker.tryingBuiltin() ? [] : model.plan.zones.filter((z) => z.track === ti),
       channels: model.plan.channels.filter((z) => z.track === ti),
       beats: 4,
       end: length,
@@ -1441,20 +1441,13 @@ function trackLabelFor(name) {
   return track ? trackLabel(track) : name;
 }
 function chosenVoice() {
-  return $("applyTone") && !$("applyTone").disabled ? $("voice").selectedIndex : tr.voice;
-}
-function changeVoice(lines, voice) {
-  const text = 'instrument "' + voices[voice] + '"';
-  if (tr.instrument == null) lines.splice(tr.end, 0, "  " + text);
-  else patch(lines, tr.instrument, text);
+  return soundPicker.voice();
 }
 function inspect() {
   if (typeof soundPicker !== "undefined") soundPicker.sync();
   let n = gridNotes.find((x) => noteKey(x) === selected);
   const inspector = $("inspect");
   const previous = inspector.dataset.target;
-  const pendingVoice = previous && JSON.parse(previous)[0] === ti &&
-    $("applyTone") && !$("applyTone").disabled ? $("voice").selectedIndex : null;
   inspector.dataset.target = JSON.stringify([ti, pi, !!n]);
   inspector.innerHTML = `
 ${
@@ -1467,7 +1460,7 @@ ${
 }
 <div class="inspectBlock">
 <div class="inspectHead">トラック ${String(ti + 1).padStart(2, "0")}<button id="metaEdit">名前と色</button></div>
-<div class="trackFields"><input id="rename" aria-label="トラック名"><label>楽器<select id="voice" aria-label="内蔵音色">${voices.map((v) => "<option>" + v + "</option>").join("")}</select></label><button id="testTone">試奏</button></div>
+<div class="trackFields"><input id="rename" aria-label="トラック名"><button id="openSoundList" aria-controls="soundPicker">楽器</button></div>
 ${["gain", "pan"]
   .map(
     (
@@ -1485,8 +1478,8 @@ ${["gain", "pan"]
 ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
 <div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
   $("rename").value = trackLabel(tr);
-  $("voice").closest(".trackFields").after(Object.assign(document.createElement("div"), {
-    innerHTML: '<div id="quickVoice"><small id="currentTone"></small><button id="baseTone">元の楽器</button><button id="resetTone">取消</button><button id="applyTone">トラックに適用</button></div><div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
+  $("rename").closest(".trackFields").after(Object.assign(document.createElement("div"), {
+    innerHTML: '<div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
   }));
   quickIntent();
   $("clipName").textContent = c.name;
@@ -1581,71 +1574,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("harmony", () => workspace("Compose"));
   click("fx", fxPanel);
   click("render", renderPanel);
-  if (typeof soundPicker !== "undefined" && soundPicker.available()) {
-    soundPicker.attach();
-  } else {
-  $("voice").selectedIndex = tr.voice;
-  bindVoiceSample($("voice"), () => ({ voice: $("voice").selectedIndex, zones: tr.zones }),
-    $("voice").closest(".trackFields").nextElementSibling);
-  if (tr.vst) {
-    const bank = tr.vst.plugin.match(/^sf2:(\d+):(\d+)$/),
-      stateId = tr.vst.state,
-      picker = $("voice");
-    picker.add(
-      new Option(
-        bank ? "SF2 " + bank[1] + "/" + bank[2] : tr.vst.plugin,
-        "external",
-        true,
-        true,
-      ),
-    );
-    picker.disabled = true;
-    picker.title = "音源パネルで音色を変更";
-    if (bank)
-      soundBanks()
-        .then((banks) => {
-          const preset = banks
-            .find((b) => b.id === stateId)
-            ?.presets.find(
-              (p) => p.bank === +bank[1] && p.program === +bank[2],
-            );
-          if (preset && picker.isConnected)
-            picker.selectedOptions[0].text = preset.name;
-        })
-        .catch(() => {});
-  }
-  const empty = !tr.performance?.length && !tr.regions?.length;
-  $("applyTone").hidden = empty;
-  $("currentTone").textContent = "現在の音色　" + (tr.vst?.plugin ?? voices[tr.voice]);
-  $("applyTone").disabled = true;
-  $("testTone").disabled = !!tr.vst;
-  $("voice").onchange = () => {
-    $("applyTone").disabled = $("voice").selectedIndex === tr.voice || showA;
-    if (empty && !$("applyTone").disabled) $("listening").applyVoice();
-    else $("listening").syncPads();
-  };
-  if (!empty && !tr.vst && pendingVoice != null && !showA) {
-    $("voice").selectedIndex = pendingVoice;
-    $("voice").onchange();
-  }
-  function hearTone(voice) {
-    stopVoiceSample();
-    if (!model.plan.notes.some(x=>x.track===ti && x.start>=p.start && x.start<p.stop))
-      return preview(n?.pitch ?? c.notes[0]?.pitch ?? 60, 96, null, 0, voice);
-    const plan = {...model.plan, notes:model.plan.notes.map(x=>x.track===ti ? {...x,voice} : x)};
-    start({plan,begin:p.start,end:p.stop,name:"音色 "+voices[voice]});
-  }
-  click("testTone", () => hearTone($("voice").selectedIndex));
-  click("baseTone", () => hearTone(tr.voice));
-  click("resetTone", () => {
-    stopVoiceSample();
-    if (listeningRange?.name.startsWith("音色 ")) stop();
-    $("voice").selectedIndex = tr.voice;
-    $("voice").onchange();
-    $("voice").focus();
-  });
-  click("applyTone", () => $("listening").applyVoice());
-  }
+  soundPicker.attach();
   $("rename").onchange = (e) => {
     if (e.target.value === trackLabel(tr)) return;
     edit((lines) => {
@@ -2080,7 +2009,7 @@ function piano(ruler, explicit) {
         p.start +
           Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
       );
-    if (e.target.closest(".key")) return preview(pitch,96,null,0,chosenVoice());
+    if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch,96,null,0,chosenVoice());
     if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");

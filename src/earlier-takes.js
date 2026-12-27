@@ -364,6 +364,7 @@ const takeRail = (() => {
       if (open()) return close();
       if (original !== null || alternate || listeningRange)
         return msg("聴き比べを終えてから「前の形」を開いてください");
+      if (soundPicker.close(false) === false) return;
       rail.hidden = false;
       document.body.classList.add("withTakes");
       toggle.setAttribute("aria-expanded", "true");

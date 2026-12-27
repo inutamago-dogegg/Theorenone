@@ -1921,9 +1921,6 @@
     #arr .clip i { transform:translateY(-5px); }
     #timeline { background:var(--surface); }
     #inspect .inspectBlock { gap:5px; padding:7px 11px; }
-    #inspect #quickVoice { margin:0; }
-    #inspect #quickVoice small { flex:1; }
-    #inspect #quickVoice button { padding:4px 6px; }
     #inspect .trackActions { grid-row:4; }
     #aiRail .requestLine { gap:4px; }
     #aiRail .requestLine button { padding-inline:6px; }
@@ -1973,9 +1970,6 @@
     #refLane.expanded .refSource { position:sticky; top:0; z-index:4; background:var(--panel); }
     .row .voiceTag { color:inherit; font-size:11px; max-width:72px; overflow:hidden; text-overflow:ellipsis; }
     .clip .intent { position:absolute; inset:0 0 auto auto; max-width:72%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; background:var(--panel); color:var(--accent); font-size:11px; padding:1px 4px; cursor:pointer; }
-    #quickVoice { display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin:5px 0; }
-    #quickVoice select { flex:1; min-width:60px; }
-    #quickVoice small { flex-basis:100%; }
     #intentLine { display:flex; align-items:center; gap:5px; }
     #intentLine input { width:0; flex:1; }
     .note.difference { outline:2px solid var(--accent); outline-offset:1px; }
@@ -2097,10 +2091,9 @@
     body nav #tempoMap {background:transparent;border-color:#47616e;}
     body .tools {gap:2px;}
     body .tools button {padding-inline:4px;}
-    .tools :is(#remove,#unlink):disabled,#inspect #applyTone:disabled {display:none;}
-    #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;}
+    .tools :is(#remove,#unlink):disabled {display:none;}
+    #inspect .trackFields {grid-template-columns:minmax(0,1fr) auto;}
     #inspect .trackFields > * {min-width:0;}
-    #inspect #quickVoice:has(#applyTone:disabled) {display:none;}
     #inspect #intentLine {margin-top:6px;}
     #stepHead {position:absolute;top:25px;bottom:0;border-left:3px dashed var(--accent);pointer-events:none;z-index:7;}
     #soundPads button {touch-action:none;}
@@ -2198,10 +2191,6 @@
     #listening #listenStatus {min-height:16px;overflow-wrap:anywhere;}
     #listenKind {max-width:128px;}
     #listenAmount {min-width:54px;text-align:center;}
-    #inspect .trackFields label {display:flex;align-items:center;gap:4px;}
-    #inspect .trackFields #voice {flex:1;min-width:0;width:0;}
-    #inspect #quickVoice {justify-content:flex-end;}
-    #inspect #quickVoice small {flex-basis:100%;}
     @container (max-width:535px) {
       #listening:not([hidden]) {grid-template-columns:1fr;}
       #listenPlot {display:none;}
@@ -2299,13 +2288,14 @@
     #soundPicker:not([hidden]) + #aiRail {visibility:hidden;}
     #soundPicker > div:not(#soundResults) {display:flex; align-items:center; gap:4px; flex-wrap:wrap;}
     #soundPicker > div > strong {margin-right:auto;}
-    #soundPicker button {padding:5px; white-space:normal; overflow-wrap:anywhere;}
+    #soundPicker button {padding:5px; height:auto; white-space:normal; overflow-wrap:anywhere;}
     #soundNow {max-height:4em; overflow:auto;}
     #soundQuery {min-width:0; width:100%;}
     #soundResults {overflow:auto; overscroll-behavior:contain;}
     .soundRow {display:grid; grid-template-columns:32px minmax(0,1fr); gap:3px; margin-bottom:4px;}
     .soundRow button:last-child {text-align:left;}
     .soundRow small {display:block; color:var(--accent);}
+    .soundRow[aria-current] span::before {content:"✓ "; color:var(--accent);}
     .soundRow.trying button:last-child {border-color:var(--accent);}
     .soundRow [aria-pressed=true] {color:var(--accent);}
     .soundDesk .pluginPick[hidden] {display:none;}

@@ -9,16 +9,16 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     await page.goto(require("./app.cjs").url);
-    const choose=value=>page.selectOption("#voice",value);
+    const choose=(name,mode="try")=>require("./sound-steps.cjs").choose(page,name,mode);
     const key=k=>page.keyboard.press(k);
     const pad=()=>page.locator("#soundPads button").first().click();
     const state=()=>page.evaluate(()=>[tr.voice,c.notes.map(n=>[n.start,n.pitch]),
       Math.round((parseFloat($("stepHead").style.left)-54)*960/zoom)]);
     await page.selectOption("#noteLength","480");
     await page.click("#rest");
-    await choose("Bass");
+    await choose("Bass","empty");
     assert.deepEqual(await state(),[3,[],480]);
-    assert(await page.isHidden("#applyTone"));
+    assert(await page.isHidden("#soundAccept"));
     await key("Control+z");
     assert.deepEqual(await state(),[0,[],480]);
     await key("Backspace");
@@ -27,8 +27,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const before=await page.evaluate(()=>src);
     await choose("Bass");
     assert.equal(await page.evaluate(()=>src),before);
-    assert(await page.isVisible("#applyTone"));
-    await page.click("#applyTone");
+    assert(await page.isVisible("#soundAccept"));
+    await page.click("#soundAccept");
     assert.deepEqual(await state(),[3,[[0,60]],480]);
     await key("Control+z");
     assert.deepEqual(await state(),[0,[[0,60]],480]);
@@ -79,31 +79,31 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.click("#play");
     await page.waitForFunction(()=>playing && anchor!==null && tick>0);
     await choose("Bass");
-    assert.deepEqual(await page.evaluate(()=>{
-      const pass=generation;
-      $("applyTone").click();
-      const applied=[playing,generation>pass,tr.voice], next=generation;
+    const pass=await page.evaluate(()=>generation);
+    await page.click("#soundAccept");
+    assert.deepEqual(await page.evaluate(pass=>{
+      const applied=[playing,generation===pass,tr.voice], next=generation;
       $("undo").click();
       const result=[...applied,playing,generation>next,tr.voice];
       stop();
       return result;
-    }),[true,true,3,true,true,0]);
-    assert.deepEqual(await page.evaluate(()=>{
+    },pass),[true,true,3,true,true,0]);
+    const cases=await page.evaluate(()=>{
       const scores=[
         blank.replace("mix 80","apply beat\n  mix 80")+"\npattern beat {\n steps 4\n kick x...\n}",
         blank.replace("mix 80","follow test\n  mix 80")+"\nchords test {\n  i\n}",
         blank.replace("mix 80","region "+"1".repeat(32)+" 0 0 441\n  mix 80"),
         blank.replace("bars 4","bars 4\n    C4:1/4").replace("80 0 0 0","80 0 1 0")
       ];
-      return scores.map(score=>{
-        if(!update(score)) throw Error(score);
-        $("voice").selectedIndex=3;
-        $("voice").onchange();
-        const pending=src===score && !$("applyTone").disabled;
-        $("resetTone").click();
-        return pending;
-      });
-    }),[true,true,true,true]);
+      return scores;
+    });
+    for(const score of cases) {
+      assert(await page.evaluate(score=>update(score),score));
+      await choose("Bass");
+      assert.equal(await page.evaluate(()=>src),score);
+      assert(await page.isEnabled("#soundAccept"));
+      await page.click("#soundUndo");
+    }
     assert.deepEqual(await page.evaluate(()=>{
       update(blank+"\n"+trackText("Track_2")+"\n"+trackText("Lead"));
       return [...document.querySelectorAll(".lane .row b")].map(x=>x.textContent);

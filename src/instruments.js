@@ -229,7 +229,7 @@ function sendArticulation(notes, track) {
   if (notes.length && track.keyswitch != null)
     notes.unshift([0, 0.025, track.keyswitch, 100]);
 }
-async function renderVoices(plan, auditionBank = null, auditionTrack = null) {
+async function renderVoices(plan, auditionBank = null, auditionTrack = null, candidate = null) {
   plan = pedalPlayback(plan);
   if (!plan.instruments?.some(Boolean)) return plan;
   let next = {
@@ -257,7 +257,8 @@ async function renderVoices(plan, auditionBank = null, auditionTrack = null) {
     );
     if (v.mainGain === 0 && !returns.length) continue;
     if (!events.length) continue;
-    if (!(sf2 && auditionBank && v.state === auditionBank &&
+    if (!(candidate && i === auditionTrack && stateKey(v) === stateKey(candidate)) &&
+        !(sf2 && auditionBank && v.state === auditionBank &&
         (auditionTrack === null || auditionTrack === i)) && !enabledStates.has(stateKey(v)))
       throw Error(
         v.plugin +
@@ -915,7 +916,7 @@ function stopVoiceSample() {
   voiceSample?.node?.stop();
   voiceSample = null;
 }
-function bindVoiceSample(menu, pick, before = menu) {
+function voiceSampleToggle(before) {
   const label = document.createElement("label");
   label.style.cssText = "display:flex;align-items:center;gap:6px;margin:4px 0";
   label.innerHTML = '<input type="checkbox" data-voice-sample style="flex:none;width:auto;margin:0">音色を選んだら鳴らす';
@@ -928,6 +929,10 @@ function bindVoiceSample(menu, pick, before = menu) {
       box.checked = toggle.checked;
     if (!toggle.checked) stopVoiceSample();
   };
+  return toggle;
+}
+function bindVoiceSample(menu, pick, before = menu) {
+  const toggle = voiceSampleToggle(before);
   menu.addEventListener("change", () => {
     stopVoiceSample();
     if (!toggle.checked || playing || palettePlaying || menu.selectedIndex < 0) return;
