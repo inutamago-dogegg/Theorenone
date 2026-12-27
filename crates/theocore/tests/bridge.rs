@@ -382,6 +382,29 @@ fn stop_idle_listener() {
     drop(Owner::acquire(&w.path, Duration::ZERO).unwrap());
 }
 
+/// 起動の途中の子が錠を写し持っていても、閉じた側はすぐに明け渡す。
+#[cfg(unix)]
+#[test]
+fn release_while_starting_children() {
+    let w = Work::new(false);
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let failed = std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = Command::new("true").status();
+                }
+            });
+        }
+        let failed = (0..300)
+            .filter(|_| Owner::acquire(&w.path, Duration::ZERO).is_err())
+            .count();
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        failed
+    });
+    assert_eq!(failed, 0);
+}
+
 #[cfg(unix)]
 fn cpu() -> Duration {
     unsafe extern "C" {
@@ -557,4 +580,83 @@ fn standalone_after_app_exit() {
     drop(w.server(&[]));
     assert_eq!(w.call("edit", &w.change(), 0)["result"]["base"], "1");
     assert_eq!(w.call("read_word", &json!({}), 0)["data"]["text"], "雪");
+}
+
+#[test]
+fn locked_app_answers_only_the_key() {
+    let w = Work::new(false);
+    let ask = |op: &str, key: Option<&str>| {
+        let mut cmd = w.cmd(op);
+        cmd.arg("--locked").env_remove("BRIDGE_MOCK_KEY");
+        if let Some(key) = key {
+            cmd.env("BRIDGE_MOCK_KEY", key);
+        }
+        cmd
+    };
+    let run = |mut cmd: Command, input: Option<String>| -> Value {
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin
+            .write_all(input.unwrap_or_default().as_bytes())
+            .unwrap();
+        drop(stdin);
+        serde_json::from_slice(&child.wait_with_output().unwrap().stdout).unwrap()
+    };
+    let read = |key: Option<&str>| {
+        let mut cmd = ask("read_word", key);
+        cmd.args(["--json", "{}"]);
+        run(cmd, None)
+    };
+    let status = |key: Option<&str>| {
+        let mut cmd = ask("status", key);
+        cmd.args(["--request", "一"]);
+        run(cmd, None)
+    };
+    let edit = |key: &str, input: Value| {
+        let mut cmd = ask("edit", Some(key));
+        cmd.args(["--json", "-"]);
+        run(cmd, Some(input.to_string()))
+    };
+    const KEY: &str = "試験の鍵";
+    let app = w.server(&["--locked"]);
+    for key in [None, Some(""), Some("違う鍵"), Some("試験の鍵2")] {
+        assert_eq!(read(key)["error"]["kind"], "denied", "{key:?}");
+        // 照会からも、依頼があったかを知らせない。
+        assert_eq!(status(key)["error"]["kind"], "denied", "{key:?}");
+    }
+    assert_eq!(edit("違う鍵", w.change())["error"]["kind"], "denied");
+    assert_eq!(read(Some(KEY))["base"], "0");
+    // 既定の4 MiBより長い依頼と返事。
+    let mut long = w.change();
+    long["input"]["value"] = json!("雪".repeat(2_000_000));
+    assert_eq!(edit(KEY, long)["stamp"], "1");
+    assert_eq!(status(Some(KEY))["status"], "applied");
+    let text = read(Some(KEY));
+    assert_eq!(text["data"]["text"].as_str().unwrap().len(), 6_000_000);
+    drop(app);
+
+    // 待っている間に鍵を取り消すと、始めない。
+    let w = Work::new(false);
+    let _app = w.server(&["--locked", "--paused"]);
+    let mut child = w
+        .cmd("edit")
+        .args(["--locked", "--json", &w.change().to_string()])
+        .env("BRIDGE_MOCK_KEY", KEY)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    while !w.path.join("queued").exists() {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    fs::write(w.path.join("revoke"), []).unwrap();
+    fs::write(w.path.join("resume"), []).unwrap();
+    let mut out = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take().unwrap(), &mut out).unwrap();
+    child.wait().unwrap();
+    let reply: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(reply["error"]["kind"], "denied");
+    assert!(!w.path.join("bridge-mock.json").exists());
 }

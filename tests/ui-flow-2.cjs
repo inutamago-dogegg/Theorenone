@@ -3,7 +3,7 @@ const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 
 (async () => {
-  const browser = await chromium.launch({ channel: "msedge", args: ["--mute-audio"], timeout: 10000 });
+  const browser = await chromium.launch({ channel: "msedge", args: ["--mute-audio"], timeout: 30000 });
   const deadline = setTimeout(() => { process.exitCode = 1; browser.close(); }, 44000);
   try {
     const page = await browser.newPage({ viewport: { width: 980, height: 768 } });
@@ -18,12 +18,14 @@ const assert = require("node:assert/strict");
       const text = document.createRange();
       text.selectNodeContents($("emptyPlayback"));
       const note = text.getBoundingClientRect(), last = $("tempoMap").getBoundingClientRect();
-      return nav.scrollWidth <= nav.clientWidth && nav.scrollHeight <= nav.clientHeight && last.right <= innerWidth &&
+      const box = r => [r.left, r.top, r.right, r.bottom].map(Math.round).join(" ");
+      const ok = nav.scrollWidth <= nav.clientWidth && nav.scrollHeight <= nav.clientHeight && last.right <= innerWidth &&
         note.left >= pos.left - 1 && note.right <= pos.right + 1 && note.top >= pos.top + 17 && note.bottom <= bar.bottom;
+      return ok ? "" : `幅${nav.scrollWidth}/${nav.clientWidth} 高さ${nav.scrollHeight}/${nav.clientHeight} 段[${box(bar)}] 位置[${box(pos)}] 文字[${box(note)}] 右端[${box(last)}]`;
     });
-    assert(await fits(), "上の段が収まらない");
+    assert.equal(await fits(), "", "上の段が収まらない " + await fits());
     await page.click("#metronome");
-    assert(await fits(), "上の段が収まらない");
+    assert.equal(await fits(), "", "上の段が収まらない " + await fits());
     assert.equal(await page.textContent("#emptyPlayback"), "拍だけ鳴る");
     await page.click("#metronome");
     for (const [term, title] of [["無音","再生"],["拍のみ","メトロノーム"],

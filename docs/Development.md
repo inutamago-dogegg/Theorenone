@@ -60,7 +60,7 @@ node tests/exchange.cjs
 
 普段の起動は下書きや設定を保つため、常に17846番を使います。すでに開いている窓は最小化中も前に戻します。数秒待っても開けない場合は、表示されたアプリを閉じて「もう一度試す」を選びます。名前が分からない場合も再試行できます。「詳しく」で番号とエラーを確認できます。同じ場所から起動した窓のない Theorenone が応答しているときだけ「終わらせて開く」を選べます。
 
-`cargo build --release --locked` 後、単独なら `node tests/editor.cjs`、一括なら `node tests/run.cjs model save-server editor codex-assist`。基本試験全体は `./tools/test.ps1` でビルドから実行します。試験は17946番と一時フォルダを使い、終了時に片付けます。一括では同じアプリで順に実行し、各180秒で打ち切り、最後に合否と秒数を表示します。試験用の Codex は自動で有効になります。`THEORENONE_PORT` はアプリの `--headless` 起動時だけ有効です。
+`cargo build --release --locked` 後、単独なら `node tests/editor.cjs`、一括なら `node tests/run.cjs model save-server editor codex-assist`。基本試験全体は `./tools/test.ps1` でビルドから実行します。一覧は `tests/suites.json` にあり、`node tests/run.cjs --all` で全部、`--part 2/4` で四つに分けた二つ目を流せます。`claude/` で始まる枝へpushすると、GitHubが三つのOSで作り、WindowsとLinuxで画面の試験も全部流します。画面の試験はMacではまだ流していません。試験は17946番と一時フォルダを使い、終了時に片付けます。一括では同じアプリで順に実行し、各180秒で打ち切り、最後に合否と秒数を表示します。試験用の Codex は自動で有効になります。`THEORENONE_PORT` はアプリの `--headless` 起動時だけ有効です。
 
 素材は本人のデータとは別に準備し、`THEORENONE_FIXTURES` に試験素材のフォルダを指定します。ファイルを一時領域へコピーして使います。-Fixtures は検証素材と FFmpeg、-Plugins はローカル音源が必要です。両方指定すると Vital のレンダーも確認します。
 

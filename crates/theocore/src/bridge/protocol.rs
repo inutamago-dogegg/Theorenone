@@ -179,11 +179,11 @@ fn command<T: Tool>(cmd: &str, args: &[String]) -> Result<Option<Value>> {
     if data == "-" {
         data.clear();
         io::stdin()
-            .take(ipc::LIMIT as u64 + 1)
+            .take(T::LIMIT as u64 + 1)
             .read_to_string(&mut data)
             .map_err(|_| Error::invalid("json"))?;
     }
-    if data.len() > ipc::LIMIT {
+    if data.len() > T::LIMIT {
         return Err(Error::invalid("length"));
     }
     let mut v: Value = serde_json::from_str(&data).map_err(|_| Error::invalid("json"))?;
@@ -305,14 +305,14 @@ fn mcp<T: Tool>(work: Option<PathBuf>) -> Result<()> {
         let mut line = Vec::new();
         if input
             .by_ref()
-            .take(ipc::LIMIT as u64 + 1)
+            .take(T::LIMIT as u64 + 1)
             .read_until(b'\n', &mut line)
             .map_err(|_| Error::Disconnected)?
             == 0
         {
             break;
         }
-        if line.len() > ipc::LIMIT {
+        if line.len() > T::LIMIT {
             if !line.ends_with(b"\n") {
                 input.skip_until(b'\n').map_err(|_| Error::Disconnected)?;
             }

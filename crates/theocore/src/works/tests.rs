@@ -254,6 +254,52 @@ fn refuses_links() {
     assert!(!dest.exists());
 }
 #[test]
+fn copies_one_file() {
+    let tmp = Temp::new();
+    let src = tmp.0.join("曲.theo");
+    let dest = tmp.0.join("曲 2.theo");
+    fs::write(&src, "中身").unwrap();
+    duplicate_file(&src, &dest).unwrap();
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "中身");
+    // 写しを直しても、元は変わらない。
+    fs::write(&dest, "直した").unwrap();
+    assert_eq!(fs::read_to_string(&src).unwrap(), "中身");
+    let kind = |r: io::Result<()>| r.unwrap_err().kind();
+    assert_eq!(kind(duplicate_file(&src, &dest)), ErrorKind::AlreadyExists);
+    assert_eq!(kind(duplicate_file(&src, &src)), ErrorKind::AlreadyExists);
+    assert_eq!(fs::read_to_string(&dest).unwrap(), "直した");
+    assert_eq!(
+        kind(duplicate_file(&tmp.0, &tmp.0.join("x"))),
+        ErrorKind::InvalidInput
+    );
+
+    let other = tmp.0.join("曲 3.theo");
+    let unsupported = |_: &Path, _: &Path| Err(ErrorKind::Unsupported.into());
+    copy_file(&mut &b"abc"[..], &other, unsupported).unwrap();
+    assert_eq!(fs::read(&other).unwrap(), b"abc");
+    // 写す間に同じ名前ができたら、上書きしない。
+    let taken = tmp.0.join("曲 4.theo");
+    let race = |_: &Path, to: &Path| {
+        fs::write(to, "先客")?;
+        Err(ErrorKind::Unsupported.into())
+    };
+    let result = copy_file(&mut &b"abc"[..], &taken, race);
+    assert_eq!(kind(result), ErrorKind::AlreadyExists);
+    assert_eq!(fs::read_to_string(&taken).unwrap(), "先客");
+
+    struct Broken;
+    impl io::Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(ErrorKind::StorageFull.into())
+        }
+    }
+    let failed = tmp.0.join("曲 5.theo");
+    let result = copy_file(&mut Broken, &failed, unsupported);
+    assert_eq!(kind(result), ErrorKind::StorageFull);
+    assert!(!failed.exists());
+    assert_eq!(fs::read_dir(&tmp.0).unwrap().count(), 4);
+}
+#[test]
 fn pending_failed_and_missing_receipt() {
     let tmp = Temp::new();
     let p = tmp.0.join("work");
@@ -298,4 +344,22 @@ fn real_roundtrip() {
     fs::remove_file(&p).unwrap();
     ticket.restore(&["marker"]).unwrap();
     assert_eq!(fs::read(p.join("marker")).unwrap(), b"ok");
+}
+#[test]
+#[ignore = "実際のごみ箱を使うため手動で実行"]
+fn real_roundtrip_of_one_file() {
+    let tmp = Temp::new();
+    let p = tmp.0.join("曲.theo");
+    fs::write(&p, "音").unwrap();
+    let ticket = MoveJob::start(p.clone())
+        .wait(Duration::from_secs(60))
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(!p.exists());
+    fs::write(&p, "別の曲").unwrap();
+    assert!(matches!(ticket.restore(&[]), Err(MoveIssue::Occupied)));
+    fs::remove_file(&p).unwrap();
+    ticket.restore(&[]).unwrap();
+    assert_eq!(fs::read_to_string(&p).unwrap(), "音");
 }

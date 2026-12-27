@@ -58,12 +58,13 @@ assert.equal(roll.writes,2);
 // Exercise the actual step-entry handlers with only the score update and DOM stubbed.
 const source=fs.readFileSync(require.resolve("../src/listening.js"),"utf8");
 const box={}, past=[], rest={}, line={style:{}};
-Object.assign(env,{box,past,localStorage:{},alternate:null,expanded:false,original:null,
+const keyboardPlayIn={},keyboardMode={};
+Object.assign(env,{box,past,localStorage:{},alternate:null,expanded:false,original:null,showA:false,
   review:false,listeningRange:null,repeatSelection:{clear(){}},p:{},c:{bars:4,end:0},
   model:{bar:3840,lines:[]},tr:{voice:"Keys"},chosenVoice:()=>"Keys",onlyHere:false,
   inputLength:()=>120,noteText:()=>"note",src:"initial",selected:-1,
   update(){past.push(env.src);env.src+=".";return true;},
-  $:id=>({roll,playIn:enabled,rest,stepHead:line,editor:{open:false},
+  $:id=>({roll,playIn:enabled,keyboardPlayIn,keyboardMode,rest,stepHead:line,editor:{open:false},
     undo:{click(){env.src=past.pop();box.undoInput(env.src);box.paintInput();}}})[id]});
 vm.runInNewContext("draggingRoll=false;"+source.slice(source.indexOf("const enabled=$"),source.indexOf("const pads=")),env);
 roll.scrollTop=0;
@@ -91,6 +92,41 @@ assert.equal(roll.scrollLeft,43);
 roll.scrollLeft=300;
 assert(box.backstep());
 assert.equal(roll.scrollLeft,120);
+env.auditioning=false;
+env.status={};
+const count=past.length;
+enabled.checked=false;
+enabled.onchange();
+assert.equal(keyboardPlayIn.checked,false);
+assert.equal(keyboardMode.textContent,"音だけ鳴ります");
+assert.equal(box.playIn(65,90,true),undefined);
+enabled.checked=true;
+enabled.onchange();
+assert.equal(keyboardPlayIn.checked,true);
+assert.equal(keyboardMode.textContent,"曲に入ります");
+env.original="before";
+assert.equal(box.playIn(65,90,true),undefined);
+assert.equal(past.length,count);
+env.original=null;
+const draft={value:"サビを直す",selectionStart:2,selectionEnd:3,selectionDirection:"forward"};
+const replacement={focus(){env.document.activeElement=this;},
+  setSelectionRange(...range){this.range=range;}};
+env.document={activeElement:draft};
+const lookup=env.$;
+env.$=id=>id==="prompt" ? (past.length===count ? draft : replacement) : lookup(id);
+box.playIn(65,90,true)();
+assert.equal(past.length,count+1);
+assert.equal(env.document.activeElement,replacement);
+assert.equal(replacement.value,draft.value);
+assert.deepEqual(replacement.range,[2,3,"forward"]);
+const workspace=fs.readFileSync(require.resolve("../src/workspace.js"),"utf8");
+const mixer={ti:1,pi:3,selected:2,tick:4567,draws:0,
+  select(i,j,keep){assert.equal(keep,true);mixer.ti=i;mixer.pi=j;mixer.selected=-1;mixer.draws++;}};
+vm.runInNewContext(workspace.slice(workspace.indexOf("function selectMixerPart("),workspace.indexOf("function mixView(")),mixer);
+mixer.selectMixerPart(1);
+assert.deepEqual([mixer.pi,mixer.selected,mixer.tick,mixer.draws],[3,2,4567,0]);
+mixer.selectMixerPart(0);
+assert.deepEqual([mixer.ti,mixer.pi,mixer.selected,mixer.tick,mixer.draws],[0,0,-1,4567,1]);
 console.log("follow-notes model OK");
 if(process.argv.includes("--model-only")) return;
 

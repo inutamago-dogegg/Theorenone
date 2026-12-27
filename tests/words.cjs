@@ -28,7 +28,10 @@ const fields = {
 };
 const buttons = [...read("src/index.html").matchAll(/<button\s+id="(\w+)"[^>]*>\s*([^<]*)</g)]
   .map(([,id,textContent])=>({id,textContent,onclick:true,closest:s=>s.startsWith("dialog") && id==="resetLayout",click(){clicked=id}}));
-const document = {querySelectorAll:()=>buttons,createElement:()=>({append(go){this.go=go}})};
+const document = {querySelectorAll:()=>buttons,createElement:()=>({
+  setAttribute(name,value){this[name]=value},
+  append(go,bind){if(bind) Object.assign(this,{go,bind}); else this.detail=go}
+})};
 vm.runInNewContext(read("src/song-tools.js")+"\n"+read("src/finish-tools.js")+"\n"+read("src/commands.js")+"\ncommandPalette()", {model:{tracks:[{}],lines:[]},ti:0,$:id=>fields[id],document,localStorage:{},boardCommands:[],releaseKeys(){clicked="allOff"}});
 for (const [term,id,label] of [
   ["ソース","code","曲をテキストで編集"], ["楽曲ソース","code","曲をテキストで編集"],
@@ -44,7 +47,20 @@ for (const [term,id,label] of [
   clicked=null;
   const row=rows.find(r=>r.go.textContent===label);
   assert.ok(row,term);
+  if(id==="pan") {
+    assert.match(row.detail.textContent,/左右/);
+    assert.equal(row.go["aria-describedby"],row.detail.id);
+  }
+  if(id==="undo") assert.equal(row.detail,undefined);
   row.go.onclick();
   assert.equal(clicked,id);
 }
+for(const [term,expected] of [["残響",/余韻/],["ディレイ",/繰り返し/],["ドライブ",/ひずみ/]]) {
+  search.value=term;
+  search.oninput();
+  assert.match(rows.find(r=>r.go.textContent.startsWith("線 ・")).detail.textContent,expected);
+}
+search.value="ざらつき";
+search.oninput();
+assert.equal(rows.length,0);
 console.log("words OK",count);

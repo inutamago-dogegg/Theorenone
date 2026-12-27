@@ -2,7 +2,7 @@
 mod ipc;
 mod protocol;
 use crate::state::{Confirmation, RequestStatus};
-pub use ipc::{Owner, route};
+pub use ipc::{Lock, Owner, route};
 pub use protocol::cli;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -167,6 +167,9 @@ fn answer(reply: Confirmation) -> Result<Value> {
         .map_err(|_| Error::from(crate::shared::Error::Corrupt(String::new())))?;
     Ok(json!({"stamp":reply.stamp,"result":result}))
 }
+/// 一回の通信の上限の既定。
+pub const LIMIT: usize = 4 * 1024 * 1024;
+
 /// 開いている作品。未保存版が読めない場合は失敗を返し、保存版に戻さない。
 /// 作業用の複製だけを編集し、確定時に番号と結果を作品と同じトランザクションで保存する。
 /// 別々に書くと異常終了時に片方だけ残る。結果不明なら再読込まで次の変更を拒むこと。
@@ -174,6 +177,15 @@ fn answer(reply: Confirmation) -> Result<Value> {
 pub trait Tool: Sized {
     /// 対象作品を開いているアプリにだけ実行を任せる場合は true。
     const APP_ONLY: bool = false;
+    /// 鍵を持つ相手だけを受け付ける場合は true。照会も含む全部の依頼で確かめる。
+    const LOCKED: bool = false;
+    /// 依頼と返事それぞれの、一回の通信の上限。呼ぶ側と受ける側で同じ値を使う。
+    const LIMIT: usize = LIMIT;
+
+    /// 呼ぶ側が添える鍵。引数はほかのプログラムから見えるので、環境変数などから読む。
+    fn key() -> Option<String> {
+        None
+    }
 
     /// 副作用なしで一覧を返す。
     fn operations() -> Vec<Operation>;

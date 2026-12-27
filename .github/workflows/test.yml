@@ -1,29 +1,45 @@
 name: test
 
-# 非公開リポジトリの無料枠で動かすため、コードを変えたプルリクエストと手動実行に限る。
+# 枝へpushするたびに、三つのOSで作り、WindowsとLinuxで全部の画面試験を分けて流す。標準の実行環境だけを使う。
 on:
-  pull_request:
-    paths:
+  push:
+    branches: ["claude/**"]
+    paths: &paths
       - "src/**"
+      - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "build.rs"
       - "tests/**"
+      - "tools/**"
       - ".github/workflows/test.yml"
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  group: test-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    # このリポジトリの枝はpushで試すので、プルリクエストでは外からの物だけを試す。
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-dev
       - uses: actions/cache@v6
         with:
           path: |
@@ -31,15 +47,24 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.os }}
+          path: |
+            target/release/theorenone
+            target/release/theorenone.exe
+          retention-days: 3
       - name: Rustの試験
         run: cargo test --release --locked
       - name: Clippy
-        run: cargo clippy --release --locked -- -D warnings
-      - run: cargo build --release --locked
-      - run: npm install --no-save playwright
-      - run: node tests/run.cjs model other-parts play-in choose-play type-play row-zoom repeat-model repeat-changes repeat-bars drum-grid step-notes play-and-extend export-tail song-volume volume-line live-effects finish-song show-notes follow-notes bar-names clip-shape recent-songs see-song song-changes earlier-takes restore-bars sound-catalog sound-preview sound-panel choose-sound fast-song clip-edit range-model range-edit text-select globals words feel-model feel-panel feel-play chord-model chord-panel note-tools song-tools effect-lines finish-tools takes-store arrange-model arrange-song slow-reference beat-tempo alternate by-ear keep-played
-      - run: ./tests/startup-windows.ps1
-      - name: 本物の保存画面の試験
+        run: cargo clippy --release --locked --all-targets -- -D warnings
+      - if: runner.os == 'Windows'
+        run: npm install --no-save playwright
+      - if: runner.os == 'Windows'
+        run: ./tests/startup-windows.ps1
+      - if: runner.os == 'Windows'
+        name: 本物の保存画面の試験
         timeout-minutes: 5
         run: |
           # 管理者で動くWindowsでは、画面へつなぐ設定を環境変数から読まないことがある。
@@ -47,3 +72,31 @@ jobs:
           New-Item -Force -Path $key | Out-Null
           Set-ItemProperty -Path $key -Name theorenone.exe -Value "--remote-debugging-port=9333"
           node tests/native-save.cjs
+
+  screens:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # Macの画面試験は、キーの割り当て(Cmd)をそろえてから足す。
+        os: [windows-latest, ubuntu-24.04]
+        part: [1, 2, 3, 4]
+    name: screens (${{ matrix.os }}, ${{ matrix.part }}/4)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: app-${{ matrix.os }}
+          path: target/release
+      - if: runner.os == 'Linux'
+        run: chmod +x target/release/theorenone
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libwebkit2gtk-4.1-0 ffmpeg
+      - if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - run: npm install --no-save playwright
+      - run: node tests/run.cjs --part ${{ matrix.part }}/4

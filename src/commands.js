@@ -65,6 +65,20 @@ function focusControl(key) {
   el.scrollIntoView({ block: "nearest" });
   el.focus();
 }
+const commandSoundHints = {
+  "focus.gain":"ほかのパートに対して、このパートを前に出したり奥に引いたりします。",
+  "focus.pan":"中央から左右に動かすと、音がその側から聞こえます。",
+  "focus.effectLine":"曲の途中で音の大きさや響きを徐々に変えられます。",
+  残響:"音が止まった後にも、部屋に響くような余韻が残ります。",
+  ディレイ:"少し遅れて同じ音が繰り返し聞こえます。",
+  ドライブ:"上げるほど音がひずみ、ざらつきが増します。",
+  ローパス:"境目を下げるほど高い音が削られ、音が丸くなります。",
+  eqReset:"低音や高音の強調を元に戻します。",
+  compReset:"大きな音を抑える処理を外し、強弱の差を元に戻します。",
+  removeFx:"EQは音域ごとの強さを変え、コンプレッサーは大きな音を抑えます。",
+  feel:"裏拍を遅らせると、リズムが跳ねて聞こえます。",
+  chordButton:"同じメロディーでも、重ねる音によって響きの明るさや緊張感が変わります。",
+};
 function commandPalette() {
   const d = $("palette"),
     q = $("commandSearch"),
@@ -177,6 +191,16 @@ function commandPalette() {
         };
       };
       row.append(go, bind);
+      const effect=id==="focus.effectLine" && query &&
+        ["残響","ディレイ","ドライブ","ローパス"].find(name=>name.includes(query)||query.includes(name));
+      const hint=commandSoundHints[effect||id];
+      if (hint) {
+        const detail=document.createElement("small");
+        detail.textContent=hint;
+        detail.id="hint-"+id;
+        go.setAttribute("aria-describedby",detail.id);
+        row.append(detail);
+      }
       if (reference) list.prepend(row);
       else list.append(row);
     }

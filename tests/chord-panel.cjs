@@ -246,15 +246,22 @@ async function screen() {
     assert.equal(await cell(3840).evaluate(el=>el.textContent),await cell(3840).evaluate(el=>parseFloat(el.style.width)<62?"＋":"和音を選ぶ"));
     await page.selectOption("#chordUnit",{index:0});
     await cell(3840).click();
-    assert.match(await page.textContent("#chordNotice"),/この場所にクリップを作ります/);
+    assert.equal(await page.textContent("#chordNotice"),"");
     await choices.first().click(); await ready();
     await page.click("#chordAccept");
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.at),"7680");
     assert(await page.evaluate(()=>tr.places.some(q=>q.start===3840 && q.stop===7680 && q.clip.notes.length>=3)));
+    await page.evaluate(()=>select(ti,tr.places.findIndex(q=>q.start===3840)));
+    await cell(3840).click();
+    await choices.first().click(); await ready();
+    await page.click("#chordAccept");
+    assert.equal(await page.getByText("個別の編集を破棄",{exact:true}).count(),0);
+    await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
     assert.deepEqual(await source(),before);
     await page.click("#feel");
-    await page.evaluate(()=>{ $("roll").scrollLeft=0; });
+    // 二回目の取り消しでクリップが一つ減り、選択は3小節目へ移っている。
+    await page.evaluate(()=>{ select(ti,0); $("roll").scrollLeft=0; });
     await cell(0).click();
     await choices.first().click(); await ready();
     for (const width of [1366,980]) for (const theme of ["urban","indigo","fire","moon"]) {

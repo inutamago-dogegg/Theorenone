@@ -15,7 +15,6 @@ mod win;
 #[cfg(windows)]
 use win as os;
 
-pub(super) const LIMIT: usize = 4 * 1024 * 1024;
 const WAIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(3);
 /// 閉じるとき、送っている返事を待つ上限。
@@ -53,28 +52,67 @@ fn transfer(s: &mut os::Stream, mut bytes: &mut [u8], end: Instant, write: bool)
     }
     Ok(())
 }
-fn send(s: &mut os::Stream, v: &impl Serialize) -> Result<()> {
+fn send(s: &mut os::Stream, v: &impl Serialize, limit: usize) -> Result<()> {
     let mut data = serde_json::to_vec(v).map_err(|_| Error::invalid("json"))?;
-    if data.len() > LIMIT {
+    if data.len() > limit.min(u32::MAX as usize) {
         return Err(Error::invalid("length"));
     }
     let end = Instant::now() + WAIT;
     transfer(s, &mut (data.len() as u32).to_le_bytes(), end, true)?;
     transfer(s, &mut data, end, true)
 }
-fn receive<V: serde::de::DeserializeOwned>(s: &mut os::Stream, wait: Duration) -> Result<V> {
+fn receive<V: serde::de::DeserializeOwned>(
+    s: &mut os::Stream,
+    wait: Duration,
+    limit: usize,
+) -> Result<V> {
     let end = Instant::now()
         .checked_add(wait)
         .ok_or(Error::invalid("timeout"))?;
     let mut size = [0; 4];
     transfer(s, &mut size, end, false)?;
     let n = u32::from_le_bytes(size) as usize;
-    if n > LIMIT {
+    if n > limit {
         return Err(Error::invalid("length"));
     }
     let mut data = vec![0; n];
     transfer(s, &mut data, end.min(Instant::now() + WAIT), false)?;
     serde_json::from_slice(&data).map_err(|_| Error::invalid("json"))
+}
+/// 本人が許した間だけ、鍵を持つ相手の依頼を受ける。写しは同じ鍵を指す。
+#[derive(Clone, Default)]
+pub struct Lock(Arc<Mutex<Option<String>>>);
+impl Lock {
+    /// 誰も受け付けない状態で作る。
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// この鍵の相手だけを受け付ける。前の鍵は使えなくなる。空の鍵は誰も通さない。
+    pub fn allow(&self, key: &str) {
+        *self.0.lock().unwrap() = (!key.is_empty()).then(|| key.into());
+    }
+    /// 誰も受け付けない。始めていない依頼も断る。
+    pub fn deny(&self) {
+        *self.0.lock().unwrap() = None;
+    }
+    fn check(&self, key: Option<&str>) -> Result<()> {
+        let ok = match (&*self.0.lock().unwrap(), key) {
+            // 長さが同じ鍵は、違う場所によらず最後まで比べる。
+            (Some(a), Some(b)) => {
+                a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |n, (a, b)| n | (a ^ b)) == 0
+            }
+            _ => false,
+        };
+        ok.then_some(()).ok_or(Error::Denied)
+    }
+}
+/// 通信で送る形。鍵は記録や失敗に残さない。
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Packet<R> {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
+    request: R,
 }
 #[derive(Default)]
 struct Activity {
@@ -119,6 +157,7 @@ fn timeout<T: Tool>(r: &Request) -> Duration {
     }
 }
 struct Job {
+    key: Option<String>,
     start: Arc<Mutex<Option<mpsc::Sender<Result<Duration>>>>>,
     request: Request,
     reply: mpsc::Sender<Result<Value>>,
@@ -129,8 +168,14 @@ fn serve(
     tx: mpsc::SyncSender<Job>,
     active: Active,
     wake: Wake,
+    lock: Option<&Lock>,
+    limit: usize,
 ) -> Result<Value> {
-    let request = receive(s, WAIT)?;
+    let Packet { key, request } = receive(s, WAIT, limit)?;
+    // 照会も含めて、何かを答える前に確かめる。
+    if let Some(lock) = lock {
+        lock.check(key.as_deref())?;
+    }
     let mut activity = active.lock().unwrap();
     if let Some(status) = activity.status(&request) {
         return Ok(status);
@@ -146,6 +191,7 @@ fn serve(
     let until = Instant::now() + WAIT;
     let (reply, rx) = mpsc::channel();
     tx.try_send(Job {
+        key,
         request,
         reply,
         start: start.clone(),
@@ -179,11 +225,13 @@ fn serve(
 pub struct Owner {
     rx: mpsc::Receiver<Job>,
     active: Active,
+    lock: Option<Lock>,
+    limit: usize,
     stop: Arc<os::Stop>,
     listener: Option<thread::JoinHandle<()>>,
 }
 impl Owner {
-    /// 所有者がいれば指定時間まで待つ。取得するまで作品を開かない。
+    /// 所有者がいれば指定時間まで待つ。取得するまで作品を開かない。鍵はなく、上限は既定。
     pub fn acquire(work: &Path, wait: Duration) -> Result<Self> {
         Self::acquire_with_wake(work, wait, || {})
     }
@@ -191,6 +239,27 @@ impl Owner {
     pub fn acquire_with_wake(
         work: &Path,
         wait: Duration,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self> {
+        Self::bind(work, wait, None, LIMIT, wake)
+    }
+    /// ツールの上限と、鍵を使う。`T::LOCKED` なら鍵を必ず渡す。
+    pub fn acquire_for<T: Tool>(
+        work: &Path,
+        wait: Duration,
+        lock: Option<Lock>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Result<Self> {
+        if T::LOCKED && lock.is_none() {
+            return Err(Error::Denied);
+        }
+        Self::bind(work, wait, lock, T::LIMIT, wake)
+    }
+    fn bind(
+        work: &Path,
+        wait: Duration,
+        lock: Option<Lock>,
+        limit: usize,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self> {
         let wake: Wake = Arc::new(wake);
@@ -207,6 +276,7 @@ impl Owner {
         let stop = Arc::new(os::Stop::new()?);
         let flag = stop.clone();
         let current = active.clone();
+        let gate = lock.clone();
         let listener = thread::Builder::new()
             .spawn(move || {
                 let mut workers = Vec::<thread::JoinHandle<()>>::new();
@@ -218,12 +288,14 @@ impl Owner {
                     let wake = wake.clone();
                     let sender = tx.clone();
                     let running = current.clone();
+                    let gate = gate.clone();
                     if let Ok(w) = thread::Builder::new().spawn(move || {
-                        let result = serve(&mut stream, sender, running, wake);
-                        if let Err(e) = send(&mut stream, &result)
+                        let result =
+                            serve(&mut stream, sender, running, wake, gate.as_ref(), limit);
+                        if let Err(e) = send(&mut stream, &result, limit)
                             && matches!(e, Error::Invalid { .. })
                         {
-                            let _ = send(&mut stream, &Result::<Value>::Err(e));
+                            let _ = send(&mut stream, &Result::<Value>::Err(e), limit);
                         }
                         // Windows では最後のハンドルを閉じる前に相手の読み取りを待つ。
                         #[cfg(windows)]
@@ -247,6 +319,8 @@ impl Owner {
         Ok(Self {
             rx,
             active,
+            lock,
+            limit,
             stop,
             listener: Some(listener),
         })
@@ -276,6 +350,17 @@ impl Owner {
         if let Request::Change { request, .. } = &job.request {
             activity.remove(request, job.until);
         }
+        // 待つ間に鍵を取り消したら始めない。開き方がツールの決まりと違う時も断る。
+        let allowed = match &self.lock {
+            Some(lock) => lock.check(job.key.as_deref()),
+            None if T::LOCKED => Err(Error::Denied),
+            None => Ok(()),
+        };
+        if let Err(e) = allowed {
+            let _ = tx.send(Err(e));
+            return true;
+        }
+        debug_assert_eq!(self.limit, T::LIMIT, "acquire_for で開く");
         if Instant::now() < job.until && tx.send(Ok(wait)).is_ok() {
             if let Request::Change { request, .. } = &job.request {
                 activity.running = Some(request.clone());
@@ -312,6 +397,10 @@ impl Drop for Owner {
 pub fn route<T: Tool>(work: &Path, r: &Request) -> Result<Value> {
     let path = canonical(work)?;
     let name = key(&path)?;
+    let packet = Packet {
+        key: T::key(),
+        request: r,
+    };
     let start = Instant::now();
     loop {
         match os::connect(&name) {
@@ -322,9 +411,9 @@ pub fn route<T: Tool>(work: &Path, r: &Request) -> Result<Value> {
                 Instant::now()
                     .checked_add(wait)
                     .ok_or(Error::invalid("timeout"))?;
-                send(&mut stream, r)?;
+                send(&mut stream, &packet, T::LIMIT)?;
                 // 結果の通信が途切れた場合、変更が未開始とは断定できない。
-                let result = receive(&mut stream, wait).map_err(|e| match (r, e) {
+                let result = receive(&mut stream, wait, T::LIMIT).map_err(|e| match (r, e) {
                     (Request::Change { request, .. }, Error::Disconnected | Error::Timeout)
                         if T::APP_ONLY =>
                     {
@@ -351,7 +440,12 @@ pub fn route<T: Tool>(work: &Path, r: &Request) -> Result<Value> {
             }
             Err(e) => return Err(e),
         }
-        match Owner::acquire(&path, Duration::ZERO) {
+        let lock = T::LOCKED.then(Lock::new);
+        if let Some(lock) = &lock {
+            let key = packet.key.as_deref().filter(|k| !k.is_empty());
+            lock.allow(key.ok_or(Error::Denied)?);
+        }
+        match Owner::acquire_for::<T>(&path, Duration::ZERO, lock, || {}) {
             Ok(owner) => {
                 let mut tool = T::open(&path)?;
                 // ほかの依頼は始めずに返す。引き受けると、自分の返事が相手の長い処理を待つ。
@@ -416,7 +510,7 @@ mod tests {
         for mut bytes in [vec![1, 0, 0, 0, b'{'], vec![255; 4]] {
             let mut stream = connect();
             transfer(&mut stream, &mut bytes, Instant::now() + WAIT, true).unwrap();
-            let e: Result<Value> = receive(&mut stream, WAIT).unwrap();
+            let e: Result<Value> = receive(&mut stream, WAIT, LIMIT).unwrap();
             assert!(matches!(e, Err(Error::Invalid { .. })));
         }
         assert!(matches!(
@@ -449,7 +543,7 @@ mod tests {
                 assert!(start.elapsed() < WAIT);
                 thread::sleep(POLL)
             };
-            let mut data = serde_json::to_vec(&request).unwrap();
+            let mut data = serde_json::to_vec(&json!({"request":&request})).unwrap();
             let mut size = (data.len() as u32).to_le_bytes();
             let end = Instant::now() + WAIT;
             if case < 2 {
@@ -467,7 +561,7 @@ mod tests {
                 }
                 transfer(&mut stream, &mut data, end, true).unwrap();
             }
-            let reply: Result<Value> = receive(&mut stream, WAIT).unwrap();
+            let reply: Result<Value> = receive(&mut stream, WAIT, LIMIT).unwrap();
             assert!(matches!(reply, Err(Error::Busy)), "{case} {reply:?}");
             #[cfg(windows)]
             let _ = transfer(&mut stream, &mut [1], Instant::now() + WAIT, true);

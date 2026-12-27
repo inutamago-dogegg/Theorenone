@@ -28,6 +28,7 @@ impl From<io::Error> for MoveIssue {
 #[derive(Debug)]
 pub struct Ticket {
     path: PathBuf,
+    file: bool,
     #[cfg(not(target_os = "macos"))]
     item: trash::TrashItem,
     #[cfg(target_os = "macos")]
@@ -35,6 +36,8 @@ pub struct Ticket {
 }
 impl Ticket {
     /// 同名がない場合だけ戻し、作品の目印を確認する。
+    ///
+    /// 一つのファイルの作品では、`markers` を使わず、元の場所にファイルが戻ったかを見る。
     pub fn restore(&self, markers: &[&str]) -> Result<(), MoveIssue> {
         let parent = self
             .path
@@ -51,6 +54,12 @@ impl Ticket {
         trash::os_limited::restore_all([self.item.clone()]).map_err(io::Error::other)?;
         #[cfg(target_os = "macos")]
         fs::rename(&self.item, &self.path)?;
+        if self.file {
+            return match checked(&self.path) {
+                Ok(m) if m.is_file() => Ok(()),
+                _ => Err(MoveIssue::MissingMarker),
+            };
+        }
         if markers.iter().any(|m| self.path.join(m).is_file()) {
             Ok(())
         } else {
@@ -65,7 +74,7 @@ pub struct MoveJob {
     done: mpsc::Receiver<Outcome>,
 }
 impl MoveJob {
-    /// OSのごみ箱へ送る。
+    /// 作品のフォルダか、一つのファイルの作品を、OSのごみ箱へ送る。
     pub fn start(path: PathBuf) -> Self {
         Self::with(path, send)
     }
@@ -74,7 +83,7 @@ impl MoveJob {
         let (tx, done) = mpsc::channel();
         let failed = tx.clone();
         if let Err(e) = std::thread::Builder::new().spawn(move || {
-            let _ = tx.send(move_folder(&path, action));
+            let _ = tx.send(move_work(&path, action));
         }) {
             let _ = failed.send(Err(e.into()));
         }
@@ -93,21 +102,22 @@ impl MoveJob {
         }
     }
 }
-fn move_folder(path: &Path, action: impl FnOnce(&Path) -> Outcome) -> Outcome {
+fn move_work(path: &Path, action: impl FnOnce(&Path) -> Outcome) -> Outcome {
     if !path.is_absolute()
         || path.file_name().is_none()
         || path.components().any(|c| c == Component::ParentDir)
-        || !checked(path)?.is_dir()
     {
         return Err(io::Error::from(ErrorKind::InvalidInput).into());
     }
+    // 移すとなくなるので、先に見ておく。リンクはここで断る。
+    let file = checked(path)?.is_file();
     let result = action(path);
     if result.is_err()
         && matches!(path.symlink_metadata(), Err(e) if e.kind() == ErrorKind::NotFound)
     {
         return Ok(None);
     }
-    result
+    result.map(|ticket| ticket.map(|ticket| Ticket { file, ..ticket }))
 }
 #[cfg(windows)]
 fn send(path: &Path) -> Outcome {
@@ -115,6 +125,7 @@ fn send(path: &Path) -> Outcome {
         .map_err(|e| windows_bin::cause(&e))?
         .map(|item| Ticket {
             path: path.into(),
+            file: false,
             item,
         }))
 }
@@ -139,6 +150,7 @@ fn send(path: &Path) -> Outcome {
     Ok(match (added.next(), added.next()) {
         (Some(item), None) => Some(Ticket {
             path: path.into(),
+            file: false,
             item,
         }),
         _ => None,
@@ -146,19 +158,16 @@ fn send(path: &Path) -> Outcome {
 }
 #[cfg(target_os = "macos")]
 fn send(path: &Path) -> Outcome {
-    let output=std::process::Command::new("/usr/bin/osascript").args(["-l","JavaScript","-e",r#"function run(args){
- ObjC.import('Foundation');
- const dest=Ref();
- if(!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(args[0]),dest,null))throw Error("trash");
- return ObjC.unwrap(dest[0].path);
- }"#,"--"]).arg(path).output()?;
-    if !output.status.success() {
-        return Err(MoveIssue::Other(io::Error::other(output.status)));
-    }
-    let value = String::from_utf8(output.stdout).map_err(io::Error::other)?;
-    let item = PathBuf::from(value.strip_suffix('\n').unwrap_or(&value));
-    Ok(item.is_absolute().then(|| Ticket {
+    use objc2_foundation::{NSFileManager, NSURL};
+    let url = NSURL::from_file_path(path)
+        .ok_or_else(|| MoveIssue::Other(io::Error::other("URLにできない場所")))?;
+    let mut moved = None;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut moved))
+        .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+    Ok(moved.and_then(|u| u.to_file_path()).map(|item| Ticket {
         path: path.into(),
+        file: false,
         item,
     }))
 }

@@ -28,7 +28,8 @@ const NoteTools = (() => {
       const t=targets.get(i), n=notes[i];
       const base=(FeelModel.intervals.get(sound)??sound).start;
       const seconds=base<0 ? base*tm.seconds(1) : tm.seconds(base);
-      const ms=Math.round((tm.seconds(q.start+t*q.factor)-seconds)*1000)-(sound.offsetMs-1000);
+      // Subtracting absolute times can put equal half-ms moves on opposite sides of a tie.
+      const ms=Math.round((tm.seconds(q.start+t*q.factor)-seconds)*1000+(targets.size>1?1e-7:0))-(sound.offsetMs-1000);
       result.set(i,{...n,offsetMs:Math.abs(ms)>2000 ? 0 : ms});
     });
     while (!pass.next().done && result.size<targets.size) { /* first pass only */ }
@@ -176,7 +177,7 @@ const NoteTools = (() => {
     });
   }
 
-  function drag(e,el,n,unit,size,max) {
+  function drag(e,el,n,unit,size,max,drums=false) {
     const items=selectedNotes(), resize=e.target===el.querySelector("i"), free=e.altKey && !resize;
     const layer=$("noteLayer"), before=src, tm=free && timeline(model.plan);
     const index=new Map(gridNotes.map((n,i)=>[n,i]));
@@ -184,14 +185,17 @@ const NoteTools = (() => {
       const element=layer.children[index.get(note)];
       return {element,style:element.style.cssText,start:(parseFloat(element.style.left)-54+(parseFloat(element.style.translate)||0))/unit};
     });
-    const span=c.span??max;
+    const clip=drums?gridClip:c, span=clip.span??max;
+    const lower=drums ? -Math.min(...visuals.map(v=>v.start)) : 0;
+    const upper=drums ? span-1-Math.max(...visuals.map(v=>v.start)) : 0;
     let next, targets;
     capture(e,el,ev=>{
       const dx=(ev.clientX-e.clientX)/unit, delta=Math.round(dx/size)*size;
-      const pitch=resize?0:limit(-Math.round((ev.clientY-e.clientY)/rowHeight),-n.pitch,127-n.pitch);
+      const pitch=resize||drums?0:limit(-Math.round((ev.clientY-e.clientY)/rowHeight),-n.pitch,127-n.pitch);
       const shift=limit(delta,-n.start,Math.max(0,max-size-n.start));
       targets=new Map();
-      if (free) items.forEach((x,i)=>targets.set(index.get(x),limit(visuals[i].start+dx,0,span-1)));
+      if (free) items.forEach((x,i)=>targets.set(index.get(x),drums ?
+        visuals[i].start+limit(dx,lower,upper) : limit(visuals[i].start+dx,0,span-1)));
       next=items.map((x,i)=>{
         const id=index.get(x), v=visuals[i], style=v.element.style;
         const result=resize ? {...x,len:x.len+Math.max(size-n.len,delta)} :
@@ -199,14 +203,14 @@ const NoteTools = (() => {
         if (free) style.translate="none";
         style.left=54+(free?targets.get(id):result.start)*unit+"px";
         if (resize) style.width=Math.max(4,result.len*unit)+"px";
-        style.top=25+(127-result.pitch)*rowHeight+"px";
+        if (!drums) style.top=25+(127-result.pitch)*rowHeight+"px";
         return result;
       });
     },ok=>{
       for (const v of visuals) v.element.style.cssText=v.style;
       if (!ok) return;
       if (next && free) {
-        const moved=freeMove({...p,clip:c},model.bar,tm,targets,size);
+        const moved=freeMove({...p,clip},model.bar,tm,targets,size);
         if (moved.size!==items.length) return msg("鳴る範囲の中へ移動してください");
         next=items.map((x,i)=>({...moved.get(index.get(x)),pitch:next[i].pitch}));
       }
@@ -229,6 +233,21 @@ const NoteTools = (() => {
       '<button id="hearRamp">変更案を聴く</button><button id="applyRamp">適用</button></details>' : "");
     field.closest(".noteEditor").append(panel);
     const hear=$("hearNotes");
+    if (tr.vst && tr.vst.freeze!=="-") {
+      hear.disabled=true;
+      hear.title="フリーズ中はパート全体が音声になっているため、選んだ音だけを聴けません。";
+      const why=field.ownerDocument.createElement("small");
+      why.textContent=hear.title;
+      const open=field.ownerDocument.createElement("button");
+      open.textContent="フリーズの解除へ";
+      open.onclick=()=>{
+        soundPage="0";
+        soundPanel();
+        if ($("studio").classList.contains("board")) revealTile("音源・素材");
+        focusControl("resumeInstrument");
+      };
+      hear.after(why,open);
+    }
     hear.onclick=()=>sample?.button===hear?silence():listen(items,items,hear);
     const locked=showA;
     for (const id of ["vel","noteOffset","noteCents","del"]) $(id).disabled=locked;
