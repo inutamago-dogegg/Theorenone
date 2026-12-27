@@ -5,6 +5,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::PathBuf,
     process::{Child, Command, Stdio},
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use theocore::bridge::Owner;
@@ -26,9 +27,12 @@ impl Drop for Server {
 }
 impl Work {
     fn new(grid: bool) -> Self {
+        // Macの時計は刻みが粗く、並んで始まる試験が同じ時刻になる。
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
-            "窓口 試験 {} {}",
+            "窓口 試験 {} {} {}",
             std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()

@@ -5,9 +5,12 @@ pub mod assist;
 pub mod bridge;
 #[cfg(feature = "history")]
 pub mod history;
+#[cfg(feature = "keys")]
+pub mod keys;
 #[cfg(any(feature = "store", feature = "works"))]
 mod name;
 #[cfg(any(
+    feature = "keys",
     feature = "shelf",
     feature = "bridge",
     feature = "history",
@@ -16,7 +19,12 @@ mod name;
 ))]
 #[cfg_attr(not(any(feature = "store", feature = "history")), allow(dead_code))]
 mod patient;
-#[cfg(any(feature = "store", feature = "history", feature = "bridge"))]
+#[cfg(any(
+    feature = "store",
+    feature = "history",
+    feature = "bridge",
+    feature = "keys"
+))]
 #[cfg_attr(not(any(feature = "store", feature = "history")), allow(dead_code))]
 mod shared;
 #[cfg(feature = "shelf")]
@@ -28,6 +36,7 @@ pub mod store;
 #[cfg(all(
     unix,
     any(
+        feature = "keys",
         feature = "shelf",
         feature = "assist",
         feature = "history",

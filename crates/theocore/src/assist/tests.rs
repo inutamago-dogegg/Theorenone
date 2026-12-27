@@ -538,3 +538,45 @@ fn wording() {
         }
     }
 }
+
+#[test]
+fn forget_one() {
+    let root = Dir::new();
+    let dir = root.0.join("replies");
+    fs::create_dir(&dir).unwrap();
+    let line = "{\"theo-reply\":1}\n";
+    for (name, body) in [("a", line), ("b", line), ("cut", "{\"theo"), ("empty", "")] {
+        fs::write(dir.join(name), body).unwrap();
+    }
+    for name in ["a", "cut", "empty", "a", "missing"] {
+        assert_eq!(forget(&dir, name), Ok(()), "{name}");
+        assert!(!dir.join(name).exists());
+    }
+    assert_eq!(forget(&root.0.join("none"), "a"), Ok(()));
+
+    fs::write(root.0.join("outside"), line).unwrap();
+    fs::write(dir.join("other"), "{\"title\":1}\n").unwrap();
+    fs::create_dir(dir.join("folder")).unwrap();
+    let full = root.0.join("outside");
+    for name in [
+        "",
+        ".",
+        "..",
+        "../outside",
+        "./b",
+        "b/",
+        "b:x",
+        "other",
+        "folder",
+        full.to_str().unwrap(),
+    ] {
+        assert_eq!(forget(&dir, name), Err(KeptError::Corrupt), "{name}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&full, dir.join("link")).unwrap();
+        assert_eq!(forget(&dir, "link"), Err(KeptError::Corrupt));
+        assert!(dir.join("link").is_symlink());
+    }
+    assert!(full.exists() && dir.join("b").exists() && dir.join("other").exists());
+}
