@@ -111,7 +111,7 @@ const {chromium} = require("playwright");
       assert(await visible());
       await page.evaluate(()=>zoomRows(-1));
       await clips.nth(3).click();
-      assert(await page.evaluate(()=>$("otherNotes").childElementCount>0));
+      await page.waitForFunction(()=>$("otherNotes").childElementCount>0,null,{timeout:5000});
     }
     // An empty drum clip must show its rows, also right after the voice changes.
     const rowsVisible=()=>page.evaluate(()=>{

@@ -13,7 +13,7 @@ function rhythm(page) {
       });
       await page.locator("#grid").click({position:{x,y}});
     },
-    spread:()=>page.getByRole("button",{name:/最後まで|刻みを広げる/}).click(),
+    spread:()=>page.getByRole("button",{name:/全部の小節へ/}).click(),
     async repeat() {
       await page.click("#repeatBars");
       await page.locator(".lane").nth(2).locator(".clip").last().click();

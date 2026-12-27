@@ -45,6 +45,38 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.evaluate(()=>$("roll").scrollLeft=850);
     await tap(36,48);
     assert.deepEqual((await notes()).filter(n=>n[1]===36).map(n=>n[0]),[3840,0,7680]);
+    // 二小節目から叩いた刻みは、その小節を元にして前の小節へも入る。
+    await p.evaluate(()=>{
+      update(blank.replace("Keys","Drums"));
+      select(0,0);
+      const hit=(pitch,start)=>({pitch,start,len:240,vel:88});
+      drumEdit([],[hit(36,1920),hit(38,3840),hit(42,5760)]);
+      clearNoteSelection();
+      draw();
+    });
+    assert.match(await p.innerText("#extendDrums"),/^1小節目の/);
+    await p.evaluate(()=>{ selected=noteKey(gridNotes.find(n=>n.start===3840)); draw(); });
+    assert.match(await p.innerText("#extendDrums"),/^2小節目の/);
+    await p.click("#extendDrums");
+    assert.deepEqual((await notes()).map(n=>n[0]+"/"+n[1]).sort(),
+      ["0/38","11520/38","13440/42","1920/36","1920/42","3840/38","5760/42","7680/38","9600/42"].sort());
+    assert.match(await p.innerText("#extendDrums"),/^2小節目の/);
+    // 行の名前をShiftで押すと、その行を全部選べる。強さを続けて変えても選んだまま。
+    await p.locator(".pitch .key").filter({hasText:/^スネア$/}).click({modifiers:["Shift"]});
+    assert.deepEqual(await p.evaluate(()=>selectedNotes().map(n=>n.pitch)),[38,38,38,38]);
+    const kick=p.locator(".pitch .key").filter({hasText:/^キック$/});
+    await kick.click({modifiers:["Shift"]});
+    assert.equal(await p.evaluate(()=>selectedNotes().length),5);
+    await kick.click({modifiers:["Shift"]});
+    assert.deepEqual(await p.evaluate(()=>selectedNotes().map(n=>n.pitch)),[38,38,38,38]);
+    await p.click('[data-vel="50"]');
+    await p.click('[data-vel="116"]');
+    assert.deepEqual((await notes()).filter(n=>n[1]===38).map(n=>n[3]),[116,116,116,116]);
+    assert.equal((await notes()).filter(n=>n[3]===88).length,(await notes()).length-4);
+    await p.keyboard.press("Delete");
+    assert.equal((await notes()).filter(n=>n[1]===38).length,0);
+    for(let i=0;i<4;i++) await p.keyboard.press("Control+z");
+    assert.equal((await notes()).length,3);
     await p.evaluate(()=>{
       update(blank.replace("Keys","Drums").replace("bars 4","bars 1"));
       select(0,0);
@@ -77,6 +109,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await p.evaluate(()=>tr.places[1].clip.notes.length),12);
     await p.click("#rowMinus");
     await p.click("#minus");
+    // The faint notes are painted with the next screen frame.
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     assert(await p.evaluate(()=>{
       const note=$("noteLayer").firstChild;
       return note.offsetWidth===step()*zoom/960 && note.offsetTop===25+pitchRow(36)*rowHeight &&
