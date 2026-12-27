@@ -46,8 +46,8 @@ assert.deepEqual(notes(check(split.source,2,3,-1).source),notes(score));
 const implicit = score.replace("  at bar 1 use part1\n","");
 assert.equal(check(check(implicit,1,5,1).source,1,5,-1).source,implicit);
 const other = score.slice(score.indexOf("track ")).replace("Track_01","Low");
-for (const voice of ["Drums","Taiko"]) {
-  const kit = other.replace("Keys",voice);
+for (const voice of ["Drums","Drum Kit","Brush Kit","Taiko"]) {
+  const kit = other.replace("Piano",voice);
   assert(shiftBars(score+"\n"+kit,2,3,1).source.endsWith(kit));
   assert.throws(()=>shiftBars("tempo 120\nmeter 4/4\n"+kit,2,3,1),/打楽器/);
 }

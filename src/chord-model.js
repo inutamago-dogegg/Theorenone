@@ -90,7 +90,7 @@ const ChordModel = (() => {
     let total=0;
     for (const n of song.plan.notes) {
       parts[n.track].push(n);
-      if (!drums[n.track] && n.voice!==12) durations[mod(n.pitch)]+=n.len;
+      if (!drums[n.track] && !drumVoice(n.voice)) durations[mod(n.pitch)]+=n.len;
     }
     for (const part of parts) {
       offsets.push(total);
@@ -154,7 +154,7 @@ const ChordModel = (() => {
     const beats=[...grid.beatsBetween(grid.at(first),b),[b,false]];
     for (let i=0;i<parts.length;i++) if (i!==ti && !drumPart(song,song.tracks[i])) {
       for (const n of parts[i](a,b)) {
-        if (n.voice===12) continue;
+        if (drumVoice(n.voice)) continue;
         const left=Math.max(a,n.start), right=Math.min(b,n.start+n.len);
         let ticks=right-left;
         for (let j=0;j<beats.length-1 && beats[j][0]<right;j++)

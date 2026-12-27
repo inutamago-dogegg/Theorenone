@@ -1,6 +1,6 @@
 # 新しいWindowsで曲を開く
 
-配布ZIPを展開して `theorenone.exe` を開きます。まず内蔵音源で曲を作り、WAVかMIDIで保存できます。Python、FFmpeg、Codex、Node.js、インターネット接続はこの操作には不要です。外部音源や追加の処理を使う曲は別です。
+配布ZIPを展開して `theorenone.exe` を開きます。`sounds` フォルダには録音した楽器の音が入っているので、exeと同じ場所に置いたまま使います。まず内蔵の音で曲を作り、WAVかMIDIで保存できます。Python、FFmpeg、Codex、Node.js、インターネット接続はこの操作には不要です。外部音源や追加の処理を使う曲は別です。
 
 - **画面が開かない**　[MicrosoftのWebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) と、ユーザー用フォルダーに書き込めるかを確認します。Windowsが起動前にVC++の部品不足を知らせた場合は [Microsoftの再頒布可能パッケージ](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) のx64を確認します。
 - **音が出ない**　スピーカーかヘッドホンをつなぎ、Windowsの設定で「システム」→「サウンド」→「出力」を選びます。まず通常の再生を試します。素材が読めなければ、元のアプリで16ビットPCMのWAVにして読み直します。
@@ -10,7 +10,7 @@
 
 ## exeだけを移した場合
 
-画面、音声処理のコード、Pythonに渡す処理の文はexeに組み込まれます。ZIPにはさらに説明書、許諾文、版の記録、Install.ps1、Setup-VST.ps1、requirements.txt、外部操作用のツールと資料が入ります。実行環境、FFmpeg、VST3、SoundFont、モデル、以前のPCの素材は入りません。exeだけなら[配布元](https://github.com/inutamago-dogegg/Theorenone/releases)で同じ版のZIPを入手して展開します。Install.ps1 は任意のコピーとショートカット作成です。作成済みの .venv はコピーしないため、インストール先でセットアップします。曲の素材は元のPCで .theopack にまとめます。
+画面、音声処理のコード、Pythonに渡す処理の文はexeに組み込まれます。ZIPにはさらに説明書、許諾文、版の記録、Install.ps1、Setup-VST.ps1、requirements.txt、外部操作用のツールと資料、録音した楽器の音(`sounds`、約148 MB)が入ります。実行環境、FFmpeg、VST3、ほかのSoundFont、モデル、以前のPCの素材は入りません。exeだけを移すと、録音した楽器の音は近い合成音で鳴ります。曲の指定は変わらないので、`sounds` を横に置いて開き直せば戻ります。exeだけなら[配布元](https://github.com/inutamago-dogegg/Theorenone/releases)で同じ版のZIPを入手して展開します。Install.ps1 は任意のコピーとショートカット作成で、`sounds` も写します。作成済みの .venv はコピーしないため、インストール先でセットアップします。曲の素材は元のPCで .theopack にまとめます。
 
 根拠は tools/package.ps1:16–39、tools/Install.ps1:1–14、tools/Setup-VST.ps1:4–8、requirements.txt:1–8、.github/workflows/release.yml:78–94。配布処理の確認であり、配布済みファイルの実測ではありません。
 

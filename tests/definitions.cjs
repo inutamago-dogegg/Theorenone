@@ -33,7 +33,7 @@ const { chromium } = require("playwright"),
         const song = parse(
           def +
             (blank + "\n" + trackText("Second")).replaceAll(
-              'instrument "Keys"',
+              'instrument "Piano"',
               "instrument pad",
             ),
         );
@@ -50,7 +50,7 @@ const { chromium } = require("playwright"),
     await p.evaluate(() =>
       update(
         blank.replace(
-          'instrument "Keys"',
+          'instrument "Piano"',
           'instrument "Keys"\n  vst example.vst3 ' + "1".repeat(32) + " -",
         ),
       ),

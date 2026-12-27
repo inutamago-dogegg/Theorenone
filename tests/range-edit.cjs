@@ -15,8 +15,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const base=await page.evaluate(()=>{
       const track=name=>trackText(name).replace("bars 4","bars 8\n"+
         Array.from({length:8},(_,i)=>"    at "+i+"/1 C4:1/4(vel="+(60+i)+")").join("\n"));
-      update(["tempo 120","meter 4/4",track("Lead"),track("Bass").replace("Keys","Bass"),
-        track("Kit").replace("Keys","Drums")].join("\n"));
+      update(["tempo 120","meter 4/4",track("Lead"),track("Bass").replace("Piano","Bass"),
+        track("Kit").replace("Piano","Drums")].join("\n"));
       select(0,0);
       return src;
     });

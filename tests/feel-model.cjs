@@ -12,7 +12,7 @@ const {parse,blank,noteText,FeelModel:F,clipProposal,rangeEditor,repeatBars,rest
   songChanges,checkTrack,compileChanges,overrideText,placedNotes,timeline} =
   Function("count","parsed",code+"\nlet model; return {parse,blank,noteText,FeelModel,clipProposal,rangeEditor,repeatBars,restoreBars,songChanges,checkTrack,compileChanges,overrideText,placedNotes,timeline}")(
     ()=>expanded++,()=>parses++);
-const old = "tempo_at 3840 1000000\n"+blank.replace("bars 4","bars 2\n    at 0/1 C4:1/4\n    at 7/8 D4:1/4(vel=90,offset=280ms)")
+const old = "tempo_at 3840 1000000\n"+blank.replace("Piano","Keys").replace("bars 4","bars 2\n    at 0/1 C4:1/4\n    at 7/8 D4:1/4(vel=90,offset=280ms)")
   .replace("use part1","use part1\n  at bar 3 use part1 transpose=1 reverse=1 invert=60 scale=80 velocity=110 quantize=240 groove=0,20 blend=60 swing=61 timing=4 strength=3 duration=5 seed=8\n  at tail use part1 fill=trim")+
   "\narrangement {\n section intro 4bars\n section tail 1bars\n}";
 const baseline = parse(old);

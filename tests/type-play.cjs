@@ -101,7 +101,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal((await notes()).at(-1)[1],48);
     assert(await page.evaluate(()=>!liveKeys.size));
     await key.press("x");
-    await page.evaluate(()=>{update(src+"\n"+trackText("Low").replace("Keys","Bass"));select(1,0);});
+    await page.evaluate(()=>{update(src+"\n"+trackText("Low").replace("Piano","Bass"));select(1,0);});
     assert.equal(await page.getAttribute("#soundPads button","data-pitch"),"36");
     await page.evaluate(()=>select(0,0));
     assert.equal(await page.getAttribute("#soundPads button","data-pitch"),"72");

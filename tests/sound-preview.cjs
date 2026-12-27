@@ -39,7 +39,7 @@ async function calculations() {
     c.src=c.draft=text;
     run("this.model=parse(src);this.tr=model.tracks[0];this.p=tr.places[0]");
   }
-  const source=run('blank.replace("bars 4","bars 12\\n    at 0/1 C4:1/4\\n    at 9/1 D4:1/4")+"\\n"+trackText("Other").replace("bars 4","bars 4\\n    at 0/1 E4:1/4")');
+  const source=run('oldBlank.replace("bars 4","bars 12\\n    at 0/1 C4:1/4\\n    at 9/1 D4:1/4")+"\\n"+trackText("Other","Keys").replace("bars 4","bars 4\\n    at 0/1 E4:1/4")');
   const begin=()=>c.preview.begin({track:c.tr,clip:c.p,onStatus:(...e)=>events.push(e)});
   const flush=()=>{for(const fn of [...timers.keys()]){timers.delete(fn);fn()}};
   async function repaint(){
@@ -177,7 +177,7 @@ async function screen(){
       } finally {soundCatalog.prepare=prepare}
     });
     await page.keyboard.press("ControlOrMeta+z");
-    assert.equal(await page.evaluate(()=>tr.voice),0);
+    assert.equal(await page.evaluate(()=>tr.voice),13);
   } finally {await browser.close()}
 }
 const timeout=setTimeout(()=>{throw Error("preview did not settle")},5000);

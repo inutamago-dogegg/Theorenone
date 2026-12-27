@@ -2,7 +2,7 @@ if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const bar = 3840, voices = ["Keys", "Bass", "Drums"];
+const bar = 3840, voices = ["Piano", "Bass", "Drums"];
 
 // 白紙の120 BPM、4/4。裏拍のスネアは直前との差分の大きさで探す。
 async function wav(page, bars) {
@@ -17,7 +17,9 @@ async function wav(page, bars) {
   const rate = bytes.readUInt32LE(24);
   assert(rate > 0);
   assert.equal(bytes.readUInt32LE(40), bytes.length - 44);
-  assert.equal(bytes.length - 44, bars * 2 * rate * 4);
+  // 録音した楽器は、曲の終わりの後に余韻が続く。
+  const extra = bytes.length - 44 - bars * 2 * rate * 4;
+  assert(extra >= 0 && extra <= 10 * rate * 4);
   let peak = 0;
   for (let i = 44; i < 44 + .03 * rate * 4; i += 2)
     peak = Math.max(peak, Math.abs(bytes.readInt16LE(i)));
@@ -81,7 +83,7 @@ async function wav(page, bars) {
           measure(initial[voice], i).map(([t,...note]) => [j*bar+t,...note])), voice);
     }
     const lane = voice => page.locator("#arr .lane").filter({
-      has:page.locator(".voiceTag").filter({hasText:new RegExp("^" + voice + "$")})
+      has:page.locator(".voiceTag").filter({hasText:new RegExp("^" + (voice === "Piano" ? "ピアノ" : voice) + "$")})
     });
     function clip(parts, voice, start) {
       const q = parts[voice].clips.find(c => c.start === start * bar);
@@ -120,7 +122,7 @@ async function wav(page, bars) {
         await page.screenshot({path:"docs/images/arrange-song/" + view + "-" + width + ".png"});
     }
     async function eight(voice) {
-      if (voice !== "Keys") {
+      if (voice !== "Piano") {
         await edit("追加 " + voice, () => page.click("#newtrack"));
         await edit(voice, () => require("./sound-steps.cjs").choose(page,voice));
       }
@@ -134,7 +136,7 @@ async function wav(page, bars) {
       await lane(voice).locator(".clip").click();
     }
     const play = k => edit(k, () => page.locator("#rest").press(k));
-    await eight("Keys");
+    await eight("Piano");
     for (const k of "adgfsdhgafdgshgaghfddsaahgdsfgsa") await play(k);
     await eight("Bass");
     for (const k of "aaaassssddddffffgggghhhhaassddff") await play(k);
@@ -185,15 +187,15 @@ async function wav(page, bars) {
     await edit("末尾をもう一回", () => button("この2小節をもう一回").click());
     const repeated = await song(8);
     checkOrder(repeated, [4,5,6,7,2,3,2,3]);
-    await clip(repeated,"Keys",6).scrollIntoViewIfNeeded();
-    const box = await clip(repeated,"Keys",6).boundingBox();
+    await clip(repeated,"Piano",6).scrollIntoViewIfNeeded();
+    const box = await clip(repeated,"Piano",6).boundingBox();
     const w = await page.evaluate(() => barWidth);
     await edit("旋律だけ右へ", () => drag(box.x+w/2,box.y+box.height/2,box.x+1.5*w));
     const moved = await song(9);
     assert.deepEqual(moved.Bass,repeated.Bass);
     assert.deepEqual(moved.Drums,repeated.Drums);
-    assert.deepEqual(moved.Keys.notes,repeated.Keys.notes.map(([t,...n]) => [t >= 6*bar ? t+bar : t,...n]));
-    assert.deepEqual(moved.Keys.clips,repeated.Keys.clips.map(q =>
+    assert.deepEqual(moved.Piano.notes,repeated.Piano.notes.map(([t,...n]) => [t >= 6*bar ? t+bar : t,...n]));
+    assert.deepEqual(moved.Piano.clips,repeated.Piano.clips.map(q =>
       q.start === 6*bar ? {...q,start:q.start+bar,stop:q.stop+bar} : q));
     await undo();
     await undo();
@@ -201,10 +203,10 @@ async function wav(page, bars) {
 
     const menu = page.getByRole("menu", {name:"クリップ"});
     const item = name => menu.getByRole("menuitem", {name:new RegExp("^"+name)});
-    const tail = six.Keys.clips.find(q => q.stop === 6*bar);
+    const tail = six.Piano.clips.find(q => q.stop === 6*bar);
     for (const width of [980,1366]) {
       await page.setViewportSize({width,height:800});
-      await clip(six,"Keys",tail.start/bar).click({button:"right",position:{x:(5-tail.start/bar)*w,y:10}});
+      await clip(six,"Piano",tail.start/bar).click({button:"right",position:{x:(5-tail.start/bar)*w,y:10}});
       await fits(menu);
       for (const name of ["コピー","切り取り","貼り付け","複製","ここで切る","名前を変える","クリップを削除"])
         await accessible(item(name));
@@ -214,25 +216,25 @@ async function wav(page, bars) {
     await edit("ここで切る", () => item("ここで切る").click());
     const split = await song(6);
     checkOrder(split,[4,5,6,7,2,3]);
-    assert.equal(split.Keys.clips.length,six.Keys.clips.length+1);
-    assert(split.Keys.clips.some(q => q.stop === 5*bar));
-    const back = clip(split,"Keys",5);
+    assert.equal(split.Piano.clips.length,six.Piano.clips.length+1);
+    assert(split.Piano.clips.some(q => q.stop === 5*bar));
+    const back = clip(split,"Piano",5);
     await back.click();
     await play("j");
     const changed = await song(6);
     assert.deepEqual(changed.Bass,six.Bass);
     assert.deepEqual(changed.Drums,six.Drums);
     const front = part => part.notes.filter(([t]) => t < 5*bar);
-    assert.deepEqual(front(changed.Keys),front(six.Keys));
-    assert.notDeepEqual(measure(changed.Keys,5),measure(six.Keys,5));
+    assert.deepEqual(front(changed.Piano),front(six.Piano));
+    assert.notDeepEqual(measure(changed.Piano,5),measure(six.Piano,5));
     await back.click();
     await key("ControlOrMeta+c");
     await edit("すぐ後ろに貼る", () => key("ControlOrMeta+v"));
     const pasted = await song(7);
-    assert.deepEqual(pasted.Keys.clips.map(q => [q.start,q.stop]),
-      [...changed.Keys.clips.map(q => [q.start,q.stop]),[6*bar,7*bar]]);
-    assert.deepEqual(pasted.Keys.notes,[...changed.Keys.notes,
-      ...measure(changed.Keys,5).map(([t,...n]) => [6*bar+t,...n])]);
+    assert.deepEqual(pasted.Piano.clips.map(q => [q.start,q.stop]),
+      [...changed.Piano.clips.map(q => [q.start,q.stop]),[6*bar,7*bar]]);
+    assert.deepEqual(pasted.Piano.notes,[...changed.Piano.notes,
+      ...measure(changed.Piano,5).map(([t,...n]) => [6*bar+t,...n])]);
     await edit("貼ったクリップを消す", () => key("Delete"));
     const final = await song(6);
     for (const voice of voices) assert.deepEqual(final[voice].notes,changed[voice].notes);

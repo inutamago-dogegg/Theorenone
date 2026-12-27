@@ -11,6 +11,7 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "tools/package.*"
+      - "tools/fetch-sounds.mjs"
       - "tools/mac-window.swift"
       - "src/desktop_unix.rs"
   workflow_dispatch:
@@ -76,6 +77,14 @@ jobs:
         run: cargo build --release --locked
       - name: 曲データの試験
         run: node tests/model.cjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/cache@v5
+        with:
+          path: target/sounds
+          key: fluidr3-${{ runner.os }}-${{ hashFiles('tools/fetch-sounds.mjs') }}
+      - run: node tools/fetch-sounds.mjs
       - name: 配布版を作る(Windows)
         if: runner.os == 'Windows'
         run: |
@@ -105,6 +114,7 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           curl -sS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:17946/health | grep Theorenone
+          curl -fsS -X POST http://127.0.0.1:17946/sounds | grep -F '"recorded":true'
           kill "$pid"
           trap - EXIT
           wait "$pid" || true

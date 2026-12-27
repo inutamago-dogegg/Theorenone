@@ -42,7 +42,7 @@ function check(source, first, last) {
 const melody = blank.replace("bars 4", "bars 4\n" + [0,1,2,3].map((i) =>
   "    at " + i + "/1 C4:1/4(vel=" + (70+i) + ")").join("\n"));
 const band = melody + "\n" + trackText("Bass").replace("bars 4","bars 1\n    A2")
-  .replace("bar 1","bar 2") + "\n" + trackText("Kit").replace("Keys","Drums").replace("bars 4","bars 4\n    C2");
+  .replace("bar 1","bar 2") + "\n" + trackText("Kit").replace("Piano","Drums").replace("bars 4","bars 4\n    C2");
 const twice = check(band,1,5);
 check(twice,5,9);
 check(band,2,4);

@@ -5,7 +5,7 @@ function createSongLanes() {
     const {bar,plan} = model;
     const drums = drumTrack(t), open = visibleVolumes.has(t.name);
     const key = JSON.stringify([t.name,trackLabel(t),t.meta,t.mute,t.solo,
-      t.vst?.plugin ?? voices[t.voice],open,trackWidth,barWidth,bar,
+      t.vst?.plugin ?? voiceLabel(t.voice),open,trackWidth,barWidth,bar,
       open && [t.combined ?? t.automation,t.clipPoints,t.macroPoints],
       t.regions,t.regions?.map(r=>AudioLanes.name(r)),(open || t.regions?.length) && [plan.bpm,plan.tempos]]);
     const clips = t.places.map((q,j) => {
@@ -73,7 +73,7 @@ function createSongLanes() {
       );
     const tag = document.createElement("span");
     tag.className = "voiceTag";
-    tag.textContent = t.vst?.plugin ?? voices[t.voice];
+    tag.textContent = t.vst?.plugin ?? voiceLabel(t.voice);
     tag.title = tag.textContent;
     el.querySelector(".spacer").after(tag);
     volumeLine(el,t,i);

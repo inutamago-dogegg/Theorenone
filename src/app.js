@@ -1,6 +1,16 @@
 const $ = (id) => document.getElementById(id) ?? detachedElement(id),
   click = (id, fn) => ($(id).onclick = fn);
 const msg = logStatus;
+let checkedRecordedSounds = false;
+async function checkRecordedSounds(tracks) {
+  if (checkedRecordedSounds || !tracks.some(t => t.voice >= 13 && !t.vst && !t.zones?.length)) return;
+  checkedRecordedSounds = true;
+  try {
+    const response = await fetch("/sounds", {method:"POST"});
+    if ((await response.json()).recorded === false)
+      msg("録音した楽器の音が見つかりません。近い音で鳴らしています。sounds フォルダが必要です。配布のフォルダをまるごと使ってください。");
+  } catch { /* A connection failure does not establish that sounds are missing. */ }
+}
 let onlyHere = false;
 let src = restoreScore(),
   model = parse(src),
@@ -1212,6 +1222,7 @@ function compareNotes(unit,otherPlace) {
 }
 
 function draw(selectionOnly = false, geometryOnly = false) {
+  if (!checkedRecordedSounds) checkRecordedSounds(model.tracks);
   if (document.body.classList.contains("mixView")) mixView();
   if (selected === -1 && !noteGroup.size && /^\d+ 音を選択$/.test($("status").textContent))
     $("status").textContent = "";
@@ -1231,7 +1242,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   liveEffects.follow();
   $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
-    tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
+    tr.vst?.plugin ?? voiceLabel(tr.voice), original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
   if ($("aiContent").dataset.target !== controlTarget()) controlPanel(selectionOnly);
   $("tempo").value = model.displayBpm;
   $("beatUnit").value = model.beatUnit;
@@ -1288,7 +1299,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
 function trackLabel(t, numbered = true) {
   if (t.meta?.display_name) return t.meta.display_name;
   if (!/^Track_\d+$/.test(t.name)) return t.name;
-  const instrument = t.vst?.plugin ?? voices[t.voice];
+  const instrument = t.vst?.plugin ?? voiceLabel(t.voice);
   return numbered ? instrument + " " + Number(t.name.slice(6)) : instrument;
 }
 function midiPlan(song) {

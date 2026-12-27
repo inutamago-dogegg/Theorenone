@@ -4,7 +4,7 @@ const ctx = vm.createContext({assert,crypto});
 for (const name of ["language","pattern","functions","model","volume-move","volume-line"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+function check(){
-  const song = blank.replace("bars 4","bars 1\n    C4:1/1").replace("Keys","Sine");
+  const song = blank.replace("bars 4","bars 1\n    C4:1/1").replace("Piano","Sine");
   const place = {start:3840,stop:7680};
   const at = (list,tick) => {
     const a = list.findLast(p=>p.tick<=tick), b = list.find(p=>p.tick>tick);
@@ -188,7 +188,7 @@ const {chromium}=require("playwright");
     page.on("pageerror",e=>errors.push(e.message));
     await page.goto(require("./app.cjs").url);
     const original=await page.evaluate(()=>{
-      if (!update(blank.replace("bars 4","bars 1\n    C4:1/1").replace("Keys","Sine")+"\n"+trackText("Other").replace("bars 4","bars 1"))) throw Error("song");
+      if (!update(blank.replace("bars 4","bars 1\n    C4:1/1").replace("Piano","Sine")+"\n"+trackText("Other").replace("bars 4","bars 1"))) throw Error("song");
       return src;
     });
     const lane=page.locator("#arr .lane").first();

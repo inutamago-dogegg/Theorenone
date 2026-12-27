@@ -18,7 +18,7 @@ const data = {
 const {source,message} = midiImport.build(data);
 const song = parse(source);
 assert.deepEqual(song.tracks.map(t => t.name),["弦_一_ch1","弦_一_ch10","弦_一","弦_一_2"]);
-assert.deepEqual(song.tracks.map(t => voices[t.voice]),["Strings","Drums","Shakuhachi","Koto"]);
+assert.deepEqual(song.tracks.map(t => voices[t.voice]),["Violin","Drum Kit","Solo Shakuhachi","Solo Koto"]);
 assert.equal(song.tracks[0].gain,50);
 assert.equal(song.tracks[0].pan,100);
 assert.equal(song.plan.midi_mix,true);
@@ -31,7 +31,7 @@ data.end = 6720;
 data.names = [[],[0x81],Buffer.from("長".repeat(90)),Buffer.from("長".repeat(90))];
 const again = parse(midiImport.build(data).source);
 assert.equal(again.plan.end,6720);
-assert.equal(again.tracks[0].name,"Strings_ch1");
+assert.equal(again.tracks[0].name,"Violin_ch1");
 assert.equal(again.tracks[3].name.length,64);
 assert.match(again.tracks[3].name,/_2$/);
 console.log("midi import OK");
@@ -45,10 +45,10 @@ const api = Function("fflate",code+"\n"+helpers+"\n"+readSource("exchange")+"\n"
 });
 const expanded = parse(source+"\n"+api.trackText("Track_05").replace("bars 4","bars 1\n    C4:1/4"));
 const exported = api.midiPlan(expanded);
-assert.equal(exported.track_names[4],"Keys 5");
+assert.equal(exported.track_names[4],"ピアノ 5");
 const restored = parse(midiImport.build({...data,tracks:[data.tracks[0]],names:[Buffer.from(exported.track_names[4])],
   split:[false],channels:[4],firstPrograms:[0]}).source);
-assert.equal(api.trackLabel(restored.tracks[0]),"Keys 5");
+assert.equal(api.trackLabel(restored.tracks[0]),"ピアノ 5");
 expanded.tracks[4].meta = {display_name:'弦 & "声" <左>'};
 assert.equal(api.midiPlan(expanded).track_names[4],'弦 & "声" <左>');
 const escaped = '弦 &amp; &quot;声&quot; &lt;左&gt;';
@@ -78,7 +78,7 @@ assert.deepEqual(edit.track_name_bytes,[sjis,null]);
 assert.deepEqual(output(["打楽器 A","ピアノ"],pair).track_name_bytes,[null,sjis]);
 const reopened = parse(midiImport.build({...pair,names:[sjis,Buffer.from(edit.track_names[1])]}).source);
 assert.deepEqual(reopened.tracks.map(t=>api.trackLabel(t)),edit.track_names);
-assert.deepEqual(output(["ピアノ","Drums"],pair).track_names,[]);
+assert.deepEqual(output(["ピアノ","ドラムキット"],pair).track_names,[]);
 const send = Function("fetch",code+"\n"+helpers+"\n"+app.match(/async function request\([\s\S]*?\n}/)[0]+
   "\nreturn request")(async (path,{body})=>{
     if (path === "/import") {

@@ -27,7 +27,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await pad(2);
     await page.evaluate(()=>{
       if(!update(src.replace("bars 4","bars 1")+"\n"+trackText("Bass").replace("bars 4","bars 1")
-        .replace("Keys","Bass")+"\n"+trackText("Later").replace("bar 1","bar 5"))) throw Error("score");
+        .replace("Piano","Bass")+"\n"+trackText("Later").replace("bar 1","bar 5"))) throw Error("score");
       select(1,0);
     });
     await pad(1);

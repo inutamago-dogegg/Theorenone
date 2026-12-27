@@ -49,12 +49,12 @@ function restoreScore() {
       } catch {
         rescueInPlace = true;
       }
-      return draft.score;
+      return draft.score === oldBlank ? blank : draft.score;
     }
   } catch {
     // Keep the browser copy available if the disk copy cannot be read.
   }
-  const text = localStorage.score || blank;
+  const text = localStorage.score === oldBlank ? blank : localStorage.score || blank;
   try {
     parse(text);
     return text;

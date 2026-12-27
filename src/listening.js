@@ -485,8 +485,8 @@ function setupListening() {
       octaves.clear();
     }
     const voice=chosenVoice();
-    drums=voices[voice]==="Drums" || (voice===tr.voice && drumTrack(tr));
-    base=octaves.get(ti) ?? (voice===3 ? 36 : 60);
+    drums=drumVoice(voice) || (voice===tr.voice && drumTrack(tr));
+    base=octaves.get(ti) ?? (voice===3 || (voice>=45 && voice<=52) ? 36 : 60);
     // 音のないパートで低い楽器を選んだら、マス目も鍵盤と同じ高さを見せる。
     const last=(pads.dataset.layout ?? "").split("/");
     if(!drums && last[0]===String(song) && last[1]===String(ti) && (last[3]!==String(base) || last[5]!==String(gridShift())) &&

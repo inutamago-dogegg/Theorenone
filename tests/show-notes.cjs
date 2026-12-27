@@ -80,7 +80,7 @@ const {chromium} = require("playwright");
     await page.evaluate(()=>{
       const part=(name,n)=>trackText(name).replace("bars 4","bars 4\n    "+n+":1/4");
       if(!update(["tempo 120","meter 4/4",part("Bass","C2"),part("Lead","F6"),
-        part("Kit","C2").replace("Keys","Drums"),trackText("Empty")].join("\n"))) throw Error("score");
+        part("Kit","C2").replace("Piano","Drums"),trackText("Empty")].join("\n"))) throw Error("score");
     });
     const clips=page.locator("#arr .lane .clip");
     const visible=()=>page.evaluate(()=>{

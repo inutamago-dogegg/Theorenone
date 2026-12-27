@@ -38,7 +38,7 @@ async function modelOnly() {
     assert.deepEqual(handlers,{});
   }
   for(const dx of [-24,-900,24,null]) {
-    const beat=parse(blank.replace("Keys","Drums").replace("bars 4",
+    const beat=parse(blank.replace("Piano","Drums").replace("bars 4",
       "bars 4\n    at 1/8 C2:1/16\n    at 1/4 F#2:1/16"));
     const events={}, writes=[], heard=[];
     const run=Function("model","timeline","placedNotes","FeelModel","noteText","events","writes","heard",
@@ -248,7 +248,7 @@ async function screen() {
     const high=await source();
     await page.keyboard.press("Shift+ArrowUp");
     assert.equal(await source(),high);
-    await load(blank.replace("Keys","Drums").replace("bars 4","bars 4\n    at 1/4 C2:1/16"));
+    await load(blank.replace("Piano","Drums").replace("bars 4","bars 4\n    at 1/4 C2:1/16"));
     await page.selectOption('#snap','1/16');
     const hit=page.locator("#noteLayer [data-hit]").first();
     await hit.scrollIntoViewIfNeeded();
