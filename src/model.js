@@ -21,7 +21,14 @@ const voices = [
   "Taiko",
   "Drums",
 ];
+// Only the editor owns a cache. Keep private copies of flat, literal data:
+// callers can change lines, places and playback notes after parse returns.
+function literalClipCopy(clip) {
+  return { ...clip, sequences: {}, notes: clip.notes.map(n => ({ ...n })) };
+}
+
 function parse(source) {
+  const cache = arguments[1];
   let lines = source.split("\n"),
     tracks = [],
     globalClips = new Map(),
@@ -56,15 +63,36 @@ function parse(source) {
     inArrangement = false,
     row = 0,
     block = false;
+  const previous = cache?.last;
+  const next = cache && source.length <= 8000000 && lines.length <= 120000
+    ? { lines: lines.slice(), tracks: new Map(), clips: new Map(), placed: new Map() }
+    : null;
+  function unchanged(item) {
+    if (!next || !item || item.end >= lines.length) return false;
+    for (let i = item.row; i <= item.end; i++)
+      if (previous.lines[i] !== lines[i]) return false;
+    return true;
+  }
+  function rememberTrack(track) {
+    // Shared clips, generated material and nested controls need the full reader.
+    if (track.clips.some(x => x.row <= track.row || !next.clips.has(x.row))) return;
+    for (let i = track.row; i <= track.end; i++) {
+      const clip = next.clips.get(i);
+      if (clip) i = clip.end;
+      else if (!/^(?:track [\wぁ-龥ー-]+ \{|instrument "[\w -]+"|mix [\d -]+|(?:at )?bar \d+ use [\wぁ-龥ー-]+|\})$/.test(lines[i].trim())) return;
+    }
+    next.tracks.set(track.row, {
+      ...track, clips: track.clips.map(x => next.clips.get(x.row)),
+      places: track.places.map(p => ({ ...p })), denominator,
+    });
+  }
   function check(ok, msg = "記法を確認してください", diagnosticRow = row) {
     if (!ok) throw Error(diagnosticRow + 1 + " 行目　" + msg);
   }
   function num(s, min, max) {
     let n = Number(s);
-    check(
-      Number.isInteger(n) && n >= min && n <= max,
-      min + "〜" + max + " の整数を指定してください",
-    );
+    if (!Number.isInteger(n) || n < min || n > max)
+      check(false, min + "〜" + max + " の整数を指定してください");
     return n;
   }
   function addPoint(t, a) {
@@ -298,7 +326,8 @@ function parse(source) {
       t.metaRow = row;
       continue;
     }
-    while (i < raw.length) {
+    if (!block && !raw.includes("//") && !raw.includes("/*")) str = raw;
+    else while (i < raw.length) {
       if (block) {
         let j = raw.indexOf("*/", i);
         if (j < 0) break;
@@ -429,7 +458,7 @@ function parse(source) {
       functions.consume(line, row)
     )
       continue;
-    let a = line.split(/\s+/),
+    let a = c && line.startsWith("at ") ? ["at"] : line.split(/\s+/),
       m;
     if (pattern) {
       if (line === "}") {
@@ -531,6 +560,13 @@ function parse(source) {
           );
         }
         check(c.bars <= 1024, "長さは1024小節以内です");
+        if (next && t && c.size === c.row + 1 && c.end === c.size + c.notes.length + 1 &&
+            /^clip [\wぁ-龥ー-]+ \{$/.test(lines[c.row].trim()) &&
+            /^bars \d+$/.test(lines[c.size].trim()) && lines[row].trim() === "}" &&
+            !Object.keys(c.sequences).length &&
+            c.notes.every((n,i) => n.row === c.size + i + 1 && n.spelling &&
+              !lines[n.row].includes("/*")))
+          next.clips.set(c.row, literalClipCopy(c));
         c = null;
       } else {
         if (t) {
@@ -551,6 +587,7 @@ function parse(source) {
           "トラックの構成を確認してください",
         );
         t.end = row;
+        if (next) rememberTrack(t);
         if(lines.slice(t.row,row).some(line=>line.trim()==="// drum grid")) t.drumGrid=true;
         t = null;
       }
@@ -656,6 +693,13 @@ function parse(source) {
           !t.clips.some((x) => x.name === m[1]),
           "クリップ名が重複しています",
         );
+        const saved = previous?.clips.get(row);
+        if (saved?.beat === 3840 / denominator && unchanged(saved)) {
+          t.clips.push(literalClipCopy(saved));
+          next.clips.set(row, saved);
+          row = saved.end;
+          continue;
+        }
         c = {
           name: m[1],
           row,
@@ -1016,6 +1060,17 @@ function parse(source) {
       buses.set(id, { row, gain: num(m[2], 0, 200), mute: m[3] === "1" });
     } else if ((m = /^track ([\wぁ-龥ー-]+) \{$/.exec(line))) {
       check(!tracks.some((x) => x.name === m[1]), "トラック名が重複しています");
+      const saved = previous?.tracks.get(row);
+      if (saved?.denominator === denominator && unchanged(saved)) {
+        const { denominator: unused, ...track } = saved;
+        track.clips = saved.clips.map(literalClipCopy);
+        track.places = saved.places.map(p => ({ ...p }));
+        tracks.push(track);
+        next.tracks.set(row, saved);
+        for (const clip of saved.clips) next.clips.set(clip.row, clip);
+        row = saved.end;
+        continue;
+      }
       t = { name: m[1], row, clips: [], places: [] };
       tracks.push(t);
     } else check(false);
@@ -1282,13 +1337,44 @@ function parse(source) {
         }
       }
       let tail = p.stop;
+      const literal = next?.tracks.get(tr.row);
+      const old = literal && literal === previous?.tracks.get(tr.row) && previous.placed.get(p.row);
+      const audible = !tr.mute && (!solo || tr.solo);
+      // Rebuild indexes for the new place. On overflow, emit normally to
+      // report the exact offending row. Tuning and offsets still run below.
+      if (old && old.bar === bar && old.start === p.start && old.stop === p.stop &&
+          old.track === track && old.audible === audible && total + old.notes.length <= 100000) {
+        next.placed.set(p.row, old);
+        total += old.notes.length;
+        for (const item of old.notes) {
+          const n = { ...item };
+          if (typeof clipShape !== "undefined") clipShape.add(p, n);
+          (tr.performance ??= []).push(n);
+          row = n.row;
+        }
+        for (const sound of old.sounds) notes.push({ ...sound });
+        tails = Math.max(tails, old.lastEnd);
+        if (feel) feel.add(p, first, audible, old.tail);
+        continue;
+      }
+      const placed = literal && { bar, start:p.start, stop:p.stop, track, audible,
+        notes:[], sounds:[], lastEnd:0 };
       for (let n of placedNotes(p, bar, check)) {
         tail = Math.max(tail, n.start + n.len);
         row = n.row;
         emit(n, p);
+        if (placed) {
+          placed.notes.push({ ...n });
+          if (audible) placed.sounds.push({ ...notes[notes.length-1] });
+          placed.lastEnd = Math.max(placed.lastEnd, n.start + n.len);
+        }
         check(tails <= 20000000, "演奏できる長さを超えました。区間を短くしてください");
       }
-      if (feel) feel.add(p, first, !tr.mute && (!solo || tr.solo), tail);
+      if (placed) {
+        placed.tail = tail;
+        next.placed.set(p.row, placed);
+      }
+      if (feel) feel.add(p, first, audible, tail);
     }
   });
   for (const track of tracks) {
@@ -1409,6 +1495,7 @@ function parse(source) {
   if (feel) feel.end = end;
   end = Math.max(end, tails);
   check(end <= 20000000);
+  if (cache) cache.last = next;
   return {
     articulationMaps,
     soundDefs,

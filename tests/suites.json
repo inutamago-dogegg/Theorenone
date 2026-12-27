@@ -131,6 +131,7 @@
   "production",
   "new-pc",
   "perf",
+  "fast-read",
   "large-model",
   "large-http",
   "large-cli"
