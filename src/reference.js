@@ -714,6 +714,7 @@ function referencePanel(expanded = true) {
   };
   run("alternate", () => {
     if (alternate) return stop();
+    takeRail.close();
     const savedTick = tick, savedPosition = position();
     stopSample();
     stop();

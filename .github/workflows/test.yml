@@ -37,7 +37,7 @@ jobs:
         run: cargo clippy --release --locked -- -D warnings
       - run: cargo build --release --locked
       - run: npm install --no-save playwright
-      - run: node tests/run.cjs model other-parts play-in choose-play type-play row-zoom repeat-model repeat-changes repeat-bars drum-grid step-notes play-and-extend export-tail song-volume volume-line live-effects finish-song show-notes follow-notes bar-names clip-shape recent-songs see-song song-changes clip-edit range-model range-edit text-select arrange-model arrange-song slow-reference alternate by-ear keep-played
+      - run: node tests/run.cjs model other-parts play-in choose-play type-play row-zoom repeat-model repeat-changes repeat-bars drum-grid step-notes play-and-extend export-tail song-volume volume-line live-effects finish-song show-notes follow-notes bar-names clip-shape recent-songs see-song song-changes earlier-takes clip-edit range-model range-edit text-select arrange-model arrange-song slow-reference alternate by-ear keep-played
       - run: ./tests/startup-windows.ps1
       - name: 本物の保存画面の試験
         timeout-minutes: 5
