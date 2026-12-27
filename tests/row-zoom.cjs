@@ -18,15 +18,16 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     });
     assert.equal(await page.evaluate(()=>rowHeight),10);
     await page.hover("#roll");
-    await key.down("Control");
+    await key.down("ControlOrMeta");
     await page.mouse.wheel(0,100);
-    await key.up("Control");
+    await key.up("ControlOrMeta");
     await page.waitForFunction(()=>rowHeight===8);
     await page.evaluate(()=>{ $("roll").scrollTop=67*rowHeight-60; });
     await page.waitForFunction(()=>$("otherNotes").firstChild);
     assert.deepEqual(await page.evaluate(()=>[
       document.querySelector(".note").offsetTop,$("otherNotes").firstChild.offsetTop,
       document.querySelectorAll(".pitch .key:not(:empty)").length]),[561,562,11]);
+    await page.locator(".note").first().scrollIntoViewIfNeeded();
     const box=await page.locator(".note").first().boundingBox();
     await page.mouse.move(box.x+8,box.y+3);
     await page.mouse.down();
@@ -50,6 +51,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.setViewportSize({width:980,height:800});
     await page.evaluate(()=>{ for(let i=0;i<8;i++) $("rowMinus").click(); });
     assert(await page.evaluate(()=>$("roll").clientHeight>=25+128*rowHeight));
+    await page.locator(".note").filter({hasText:"D4"}).scrollIntoViewIfNeeded();
     const tiny=await page.locator(".note").filter({hasText:"D4"}).boundingBox();
     await page.mouse.move(tiny.x+10,tiny.y-2);
     await page.mouse.down();

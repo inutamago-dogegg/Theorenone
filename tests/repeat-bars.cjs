@@ -42,24 +42,24 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await drag();
     await page.click("#repeatRange");
     assert.deepEqual(await page.evaluate(()=>[p.bar,model.plan.end,model.plan.notes.length]),[5,30720,6]);
-    await press("Control+d");
+    await press("ControlOrMeta+d");
     assert.deepEqual(await page.evaluate(()=>[p.bar,model.plan.end,model.plan.notes.length]),[9,46080,9]);
-    await press("Control+z");
-    await press("Control+z");
+    await press("ControlOrMeta+z");
+    await press("ControlOrMeta+z");
     assert.equal(await score(),source);
     await page.focus("#title");
-    await press("Control+d");
+    await press("ControlOrMeta+d");
     assert.equal(await score(),source);
     await page.evaluate(()=>document.activeElement.blur());
-    await press("Control+d");
+    await press("ControlOrMeta+d");
     assert.deepEqual(await page.evaluate(()=>[model.plan.end,model.tracks.map(t=>t.places.length)]),[30720,[2,1,1]]);
-    await press("Control+z");
+    await press("ControlOrMeta+z");
     await page.evaluate(()=>update(src.replace("  mix","  level 0 30 0\n  level 12000 100 0\n  mix")));
     const lined = await score();
     await drag();
     await page.click("#repeatRange");
     assert.equal(await page.evaluate(()=>model.tracks[0].automation.find(p=>p.tick===15360).value),.3);
-    await press("Control+z");
+    await press("ControlOrMeta+z");
     assert.equal(await score(),lined);
     await page.evaluate(source=>update(source),source);
     const held = await page.evaluate(()=>{
@@ -70,7 +70,7 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await page.click("#repeatRange");
     assert.deepEqual(await page.evaluate(()=>model.plan.notes.filter(n=>n.track===0)
       .map(n=>[n.start,n.len])),[[0,16320],[15360,16320]]);
-    await press("Control+z");
+    await press("ControlOrMeta+z");
     assert.equal(await score(),held);
     await page.evaluate(source=>update(source),source);
     await page.evaluate(()=>update(src.replace("use part1","use part1 scale=150")));

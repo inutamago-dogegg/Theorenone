@@ -169,10 +169,11 @@ const ChordPanel = (() => {
     return {a,b:Math.min(end,a+width),label:pos.bar+"小節目"+(beat ? "・"+pos.beat+"拍目" : "")};
   }
   function openRange(r) {
-    const first = model.grid.position(r.a).bar;
+    // 参考曲で選んだ範囲の頭を、このクリップの頭に合わせる。
+    const first = model.grid.position(view?.origin ?? r.a).bar;
     const refs = ($("waveform")?.readHarmony?.() ?? []).map((symbol,i)=>({bar:first+i,symbol}))
       .filter(ref=>{
-        if (!ref.symbol || model.grid.at(ref.bar)>=r.b) return false;
+        if (!ref.symbol || model.grid.at(ref.bar)>=r.b || model.grid.at(ref.bar+1)<=r.a) return false;
         try { return chord(ref.symbol,model.key,"close").length > 0; }
         catch { return false; }
       });
@@ -416,7 +417,7 @@ const ChordPanel = (() => {
     else { toggle(false); followPressed(entry); }
   }
   function keys(e) {
-    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.target.closest("select,input,textarea")) return;
+    if (e.isComposing || primaryModifier(e) || e.altKey || e.metaKey || e.target.closest("select,input,textarea")) return;
     const onStrip = strip.contains(e.target);
     if (e.key === "Escape") back();
     else if (e.key === " " && !active && spacePlays(e)) return;
@@ -487,8 +488,9 @@ const ChordPanel = (() => {
     const style = document.createElement("style");
     style.textContent = `
       body.chordOpen {--toolsHeight:40px!important}
-      body.chordOpen.chordCompact {--songSize:clamp(110px,calc(100vh - 690px),200px)!important}
+      body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 690px),200px)!important}
       body.chordOpen #rollDesk #listening {max-height:max(46px,calc(100% - 314px))}
+      body.chordOpen #emptyGridHint {display:none}
       body.chordOpen #feelPanel:not([hidden]) {max-height:none;overflow:visible}
       #chordPanel {flex:none;position:relative;overflow:auto;max-height:var(--chordLimit,30vh);scrollbar-width:thin;
         font-size:12px;line-height:1.35;background:var(--panel);color:var(--ink);scroll-padding-top:82px;scroll-padding-bottom:34px}
@@ -532,7 +534,7 @@ const ChordPanel = (() => {
       #chordMore summary {cursor:pointer}
       #chordPanel.narrow #chordBody {grid-template-columns:minmax(0,1fr)}
       #chordPanel.slim #chordChoices {grid-template-columns:repeat(2,minmax(0,1fr))}
-      @media (max-width:980px) {body.chordOpen.chordCompact {--songSize:90px!important}}
+      @media (max-width:980px) {body.chordOpen.chordCompact {--songSize:calc(var(--refHeight,42px) + 48px)!important}}
       #chordGhost {position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
       #chordGhost i {position:absolute;height:var(--row);box-sizing:border-box;border:2px dashed var(--ink);
         background:color-mix(in srgb,var(--accent) 36%,transparent)}
@@ -597,6 +599,8 @@ const ChordPanel = (() => {
       const desk = $("rollDesk");
       const body = document.body;
       const roll = $("roll");
+      // 参考曲を開いている分だけ、曲の一覧も広げて、今のパートを隠さない。
+      if (!$("refLane").classList.contains("expanded")) body.style.setProperty("--refHeight",$("refLane").offsetHeight+"px");
       // Leave one pixel for rounding between flex layout and integer client heights.
       const limit = desk.clientHeight-$("listening").offsetHeight-161-(roll.offsetHeight-roll.clientHeight);
       // 候補の下に、三つの音が一度に見える高さを残す。
@@ -608,7 +612,7 @@ const ChordPanel = (() => {
       drawStrip();
     };
     const observer = new ResizeObserver(resize);
-    for (const id of ["rollDesk","roll","listening","timeline"]) observer.observe($(id));
+    for (const id of ["rollDesk","roll","listening","timeline","refLane"]) observer.observe($(id));
     $("timeline").addEventListener("scroll",()=>{
       if (!panel.hidden && $("timeline").scrollTop !== lastScroll) lastScroll = null;
     });

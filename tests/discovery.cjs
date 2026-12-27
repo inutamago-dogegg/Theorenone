@@ -10,7 +10,7 @@ const { chromium } = require("playwright"),
     const p = await b.newPage();
     p.setDefaultTimeout(7000);
     await p.goto(require("./app.cjs").url);
-    await p.keyboard.press("Control+k");
+    await p.keyboard.press("ControlOrMeta+k");
     await p.fill("#commandSearch", "音を左右に振る");
     await p.press("#commandSearch", "Enter");
     assert.equal(await p.evaluate(() => document.activeElement.id), "pan");

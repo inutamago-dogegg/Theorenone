@@ -186,7 +186,7 @@ function input(kind,stamp,latency,output,tick=480,now=1) {
     songIdentity=1,ti=0,pi=0,pitch=60,held=new Map(),liveKeys=new Map(),
     soundPicker={blocked:()=>false},chosenVoice=()=>0,preview=async()=>{},hardware=null,
     pad={dataset:{pitch:60},setPointerCapture(){},setAttribute(){}},pads={querySelector:()=>pad,getClientRects:()=>[1]},
-    document={querySelector:()=>null},playable=()=>true,shortcutTarget=()=>false,
+    document={querySelector:()=>null},playable=()=>true,shortcutTarget=()=>false,primaryModifier=e=>!!e.ctrlKey,
     pitchRow=()=>0,drums=kind==="pad",releaseKey=()=>{},$=id=>id==="listening"?box:{contains:()=>false,querySelectorAll:()=>[]};
   let watching=true,note;
   const insert=n=>{note=n;return true};

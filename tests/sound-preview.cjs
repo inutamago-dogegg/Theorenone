@@ -1,4 +1,4 @@
-﻿const assert = require("node:assert/strict");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const modelOnly = process.argv.includes("--model-only");
@@ -176,7 +176,7 @@ async function screen(){
         stop();
       } finally {soundCatalog.prepare=prepare}
     });
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await page.evaluate(()=>tr.voice),0);
   } finally {await browser.close()}
 }

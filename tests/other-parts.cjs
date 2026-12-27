@@ -46,7 +46,7 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
       const n = $("noteLayer").querySelector(".note").getBoundingClientRect();
       return document.elementFromPoint(n.left+5,n.top+8).closest(".note") !== null;
     }),true);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     const top = await page.evaluate(()=> {
       $("roll").scrollTop=1500;
       draw();

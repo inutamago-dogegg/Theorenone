@@ -206,7 +206,7 @@ if (require("./app.cjs").standalone(module)) return;
     await page.click("#takeRestore");
     const previous = await page.evaluate(()=>oldTake);
     assert.equal((await state())[0],previous);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal((await state())[0],initial[0]);
     await page.click("#redo");
     assert.equal((await state())[0],previous);
@@ -221,7 +221,7 @@ if (require("./app.cjs").standalone(module)) return;
     await page.mouse.up();
     await page.click("#takeBars");
     assert.equal((await state())[0],previous);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal((await state())[0],initial[0]);
     await page.evaluate(()=>{
       earlierTakes.list=()=>new Promise(resolve=>window.resolveOld=resolve);

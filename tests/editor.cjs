@@ -22,7 +22,7 @@ const { chromium } = require("playwright"),
     const result = page.locator("#commandList").getByRole("button",{name:label,exact:true});
     async function startComparison(query = label) {
       assert.equal(await page.isVisible("#compare"),false);
-      await page.keyboard.press("Control+k");
+      await page.keyboard.press("ControlOrMeta+k");
       await page.fill("#commandSearch",query);
       await result.click();
       assert.match(await page.textContent("#compareState"),/比較中.*B/);

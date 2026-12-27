@@ -105,6 +105,8 @@ if (require("./app.cjs").standalone(module)) return;
     await p.evaluate(old=>{
       localStorage.songDrafts=JSON.stringify([old,"bad score",blank].map(text=>({name:"Untitled",text,time:Date.now()})));
     },old);
+    // 先に流れた試験が保存した曲を数えない。
+    await p.route("**/songs/list",route=>route.fulfill({json:[]}));
     await p.click("#recent");
     const rows=p.locator(".recentSong");
     await rows.first().waitFor();

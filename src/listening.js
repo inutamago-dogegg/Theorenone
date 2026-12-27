@@ -451,7 +451,7 @@ function setupListening() {
   window.addEventListener("keyup",e=>release(e.code,true),true);
   document.addEventListener("visibilitychange",()=>{ if(document.hidden) silence(); });
   box.typePlay=e=>{
-    if(e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !/^Key[A-Z]$/.test(e.code) ||
+    if(primaryModifier(e) || e.altKey || e.metaKey || e.shiftKey || !/^Key[A-Z]$/.test(e.code) ||
        e.target.isContentEditable || e.target.closest?.("input,select,textarea,[role=textbox]") ||
        document.querySelector("dialog[open]:not(.docked)") || !playable() ||
        !pads.getClientRects().length || shortcutTarget(e)) return false;

@@ -31,12 +31,12 @@ const assert = require("node:assert/strict");
     for (const [term, title] of [["無音","再生"],["拍のみ","メトロノーム"],
       ["Mono","ライブラリ"],["Tap","ライブラリ"],["マーカー JSON","書き出し"],
       ["SECTIONS","構成と配置"],["tick","エフェクト"]]) {
-      await page.keyboard.press("Control+k");
+      await page.keyboard.press("ControlOrMeta+k");
       await page.fill("#commandSearch", term);
       assert((await page.textContent("#commandList")).includes(title), term);
       await page.keyboard.press("Escape");
     }
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("ControlOrMeta+k");
     await page.fill("#commandSearch", "ライブラリ");
     await page.keyboard.press("Enter");
     assert.equal(await page.textContent("#monoRef"), "モノラル");
