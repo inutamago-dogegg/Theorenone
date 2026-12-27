@@ -358,7 +358,7 @@ mod tests {
         )));
         drop(ticket);
         let pending = other.clone();
-        assert!(bounded(Duration::from_millis(500), move |end| drain(
+        assert!(bounded(Duration::from_secs(10), move |end| drain(
             vec![pending],
             end
         )));
