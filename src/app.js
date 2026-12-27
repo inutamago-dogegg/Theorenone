@@ -75,10 +75,11 @@ function update(next, record = true, keepPlaying = false) {
     future = [];
   }
   if (original === null && src !== next) revision = crypto.randomUUID();
-  if (original === null && src !== next)
+  if (original === null && src !== next && !globalThis.theoTakes)
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
   noteGroup.clear();
+  if (original === null && src !== next) globalThis.theoTakes?.edit();
   src = next;
   takeRail.changed();
   markSong();
@@ -191,6 +192,7 @@ function finish(adopt) {
   showA = false;
   [past, future] = historyA;
   update(chosen);
+  if (adopt) globalThis.theoTakes?.capture("save");
   msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
 }
 click("accept", () => finish(true));
@@ -218,6 +220,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
     return;
   }
   takeRail.endPreview();
+  globalThis.theoTakes?.capture("save");
   const persisted = keepSongDraft();
   clearDraft();
   draftKey = key;
@@ -252,6 +255,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   selected = -1;
   $("title").value = name;
   update(text, false);
+  globalThis.theoTakes?.open();
   takeRail.reset();
   markSong();
   try {
@@ -524,8 +528,11 @@ async function saveSong(as, packOptions) {
   try {
     const packed = !!packOptions || !!current?.packed;
     const options = packOptions ?? current?.options;
-    const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed},
+    const takes = globalThis.theoTakes?.identity();
+    const committed = takes ? (original ?? text) : text;
+    const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed,takes},
       packed ? await pack(base,...(options || [])) : text);
+    if (file && takes) globalThis.theoTakes.saved(file, committed);
     if (!file || identity !== songIdentity) return;
     activeFile = {...file,title,text,packed,options};
     removeSavedDraft(text,file);
@@ -2264,6 +2271,7 @@ referencePanel(false);
 setupListening();
 click("control", () => $("prompt").focus());
 initWorkspace();
+if (earlierTakesEnabled) globalThis.theoTakes = startTakeStore();
 if (rejectedScore() && src === blank)
   msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
 // Restore only against the exact saved base. Never restore an external session.

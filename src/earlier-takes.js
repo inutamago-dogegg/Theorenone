@@ -1,9 +1,11 @@
 const earlierTakesEnabled = false;
 const earlierTakes = {
-  async list() { return []; },
-  async read() { throw Error("この時点は読めません"); },
-  async name() { throw Error("名前を変更できません"); },
-  async restore() { throw Error("今の曲を残せませんでした"); }
+  async list() { return globalThis.theoTakes?.list() ?? []; },
+  async read(id) { return globalThis.theoTakes.read(id); },
+  async name(id, name) { return globalThis.theoTakes.name(id, name); },
+  async restore(id, before, target, partial) {
+    return globalThis.theoTakes.restore(id, before, target, partial);
+  }
 };
 
 // Keep the preview out of original, historyA and the saved draft.
@@ -21,6 +23,7 @@ function takeSession(store, current, listen, apply) {
     get saving() { return saving; },
     end,
     async select(id) {
+      if (saving && store === earlierTakes && globalThis.theoTakes) return;
       if (id === selected?.id || id === pending) return end();
       const request = ++generation;
       saving = false;
@@ -44,7 +47,11 @@ function takeSession(store, current, listen, apply) {
       saving = true;
       try {
         const {source: next, notice = ""} = range ? restoreBars(before, selected.text, ...range) :
-          {source: await store.restore(selected.id, before)};
+          {source: await store.restore(selected.id, before, selected.text)};
+        if (range && store === earlierTakes && globalThis.theoTakes) {
+          parse(next);
+          await store.restore(selected.id, before, next, true);
+        }
         if (request !== generation) return;
         if (current() !== before) throw Error("曲が変わりました。もう一度選んでください");
         parse(next);
@@ -148,7 +155,7 @@ const takeRail = (() => {
     bars.hidden = !range || typeof restoreBars !== "function";
   }
   function close() {
-    if (!open()) return;
+    if (!open() || session.saving) return;
     invalidate();
     session.end();
     rail.hidden = true;
