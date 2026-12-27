@@ -535,13 +535,16 @@ async function saveSong(as, packOptions) {
     const committed = takes ? (original ?? text) : text;
     const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed,takes},
       packed ? await pack(base,...(options || [])) : text);
-    if (file && takes) globalThis.theoTakes.saved(file, committed);
-    if (!file || identity !== songIdentity) return;
-    activeFile = {...file,title,text,packed,options};
-    removeSavedDraft(text,file);
-    markSong();
-    if (file.warning) msg("保存しました。"+file.warning,"Warning");
-    else msg("保存しました");
+    if (!file) return;
+    if (identity === songIdentity) {
+      activeFile = {...file,title,text,packed,options};
+      removeSavedDraft(text,file);
+      markSong();
+      if (file.warning) msg("保存しました。"+file.warning,"Warning");
+      else msg("保存しました");
+    }
+    // After the message, so a failed record is added to it and never replaces it.
+    if (takes) globalThis.theoTakes.saved(file, committed);
   } catch(e) {
     if (identity === songIdentity && confirm("保存できません。"+e.message+"\n別名で保存しますか？")) setTimeout(()=>saveSong(true,packOptions));
   } finally { saving = false; }
