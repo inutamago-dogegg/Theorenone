@@ -358,7 +358,8 @@ mod tests {
         )));
         drop(ticket);
         let pending = other.clone();
-        assert!(bounded(Duration::from_secs(10), move |end| drain(
+        // 終了時の本番と同じ2秒。Windowsはファイルの置き換えを1秒余り断ることがある。
+        assert!(bounded(Duration::from_secs(2), move |end| drain(
             vec![pending],
             end
         )));
