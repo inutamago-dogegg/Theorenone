@@ -728,6 +728,8 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
 }
 // The parser and the one-line difference, without anything that needs the page.
 const TAKE_WORKER: &str = concat!(
+    include_str!("feel-model.js"),
+    "\n",
     include_str!("language.js"),
     "\n",
     include_str!("pattern.js"),
@@ -763,6 +765,7 @@ fn html() -> &'static [u8] {
             };
         }
         embed!("fflate", "vendor/fflate.js");
+        embed!("feel-model", "feel-model.js");
         embed!("language", "language.js");
         embed!("functions", "functions.js");
         embed!("model", "model.js");
@@ -813,6 +816,7 @@ fn html() -> &'static [u8] {
         embed!("song-lanes", "song-lanes.js");
         embed!("sound-panel", "sound-panel.js");
         embed!("app", "app.js");
+        embed!("feel-panel", "feel-panel.js");
         embed!("source-tools", "source-tools.js");
         text
     });

@@ -17,7 +17,8 @@ function releaseKeys() {
   if (hardware?.mode === "keys") stopHardware();
   for (let k of liveKeys.keys()) releaseKey(k);
 }
-function midiMessage({ data }) {
+function midiMessage(event) {
+  const { data } = event;
   const [status, pitch, velocity] = data,
     command = status & 240,
     channel = status & 15;
@@ -47,10 +48,11 @@ function midiMessage({ data }) {
   releaseKey(key);
   if (command !== 144 || !velocity) return;
   if (soundPicker.blocked()) return;
+  const eventMs = FeelModel.eventTime(event);
   const pending = {};
   liveKeys.set(key, pending);
   preview(pitch, velocity, { key, pending }, 0, chosenVoice()).catch((e) => msg(e.message));
-  pending.release = $("listening").playIn?.(pitch, velocity, true);
+  pending.release = $("listening").playIn?.(pitch, velocity, true, false, eventMs);
 }
 async function selectKeyboard(id) {
   releaseKeys();

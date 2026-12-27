@@ -2096,66 +2096,78 @@ function placeText(place, bar, model = globalClipModel()) {
     if (place[k] != null && place[k] !== v) fields.push(k + "=" + place[k]);
   }
   if (place.groove) fields.push("groove=" + place.groove.join(","));
+  if (typeof FeelModel !== "undefined") fields.push(...FeelModel.fields(place));
   for (let change of place.overrides ?? []) fields.push("override=" + change);
   return fields.join(" ");
 }
 function transformPanel() {
-  const base = p;
-  panel(
-    "配置の変換",
-    "<p>このクリップのみ</p><div id='transforms'></div><button id='commitTransform' class='hot'>適用</button><button id='clearTransform'>元に戻す</button>",
-  );
-  const capture = document.createElement("select"),
-    sources = [base.groove, null];
-  capture.add(new Option("現在のグルーヴを保持", "0"));
-  capture.add(new Option("グルーヴを解除", "1"));
-  for (const track of model.tracks)
-    for (const clip of track.clips) {
-      if (!clip.notes.length) continue;
-      capture.add(new Option(trackLabel(track) + " / " + clip.name, sources.length));
-      sources.push(clip);
-    }
-  $("transforms").append("16分音符のずれを取り込む（最大96拍点） ", capture);
-  const fields = {};
-  for (const [key, name] of Object.entries({
-    transpose: "移調（半音）",
-    scale: "長さ %",
-    velocity: "強さ %",
-    quantize: "位置の丸め幅（四分音符＝960目盛、0で解除）",
-    blend: "グルーヴ適用率 %",
-    swing: "八分スウィング %（50で均等）",
-    timing: "発音の揺れ ±ms",
-    strength: "強さの揺れ ±",
-    duration: "長さの揺れ ±%",
-    seed: "揺れのシード",
-    invert: "反転の中心 MIDI（空欄で解除）",
-    reverse: "逆順（1 で有効）",
+  const base=p, song=model, text=src;
+  const board=$("studio").open && $("studio").querySelector(".boardGrid");
+  panel(board ? "配置の変換" : "移調・変換",
+    '<div id="transforms"></div><button id="hearTransform" aria-pressed="false">聴く</button> ' +
+    '<button id="commitTransform" class="hot">適用</button> <button id="clearTransform">元に戻す</button>');
+  const root=$("transforms"), fields={};
+  const title=root.closest("details")?.querySelector("summary");
+  if (board && title?.firstChild?.nodeType===3) title.firstChild.textContent="移調・変換";
+  for (const [key,name] of Object.entries({
+    transpose:"高さ（半音）", scale:"速さ %", velocity:"強さ %", invert:"上下を逆さにする中心", reverse:"後ろから鳴らす"
   })) {
-    const row = document.createElement("p"),
-      field = document.createElement("input");
-    field.type = "number";
-    field.id = "place_" + key;
-    field.value = base[key] ?? placeDefaults[key] ?? "";
-    fields[key] = field;
-    row.append(name, field);
-    $("transforms").append(row);
+    const pitch=key==="invert";
+    const f=fields[key]=document.createElement(pitch ? "select" : "input");
+    f.id="place_"+key;
+    const value=base[key] ?? placeDefaults[key];
+    if (pitch) {
+      f.add(new Option("そのまま",""));
+      for (let i=0;i<128;i++) f.add(new Option(label(i),i));
+      f.value=value ?? "";
+    } else if (key==="reverse") {
+      f.type="checkbox";
+      f.checked=!!value;
+    } else {
+      Object.assign(f,key==="scale" ? {type:"number",min:12.5,max:10000,step:"any",value:+(10000/value).toFixed(3)}
+        : key==="transpose" ? {type:"number",min:-127,max:127,value:value??0} : {type:"number",min:1,max:400,value});
+      f.required=true;
+    }
+    const row=document.createElement("p"), caption=document.createElement("label");
+    caption.append(name+" ",f);
+    row.append(caption);
+    root.append(row);
+    f.oninput=()=>{ if (hearing()) run(false,true); };
   }
-  function apply(reset) {
-    if (p !== base) return notice("配置を選び直してください");
-    let next = { name: p.name, overrides: p.overrides };
-    if (!reset)
-      for (let [k, input] of Object.entries(fields)) {
-        if (input.value !== "") next[k] = Number(input.value);
-      }
-    if (!reset)
-      next.groove =
-        capture.selectedIndex < 2
-          ? sources[capture.selectedIndex]
-          : captureGroove(sources[capture.selectedIndex], model.bar);
-    if (replace(p.row, placeText(next, p.bar))) finishPanelEdit();
+  const hearing=()=>$("hearTransform").getAttribute("aria-pressed")==="true";
+  function run(reset,listen=false) {
+    if (base!==p || model!==song || text!==src) return notice("クリップを選び直してください");
+    if (!reset && !Object.values(fields).every(f=>f.reportValidity())) return FeelPanel.end(false);
+    const lines=song.lines.slice();
+    if (base.blockEnd!=null || base.section) return notice("通常のクリップを選んでください");
+    const originalLine=base.implicit ? "  at bar 1 use "+base.name : lines[base.row];
+    // Mask comments at the same character offsets so a commented-out option stays intact.
+    let line=originalLine;
+    const visible=()=>line.replace(/\/\*.*?\*\/|\/\/.*$|\/\*.*$/g,m=>" ".repeat(m.length));
+    for (const [key,f] of Object.entries(fields)) {
+      const value=reset ? placeDefaults[key] : key==="reverse" ? +f.checked :
+        key==="scale" ? Math.round(10000/+f.value) : f.value==="" ? null : +f.value;
+      if (!reset && value===(base[key] ?? placeDefaults[key])) continue;
+      const token=value===placeDefaults[key] ? "" : " "+key+"="+value;
+      const re=new RegExp("\\s"+key+"=-?\\d+(?=\\s|$)");
+      const code=visible(), match=re.exec(code);
+      const at=match?.index ?? code.trimEnd().length;
+      line=line.slice(0,at)+token+line.slice(at+(match?.[0].length ?? 0));
+    }
+    if (base.implicit) {
+      if (line!==originalLine) lines.splice(base.row,0,line);
+    } else lines[base.row]=line;
+    const next=lines.join("\n");
+    if (listen) return FeelPanel.transform(next,$("hearTransform"));
+    FeelPanel.end(false);
+    if (next===text || update(next,true,true)) {
+      if (playing && model!==song) liveEffects.adopt(song.plan);
+      finishPanelEdit();
+    }
   }
-  click("commitTransform", () => apply(false));
-  click("clearTransform", () => apply(true));
+  click("hearTransform",()=>hearing() ? FeelPanel.end(false) : run(false,true));
+  click("commitTransform",()=>run(false));
+  click("clearTransform",()=>run(true));
 }
 
 function modulationPanel(lane) {

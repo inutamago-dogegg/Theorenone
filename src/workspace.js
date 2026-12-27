@@ -1055,7 +1055,10 @@ function initWorkspace() {
       ].focus();
     }
   });
-  window.addEventListener("error", (e) => msg(e.message));
+  window.addEventListener("error", (e) => {
+    // 大きさの追従が次のコマに回っただけで、失敗ではない。
+    if (!/^ResizeObserver loop/.test(e.message)) msg(e.message);
+  });
   window.addEventListener("unhandledrejection", (e) =>
     msg(e.reason?.message ?? String(e.reason)),
   );

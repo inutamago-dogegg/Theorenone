@@ -81,10 +81,10 @@ function restoreContent(song,before,first,last) {
   const labels = matchParts(before,song).map((t,i)=>{
     const pattern = before.patterns.find(p=>p.name===before.tracks[i].apply);
     return t.places.filter(p=>p.start<hi && lo<p.stop && !(pattern?.steps && /^beat\d+$/.test(p.name)))
-      .map(p=>[p.start,p.stop,p.name.replace(/_take\d+$/,"")]).sort();
+      .map(p=>[p.start,p.stop,p.name.replace(/_take\d+$/,""),p.tight,p.bounce,p.division,p.scatter,p.roll,p.borrow,p.feelMap]).sort();
   });
   const notes = tracks.map(t=>(t.performance ?? []).map(n=>
-    [n.start,n.pitch,n.len,n.vel,n.channel,n.cents,n.offsetMs,n.articulation]).sort());
+    [n.start,n.pitch,n.len,n.vel,n.channel,n.cents,n.offsetMs,n.articulation,n.played??0]).sort());
   return JSON.stringify([notes,labels,plan.end,plan.tempos,plan.beats,plan.denominator,plan.meters,plan.controls,
     plan.regions,plan.channels,tracks.map(t=>[t.parameters,t.designs]),
     arrangement.barNames,arrangement.sections,arrangement.markers,
