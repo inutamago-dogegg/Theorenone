@@ -2096,6 +2096,7 @@ function placeText(place, bar, model = globalClipModel()) {
     if (place[k] != null && place[k] !== v) fields.push(k + "=" + place[k]);
   }
   if (place.groove) fields.push("groove=" + place.groove.join(","));
+  if (typeof FeelModel !== "undefined") fields.push(...FeelModel.fields(place));
   for (let change of place.overrides ?? []) fields.push("override=" + change);
   return fields.join(" ");
 }
