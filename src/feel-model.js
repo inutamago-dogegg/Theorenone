@@ -26,7 +26,7 @@ const FeelModel = (() => {
     return Math.round(signed * limits[k] * (p.scatter ?? 0) / 100);
   }
   function shift(p,n,g,i) {
-    const d = 1920/(p.division ?? 8);
+    const d = 3840/(p.division ?? 8);
     return (n.played ?? 0)*(100-(p.tight ?? 100))/100 +
       (g%(2*d)===d ? d*(p.bounce ?? 0)/200 : 0) +
       (p.feelMap ? p.feelMap[Math.round(g/240)%p.feelMap.length] : 0) +
