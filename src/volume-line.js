@@ -199,12 +199,16 @@ function volumeLine(el, track, index) {
   const open = visibleVolumes.has(track.name);
   const scale = barWidth / model.bar;
   const width = parseFloat(el.parentElement.style.width) - trackWidth;
-  let clock;
-  const levels = list => (list ?? []).filter(p => p.lane === 0);
+  let clock, range, mod, lane = EffectLines.selected.get(track.name) ?? 0;
+  const title = () => EffectLines.names[lane]+"の線";
+  const format = v => EffectLines.format(lane,v);
+  const levels = list => (list ?? []).filter(p => p.lane === lane);
   let points, macro, clipRows;
   function current() {
     track = model.tracks[index];
     clock = timeline(model.plan);
+    range = EffectLines.range(track,lane);
+    mod = levels(track.modulators)[0]?.control;
     points = levels(track.combined ?? track.automation);
     macro = !points.length && levels(track.macroPoints)[0];
     clipRows = new Set(levels(track.clipPoints).map(p=>p.row));
@@ -213,8 +217,8 @@ function volumeLine(el, track, index) {
   const row = el.firstChild;
   const toggle = document.createElement("button");
   toggle.className = "volumeToggle";
-  toggle.textContent = "音量の線";
-  toggle.title = "パートの音量に対する割合（100%でそのまま）";
+  toggle.textContent = "線";
+  toggle.title = title();
   toggle.setAttribute("aria-pressed", open);
   row.classList.toggle("volumeOpen", open);
   if (open) toggle.classList.add("on");
@@ -222,19 +226,39 @@ function volumeLine(el, track, index) {
     if (open) visibleVolumes.delete(track.name);
     else visibleVolumes.add(track.name);
     draw();
+    if (!open) el.querySelector(".volumeScale select")?.focus({preventScroll:true});
   };
   row.querySelector(".voiceTag").after(toggle);
   const readout = document.createElement("div");
   readout.className = "volumeScale";
   readout.style.cssText = "position:absolute;top:39px;left:-5px;right:0;height:68px;background:inherit;color:inherit;font-size:12px;line-height:16px;text-align:right;padding-right:12px";
   row.append(readout);
+  const menu = document.createElement("select");
+  menu.setAttribute("aria-label","線の種類");
+  menu.style.cssText="position:absolute;left:8px;top:4px;width:96px";
+  for (const k of [0,5,1,2,3,4]) menu.add(new Option(EffectLines.names[k],k));
+  menu.onclick = e=>e.stopPropagation();
+  menu.onchange = () => {
+    lane = +menu.value;
+    EffectLines.selected.set(track.name,lane);
+    toggle.title = title();
+    current();
+    label();
+    paint(points);
+  };
+  const reason = document.createElement("small");
+  reason.style.cssText="position:absolute;left:8px;top:34px;text-align:left;line-height:14px";
+  readout.append(menu,reason);
   function label(value) {
     readout.hidden = !open && value === undefined;
-    readout.replaceChildren();
-    for (const v of value === undefined ? [2,1,0] : [value]) {
+    for (const mark of readout.querySelectorAll("span")) mark.remove();
+    menu.value = lane;
+    reason.textContent = mod ? "周期変調で動いています" : macro ? "マクロで動いています" :
+      lane===0 ? "100%で元の音量" : "";
+    for (const v of value === undefined ? [range.max,(range.min+range.max)/2,range.min] : [value]) {
       const mark = document.createElement("span");
-      mark.style.cssText = "position:absolute;right:12px;top:"+(52-26*v)+"px";
-      mark.textContent = Math.round(v*100)+"%";
+      mark.style.cssText = "position:absolute;right:12px;top:"+(52*(range.max-v)/(range.max-range.min))+"px";
+      mark.textContent = format(v);
       readout.append(mark);
     }
   }
@@ -242,14 +266,16 @@ function volumeLine(el, track, index) {
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.style.cssText = "position:absolute;left:"+trackWidth+"px;bottom:0;height:68px;width:"+width+"px;touch-action:none;color:var(--accent);background:var(--panel)";
-  const y = v => 60-26*v;
-  function paint(list) {
-    const base = list[0]?.value ?? macro?.value ?? 1;
-    let path = "M0 "+y(base);
+  const y = v => 60-52*(v-range.min)/(range.max-range.min);
+  function paint(list, dragged) {
+    const base = list[0]?.value ?? macro?.value ?? range.base;
+    const generated = mod && EffectLines.wave(list,base,mod,clock,width/scale,2/scale,range.min);
+    if (generated) list = generated;
+    let path = "M0 "+y(list[0]?.value ?? base);
     for (let i=0; i<list.length; i++) {
       const a = list[i-1], b = list[i];
       if (a && a.curve === 1) path += " H"+b.tick*scale;
-      else if (a) {
+      else if (a && !generated) {
         const from = clock.seconds(a.tick), duration = clock.seconds(b.tick)-from;
         const steps = Math.min(128, Math.ceil((b.tick-a.tick)*scale/3));
         for (let j=1; j<steps; j++) {
@@ -260,12 +286,37 @@ function volumeLine(el, track, index) {
       path += " L"+b.tick*scale+" "+y(b.value);
     }
     path += " H"+Math.max(width,(list.at(-1)?.tick ?? 0)*scale);
+    if (dragged) {
+      for (const line of svg.querySelectorAll(".volumePath,.volumeHit")) line.setAttribute("d",path);
+      const shared=clipRows.has(dragged.row);
+      const group=shared ? list.filter(p=>p.row===dragged.row) : [dragged];
+      const dots=svg.querySelectorAll("[data-point]");
+      let k=0;
+      points.forEach((p,i)=>{
+        if (shared ? p.row!==dragged.row : p!==dragged.old) return;
+        const q=group[k++];
+        if (q) dots[i].setAttribute("transform","translate("+q.tick*scale+" "+y(q.value)+")");
+      });
+      if (!dragged.old) {
+        let dot=svg.querySelector(".pendingPoint");
+        if (!dot) {
+          dot=document.createElementNS(svg.namespaceURI,"circle");
+          dot.setAttribute("class","pendingPoint");
+          dot.setAttribute("r",5);
+          dot.setAttribute("fill","currentColor");
+          svg.append(dot);
+        }
+        dot.setAttribute("cx",dragged.tick*scale);
+        dot.setAttribute("cy",y(dragged.value));
+      }
+      return;
+    }
     svg.innerHTML = '<path d="M0 34H'+width+'" stroke="currentColor" opacity=".3" stroke-dasharray="4 4"/>'+
       '<path class="volumePath" d="'+path+'" stroke="currentColor" stroke-width="2" fill="none"/>'+
       '<path class="volumeHit" d="'+path+'" stroke="transparent" stroke-width="14" fill="none" style="cursor:crosshair"/>'+
-      list.map((p,i)=>{
+      (generated ? [] : list).map((p,i)=>{
         const shared = clipRows.has(p.row);
-        const title = "音量 "+Math.round(p.value*100)+"%"+(shared ? "（同じクリップすべてに反映）" : "");
+        const title = EffectLines.names[lane]+" "+format(p.value)+(shared ? "（同じクリップすべてに反映）" : "");
         const shape = shared ? 'path d="M0 -6L6 0L0 6L-6 0Z"' : 'circle r="5"';
         return '<'+shape+' data-point="'+i+'" tabindex="0" aria-label="'+title+'" transform="translate('+p.tick*scale+' '+y(p.value)+')" fill="currentColor" stroke="var(--panel)" style="cursor:move"><title>'+title+'</title></'+(shared?"path":"circle")+'>';
       }).join("");
@@ -274,9 +325,17 @@ function volumeLine(el, track, index) {
     el.append(svg);
     paint(points);
   }
+  el.refreshLine = () => {
+    const next = model.tracks[index];
+    if (!next || next===track) return;
+    const old = range.base, motion=mod;
+    current();
+    if (open && (old!==range.base || motion!==mod)) { label(); paint(points); }
+  };
   function allowed() {
-    if (showA) msg("編集するには B を選択してください");
-    else if (macro) msg("マクロで音量が決まっています。マクロで調整してください");
+    if (!EffectLines.writable()) return false;
+    if (mod) msg("周期変調で動いています。エフェクトで周期変調を調整してください");
+    else if (macro) msg("マクロで動いています。マクロで調整してください");
     else return model.tracks[index] === track;
     return false;
   }
@@ -287,36 +346,41 @@ function volumeLine(el, track, index) {
     const moved = shared && add.length ? localVolume(track,old,add[0],model.bar) : add[0];
     if (add.length && !moved) return msg("クリップの外には移せません。元の点を残しました");
     if (add.some(a => points.some(p => p !== old && p.tick === a.tick)))
-      return msg("同じ位置に音量の点があります。元の点を残しました");
+      return msg("同じ位置に点があります。元の点を残しました");
     if (add.length) visibleVolumes.add(track.name);
     const tag = old && model.lines[old.row].match(fadeTag)?.[0];
-    edit(lines => {
-      if (tag) for (const p of own) {
-        if (lines[p.row].endsWith(tag)) lines[p.row] = lines[p.row].slice(0,-tag.length);
-      }
-      if (old && add.length) {
-        const a = moved;
-        patch(lines,old.row, "level "+a.tick+" "+Math.round(a.value*100)+" "+a.curve);
-      } else if (old) lines.splice(old.row,1);
-      else for (const a of [...add].reverse()) {
-        const next = own.find(p=>p.tick>a.tick);
-        lines.splice(next?.row ?? track.end,0,"  level "+a.tick+" "+Math.round(a.value*100)+" "+a.curve);
-      }
-    });
+    const lines = model.lines.slice();
+    if (tag) for (const p of own) {
+      if (lines[p.row].endsWith(tag)) lines[p.row] = lines[p.row].slice(0,-tag.length);
+    }
+    if (old && add.length) patch(lines,old.row,pointText({...moved,lane}));
+    else if (old) lines.splice(old.row,1);
+    else for (const a of [...add].reverse()) {
+      const next = own.find(p=>p.tick>a.tick);
+      lines.splice(next?.row ?? track.end,0,"  "+pointText({...a,lane}));
+    }
+    liveEffects.commit(lines.join("\n"));
   }
   function drag(e, preview, commit) {
     e.stopPropagation();
-    if (e.button !== 0 || !allowed()) return;
+    if (e.button !== 0 || EffectLines.cancelStale || !allowed()) return;
     e.preventDefault();
-    const target = e.currentTarget;
+    let movedPointer=false;
+    const target = e.currentTarget, before=model;
+    const valid = () => before===model && target.isConnected && !showA &&
+      !alternate && !listeningRange && !liveEffects.comparing();
+    EffectLines.cancelStale=()=>{ if (!valid()) clear(); };
     target.setPointerCapture(e.pointerId);
     function clear() {
+      EffectLines.cancelStale=null;
+      window.removeEventListener("blur",clear);
+      liveEffects.previewLine(null);
       target.onpointermove = target.onpointerup = target.onlostpointercapture = target.onpointercancel = null;
       window.removeEventListener("keydown",escape,true);
       if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
       label();
-      if (open) paint(points);
-      else {
+      if (open && (target!==svg || movedPointer)) paint(points);
+      else if (!open) {
         svg.remove();
         el.style.height = "";
       }
@@ -325,9 +389,10 @@ function volumeLine(el, track, index) {
       if (k.key === "Escape") { k.stopPropagation(); clear(); }
     }
     window.addEventListener("keydown",escape,true);
+    window.addEventListener("blur",clear);
     target.onpointercancel = target.onlostpointercapture = clear;
-    target.onpointermove = preview;
-    target.onpointerup = ev => { clear(); commit(ev); };
+    target.onpointermove = ev => { movedPointer=true; valid() ? preview(ev) : clear(); };
+    target.onpointerup = ev => { const ok=valid(); clear(); if (ok) commit(ev); };
   }
   const pointOf = e => points[e.target.dataset.point];
   svg.oncontextmenu = e => {
@@ -335,43 +400,84 @@ function volumeLine(el, track, index) {
     e.preventDefault();
     if (pointOf(e)) save([],pointOf(e));
   };
+  svg.tabIndex = 0;
+  svg.setAttribute("aria-label","線　Enterで再生位置に点を追加、矢印で移動、Shiftで微調整、Homeで初期値、Deleteで削除");
+  function focusPoint(at) {
+    const t=model.tracks[index];
+    const j=levels(t.combined ?? t.automation).findIndex(p=>p.tick===at);
+    const root=$("arr").querySelectorAll(".lane")[index];
+    (root?.querySelector('[data-point="'+j+'"]') ?? root?.querySelector("svg"))?.focus({preventScroll:true});
+  }
+  function initialAt(at) {
+    const left=points.findLast(p=>p.tick<=at), right=points.find(p=>p.tick>at);
+    return left && right ? volumeBetween(left,right,
+      (clock.seconds(at)-clock.seconds(left.tick))/(clock.seconds(right.tick)-clock.seconds(left.tick)))
+      : (left ?? right ?? macro)?.value ?? range.base;
+  }
   svg.onkeydown = e => {
     current();
-    if (e.key === "Delete" && pointOf(e)) {
-      e.stopPropagation();
-      e.preventDefault();
-      save([],pointOf(e));
+    const old=pointOf(e);
+    if (!old && e.key!=="Enter") return;
+    if (!["Delete","Enter","Home","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (!allowed()) return;
+    const at=old?.tick ?? Math.round(tick);
+    if (e.key==="Delete") save([],old);
+    else {
+      const dx=(e.key==="ArrowRight")-(e.key==="ArrowLeft");
+      const dy=(e.key==="ArrowDown")-(e.key==="ArrowUp");
+      const a={tick:clamp(at+dx*(e.shiftKey?1:step()),0,20000000),curve:old?.curve??0,
+        value:e.key==="Home"?range.base:EffectLines.moved(range,initialAt(at),0,false)};
+      if (dy) a.value=clamp(a.value-dy*range.unit*(e.shiftKey?1:lane===4?100:5),range.min,range.max);
+      if (!points.some(p=>p.tick===a.tick && p!==old)) save([a],old);
+      focusPoint(a.tick);
+      return;
     }
+    focusPoint(at);
+  };
+  let clicked;
+  svg.ondblclick = e => {
+    current();
+    const old=pointOf(e) ?? points.find(p=>p.tick===clicked);
+    if (old) save([{...old,value:range.base}],old);
   };
   svg.onpointerdown = e => {
     current();
     const old = pointOf(e);
+    clicked=old?.tick;
     if (!old && !e.target.classList.contains("volumeHit")) return;
     const rect = svg.getBoundingClientRect();
     const i = points.indexOf(old);
     const at = Math.max(0, Math.round((e.clientX-rect.left)/scale));
-    const left = points.findLast(p=>p.tick<=at), right = points.find(p=>p.tick>at);
-    const initial = old?.value ?? (left && right ? volumeBetween(left,right,
-      (clock.seconds(at)-clock.seconds(left.tick))/(clock.seconds(right.tick)-clock.seconds(left.tick)))
-      : (left ?? right ?? macro)?.value ?? 1);
+    const initial = old?.value ?? initialAt(at);
     const point = ev => {
-      const tick = old ? old.tick+Math.round((ev.clientX-e.clientX)/scale) : Math.round((ev.clientX-rect.left)/scale);
-      const value = initial-(ev.clientY-e.clientY)/26;
+      const tick = (old?.tick ?? at)+Math.round((ev.clientX-e.clientX)/scale/(ev.shiftKey?10:1));
+      const value = EffectLines.moved(range,initial,ev.clientY-e.clientY,ev.shiftKey);
       return {tick:clamp(tick,old ? (points[i-1]?.tick ?? -1)+1 : 0,
         old ? (points[i+1]?.tick ?? 20000001)-1 : 20000000),
-        value:clamp(Math.round(value*100),0,200)/100,curve:old?.curve ?? 0};
+        value,curve:old?.curve ?? 0};
     };
     drag(e,ev=>{
       const a = point(ev);
       label(a.value);
-      if (old && clipRows.has(old.row)) a.row = old.row;
-      paint([...points.filter(p=>p!==old),a].sort((a,b)=>a.tick-b.tick));
+      let list;
+      if (old && clipRows.has(old.row)) {
+        a.row = old.row;
+        const source=localVolume(track,old,a,model.bar);
+        if (!source) {
+          paint(points);
+          liveEffects.previewLine(null);
+          return;
+        }
+        list=EffectLines.shared(track,points,old,source,model.bar);
+      } else list=[...points.filter(p=>p!==old),a].sort((a,b)=>a.tick-b.tick);
+      paint(list,{...a,old});
+      if (playing) liveEffects.previewLine(EffectLines.preview(model.plan,index,lane,list));
     },ev=>{
       const a = point(ev);
       if (!old || a.tick !== old.tick || a.value !== old.value) save([a],old);
-      const lane = $("arr").querySelectorAll(".lane")[index];
-      const j = levels(model.tracks[index].combined ?? model.tracks[index].automation).findIndex(p=>p.tick===a.tick);
-      lane?.querySelector('[data-point="'+j+'"]')?.focus({preventScroll:true});
+      focusPoint(a.tick);
     });
   };
 
@@ -379,6 +485,10 @@ function volumeLine(el, track, index) {
   row.style.height = "39px";
   el.beginFade = (e,j,incoming) => {
     current();
+    if (lane!==0) {
+      menu.value="0";
+      menu.onchange();
+    }
     const place = track.places[j];
     const changes = ev => {
       const distance = Math.round((ev.clientX-e.clientX)*(incoming?1:-1)/scale);
@@ -397,7 +507,9 @@ function volumeLine(el, track, index) {
           el.append(svg);
         }
         paint(preview?.points ?? points);
+        if (playing) liveEffects.previewLine(preview ? EffectLines.preview(model.plan,index,0,preview.points) : null);
       } catch {
+        liveEffects.previewLine(null);
         paint(points);
         label();
       }

@@ -28,7 +28,7 @@ function mountSongVolume(rack) {
   const panel = document.createElement("div");
   panel.id = "songVolume";
   panel.className = "strip";
-  panel.style.cssText = "position:sticky;right:0;margin-left:auto;flex:none;z-index:1;border-top:6px solid var(--accent);box-shadow:-2px 0 var(--edge)";
+  panel.style.cssText = "order:9999;position:sticky;right:0;margin-left:auto;flex:none;z-index:1;border-top:6px solid var(--accent);box-shadow:-2px 0 var(--edge)";
   const initial = model.plan.song_volume ?? 100;
   panel.innerHTML = "<b>全体</b>" + stripVolumeRows(initial, "全体の") +
     '<button type="button" title="最大値をリセット"><span></span><br><span></span></button>';

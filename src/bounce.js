@@ -42,8 +42,6 @@ function exportAudio(song, options, screen) {
     !formats.every((x) => outputFormats.includes(x))
   )
     throw Error("出力形式を確認してください");
-  if (tail && b !== full)
-    throw Error("余韻を残すには、終了位置を曲の最後にしてください");
   const job = {
     id: crypto.randomUUID(),
     state: "running",
@@ -54,9 +52,9 @@ function exportAudio(song, options, screen) {
   const game = options.game === true;
   if (
     game &&
-    (tail || dry || id !== -1 || formats.length !== 1 || formats[0] !== "wav")
+    (dry || id !== -1 || formats.length !== 1 || formats[0] !== "wav")
   )
-    throw Error("ゲーム用ZIPには通常のWAVを選び、余韻をオフにしてください");
+    throw Error("ゲーム用ZIPには通常のWAVを選んでください");
   const stems = id === -2 || game ? song.tracks.map((_, i) => i) : [id];
   if (game) stems.unshift(-1);
   const master = game && options.master === true;
@@ -81,13 +79,15 @@ function exportAudio(song, options, screen) {
     let used = 0;
     const intros = [],
       seams = [];
+    const adaptive = tail && (screen || game || b !== full);
     let plan = { ...song.plan };
-    const adaptive = screen && tail;
+    if (adaptive && b !== full)
+      plan = await FinishTools.cut(plan, tm, b, rate);
     if (adaptive) plan = extendExport(plan, tm);
     const limit = adaptive ? Math.min(b + 10 * rate, Math.floor(tm.seconds(plan.end) * rate + 1e-6))
       : b + (tail ? 2 * rate : 0);
     if (tail && !adaptive) plan.end = Math.ceil(tm.tick(limit / rate)) + 1;
-    let longest = 0;
+    let longest = 0, capped = false;
     // Resolve sidechain sends before stem isolation removes the source tracks.
     if (
       !dry &&
@@ -156,7 +156,8 @@ function exportAudio(song, options, screen) {
 
       let rendered;
       if (master && i === -1) {
-        const fullWav = await outputRange(wav, 0, full, rate);
+        const masterWav = adaptive ? await request("audio/0/" + song.plan.end, song.plan) : wav;
+        const fullWav = await outputRange(masterWav, 0, full, rate);
         zip["master.wav"] = new Uint8Array(fullWav);
         job.completed++;
         const preview = await fetch("/encode/mp3", {
@@ -167,11 +168,15 @@ function exportAudio(song, options, screen) {
         zip["preview.mp3"] = new Uint8Array(await preview.arrayBuffer());
         used += zip["master.wav"].length + zip["preview.mp3"].length;
         job.completed++;
-        rendered = await outputRange(fullWav, intro ? 0 : a, stop, rate, true);
-      } else if (adaptive) {
-        rendered = await renderExportTail(wav, a, b, stop, rate);
-        stop = a + (rendered.byteLength - 44) / 4;
-      } else rendered = await outputRange(wav, intro ? 0 : a, stop, rate);
+        if (!adaptive)
+          rendered = await outputRange(fullWav, intro ? 0 : a, stop, rate, true);
+      }
+      if (adaptive) {
+        const start = intro ? 0 : a;
+        rendered = await renderExportTail(wav, start, b, stop, rate);
+        stop = start + (rendered.byteLength - 44) / 4;
+        capped ||= stop === limit;
+      } else if (!rendered) rendered = await outputRange(wav, intro ? 0 : a, stop, rate);
       longest = Math.max(longest, stop - a);
       if (job.cancelled) return;
       const pcm = intro
@@ -185,7 +190,7 @@ function exportAudio(song, options, screen) {
         const data = new Int16Array(pcm, 44);
         seams.push(
           [0, 1].map(
-            (i) => Math.abs(data[i] - data[data.length - 2 + i]) / 32768,
+            (i) => Math.abs(data[i] - data[(b - a - 1) * 2 + i]) / 32768,
           ),
         );
         if (intro) {
@@ -216,7 +221,7 @@ function exportAudio(song, options, screen) {
           "-" +
           a +
           "-" +
-          stop +
+          (game && adaptive ? b : stop) +
           "." +
           format;
         used += cut.byteLength;
@@ -231,6 +236,18 @@ function exportAudio(song, options, screen) {
     }
     if (job.cancelled) return;
     if (game) {
+      if (adaptive) {
+        // Align layer ends without moving the musical loop boundary.
+        for (const file of job.files) {
+          const data = zip[file];
+          if (data.length === 44 + 4 * longest) continue;
+          used += 44 + 4 * longest - data.length;
+          if (used > 400000000) throw Error("ゲーム用ZIPが400 MBを超えます");
+          const padded = new Uint8Array(wavBytes(longest, rate));
+          padded.set(data.subarray(44), 44);
+          zip[file] = padded;
+        }
+      }
       const midi = await request("midi", song.plan);
       if (job.cancelled) return;
       zip["full-song.mid"] = new Uint8Array(midi);
@@ -250,6 +267,7 @@ function exportAudio(song, options, screen) {
             end: b - a,
             sourceStart: a,
             sourceEnd: b,
+            ...(adaptive ? { tailFrames: longest - (b - a) } : {}),
             mix: job.files[0],
             seamDelta: seams[0],
             intro: intro
@@ -296,6 +314,11 @@ function exportAudio(song, options, screen) {
         title,
       );
     job.state = "done";
+    if (adaptive && capped) {
+      job.tailLimited = true;
+      notice("書き出しました。余韻を上限の" + ((limit - b) / rate).toFixed(2) + "秒で切りました");
+      return;
+    }
     if (screen) return exportDone(title, suffix, longest, rate, stems.length > 1);
     notice(
       limit -

@@ -48,6 +48,7 @@ function createSongLanes() {
       Boolean(t.solo) +
       '">S</button></div>');
     const row = el.firstChild;
+    SongTools.header(row,i);
     row.querySelector("b").textContent = trackLabel(t);
     if (t.meta) {
       const title = row.querySelector("b");
@@ -115,10 +116,10 @@ function createSongLanes() {
     };
     clip.append(badge);
     volumeHandles(el,box,j);
+    SongTools.edges(box,i,j);
     box.onpointerdown = (e) => {
       if (e.button !== 0) return;
       const t = model.tracks[i], q = t.places[j], bar = model.bar;
-      box.setPointerCapture(e.pointerId);
       const hint = document.createElement("span");
       hint.className = "clipDrop";
       hint.style.cssText = "position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;white-space:nowrap";
@@ -127,7 +128,7 @@ function createSongLanes() {
       hint.append(label);
       const edges = [...new Set(t.places.filter(x => x !== q).flatMap(x => [x.start, x.stop]))];
       let drop;
-      box.onpointermove = (ev) => {
+      const move = (ev) => {
         if (showA) return;
         const delta = Math.max(
           1 - Math.floor(q.bar),
@@ -157,13 +158,8 @@ function createSongLanes() {
       const clear = () => {
         hint.remove();
         box.style.transform = "";
-        box.onpointermove = box.onpointerup = box.onpointercancel = box.onlostpointercapture = null;
-        cancelClipDrag = null;
-        if (box.hasPointerCapture(e.pointerId)) box.releasePointerCapture(e.pointerId);
       };
-      cancelClipDrag = box.onpointercancel = box.onlostpointercapture = clear;
-      box.onpointerup = () => {
-        clear();
+      const finish = () => {
         if (model.tracks[i] !== t) return;
         if (drop?.error) return msg(drop.error);
         if (drop?.changes.size && !editPlacement(t, lines => {
@@ -172,8 +168,9 @@ function createSongLanes() {
             else lines[item.row] = lines[item.row].replace(/\S.*/, text);
           }
         })) return;
-        select(i, j);
+        select(i, j, playing && SongTools.pinned());
       };
+      SongTools.drag(box,e,i,j,el,hint,label,move,finish,clear);
     };
     return box;
   }
@@ -233,6 +230,7 @@ function createSongLanes() {
         });
         rows[i] = next;
       });
+      SongTools.layout(rows);
     }
     const next = [rows[ti].el.firstChild,rows[ti].clips[pi].box];
     next.forEach((node,k)=>{

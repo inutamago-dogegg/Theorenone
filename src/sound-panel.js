@@ -1,5 +1,13 @@
 const soundPicker = (() => {
   const fold = value => value.normalize("NFKC").toLowerCase().trim();
+  // 音の名前は英語が多いので、日本語でも探せるようにする。
+  const words = {"ピアノ":["piano","keys"],"鍵盤":["keys","piano","organ"],"キー":["keys"],
+    "オルガン":["organ"],"サイン":["sine"],"正弦波":["sine"],"パッド":["pad"],"ベース":["bass"],
+    "ストリングス":["strings"],"弦":["strings","violin","cello"],"バイオリン":["violin"],"チェロ":["cello"],
+    "ブラス":["brass"],"金管":["brass","trumpet","horn"],"トランペット":["trumpet"],"サックス":["sax"],
+    "フルート":["flute"],"笛":["flute","shakuhachi","whistle"],"ギター":["guitar"],"ベル":["bell"],"鐘":["bell"],
+    "琴":["koto"],"箏":["koto"],"尺八":["shakuhachi"],"太鼓":["taiko","drum"],"ドラム":["drum"],
+    "シンセ":["synth"],"リード":["lead"],"声":["voice","choir"],"合唱":["choir"]};
   const windows = () => /^Win/i.test(navigator.platform);
   function library(storage, allowPlugins) {
     const items = new Map();
@@ -34,13 +42,13 @@ const soundPicker = (() => {
         save("soundRecent", recent);
       },
       matches(query) {
-        const q = fold(query), result = [], top = new Set([...stars, ...order]);
+        const q = fold(query), terms = [q, ...(words[q] ?? [])], result = [], top = new Set([...stars, ...order]);
         for (const key of top) {
           const row = items.get(key);
-          if (row?.search.includes(q)) result.push(row);
+          if (row && terms.some(term => row.search.includes(term))) result.push(row);
         }
         for (const row of items.values())
-          if (!top.has(row.key) && row.search.includes(q)) result.push(row);
+          if (!top.has(row.key) && terms.some(term => row.search.includes(term))) result.push(row);
         return result;
       }
     };
@@ -215,7 +223,12 @@ const soundPicker = (() => {
     const current = name => now.textContent = "今の音　" + name;
     const font = tr.vst?.plugin?.match(/^sf2:(\d+):(\d+)$/);
     current(font ? "SoundFont " + font[1] + "/" + font[2] : tr.vst?.plugin ?? voices[tr.voice]);
-    let rows = [], limit = 48, done = false, frame, cursor, marked;
+    let rows = [], limit = 48, done = false, frame, cursor, marked, leaving = false;
+    // Enterで決めたら、そのまま鍵盤で弾けるように入力欄から離れる。
+    function leave() {
+      leaving = false;
+      if (root.contains(document.activeElement)) document.activeElement.blur();
+    }
     const target = selectionTarget($("listening").writeVoice);
     const player = audition(soundPreview, target, paint, key => {
       lib.remember(key);
@@ -223,6 +236,7 @@ const soundPicker = (() => {
       instance.place = target.clip = p;
       marked = cursor = key;
       filter();
+      if (leaving) leave();
     });
     const observer = new MutationObserver(() => {
       if ($("refLane").classList.contains("expanded") || $("aiRail").classList.contains("reviewWide")) close();
@@ -312,6 +326,7 @@ const soundPicker = (() => {
     function choose(row) {
       if (player.busy) return;
       cursor = row.key;
+      if (!target.immediate) leaving = false;
       target.silent = !toggle.checked;
       target.track = tr;
       target.clip = p;
@@ -337,7 +352,14 @@ const soundPicker = (() => {
       } else if (e.key === "Enter" && (e.target === query || e.target.matches(".soundRow button:last-child"))) {
         e.preventDefault();
         if (e.altKey && cursor && player.active) { lib.toggle(cursor); filter(); }
-        else if (!e.altKey) player.accept();
+        else if (!e.altKey) {
+          if (frame != null) filter();
+          leaving = true;
+          if (player.active) {
+            if (player.ready) player.accept();
+          } else if (rows.length && !rows.some(row => row.key === cursor)) choose(rows[0]);
+          else leave();
+        }
       } else if (["ArrowDown","ArrowUp"].includes(e.key)) {
         e.preventDefault();
         if (frame != null) filter();
@@ -345,6 +367,7 @@ const soundPicker = (() => {
         const index = rows.findIndex(row => row.key === cursor);
         const i = Math.max(0, Math.min(rows.length-1, index + (e.key === "ArrowDown" ? 1 : -1)));
         if (i >= limit) { limit = i + 48; render(); }
+        leaving = false;
         choose(rows[i]);
         const line = results.children[i];
         if (e.target !== query || !query.value) line.lastChild.focus({preventScroll:true});
