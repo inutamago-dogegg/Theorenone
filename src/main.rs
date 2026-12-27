@@ -766,6 +766,7 @@ fn html() -> &'static [u8] {
         embed!("bounce", "bounce.js");
         embed!("instruments", "instruments.js");
         embed!("live-effects", "live-effects.js");
+        embed!("sound-preview", "sound-preview.js");
         embed!("studio", "studio.js");
         embed!("slow-reference", "slow-reference.js");
         embed!("reference", "reference.js");
@@ -942,6 +943,15 @@ fn serve(server: Server, host: &str) {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn embeds_sound_preview_after_live_effects() {
+    let page = std::str::from_utf8(html()).unwrap();
+    let effects = page.find("const liveEffects =").unwrap();
+    let preview = page.find("const soundPreview =").unwrap();
+    assert!(effects < preview);
+    assert!(!page.contains("src=\"/sound-preview.js\""));
+}
 
 #[test]
 fn embeds_slow_reference_before_player() {

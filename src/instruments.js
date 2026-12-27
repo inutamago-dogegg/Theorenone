@@ -229,7 +229,7 @@ function sendArticulation(notes, track) {
   if (notes.length && track.keyswitch != null)
     notes.unshift([0, 0.025, track.keyswitch, 100]);
 }
-async function renderVoices(plan, auditionBank = null) {
+async function renderVoices(plan, auditionBank = null, auditionTrack = null) {
   plan = pedalPlayback(plan);
   if (!plan.instruments?.some(Boolean)) return plan;
   let next = {
@@ -257,7 +257,8 @@ async function renderVoices(plan, auditionBank = null) {
     );
     if (v.mainGain === 0 && !returns.length) continue;
     if (!events.length) continue;
-    if (!(sf2 && auditionBank && v.state === auditionBank) && !enabledStates.has(stateKey(v)))
+    if (!(sf2 && auditionBank && v.state === auditionBank &&
+        (auditionTrack === null || auditionTrack === i)) && !enabledStates.has(stateKey(v)))
       throw Error(
         v.plugin +
           " を音源・素材で有効化してください。復旧モードでは内蔵音源を使えます",
