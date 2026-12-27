@@ -234,6 +234,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   takeRail.endPreview();
   globalThis.theoTakes?.capture("save", "Other");
   const persisted = keepSongDraft();
+  disconnectControl();
   clearDraft();
   draftKey = key;
   songIdentity++;
@@ -250,7 +251,6 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   $("aiContent").replaceChildren();
   delete $("aiContent").dataset.target;
   packageAudio = mixAudio;
-  token = null;
   enabledStates.clear();
   onlyHere = false;
   safeMode = "normal";

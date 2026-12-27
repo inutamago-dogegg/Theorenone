@@ -865,6 +865,9 @@ fn html() -> &'static [u8] {
 mod startup;
 mod vst_bus;
 fn main() {
+    if let Some(code) = control::cli() {
+        std::process::exit(code);
+    }
     if std::env::args().nth(1).as_deref() == Some("--vst-bus") {
         return vst_bus::worker();
     }
@@ -946,7 +949,7 @@ fn serve(server: Server, host: &str) {
                                 || path.starts_with("/voice-state")
                                 || path.starts_with("/asset")
                                 || path.starts_with("/encode/")
-                                || path == "/control/commit"
+                                || (path.starts_with("/control/") && !matches!(path.as_str(), "/control/run" | "/control/status"))
                                 || path == "/plugin")
                                 && (!req.headers().iter().any(|h| {
                                     h.field.equiv("Origin")
@@ -978,6 +981,10 @@ fn serve(server: Server, host: &str) {
                                 || data.len() > limit as usize
                             {
                                 let _ = req.respond(Response::empty(413));
+                                continue;
+                            }
+                            if matches!(path.as_str(), "/control/run" | "/control/status") {
+                                control::respond(req, path, data);
                                 continue;
                             }
                             match api(&path, &data) {

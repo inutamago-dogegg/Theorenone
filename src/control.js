@@ -332,7 +332,14 @@ function controlPanel(selectionOnly = false) {
   $("bridge").textContent = token ? "切断" : "CLI / MCP を接続";
   $("token").textContent = token ?? "";
   click("bridge", () => {
-    token = token ? null : crypto.randomUUID();
+    if (token) disconnectControl();
+    else {
+      const key = crypto.randomUUID();
+      try {
+        diskDraft(JSON.stringify({token:key}), "/control/connect");
+        token = key;
+      } catch (e) { msg(e.message); return; }
+    }
     if (token && !connected) poll();
     controlPanel();
   });
@@ -412,6 +419,27 @@ function controlLabel() {
   $("control").textContent = automatic ? "AI編集・自動" : "AI編集";
   $("control").classList.toggle("hot", automatic);
 }
+function disconnectControl() {
+  const key = token;
+  token = null;
+  if (key) {
+    try { diskDraft(JSON.stringify({token:key}), "/control/disconnect"); } catch {}
+  }
+}
+globalThis.addEventListener?.("pagehide", () => {
+  const key = token;
+  token = null;
+  if (key) fetch("/control/disconnect", {
+    method:"POST", keepalive:true, headers:{"X-Theorenone":"1"},
+    body:JSON.stringify({token:key})
+  }).catch(() => {});
+});
+function controlDelivery(key, request, epoch) {
+  if (token !== key || globalThis.theoTakes?.closing) return;
+  if (epoch !== approvalEpoch) return {error:"この操作は画面で行ってください"};
+  if (!JSON.parse(diskDraft(JSON.stringify({token:key,id:request.id}), "/control/start"))) return;
+  return operate(request.data, request.numbered ? request.id : null);
+}
 async function poll() {
   connected = true;
   while (token) {
@@ -426,18 +454,31 @@ async function poll() {
       return r.json();
     };
     try {
+      const epoch = approvalEpoch;
       let request = await send("poll", {});
       if (request && token === key) {
         let result;
         try {
-          result = operate(request.data, request.numbered ? request.id : null);
+          result = controlDelivery(key, request, epoch);
         } catch (e) {
           result = { error: e.message };
         }
-        await send("reply", { id: request.id, result });
+        if (result !== undefined) {
+          if (request.limited && new Blob([JSON.stringify(result)]).size > 4 * 1024 * 1024)
+            result = {error:"依頼が大きすぎます。対象を絞ってください"};
+          await send("reply", { id: request.id, result });
+        }
       }
     } catch (e) {
-      msg(e.message);
+      if (token === key && e.message === "接続キーを確認してください") {
+        token = null;
+        msg("別の画面で接続しました");
+        // Leave the panel closed if it is closed.
+        if ($("bridge")) $("bridge").textContent = "CLI / MCP を接続";
+        if ($("token")) $("token").textContent = "";
+        break;
+      }
+      if (token === key) msg(e.message);
     }
     await new Promise((r) => setTimeout(r, 300));
   }

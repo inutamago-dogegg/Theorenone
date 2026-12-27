@@ -73,3 +73,19 @@ changes は元の版を基準とする1〜500件の配列。各要素は1始ま�
 
 `freeze` と `unfreeze` は `base` に inspect で取得した revision、`track` に対象のトラック名を指定します。`preview: true` で比較を要求できます。freeze はすでに有効化された外部音源を対象にジョブを開始します。`freeze_status` で直近の id、state、完了後の pending、失敗時の error を読み取れます。処理中に基準版やセッションが変われば破棄します。処理中に承認設定が変われば比較案に留めます。unfreeze は元の設定を維持して保存音声を外します。新しいセッションでの外部音源の有効化は画面で行います。
 
+
+## 実行ファイルから開いた曲を操作する
+
+画面で接続し、呼出元の環境変数 THEORENONE_SESSION にキーを設定する。別ポートなら THEORENONE_PORT も合わせる。キーを引数や操作 JSON に書かない。
+
+    Theorenone operations
+    Theorenone inspect --json "{}"
+    Theorenone propose --json -
+    Theorenone status --request edit-1
+    Theorenone mcp
+
+propose の標準入力例は次のとおり。版と変更行は inspect に合わせる。
+
+    {"base":"版","request":"edit-1","input":{"changes":[{"line":1,"before":["旧行"],"after":["新行"],"purpose":"冒頭を調整"}]}}
+
+共通 IPC は入出力とも 4 MiB まで。変更は一件ずつ送り、propose、unfreeze、undo、redo だけが再照会できる。既存の HTTP、Node、Python の形式はそのまま使える。
