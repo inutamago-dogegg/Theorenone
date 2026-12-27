@@ -106,7 +106,7 @@ const { chromium } = require("playwright"),
             .notes[0].voice,
         ];
       }),
-      [0, 4],
+      [13, 53],
     );
     console.log("performance timing and tempo units OK");
   } finally {
