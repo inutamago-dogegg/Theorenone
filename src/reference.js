@@ -569,6 +569,7 @@ function referencePanel(expanded = true) {
   );
   $("refManage").onclick = () => {
     $("refManager").hidden = !$("refManager").hidden;
+    desk.classList.toggle("managerVisible", !$("refManager").hidden);
     $("refManage").setAttribute(
       "aria-expanded",
       String(!$("refManager").hidden),

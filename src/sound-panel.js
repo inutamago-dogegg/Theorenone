@@ -149,6 +149,7 @@ const soundPicker = (() => {
     old.observer.disconnect();
     window.removeEventListener("keydown", old.keys, true);
     old.root.hidden = true;
+    document.body.classList.remove("pickerVisible");
     old.root.replaceChildren();
     if (restoreFocus) $("openSoundList")?.focus({preventScroll:true});
   }
@@ -208,6 +209,7 @@ const soundPicker = (() => {
       <div id="soundResults"></div>
       <div><button id="soundAccept">この音にする</button><button id="soundUndo">元に戻す</button></div>`;
     root.hidden = false;
+    document.body.classList.add("pickerVisible");
     const query = $("soundQuery"), results = $("soundResults"), now = $("soundNow");
     const accept = $("soundAccept"), undo = $("soundUndo");
     const current = name => now.textContent = "今の音　" + name;

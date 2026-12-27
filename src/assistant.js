@@ -181,9 +181,13 @@ function assistantUI() {
     '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo">依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div></div><div id="requestTrack" role="group"></div><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="Ctrl+Enterで変更案を作る"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer" role="status"></p><div id="codexState"></div>';
   box.hidden = !!review;
   $("changes").before(box);
-  const range = editScope?.range ?? [p.start,p.stop];
-  const bars = Math.floor(model.grid.number(range[0]))+"〜"+(Math.ceil(model.grid.number(range[1]))-1)+"小節";
-  const track = trackLabel(tr);
+  const selection = document.createElement("small");
+  selection.syncTarget = () => {
+    const range = editScope?.range ?? [p.start,p.stop];
+    const bars = Math.floor(model.grid.number(range[0]))+"〜"+(Math.ceil(model.grid.number(range[1]))-1)+"小節";
+    selection.textContent = trackLabel(tr)+"　"+bars;
+  };
+  selection.syncTarget();
   const scope = editScope ? trackLabelFor(editScope.track)+" "+(editScope.label || editScope.clip || "") : "曲全体";
   for (const [label,value] of [["変えてよい範囲",scope],["残すもの",""]]) {
     const heading = document.createElement("span"), detail = document.createElement(value ? "button" : "strong");
@@ -191,8 +195,7 @@ function assistantUI() {
     detail.textContent = value;
     $("requestTrack").append(heading,detail);
   }
-  const selection = document.createElement("small");
-  selection.textContent = track+"　"+bars;
+  selection.id = "requestSelection";
   $("requestTrack").before(selection);
   $("requestTrack").onclick = () => {
     $("scopeOptions").open = true;
@@ -276,9 +279,12 @@ function assistantUI() {
   const engine = $("engine");
   const provider = $("provider");
   provider.value = localStorage.assistantProvider === "local" ? "local" : "codex";
+  const syncInfo = () => box.classList.toggle("codexVisible",
+    !$("modelSettings").hidden && !$("codexInfo").hidden);
   provider.onchange = () => {
     $("localSettings").hidden = provider.value !== "local";
     $("codexInfo").hidden = provider.value === "local";
+    syncInfo();
     localStorage.assistantProvider = provider.value;
     updateExecute();
   };
@@ -288,6 +294,7 @@ function assistantUI() {
   engine.onchange = () => {
     const ai = !!engine.selectedIndex;
     $("modelSettings").hidden = !ai;
+    syncInfo();
     updateExecute();
     field.placeholder = ai ? "この伴奏を広げたい。音量はそのまま" : "音量を70、残響を20";
     try { localStorage.requestEngine = ai ? "ai" : "command"; } catch {}
