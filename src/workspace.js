@@ -279,11 +279,14 @@ function stripVolumeRows(value, prefix = "") {
 }
 function mixView() {
   let rack = $("rack");
+  const lanes = SongTools.order(model);
   rack.replaceChildren();
   model.tracks.forEach((t, i) => {
     let strip = document.createElement("div");
     strip.className = "strip";
     strip.style.borderTop = "6px solid " + trackPaint(i);
+    // Meters are matched by element order, so only the visible order changes.
+    strip.style.order = lanes.indexOf(i);
     strip.innerHTML =
       "<b>" +
       t.name +

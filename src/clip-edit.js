@@ -45,7 +45,7 @@ function clipProposal(source,request) {
   const t = song.tracks.find(t=>t.name===target);
   if (t.vst && t.vst.freeze!=="-") throw Error("トラックのフリーズを解除してください");
   const copy = ["duplicate","paste"].includes(action) ? clipSnapshot(origin,from,q) : null;
-  const at = action==="duplicate" ? duplicatePosition(song,t) : tick ?? (target===track ? q.stop : q.start);
+  const at = action==="duplicate" ? q.stop : tick ?? (target===track ? q.stop : q.start);
   if (!Number.isInteger(at) || at<0) throw Error("位置を確認してください");
   const job = clipChange(song,t,target===track ? q : t.places[0],action,at,copy,name);
   const lines = song.lines.slice();
@@ -61,10 +61,6 @@ function scoreProposal(source,result,purpose) {
     after.pop();
   }
   return [{line:first+1,before:before.slice(first),after:after.slice(first),purpose}];
-}
-
-function duplicatePosition(song,track) {
-  return song.grid.at(Math.ceil(song.grid.number(Math.max(...track.places.map(q=>q.stop)))));
 }
 
 function pasteParameter(source,id,param,start,stop,offset,initial,event) {
