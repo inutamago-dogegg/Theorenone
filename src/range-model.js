@@ -174,7 +174,7 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
     return tracks;
   }
   function completeLanes(t,groups) {
-    const defaults = [1,(t.fx?.send??0)/100,(t.fx?.delay??0)/100,(t.fx?.drive??0)/100,t.fx?.lowpass??22000];
+    const defaults = [1,(t.fx?.send??0)/100,(t.fx?.delay??0)/100,(t.fx?.drive??0)/100,t.fx?.lowpass??22000,t.pan/100];
     for (const lane of lanesUsed) if (!groups.has(lane)) {
       const value = t.macroPoints?.find(p=>p.lane===lane)?.value ?? defaults[lane];
       groups.set(lane,[{lane,tick:0,value,curve:1,edge:true}]);

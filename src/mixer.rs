@@ -103,6 +103,36 @@ pub struct Channel {
     automation: Vec<Point>,
 }
 impl Channel {
+    pub fn pan_track(&self) -> Option<u8> {
+        self.automation.iter().any(|p| p.lane == 5).then_some(self.track)
+    }
+    pub fn pan_events(&self, time: impl Fn(u32) -> f64) -> Vec<(u32, u8)> {
+        let mut events = Vec::new();
+        let mut previous: Option<&Point> = None;
+        let cc = |pan: f32| (64. + pan * if pan < 0. { 64. } else { 63. }).round() as u8;
+        for p in self.automation.iter().filter(|p| p.lane == 5) {
+            if let Some(a) = previous {
+                if a.curve != 1 && a.value != p.value {
+                    let start = time(a.tick);
+                    let duration = time(p.tick) - start;
+                    // Limit redundant events on long ramps and retain exact endpoints.
+                    let step = ((p.tick - a.tick) / 256).max(10);
+                    for tick in (a.tick + step..p.tick).step_by(step as usize) {
+                        let t = ((time(tick) - start) / duration) as f32;
+                        let v = cc(interpolate(a.value, p.value, t, a.curve));
+                        if events.last().is_some_and(|&(_, last)| last != v) {
+                            events.push((tick, v));
+                        }
+                    }
+                }
+            } else if p.tick > 0 {
+                events.push((0, cc(p.value)));
+            }
+            events.push((p.tick, cc(p.value)));
+            previous = Some(p);
+        }
+        events
+    }
     pub fn valid(&self) -> bool {
         (0.0..=2.0).contains(&self.bus_gain)
             && self.tone.as_ref().is_none_or(Tone::valid)
@@ -117,16 +147,17 @@ impl Channel {
             && self.delay <= 100
             && self.automation.len() <= 10000
             && self.automation.iter().all(|p| {
-                p.lane < 5
+                p.lane < 6
                     && p.tick <= 20000000
                     && p.curve <= 7
                     && match p.lane {
                         0 => (0.0..=2.0).contains(&p.value),
                         4 => (20.0..=22000.0).contains(&p.value),
+                        5 => (-1.0..=1.0).contains(&p.value),
                         _ => (0.0..=1.0).contains(&p.value),
                     }
             })
-            && (0..5).all(|i| {
+            && (0..6).all(|i| {
                 self.automation
                     .iter()
                     .filter(|p| p.lane == i)
@@ -141,7 +172,7 @@ struct Strip<'a> {
     filter: Frame,
     envelope: f32,
     duck: Vec<f32>,
-    control: [Vec<(usize, f32, u8)>; 5],
+    control: [Vec<(usize, f32, u8)>; 6],
 }
 impl Strip<'_> {
     fn value(&self, lane: usize, time: usize, default: f32, tick: f64) -> f32 {
@@ -213,6 +244,11 @@ impl<'a> Mixer<'a> {
 
     pub fn tempo_map(&mut self, clock: Vec<(usize, u32, f64)>) {
         self.clock = clock;
+    }
+    pub fn panned_channel(&mut self, id: u8) -> (&mut [Frame], Option<impl Fn(usize) -> f32 + '_>) {
+        self.channel(id);
+        let strip = self.strips.iter().find(|s| s.config.track == id && !s.control[5].is_empty());
+        (&mut self.tracks[id as usize], strip.map(|s| move |time| s.base_value(5, time, 0.)))
     }
     pub fn channel(&mut self, id: u8) -> &mut [Frame] {
         let frames = &mut self.tracks[id as usize];
@@ -349,6 +385,24 @@ impl<'a> Mixer<'a> {
     }
 }
 
+#[test]
+fn pan_uses_absolute_frames() {
+    let channels: Vec<Channel> = serde_json::from_value(serde_json::json!([{
+        "track":0,"lowpass":22000,"send":0,"delay":0,"drive":0,"invert":false,"mono":false,
+        "automation":[{"lane":5,"tick":100,"value":-1,"curve":0},
+                      {"lane":5,"tick":200,"value":1,"curve":1}]
+    }])).unwrap();
+    assert!(channels[0].valid());
+    for speed in [1, 2] {
+        let mut mixer = Mixer::new(&channels, |t| t as usize * speed);
+        assert!(mixer.panned_channel(1).1.is_none());
+        let (_, pan) = mixer.panned_channel(0);
+        let pan = pan.unwrap();
+        assert_eq!(pan(175 * speed), 0.5);
+        assert_eq!(pan(0), -1.);
+        assert_eq!(pan(200 * speed), 1.);
+    }
+}
 #[test]
 fn muted_key_controls_bus_independently_of_strip_order() {
     for key in [0, 1] {

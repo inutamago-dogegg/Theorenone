@@ -14,7 +14,12 @@ assert.equal(place().len,960);
 for(const tagName of ["I","DIV"]){
  const target={tagName},el={style:{},querySelector:()=>tagName==="I"?target:{},setPointerCapture(){},hasPointerCapture:()=>false};
  Object.assign(ctx,{el,e:{target,clientX:0,clientY:0},src:"song",selected:9,past:[],n:{start:0,len:960,pitch:60},max:3840,clamp:(v,l,h)=>Math.min(h,Math.max(l,v)),draw(){el.style={}},document:{}});
- run("(()=>{"+slice(app,"const beforeDrag = src","\n  };\n  if (typeof ChordPanel")+"})();");
+ const win={addEventListener(){},removeEventListener(){}};
+ Object.assign(el,{isConnected:true,ownerDocument:{defaultView:win}});
+ Object.assign(ctx,{setInterval,clearInterval,model:{},p:{},onlyHere:false,showA:false,original:null,
+   gridNotes:[ctx.n],c:{},selectedNotes:()=>[ctx.n]});
+ fields.noteLayer={children:[el]};
+ run("(()=>{"+read("note-tools")+"\nNoteTools.drag(e,el,n,unit,s,max)})();");
  el.onpointermove({clientX:240,clientY:20});
  assert.equal(tagName==="I"?el.style.width:el.style.left,tagName==="I"?"1200px":"294px");
  run(slice(app,"document.onkeydown = (e) => {","  if (e.isComposing")+"};");
