@@ -184,7 +184,9 @@ function commandPalette() {
         d.close();
         run();
       };
-      bind.textContent = shortcutLabel(bindings[id] || "キーを割り当てる");
+      bind.textContent = bindings[id]
+        ? shortcutLabel(bindings[id]).replace(/\b(?:Key(?=[A-Z]$)|Digit(?=\d$))/, "")
+        : "キーを割り当てる";
       bind.onclick = () => {
         bind.textContent = "キーを入力　Esc で取消";
         bind.onkeydown = (e) => {

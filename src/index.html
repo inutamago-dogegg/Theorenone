@@ -1323,7 +1323,8 @@
     :root body nav button:hover:not(:disabled) {
       text-decoration: underline;
     }
-    .designDesk { margin: 12px 0; }
+    .designDesk { display: block; margin: 12px 0; border: 0; }
+    .designDesk :is(th,td button) { white-space: nowrap; }
     .designDesk input[type=number] { width: 6em; }
     .designDesk table { width: 100%; border-collapse: collapse; text-align: left; }
     .designDesk :is(th,td) { padding: 6px; vertical-align: top; border-bottom: 1px solid #8886; overflow-wrap: anywhere; }
@@ -2084,6 +2085,10 @@
     body .tools button {padding-inline:4px;}
     #commandList p {display:grid;grid-template-columns:minmax(0,1fr) fit-content(48%);gap:4px;}
     #commandList button {min-width:0;height:auto;white-space:normal;overflow-wrap:anywhere;}
+    #commandList p > button:first-child {text-align:left;}
+    #commandList p {grid-template-columns:minmax(0,1fr) 170px;}
+    .searchLine {display:flex;gap:6px;}
+    .searchLine input {flex:1;min-width:0;}
     #commandList small {grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;}
     @media(max-width:1100px) {
       #workspace button {padding-inline:min(var(--tabPadding,14px),8px);white-space:nowrap;}
@@ -2405,10 +2410,7 @@
     </p>
   </dialog>
   <dialog id="themeSettings">
-    <label
-      >タブの余白<input id="tabPadding" type="range" min="4" max="32"
-    /></label>
-    <h3>設定 ／ 外観</h3>
+    <h3>設定</h3>
     <button id="deviceSettings">音声・MIDI 機器の設定</button>
     <label
       >テーマ
@@ -2419,6 +2421,9 @@
         <option value="moon">月白</option>
       </select></label
     >
+    <label
+      >タブの余白 <input id="tabPadding" type="range" min="4" max="32"
+    /></label>
 
     <button id="applyTheme" class="hot">適用</button
     ><button id="cancelTheme">キャンセル</button
@@ -2485,11 +2490,11 @@
   <script src="/exchange.js"></script>
   <dialog id="palette">
     <h3>コマンド検索</h3>
-    <input id="commandSearch" placeholder="操作名・画面名" /><button
+    <div class="searchLine"><input id="commandSearch" placeholder="操作名・画面名" /><button
       id="defaultKeys"
     >
       キーの割り当てを初期設定に戻す</button
-    ><button onclick="this.closest('dialog').close()">閉じる</button>
+    ><button onclick="this.closest('dialog').close()">閉じる</button></div>
     <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
   </dialog>
   <script src="/selection.js"></script>
