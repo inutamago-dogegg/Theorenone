@@ -121,9 +121,7 @@ async function wav(page, bars) {
     async function eight(voice) {
       if (voice !== "Keys") {
         await edit("追加 " + voice, () => page.click("#newtrack"));
-        const select = page.getByRole("combobox", {name:"内蔵音色"});
-        await edit(voice, () => select.press(voice[0].toLowerCase()));
-        assert.equal(await select.inputValue(), voice);
+        await edit(voice, () => require("./sound-steps.cjs").choose(page,voice));
       }
       const length = page.getByLabel("長さ (小節)", {exact:true});
       await edit("8小節 " + voice, async () => {

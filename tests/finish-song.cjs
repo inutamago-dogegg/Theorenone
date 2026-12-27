@@ -88,9 +88,7 @@ async function layout(page, view, panel) {
     const melody = lane("Keys"), drums = lane("Drums");
     async function add(voice) {
       await edit("追加 " + voice, () => page.click("#newtrack"));
-      const select = page.getByRole("combobox", {name:"内蔵音色"});
-      await edit(voice, () => select.press(voice[0].toLowerCase()));
-      assert.equal(await select.inputValue(), voice);
+      await edit(voice, () => require("./sound-steps.cjs").choose(page,voice));
     }
     async function play(keys) {
       for (const key of keys)

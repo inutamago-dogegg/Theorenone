@@ -80,15 +80,16 @@ const {chromium} = require("playwright");
       await page.goto(require("./app.cjs").url);
       const before = await page.evaluate(() => {
         window.calls = [];
-        window.soundCatalog = {async list(batch) {
+        update(blank.replace("bars 4","bars 4\n    C4:1/4"));
+        Object.assign(soundCatalog, {async list(batch) {
           batch([{name:"Bell", key:"a", source:"Pad",kind:"built-in"},
             {name:"Bass", key:"b", source:"Pad",kind:"built-in"}]);
-        }};
-        window.soundPreview = {begin:()=>({
+        }});
+        soundPreview.begin = ()=>({
           async select(key) { calls.push(key); return {key,status:"playing"}; },
           commit() { calls.push("accept"); },
           cancel() { calls.push("undo"); }
-        })};
+        });
         inspect();
         return [src, selected, $("roll").scrollLeft, $("roll").scrollTop];
       });

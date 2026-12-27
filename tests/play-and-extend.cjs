@@ -55,7 +55,7 @@ async function exportAudio(page,label) {
     };
     await play("adgs");
     await page.click("#newtrack");
-    await page.selectOption("#voice","Bass");
+    await require("./sound-steps.cjs").choose(page,"Bass");
     const source=await page.evaluate(()=>src);
     assert.equal(await page.inputValue("#rename"),"Bass 2");
     await page.click("#rename");
@@ -63,7 +63,7 @@ async function exportAudio(page,label) {
     assert.equal(await page.evaluate(()=>src),source);
     await play("af");
     await page.click("#newtrack");
-    await page.selectOption("#voice","Drums");
+    await require("./sound-steps.cjs").choose(page,"Drums");
     // 4小節目も横にスクロールせずに押せる幅にする。
     for (let i=0;i<3;i++) await page.click("#minus");
     await drums.hit("キック",0,0);

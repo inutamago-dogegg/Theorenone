@@ -12,6 +12,8 @@ const soundPicker = (() => {
     }
     const stars = new Set(read("soundStars"));
     let recent = read("soundRecent");
+    // Keep the next arrow key adjacent to the sound just heard.
+    const order = recent;
     function save(name, keys) {
       try { storage.setItem(name, JSON.stringify([...keys])); } catch {}
     }
@@ -32,7 +34,7 @@ const soundPicker = (() => {
         save("soundRecent", recent);
       },
       matches(query) {
-        const q = fold(query), result = [], top = new Set([...stars, ...recent]);
+        const q = fold(query), result = [], top = new Set([...stars, ...order]);
         for (const key of top) {
           const row = items.get(key);
           if (row?.search.includes(q)) result.push(row);
@@ -44,6 +46,19 @@ const soundPicker = (() => {
     };
   }
 
+  function selectionTarget(writeVoice) {
+    let grouped = false;
+    return {
+      track:tr, clip:p,
+      get immediate() { return !this.track.performance?.length && !this.track.regions?.length; },
+      write(next) {
+        const changed = next !== src;
+        const ok = writeVoice(next, grouped && this.immediate);
+        grouped = ok && this.immediate && (changed || grouped);
+        return ok;
+      }
+    };
+  }
   function audition(preview, target, refresh, adopted) {
     let session, pending, committing = false;
     const errors = new Map();
@@ -61,7 +76,7 @@ const soundPicker = (() => {
       },
       async choose(row) {
         if (committing) return;
-        const attempt = pending = {key:row.key, status:"loading"};
+        const attempt = pending = {row, key:row.key, status:"loading"};
         errors.delete(row.key);
         const fail = reason => {
           attempt.status = "failed";
@@ -74,11 +89,12 @@ const soundPicker = (() => {
             fail(row.problem);
           } else {
             if (!session) {
-              const next = preview.begin({...target, onStatus(key, status) {
-                if (session === next && pending?.key === key && pending.status === "loading") {
-                  pending.status = status;
-                  refresh();
-                }
+              const next = preview.begin({...target, write:target.write?.bind(target), onStatus(key, status) {
+                if (session !== next || pending?.key !== key || committing) return;
+                if (status === "cancelled") return state.cancel();
+                pending.status = status;
+                if (status === "failed") errors.set(key, "この音を鳴らせません");
+                refresh();
               }});
               session = next;
             }
@@ -87,7 +103,10 @@ const soundPicker = (() => {
             if (pending !== attempt || result.key !== row.key) return;
             if (result.status === "failed") fail(result.reason);
             else if (result.status === "stale") return state.cancel();
-            else attempt.status = result.status;
+            else {
+              attempt.status = result.status;
+              if (target.immediate && state.ready) return state.accept();
+            }
           }
         } catch (error) {
           if (pending !== attempt) return;
@@ -101,10 +120,13 @@ const soundPicker = (() => {
         refresh();
         const key = pending.key;
         try {
-          await session.commit();
+          if (await session.commit() === false)
+            throw Error("音を変更できませんでした。もう一度選んでください");
           session = pending = null;
           adopted(key);
         } catch (error) {
+          session?.cancel();
+          session = null;
           pending.status = "failed";
           errors.set(key, error.message || "音を変更できません");
         } finally {
@@ -118,10 +140,12 @@ const soundPicker = (() => {
   const available = () => typeof soundCatalog !== "undefined" && typeof soundPreview !== "undefined";
   let view;
   function close(restoreFocus = true) {
-    if (!view || view.player.busy) return;
+    if (!view) return;
+    if (view.player.busy) return false;
     const old = view;
     view = null;
     old.player.cancel();
+    $("listening").syncPads?.();
     old.observer.disconnect();
     window.removeEventListener("keydown", old.keys, true);
     old.root.hidden = true;
@@ -133,16 +157,31 @@ const soundPicker = (() => {
     if (showA || !available()) return close();
     if (view.track !== tr || view.place !== p) open(false);
   }
+  function voice() {
+    const row = view?.player.active?.row;
+    if (row?.kind === "built-in" && view.player.active.status !== "failed")
+      return voices.indexOf(row.name);
+    return tr.voice;
+  }
+  function blocked() {
+    const active = view?.player.active;
+    if (!active || (active.row.kind === "built-in" && active.status !== "failed" && !view.player.busy)) return false;
+    msg(view.player.ready ? "この音にすると弾けます" : "音を選び直すか、元に戻してください");
+    return true;
+  }
+  function tryingBuiltin() {
+    const active = view?.player.active;
+    return active?.row.kind === "built-in" && active.status !== "failed";
+  }
+  function inputCallback() {
+    const {lib, player} = view, key = player.active.key;
+    return () => lib.remember(key);
+  }
+  function cancelInput() { view?.player.cancel(); }
   function attach() {
-    const button = document.createElement("button");
-    button.id = "openSoundList";
-    button.textContent = "楽器";
-    button.setAttribute("aria-controls", "soundPicker");
-    button.disabled = showA;
+    const button = $("openSoundList");
+    button.disabled = showA && !takeRail.active;
     button.onclick = () => open(true);
-    $("voice").parentElement.replaceWith(button);
-    $("testTone").remove();
-    $("quickVoice").remove();
     $("sound").textContent = "詳しい設定";
   }
   function hidePlugins() {
@@ -159,12 +198,13 @@ const soundPicker = (() => {
       focus ||= view.root.contains(document.activeElement);
       close(false);
     }
+    takeRail.close();
     if ($("refLane").classList.contains("expanded")) referencePanel(false);
     stopVoiceSample();
     const root = $("soundPicker"), lib = library(localStorage, windows());
     root.innerHTML = `
       <div><strong>楽器</strong><button id="soundDetails">詳しい設定</button><button id="soundClose">閉じる</button></div>
-      <strong id="soundNow"></strong>
+      <div><strong id="soundNow"></strong><span id="sampleOption"></span></div>
       <input id="soundQuery" aria-label="名前で探す" placeholder="音や音源の名前で探す" title="↑↓で試聴、Alt+Enterで星、Enterで決定">
       <div id="soundResults"></div>
       <div><button id="soundAccept">この音にする</button><button id="soundUndo">元に戻す</button></div>`;
@@ -174,37 +214,33 @@ const soundPicker = (() => {
     const current = name => now.textContent = "今の音　" + name;
     const font = tr.vst?.plugin?.match(/^sf2:(\d+):(\d+)$/);
     current(font ? "SoundFont " + font[1] + "/" + font[2] : tr.vst?.plugin ?? voices[tr.voice]);
-    if (font) {
-      const id = tr.vst.state;
-      soundBanks().then(banks => {
-        const sound = banks.find(bank => bank.id === id)?.presets.find(
-          item => item.bank === +font[1] && item.program === +font[2]);
-        if (sound && view === instance && !instance.adopted) current(sound.name);
-      }).catch(() => {});
-    }
-    let rows = [], limit = 48, done = false, frame, cursor;
-    const player = audition(soundPreview, {track:tr, clip:c}, paint, key => {
+    let rows = [], limit = 48, done = false, frame, cursor, marked;
+    const target = selectionTarget($("listening").writeVoice);
+    const player = audition(soundPreview, target, paint, key => {
       lib.remember(key);
-      current(lib.items.get(key).name);
-      instance.track = tr;
-      instance.place = p;
-      instance.adopted = true;
+      instance.track = target.track = tr;
+      instance.place = target.clip = p;
+      marked = cursor = key;
       filter();
     });
     const observer = new MutationObserver(() => {
       if ($("refLane").classList.contains("expanded") || $("aiRail").classList.contains("reviewWide")) close();
     });
     for (const el of [$("refLane"), $("aiRail")]) observer.observe(el, {attributes:true, attributeFilter:["class"]});
-    const instance = view = {root, track:tr, place:p, player, observer, keys};
+    const instance = view = {root, track:tr, place:p, player, observer, keys, lib};
+    const toggle = voiceSampleToggle($("sampleOption"));
+    toggle.addEventListener("change", () => player.cancel());
     window.addEventListener("keydown", keys, true);
     $("soundClose").onclick = () => close();
     $("soundDetails").onclick = soundPanel;
-    accept.onclick = () => { query.focus(); player.accept(); };
-    undo.onclick = () => { player.cancel(); query.focus(); };
+    accept.onclick = () => player.accept();
+    undo.onclick = () => { player.cancel(); cursor = marked; filter(); query.focus(); };
     if (focus) query.focus({preventScroll:true});
 
     function paint() {
       if (view !== instance) return;
+      $("listening").syncPads?.();
+      accept.hidden = target.immediate;
       accept.disabled = !player.ready;
       undo.disabled = !player.active || player.busy;
       $("soundDetails").disabled = $("soundClose").disabled = player.busy;
@@ -213,7 +249,7 @@ const soundPicker = (() => {
         const active = player.active?.key === row.key;
         line.classList.toggle("trying", active);
         line.querySelector("small").textContent = row.problem || player.errors.get(row.key) ||
-          (active ? (player.ready ? "試聴中" : "読み込み中") : "");
+          (active ? (player.ready ? (target.silent ? "選択中" : "試聴中") : "読み込み中") : "");
       }
     }
     function render() {
@@ -224,6 +260,7 @@ const soundPicker = (() => {
         const line = document.createElement("div");
         line.className = "soundRow";
         line.dataset.key = row.key;
+        if (row.key === marked) line.setAttribute("aria-current", "true");
         line.innerHTML = '<button></button><button><span></span><small></small></button>';
         const [star, play] = line.children;
         star.textContent = lib.stars.has(row.key) ? "★" : "☆";
@@ -261,24 +298,40 @@ const soundPicker = (() => {
       frame = null;
       if (view !== instance) return;
       rows = lib.matches(query.value);
+      marked = soundCatalog.current(tr) ?? marked;
+      if (lib.items.has(marked)) current(lib.items.get(marked).name);
+      cursor ??= marked;
+      const index = rows.findIndex(row => row.key === cursor);
+      limit = Math.max(limit, index + 1);
       render();
+      if (index >= 0) results.children[index].scrollIntoView({block:"nearest"});
     }
     function schedule() { frame ??= requestAnimationFrame(filter); }
     query.oninput = () => { limit = 48; results.scrollTop = 0; schedule(); };
     function choose(row) {
+      if (player.busy) return;
       cursor = row.key;
+      target.silent = !toggle.checked;
+      target.track = tr;
+      target.clip = p;
       player.choose(row);
     }
     function keys(e) {
       const inside = root.contains(e.target);
       if (!inside && (e.key !== "Escape" || document.querySelector("dialog[open]:not(.docked)") ||
           e.target.matches?.("input,textarea,select,[contenteditable]"))) return;
+      if (inside && e.target !== query && (e.ctrlKey || e.metaKey || /^Key[A-Z]$/.test(e.code))) return;
+      if (e.target === query && !query.value && (e.ctrlKey || e.metaKey) && e.code === "KeyZ") {
+        e.preventDefault();
+        $(e.shiftKey ? "redo" : "undo").click();
+        return;
+      }
       if (inside) e.stopImmediatePropagation();
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (player.active) { player.cancel(); cursor = null; }
+        if (player.active) { player.cancel(); cursor = marked; filter(); }
         else close();
       } else if (e.key === "Enter" && (e.target === query || e.target.matches(".soundRow button:last-child"))) {
         e.preventDefault();
@@ -293,7 +346,7 @@ const soundPicker = (() => {
         if (i >= limit) { limit = i + 48; render(); }
         choose(rows[i]);
         const line = results.children[i];
-        if (e.target !== query) line.lastChild.focus({preventScroll:true});
+        if (e.target !== query || !query.value) line.lastChild.focus({preventScroll:true});
         line.scrollIntoView({block:"nearest"});
       }
     }
@@ -317,16 +370,21 @@ const soundPicker = (() => {
     }
     soundCatalog.list(rows => {
       if (view !== instance) return;
+      if (!lib.items.size) {
+        lib.add(rows);
+        filter();
+        return;
+      }
       batches.push({rows, offset:0});
       if (!draining) {
         draining = true;
         requestAnimationFrame(drain);
       }
-    }).finally(() => {
+    }).catch(() => {}).finally(() => {
       reading = false;
       if (!draining) drain();
     });
   }
-  return {library, audition, windows, available, attach, sync, close, hidePlugins};
+  return {voice, blocked, tryingBuiltin, inputCallback, cancelInput, library, selectionTarget, audition, windows, available, attach, sync, close, hidePlugins};
 })();
 if (typeof module !== "undefined") module.exports = soundPicker;

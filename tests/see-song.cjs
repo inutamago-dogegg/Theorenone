@@ -72,9 +72,7 @@ async function controls(items) {
     async function track(voice) {
       if (voice!=="Keys") {
         await edit("追加 "+voice,()=>page.click("#newtrack"));
-        const choice = page.getByRole("combobox",{name:"内蔵音色"});
-        await edit(voice,()=>choice.press(voice[0].toLowerCase()));
-        assert.equal(await choice.inputValue(),voice);
+        await edit(voice,()=>require("./sound-steps.cjs").choose(page,voice));
       }
       const length = page.getByLabel("長さ (小節)",{exact:true});
       await edit(voice+" 8小節",async()=>{
