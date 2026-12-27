@@ -114,7 +114,7 @@ async function screen() {
     for (const word of ["音量の線","パンの線","残響の線"]) {
       await page.keyboard.press("Control+k");
       await page.fill("#commandSearch",word);
-      assert((await page.locator("#commandList").innerText()).includes(word));
+      assert(await page.locator("#commandList").getByRole("button",{name:"音量や効果を線で変える",exact:true}).isVisible(),word);
       await page.keyboard.press("Escape");
     }
     assert(await menu.evaluate(el=>el.getBoundingClientRect().right<el.parentElement.getBoundingClientRect().right));

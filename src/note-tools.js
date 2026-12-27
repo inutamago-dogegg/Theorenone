@@ -362,6 +362,7 @@ const NoteTools = (() => {
     const items=selectedNotes();
     if (!items.length) return false;
     changes(items,octave(items,e.code==="ArrowUp"?1:-1));
+    followMovedNotes();
     return true;
   }
   function choose() {

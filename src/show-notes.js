@@ -15,15 +15,20 @@ function changedPlace(before, now) {
 // Rectangles use viewport coordinates. A sliver of a sustained note counts.
 function noteScroll(view, boxes, height) {
   if (view.right <= view.left || view.bottom <= view.top) return null;
-  let first = Infinity, last = -Infinity, inTime = false;
+  let first = Infinity, last = -Infinity, inTime = false, seen = false;
   for (const n of boxes) {
     first = Math.min(first, n.top);
     last = Math.max(last, n.top);
     if (n.right <= view.left || n.left >= view.right) continue;
     inTime = true;
-    if (n.bottom > view.top && n.top < view.bottom) return null;
+    if (n.bottom > view.top && n.top < view.bottom) seen = true;
   }
   if (!inTime) return null;
+  // Some notes already show. Move only as far as needed, and only if every note then fits.
+  if (seen) {
+    if (last + height - first > view.bottom - view.top) return null;
+    return Math.min(0, first - view.top) + Math.max(0, last + height - view.bottom) || null;
+  }
   const middle = (first + last + height) / 2;
   let delta = middle - (view.top + view.bottom) / 2;
   // A wide interval can put the midpoint in a completely empty octave.

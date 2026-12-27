@@ -170,6 +170,7 @@ function editKey(e) {
     pitch: n.pitch + delta[0],
     start: n.start + delta[1],
   }));
+  if (delta[0]) followMovedNotes();
   return true;
 }
 
