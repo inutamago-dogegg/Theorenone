@@ -813,6 +813,7 @@ fn html() -> &'static [u8] {
         embed!("song-lanes", "song-lanes.js");
         embed!("sound-panel", "sound-panel.js");
         embed!("app", "app.js");
+        embed!("feel-panel", "feel-panel.js");
         embed!("source-tools", "source-tools.js");
         text
     });

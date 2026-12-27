@@ -25,7 +25,10 @@ const liveEffects = (() => {
   let choice, waiting;
 
   // The transport keeps rendering the original mix, even while auditioning.
-  function audition(sound, input, done) {
+  let validChoice, failure;
+  function audition(sound, input, done, valid, fail) {
+    validChoice = valid;
+    failure = fail;
     waiting?.(false);
     waiting = done;
     choice = sound;
@@ -39,7 +42,7 @@ const liveEffects = (() => {
       if (n.effect.pass !== model.plan) committed.set(n.effect.pass, model.plan);
       if (n.loopPlan === previous) n.loopPlan = model.plan;
     }
-    choice = null;
+    choice = validChoice = failure = null;
     changed();
   }
 
@@ -108,7 +111,8 @@ const liveEffects = (() => {
         if (generation !== part.ticket || !nodes.includes(old) || old.effect !== part || old.rebuilding || old.loopPlan === null) continue;
         // busy serializes renders for this source. Keep audible progress during
         // a drag, unless the user has already returned to the playing sound.
-        if (candidate !== choice || (!choice && plan(part.pass) === part.sound)) continue;
+        if (candidate !== choice || (candidate && validChoice && !validChoice()) ||
+            (!choice && plan(part.pass) === part.sound)) continue;
         const when = old.meterData.when;
         const start = old.meterData.start;
         const at = Math.max(start + (old.meterData.previous ? .01 : 0), ctx.currentTime + .015);
@@ -144,7 +148,8 @@ const liveEffects = (() => {
           if (waiting) {
             waiting(false);
             waiting = null;
-          } else if (choice) soundPreview.failed();
+          } else if (choice && failure) failure();
+          else if (choice) soundPreview.failed();
           else msg("響きを切り替えられませんでした。もう一度お試しください");
         }
       } finally {
@@ -156,7 +161,10 @@ const liveEffects = (() => {
 
   function visible() { return !!$("liveEffects"); }
   function compare(before) {
-    if (before !== dry) soundPreview.cancel();
+    if (before !== dry) {
+      if (typeof FeelPanel !== "undefined") FeelPanel.end(false);
+      soundPreview.cancel();
+    }
     dry = before;
     $("effectAB").dataset.mode = dry ? "dry" : "wet";
     for (const id of ["beforeEffect", "afterEffect"])
@@ -362,7 +370,11 @@ const liveEffects = (() => {
       cancel();
     }
   }, true);
-  return { audition, adopt, changed, plan, prepare, attach, mount, bind, follow, compare, close, visible, effectLine };
+  function finishComparison() {
+    cancel?.();
+    if (dry) compare(false);
+  }
+  return { audition, adopt, changed, plan, prepare, attach, mount, bind, follow, compare, close, visible, effectLine, finishComparison };
 })();
 const effectStyle = `<style>
   section:has(#liveEffects) #rollDesk { display:none }

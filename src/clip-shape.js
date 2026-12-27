@@ -56,7 +56,17 @@ const clipShape = (() => {
     box.dataset.clipName = name;
     if (parseFloat(box.style.width) < 70) box.classList.add("compactName");
   }
-  return {add, style, label};
+  function preview(place,boxes,scale,drums) {
+    const copy = {start:place.start,stop:place.stop};
+    boxes.forEach((b,i)=>{
+      const n=place.clip.notes[i];
+      if (b.muted || !n) return;
+      const pitch=(place.invert==null ? n.pitch : 2*place.invert-n.pitch)+(place.transpose??0);
+      add(copy,{pitch,start:place.start+b.start*place.factor,len:b.len*place.factor});
+    });
+    return style(copy,scale,drums);
+  }
+  return {add, style, label, preview};
 })();
 
 if (typeof document !== "undefined") {
