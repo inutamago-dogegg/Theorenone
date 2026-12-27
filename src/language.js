@@ -174,6 +174,7 @@ function sequence(c, line, row, bar, check) {
         : (duration ?? c.unit);
     let hold,
       gate,
+      played,
       offsetMs = 0,
       cents = 0,
       vel = c.velocity;
@@ -183,6 +184,10 @@ function sequence(c, line, row, bar, check) {
       else if (/^[+-]\d+(?:\.\d+)?c$/.test(option)) {
         cents = Number(option.slice(0, -1));
         check(Math.abs(cents) <= 1200, "微調整は±1200セント以内です");
+      } else if (/^played=[+-]?\d+$/.test(option)) {
+        check(played == null, "弾いたずれが重複しています");
+        played = Number(option.slice(7));
+        check(Math.abs(played) <= 20000000, "弾いたずれが範囲外です");
       } else if (/^offset=[+-]?\d+ms$/.test(option)) {
         offsetMs = Number(option.slice(7, -2));
         check(Math.abs(offsetMs) <= 2000, "発音ずれは±2000ms以内です");
@@ -215,6 +220,7 @@ function sequence(c, line, row, bar, check) {
         spelling: m[1] + (m[2] ?? c.octave),
         writtenPitch: pitch,
         cents,
+        ...(played ? { played } : {}),
         offsetMs,
         pitch,
         start: Math.round(at),
@@ -393,7 +399,8 @@ function captureGroove(clip, bar) {
   }
   return cells.map(([sum, count]) => (count ? Math.round(sum / count) : 0));
 }
-function* placedNotes(p, bar, check) {
+function* placedNotes(p, bar, check, index) {
+  const feel = typeof FeelModel !== "undefined" && FeelModel.active(p);
   // Stable v1 stream, also used when seeking or rendering individual stems.
   let state = (p.seed ?? 42) >>> 0;
   function jitter(amount) {
@@ -403,12 +410,14 @@ function* placedNotes(p, bar, check) {
   let span = p.clip.span ?? p.clip.bars * bar;
   for (let n of p.clip.notes) check(n.start < span, "開始がクリップ外です");
   for (let at = p.start; at < p.stop; at += span) {
-    for (let n of p.clip.notes) {
+    for (let i = 0; i < p.clip.notes.length; i++) {
+      const n = p.clip.notes[i];
       let local = p.reverse ? Math.max(0, span - n.start - n.len) : n.start;
       if (p.quantize)
         local = Math.min(span - 1, Math.round(local / p.quantize) * p.quantize);
 
-      if (p.groove) {
+      const g = local;
+      if (p.groove && !p.feelMap) {
         const offset = p.groove[Math.round(local / 240) % p.groove.length];
         local = Math.max(
           0,
@@ -418,7 +427,7 @@ function* placedNotes(p, bar, check) {
           ),
         );
       }
-      if (p.swing && p.swing !== 50) {
+      if (!p.bounce && p.swing && p.swing !== 50) {
         const part = local % 960,
           mid = p.swing * 9.6;
         local =
@@ -428,10 +437,14 @@ function* placedNotes(p, bar, check) {
             ? (part * mid) / 480
             : mid + ((part - 480) * (960 - mid)) / 480);
       }
+      if (feel) {
+        if (at + Math.round(g * p.factor) >= p.stop) continue;
+        local += FeelModel.shift(p, n, g, i);
+      }
       let start = at + Math.round(local * p.factor);
-      if (start >= p.stop) continue;
+      if (!feel && start >= p.stop) continue;
       let end = at + Math.round((local + n.len) * p.factor);
-      if (p.fill === "trim" || p.fill === "loop") end = Math.min(end, p.stop);
+      if (!feel && (p.fill === "trim" || p.fill === "loop")) end = Math.min(end, p.stop);
       const pitch =
         (p.invert == null ? n.pitch : 2 * p.invert - n.pitch) +
         (p.transpose ?? 0);
@@ -441,6 +454,7 @@ function* placedNotes(p, bar, check) {
         Math.min(127, Math.round((n.vel * (p.velocity ?? 100)) / 100)),
       );
 
+      if (p.scatter) vel = Math.max(1, Math.min(127, vel + FeelModel.scatter(p, i, 1)));
       const adjusted = {
         ...n,
         start,
@@ -449,18 +463,20 @@ function* placedNotes(p, bar, check) {
         len: Math.max(1, end - start),
       };
       if (p.timing || p.strength || p.duration) {
-        adjusted.offsetMs = (n.offsetMs ?? 0) + jitter(p.timing ?? 0);
+        adjusted.offsetMs = (n.offsetMs ?? 0) + jitter(p.scatter ? 0 : p.timing ?? 0);
         adjusted.vel = Math.min(
           127,
-          Math.max(1, vel + jitter(p.strength ?? 0)),
+          Math.max(1, vel + jitter(p.scatter ? 0 : p.strength ?? 0)),
         );
         adjusted.len = Math.max(
           1,
           Math.round((adjusted.len * (100 + jitter(p.duration ?? 0))) / 100),
         );
-        if (p.fill === "trim" || p.fill === "loop")
+        if (!feel && (p.fill === "trim" || p.fill === "loop"))
           adjusted.len = Math.min(adjusted.len, p.stop - start);
       }
+      if (feel) FeelModel.bound(adjusted, p, true);
+      if (at === p.start) index?.(i, adjusted);
       yield adjusted;
     }
     if (p.fill !== "loop") break;
@@ -598,9 +614,11 @@ function localNotes(place, check) {
       vel,
       offsetMs = map.get(id)?.offsetMs ?? 0,
       cents = map.get(id)?.cents ?? 0,
+      played = map.get(id)?.played ?? 0,
     ] = value.split(":").map(Number);
     check(
-      start >= 0 &&
+      Number.isInteger(played) && Math.abs(played) <= 20000000 &&
+        start >= 0 &&
         start < 20000000 &&
         pitch >= 0 &&
         pitch <= 127 &&
@@ -618,6 +636,7 @@ function localNotes(place, check) {
       vel,
       offsetMs,
       cents,
+      ...(played || map.get(id)?.played ? { played } : {}),
       key: "override." + id,
       row: place.row,
       localKey: id,
@@ -656,7 +675,7 @@ function overrideText(items, transform, additions = [], place = p) {
           n.len,
           n.vel,
           n.offsetMs ?? 0,
-          ...(n.cents ? [n.cents] : []),
+          ...(n.played ? [n.cents ?? 0, n.played] : n.cents ? [n.cents] : []),
         ].join(":")
       : "-";
   for (const note of items) map.set(note.localKey, encode(transform(note)));

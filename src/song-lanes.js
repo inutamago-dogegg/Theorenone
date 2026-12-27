@@ -243,6 +243,12 @@ function createSongLanes() {
     });
     active = next;
   }
-  return {draw:drawRows,material,reconcile};
+  function preview({ti,pi},boxes) {
+    const item = rows[ti]?.clips[pi];
+    if (!item) return;
+    const shape = boxes ? clipShape.preview(item.place,boxes,barWidth/model.bar,drumTrack(model.tracks[ti])) : item.shape;
+    item.box.style.setProperty("--shape",shape.slice(";--shape:".length));
+  }
+  return {draw:drawRows,material,reconcile,preview,box:(i,j)=>rows[i]?.clips[j]?.box};
 }
 const songLanes = createSongLanes();

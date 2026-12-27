@@ -56,6 +56,7 @@ const soundPreview = (() => {
     };
   }
   function begin({track = tr, clip = p, onStatus, write, silent}) {
+    if (typeof FeelPanel !== "undefined") FeelPanel.end(false);
     active?.cancel();
     const song = model, text = src;
     let ticket = generation, live = playing;
@@ -252,7 +253,24 @@ const soundPreview = (() => {
     const text = replaceSound({lines, tracks:model.tracks}, track, assignment({voice}));
     lines.splice(0, lines.length, ...text.split("\n"));
   }
-  const api = {begin, assignBuiltin, toSong: () => active?.toSong(), cancel: () => active?.cancel(), follow: () => active?.follow(),
+  async function loopClip(input, from, to, valid, elapsed) {
+    const wav = await request("audio/" + from + "/" + to, input);
+    if (!valid()) return;
+    const buffer = await ctx.decodeAudioData(wav);
+    if (!valid()) return;
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.loop = true;
+    node.connect(outputNode());
+    node.start(0, elapsed() % buffer.duration);
+    return node;
+  }
+  function cancelPreview() {
+    active?.cancel();
+    lastSample?.stop();
+    lastSample = null;
+  }
+  const api = {begin, assignBuiltin, loopClip, toSong: () => active?.toSong(), cancel: cancelPreview, follow: () => active?.follow(),
     failed: () => active?.failed()};
   return api;
 })();
