@@ -169,6 +169,7 @@ function startTakeStore(send = takeTransport()) {
   });
   async function finishWrites() {
     closing = true;
+    if (typeof disconnectControl === "function") disconnectControl();
     clearInterval(timer);
     session = null;
     let timeout;

@@ -21,6 +21,7 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     });
     const bars = page.locator("#otherNotes i");
     assert.equal(await page.getAttribute("#otherParts","aria-pressed"),"true");
+    await bars.nth(1).waitFor();
     // Bar 3 starts at 6720. Loop attacks at 7680 and 11520 map to 480 and 2400.
     assert.deepEqual(await bars.evaluateAll(nodes => nodes.slice(0,2).map(n =>
       [n.offsetLeft,n.offsetTop,n.offsetWidth])), [[94,829,40],[254,829,40]]);
