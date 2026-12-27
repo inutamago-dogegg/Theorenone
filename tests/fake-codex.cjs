@@ -24,7 +24,7 @@ if (request === "shutdown") {
       changes:[{line,before:[original],after:[outside ? "tempo 140" : original.replace(/mix \d+/,"mix "+gain)]}]};
   }
   if (request.startsWith("記号")) assert.equal(request,"記号 & echo INJECTED > marker ; $(exit 1) | %PATH%");
-  const first = idea(60);
+  const first = idea(request==="wait quieter" ? 55 : 60);
   if (request==="partial") {
     for (const [n,s] of score.filter(([,s])=>s.trim().startsWith("mix ")).slice(1))
       first.changes.push({line:n,before:[s],after:[s.replace(/mix \d+/,"mix 45")]});

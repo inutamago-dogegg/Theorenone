@@ -172,7 +172,8 @@ function setProtection(manual,keep) {
 function updateExecute() {
   const codex = $("engine").selectedIndex && $("provider").value === "codex";
   const button = $("execute");
-  button.disabled = !!(codex && codexJob);
+  button.disabled = !!(codex && (codexJob || (review?.codex &&
+    (review.options.length >= codexMaxIdeas || src !== review.expected))));
   button.textContent = codex
     ? (codexJob ? "依頼中…" : "Codexに頼む")
     : automatic ? "すぐに適用" : "変更を確認";
@@ -182,7 +183,8 @@ function assistantUI() {
   const box = document.createElement("div");
   box.innerHTML =
     '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo">依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div></div><div id="requestTrack" role="group"></div><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="'+shortcutLabel("Ctrl+Enterで変更案を作る")+'"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer" role="status"></p><div id="codexState"></div>';
-  box.hidden = !!review;
+  const follow = review?.codex && localStorage.assistantProvider !== "local";
+  box.hidden = !!review && !follow;
   $("changes").before(box);
   const selection = document.createElement("small");
   selection.syncTarget = () => {
@@ -220,6 +222,16 @@ function assistantUI() {
     $("aiContent").append(log);
   }
   const field = $("prompt");
+  if (follow) {
+    for (const el of box.querySelectorAll("#engine,#requestTrack,#requestSelection,.examples")) el.style.display = "none";
+    const label = document.createElement("label");
+    label.htmlFor = "prompt";
+    const room = codexMaxIdeas-review.options.length;
+    label.textContent = !room ? "案は"+codexMaxIdeas+"つまでです。採用するか元に戻すと、また頼めます。" :
+      src !== review.expected ? "手で直した分を元に戻すと、また頼めます。" :
+      "選んだ案をもう少し変える（あと"+room+"案）";
+    field.parentElement.before(label);
+  }
   function showProtection() {
     if (review) return;
     const manual = manualTracks(protection);
@@ -293,13 +305,13 @@ function assistantUI() {
   };
   provider.onchange();
   codexStatus();
-  engine.selectedIndex = localStorage.requestEngine === "ai" ? 1 : 0;
+  engine.selectedIndex = follow || localStorage.requestEngine === "ai" ? 1 : 0;
   engine.onchange = () => {
     const ai = !!engine.selectedIndex;
-    $("modelSettings").hidden = !ai;
+    $("modelSettings").hidden = follow || !ai;
     syncInfo();
     updateExecute();
-    field.placeholder = ai ? "この伴奏を広げたい。音量はそのまま" : "音量を70、残響を20";
+    field.placeholder = follow ? "もう少し静かに" : ai ? "この伴奏を広げたい。音量はそのまま" : "音量を70、残響を20";
     try { localStorage.requestEngine = ai ? "ai" : "command"; } catch {}
     field.rows = ai ? 3 : 1;
     field.oninput();
@@ -320,7 +332,7 @@ function assistantUI() {
         d = $("aiContent"),
         button = $(action);
       try {
-        if (original !== null)
+        if (original !== null && !(follow && action === "execute" && engine.selectedIndex && provider.value === "codex"))
           throw Error("比較中の案を先に採用または破棄してください");
         let prompt = $("prompt").value.trim();
         if (!prompt) throw Error("依頼を入力してください");

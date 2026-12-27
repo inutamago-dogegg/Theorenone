@@ -71,6 +71,7 @@ function update(next, record = true, keepPlaying = false, committed = null, open
     draw();
     return false;
   }
+  if (next !== src && codexJob?.parent && !codexJob.switching) codexJob.changed = true;
   if (next !== src && record) {
     past.push(src);
     if (past.length > 100) past.shift();

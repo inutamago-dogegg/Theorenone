@@ -1,6 +1,6 @@
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
 const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval});
-for (const name of ["language","pattern","functions","model","assistant","control","codex"])
+for (const name of ["language","pattern","functions","model","assistant","control","codex","review","clip-edit"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+async function check(){
   assert.deepEqual(codexStages,{
@@ -51,7 +51,7 @@ vm.runInContext("("+async function check(){
   Object.assign(globalThis,{
     src:job.base,model:parse(job.base),original:null,songIdentity:1,draftKey:"private/song.theo",
     p:{name:c.name,bar:1},$:id=>id==="answer"?answer:null,
-    localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
+    localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},
   });
   controlPanel = ()=>{};
   token = "private-key";
@@ -82,6 +82,7 @@ vm.runInContext("("+async function check(){
   model = parse(src);
   automatic = true;
   const operations = [];
+  const realOperate = operate;
   operate = data=>operations.push(data.method);
   for (const change of ["scope","lock","cancel"]) {
     editScope = protection = null;
@@ -106,6 +107,62 @@ vm.runInContext("("+async function check(){
       saved.clear();
     }
   }
+  operate = realOperate;
+  Object.assign(globalThis,{document:{querySelector:()=>null},showA:false,playing:false,
+    persist(){},msg(){},update(next){src=next;model=parse(src);return true;},
+    $:id=>id==="answer"?answer:id==="compare"?{click(){original=src;}}:null});
+  editScope = {track:tr.name,field:"gain"};
+  protection = manual;
+  let respond, input;
+  fetch = (url,options)=>new Promise(resolve=>{
+    input = JSON.parse(options.body.split("\n").at(-1));
+    respond = text=>resolve({ok:true,text:async()=>text});
+  });
+  async function requestGain(gain,move=false) {
+    const pending = askCodex("小さく"+gain,"suggest");
+    const reply = data(5,"  mix "+gain+" 0 0 0");
+    if (move) chooseReviewOption(0);
+    respond(reply);
+    await pending;
+  }
+  await requestGain(60);
+  assert(review.codex);
+  await requestGain(55);
+  assert.equal(input.score.find(([n])=>n===5)[1],"  mix 60 0 0 0");
+  assert.equal(input.changesFromA[0].before[0],job.base.split("\n")[4]);
+  assert.doesNotMatch(JSON.stringify(input),/private|小さく60|説明/);
+  await requestGain(50);
+  assert.equal(review.choice,2);
+  assert.equal(review.changes[0].before[0],job.base.split("\n")[4]);
+  assert.equal(model.tracks[0].gain,50);
+  const follow = {...job,parent:review.changes};
+  const inserted = {line:5,before:[],after:["  fx 0 0 0"]};
+  const shifted = fromOriginal({...job,parent:[inserted]},[{...idea.changes[0],line:6}],"音量");
+  assert.equal(applyScoreLines(job.base,shifted),
+    applyScoreLines(applyScoreLines(job.base,[inserted]),[{...idea.changes[0],line:6}]));
+  const removed = fromOriginal({...job,parent:[inserted]},[{line:5,before:inserted.after,after:[]}],"戻す");
+  assert.deepEqual(removed,[]);
+  assert.throws(()=>readIdeas(pitch,{...follow,lock:manual},codexScore()),/固定/);
+  assert.throws(()=>readIdeas(data(1,"tempo 140"),{...follow,scope:editScope},codexScore()),/範囲/);
+  await requestGain(45,true);
+  assert.equal(review.choice,0);
+  assert.equal(review.options.length,4);
+  const session = review;
+  const late = askCodex("遅い返事","suggest");
+  review = original = null;
+  respond(data(5,"  mix 42 0 0 0"));
+  await late;
+  assert.equal(codexReply().prompt,"遅い返事");
+  assert.equal(codexReply().conflict,true);
+  assert.equal(session.options.length,4);
+  review = session;
+  original = job.base;
+  await requestGain(40);
+  await requestGain(35);
+  assert.equal(input.maxIdeas,1);
+  await askCodex("もう一度","suggest");
+  assert.equal(review.options.length,6);
+  assert.equal(original,job.base);
   fetch = async (url,options)=>{
     assert.equal(url,"http://127.0.0.1:1234/v1/chat/completions");
     const input = JSON.parse(options.body);
