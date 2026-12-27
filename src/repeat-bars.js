@@ -64,12 +64,20 @@ const repeatSelection = (() => {
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください。曲は変更していません");
     if (showA) return msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
+    const bounds = op==="shift" && loop ? SongTools.loop() : null;
     const phase = tick - p.start;
     let next;
     try { next = change(); }
     catch (e) { return msg(e.message); }
     if (next.source===src || !update(next.source, true, true)) return;
     const {first,last} = next;
+    if (op==="shift") {
+      SongTools.keepLoop(bounds);
+      choose(first,last);
+      if (playing) start(null,true);
+      msg(next.message);
+      return;
+    }
     if (op==="name" || op==="fade") return choose(first,last);
     const at = model.grid.at(first), until = model.grid.at(last);
     let i = ti;

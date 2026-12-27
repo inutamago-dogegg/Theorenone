@@ -1461,9 +1461,7 @@ function referencePanel(expanded = true) {
     stopSample();
     serial++;
     task?.abort();
-    let audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
-      bytes,
-    );
+    let audio = await decodeNewAudio(bytes);
     if (audio.duration > 900) throw Error("15分を超える素材には未対応です");
     if (version !== loadId || canvas !== $("waveform")) return;
     estimates = ref?.songBeat ? {...ref.estimates} : {};
@@ -2166,6 +2164,13 @@ function setupParts(getAudio, range, run, stopSample, monitor) {
       cache.a !== a ||
       cache.b !== b
     ) {
+      if (method === "onnx") {
+        if (!picker.files[0]) throw Error("分離に使うONNXモデルを選んでください。モデルがない場合は内蔵の分離方法を選べます。");
+        const check = await fetch("/separate/check-worker", { method: "POST" })
+          .catch(() => { throw Error("分離の準備を確認できません。もう一度お試しください。"); });
+        if (ticket !== job || controller.signal.aborted) return;
+        if (!check.ok) throw Error(await check.text());
+      }
       const result = await analyzeClip(
         buffer,
         a,

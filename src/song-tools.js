@@ -131,6 +131,9 @@ const SongTools = (() => {
   function hearing(q) {
     return loop && pinned && pinned[0]<q.stop && pinned[1]>q.start ? pinned : [q.start,q.stop];
   }
+  function keepLoop(bounds) {
+    if (bounds && !pinned && (bounds[0]!==p.start || bounds[1]!==p.stop)) pinned=bounds;
+  }
   function toggle() {
     const bars=repeatSelection.range();
     pinned=loop && bars ? bars.map(n=>model.grid.at(n)) : null;
@@ -348,6 +351,6 @@ const SongTools = (() => {
   function inputHead(place,limit) {
     return Math.max(0,Math.round((range()[0]-place.start)/place.factor))%limit;
   }
-  return {pinned:()=>!!pinned,loop:range,hearing,leadIn:()=>intro,home,jump,toggle,mark,key,commands,join,sectionButton,inputLimit,inputHead,
+  return {pinned:()=>!!pinned,loop:range,keepLoop,hearing,leadIn:()=>intro,home,jump,toggle,mark,key,commands,join,sectionButton,inputLimit,inputHead,
     resetZoom:()=>zoom=null,header,layout,edges,drag,order,arrange,transfer,reshape,bounds};
 })();

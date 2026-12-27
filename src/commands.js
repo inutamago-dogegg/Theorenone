@@ -111,6 +111,10 @@ function commandPalette() {
       run: () => b.click(),
       disabled: b.disabled,
     }));
+  for (const [id,verb] of [["shiftUp","上げる"],["shiftDown","下げる"]]) {
+    if (!actions.some(a=>a.id===id))
+      actions.push({id,title:"選んだ小節を半音"+verb,run:()=>msg("小節の目盛りを横に引いて範囲を選んでください")});
+  }
   if (typeof NoteTools !== "undefined") actions.unshift(...NoteTools.commands());
   if (!actions.some(action => action.id === "allOff"))
     actions.push({id:"allOff", title:"鳴り続ける音を止める", run:releaseKeys});
@@ -143,6 +147,7 @@ function commandPalette() {
         resetLayout:"配置を初期化", recoverPanels:"別窓を回収",
         boardCompare:"今の曲を残して聴き比べる", floatStudio:"浮動 固定", floatEditor:"浮動 固定",
         steps:"ステップ", repeatBars:"全部のパートの同じ小節を、すぐ後ろに入れる",
+        shiftUp:"転調 移調 キーを上げる", shiftDown:"転調 移調 キーを下げる",
         resync:"再同期を比較", independent:"同期元を解除", soundDetails:"詳しい設定",
         loadPreset:"プリセット読込", savePreset:"プリセット保存", renderSF:"SF2 レンダー",
         fxRegion:"処理", indexListen:"素材試聴", chooseSound:"選択音色を適用",

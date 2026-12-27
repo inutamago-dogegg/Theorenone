@@ -1,6 +1,6 @@
 let codexJob = null;
 const codexErrors = {
-  missing: "Codexが見つかりません。Codex CLIをインストールしてください。",
+  missing: "Codexが見つかりません。https://developers.openai.com/codex/cli/ の手順でCodex CLIを入れ、ログインしてください。手動での編集は続けられます。",
   launch: "Codexを起動できません。インストール先と実行権限を確認してください。",
   login: "Codexにログインしてから、もう一度頼んでください。",
   limit: "Codexの利用上限に達しました。時間をおいて頼んでください。",
