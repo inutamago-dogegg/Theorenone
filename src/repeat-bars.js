@@ -13,9 +13,8 @@ const repeatSelection = (() => {
   button.style.cssText = "position:absolute;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
   const actions = rangeActions(arr,band,action,button,()=>range,choose,clear,x,commit);
   function position() {
-    const offset = $("timeline").scrollLeft;
+    button.style.left = $("timeline").scrollLeft + 8 + "px";
     if (!range) {
-      button.style.left = offset + 8 + "px";
       button.style.maxWidth = trackWidth - 20 + "px";
       return;
     }
@@ -32,8 +31,10 @@ const repeatSelection = (() => {
       band.remove();
       actions.group.remove();
       // The empty corner beside the bar numbers, next to the tracks it repeats.
-      arr.querySelector(".ruler").append(button);
-      position();
+      const ruler = arr.querySelector(".ruler");
+      if (button.parentNode !== ruler) ruler.append(button);
+      button.style.maxWidth = trackWidth - 20 + "px";
+      if (!button.style.left) button.style.left = "8px";
       return;
     }
     arr.append(band);
