@@ -317,7 +317,7 @@ function stepTrackScore(model,tr) {
   return result;
 }
 
-function drumEdit(remove,add) {
+function drumEdit(remove,add,choose=null) {
   if(showA || (!remove.length && !add.length)) return;
   const before=src;
   try {
@@ -344,7 +344,16 @@ function drumEdit(remove,add) {
       selected=noteKey(c.notes.at(-1));
       draw();
     }
+    if(choose) selectHits(choose);
   } catch(e) { msg(e.message); }
+}
+// 書き直すと音の行が変わるので、高さと位置で選び直す。
+function selectHits(hits) {
+  const wanted=new Set(hits.map(n=>n.pitch+"/"+n.start));
+  noteGroup.clear();
+  for(const n of gridNotes) if(wanted.has(n.pitch+"/"+n.start)) noteGroup.add(noteKey(n));
+  selected=[...noteGroup].at(-1)??-1;
+  draw();
 }
 let gridNotes=[], gridClip, lastDrumEdit;
 function drumStroke(e,pitch,unit,hit) {
@@ -402,6 +411,7 @@ function extendDrums() {
       const copy={...n,start:at};
       if(!used.has(key(copy))) add.push(copy);
     }
-  if(add.length) drumEdit([],add);
+  const chosen=selectedNotes();
+  if(add.length) drumEdit([],add,chosen.length ? chosen : gridNotes.filter(n=>n.start>=from && n.start<from+model.bar));
   else msg("足せる空きマスがありません");
 }
