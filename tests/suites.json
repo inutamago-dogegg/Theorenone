@@ -125,5 +125,8 @@
   "meters",
   "musicxml",
   "production",
-  "perf"
+  "perf",
+  "large-model",
+  "large-http",
+  "large-cli"
 ]
