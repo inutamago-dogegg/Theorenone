@@ -36,7 +36,7 @@ assert.deepEqual(parse(fadeBars(score("0 0 264600 0 0 0 100 200 0"),5,6).source)
 const app=read("app");
 const undo=Function("parse","source",`
 let model=parse(source),src=source,past=[],future=[],showA=false,ti=0,tr=model.tracks[0],
-  original="A",tick=0,editReadCache={},lastDrumEdit,callback;
+  original="A",tick=0,editReadCache={},lastDrumEdit,callback,codexJob=null;
 const noop=()=>{},click=(id,fn)=>callback=fn,$=()=>({}),noteGroup={clear:noop},takeRail={changed:noop},
   markSong=noop,songVolumeOnly=()=>false,mapPosition=()=>0,AudioLanes={clear:noop},persist=noop,draw=noop,refresh=noop;
 `+app.slice(app.indexOf("function update("),app.indexOf('click("redo"'))+`

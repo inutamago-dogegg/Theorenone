@@ -363,3 +363,13 @@ fn real_roundtrip_of_one_file() {
     ticket.restore(&[]).unwrap();
     assert_eq!(fs::read_to_string(&p).unwrap(), "音");
 }
+#[test]
+fn stamps_never_repeat() {
+    let all: Vec<u64> = std::thread::scope(|s| {
+        let runs: Vec<_> = (0..4)
+            .map(|_| s.spawn(|| (0..5000).map(|_| stamp()).collect::<Vec<_>>()))
+            .collect();
+        runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
+    });
+    assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len());
+}

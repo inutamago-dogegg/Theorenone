@@ -31,6 +31,27 @@ function trackChanges(base, proposal) {
     "\nそのまま　" + (same.join("、") || "なし");
 }
 const optionTracks = new WeakMap();
+function chooseReviewOption(index) {
+  const option = review.options[index];
+  const active = option.active ?? option.changes.map(() => true);
+  const edits = option.changes.filter((_, i) => active[i]);
+  const next = edits.length
+    ? compileChanges(original, edits, review.scope, review.protection).result : original;
+  if (showA) compare(false);
+  const job = codexJob?.parent && codexJob;
+  if (job) job.switching = true;
+  try {
+    if (!update(next,true,!!review.codex)) throw Error("候補を開けません");
+    if (review.codex && playing) start(null,true);
+    if (job) job.moved = true;
+  } finally {
+    if (job) job.switching = false;
+  }
+  review.options[review.choice].active = review.active.slice();
+  Object.assign(review, {choice:index,changes:option.changes,active:active.slice(),expected:next});
+  persist();
+  controlPanel();
+}
 function proposalSummary() {
   if (!review) return;
   const base = parse(original),
@@ -61,24 +82,7 @@ function proposalSummary() {
     menu.disabled = src !== review.expected;
     menu.onchange = () => {
       try {
-        const index = menu.selectedIndex,
-          option = review.options[index];
-        const active = option.active ?? option.changes.map(() => true);
-        const edits = option.changes.filter((_, i) => active[i]);
-        const next = edits.length
-          ? compileChanges(original, edits).result
-          : original;
-        if (showA) compare(false);
-        if (!update(next)) throw Error("候補を開けません");
-        review.options[review.choice].active = review.active.slice();
-        Object.assign(review, {
-          choice: index,
-          changes: option.changes,
-          active: active.slice(),
-          expected: next,
-        });
-        persist();
-        controlPanel();
+        chooseReviewOption(menu.selectedIndex);
       } catch (e) {
         menu.selectedIndex = review.choice;
         notice(e.message);

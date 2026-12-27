@@ -1,9 +1,21 @@
-if (require("./app.cjs").standalone(module)) return;
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
-const ctx = vm.createContext({assert,crypto});
-for (const name of ["language","pattern","functions","model","assistant","control","codex"])
+const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval});
+for (const name of ["language","pattern","functions","model","assistant","control","codex","review","clip-edit"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
-vm.runInContext("("+function check(){
+vm.runInContext("("+async function check(){
+  assert.deepEqual(codexStages,{
+    connecting:"接続しています",accepted:"依頼を受け取りました",thinking:"考えています",
+    writing:"返事を書いています",waiting:"返事がまとまるのを待っています",
+  });
+  for (const [key,pattern] of Object.entries({
+    missing:/見つかりません/,launch:/起動/,login:/ログイン/,network:/通信/,limit:/時間をおいて/,
+    cancel:/やめました/,timeout:/時間内/,busy:/別の依頼/,outdated:/更新/,isolation:/道具/,
+    storage:/作業用/,interrupted:/途中/,settings:/モデル/,
+  })) assert.match(codexFailure(key),pattern);
+  const now = new Date(2026,11,31,12);
+  const reset = (day,hour,minute)=>codexFailure("limit:"+new Date(2026,11,day,hour,minute).getTime()/1000,now);
+  assert.equal(reset(31,15,40),"Codexの利用上限に達しました。15:40以降にもう一度頼んでください。");
+  assert.match(reset(32,0,5),/1月1日 00:05以降/);
   let text = blank.replace("bars 4","bars 4\n    at 0/3840 C4:1/4(vel=90)");
   globalThis.src = text + "\n" + trackText("Other");
   globalThis.model = parse(src);
@@ -19,6 +31,12 @@ vm.runInContext("("+function check(){
     {line,before:[model.lines[line-1]],after:[after]}]}]});
   const mix = data(5,"  mix 60 0 0 0");
   const [idea] = readIdeas(mix,job,score);
+  const note = score.find(([,s])=>s.includes("C4"));
+  const pitch = data(note[0],note[1].replace("C4","D4"));
+  const manual = {manual:[tr.name],keep:[]};
+  assert.equal(readIdeas(pitch,job,score).length,1);
+  assert.throws(()=>readIdeas(pitch,{...job,lock:manual},score),/固定/);
+  assert.equal(readIdeas(mix,{...job,lock:manual},score).length,1);
   assert.throws(()=>readIdeas(data(1,"tempo 140"),{...job,scope:{track:tr.name,field:"gain"}},score),/範囲/);
   assert.throws(()=>readIdeas(data(1,"tempo 140"),{...job,lock:{name:tr.name}},score),/固定/);
   src = "key D\n"+src;
@@ -27,5 +45,130 @@ vm.runInContext("("+function check(){
   src = src.replace("mix 80","mix 75");
   model = parse(src);
   assert.throws(()=>rebaseIdea(job,idea),/conflict/);
-}.toString()+")()",ctx);
-console.log("codex-model OK");
+
+  // Exercise the real request and response handlers without a server or WebView.
+  const saved = new Map(), answer = {};
+  Object.assign(globalThis,{
+    src:job.base,model:parse(job.base),original:null,songIdentity:1,draftKey:"private/song.theo",
+    p:{name:c.name,bar:1},$:id=>id==="answer"?answer:null,
+    localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},
+  });
+  controlPanel = ()=>{};
+  token = "private-key";
+  editScope = {track:tr.name,field:"gain"};
+  protection = manual;
+  const extra = ["audio private-audio","sample C:\\private-bank","// private-memo","mix 80 0 0 0 // private-key"];
+  model.lines.push(...extra);
+  let body;
+  globalThis.fetch = async (url,options)=>{
+    assert.equal(url,"/codex/ask");
+    body = options.body;
+    return {ok:false,text:async()=>"missing"};
+  };
+  await askCodex("静かに","suggest");
+  assert.match(lastExplanation,/見つかりません/);
+  assert.match(lastExplanation,/依頼文は残っています。$/);
+  assert.equal(requestDraft,"静かに");
+  assert.doesNotMatch(body,/private/);
+  assert.deepEqual(JSON.parse(body.split("\n").at(-1)),{
+    request:"静かに",scope:editScope,protected:manual,selection:{track:tr.name,clip:c.name,bar:1},instruments:voices.join("|"),score
+  });
+  for (const secret of [token,"C:\\private-song.theo"]) {
+    body = null;
+    await askCodex(secret,"suggest");
+    assert.equal(body,null);
+    assert.match(answer.textContent,/接続キー/);
+  }
+  model = parse(src);
+  automatic = true;
+  const operations = [];
+  const realOperate = operate;
+  operate = data=>operations.push(data.method);
+  for (const change of ["scope","lock","cancel"]) {
+    editScope = protection = null;
+    let reply;
+    fetch = ()=>new Promise(resolve=>{reply=()=>resolve({ok:true,text:async()=>mix})});
+    const pending = askCodex(change,"execute");
+    assert.equal(codexJob.prompt,change);
+    if (change==="scope") editScope = {track:tr.name,field:"pan"};
+    if (change==="lock") protection = manual;
+    if (change==="cancel") codexJob.stopped = true;
+    reply();
+    await pending;
+    assert.deepEqual(operations,[]);
+    assert.equal(src,job.base);
+    assert.equal(review,null);
+    if (change==="cancel") {
+      assert.match(lastExplanation,/やめました/);
+      assert.equal(codexReply(),null);
+    } else {
+      assert.equal(codexReply().prompt,change);
+      assert.equal(codexReply().conflict,true);
+      saved.clear();
+    }
+  }
+  operate = realOperate;
+  Object.assign(globalThis,{document:{querySelector:()=>null},showA:false,playing:false,
+    persist(){},msg(){},update(next){src=next;model=parse(src);return true;},
+    $:id=>id==="answer"?answer:id==="compare"?{click(){original=src;}}:null});
+  editScope = {track:tr.name,field:"gain"};
+  protection = manual;
+  let respond, input;
+  fetch = (url,options)=>new Promise(resolve=>{
+    input = JSON.parse(options.body.split("\n").at(-1));
+    respond = text=>resolve({ok:true,text:async()=>text});
+  });
+  async function requestGain(gain,move=false) {
+    const pending = askCodex("小さく"+gain,"suggest");
+    const reply = data(5,"  mix "+gain+" 0 0 0");
+    if (move) chooseReviewOption(0);
+    respond(reply);
+    await pending;
+  }
+  await requestGain(60);
+  assert(review.codex);
+  await requestGain(55);
+  assert.equal(input.score.find(([n])=>n===5)[1],"  mix 60 0 0 0");
+  assert.equal(input.changesFromA[0].before[0],job.base.split("\n")[4]);
+  assert.doesNotMatch(JSON.stringify(input),/private|小さく60|説明/);
+  await requestGain(50);
+  assert.equal(review.choice,2);
+  assert.equal(review.changes[0].before[0],job.base.split("\n")[4]);
+  assert.equal(model.tracks[0].gain,50);
+  const follow = {...job,parent:review.changes};
+  const inserted = {line:5,before:[],after:["  fx 0 0 0"]};
+  const shifted = fromOriginal({...job,parent:[inserted]},[{...idea.changes[0],line:6}],"音量");
+  assert.equal(applyScoreLines(job.base,shifted),
+    applyScoreLines(applyScoreLines(job.base,[inserted]),[{...idea.changes[0],line:6}]));
+  const removed = fromOriginal({...job,parent:[inserted]},[{line:5,before:inserted.after,after:[]}],"戻す");
+  assert.deepEqual(removed,[]);
+  assert.throws(()=>readIdeas(pitch,{...follow,lock:manual},codexScore()),/固定/);
+  assert.throws(()=>readIdeas(data(1,"tempo 140"),{...follow,scope:editScope},codexScore()),/範囲/);
+  await requestGain(45,true);
+  assert.equal(review.choice,0);
+  assert.equal(review.options.length,4);
+  const session = review;
+  const late = askCodex("遅い返事","suggest");
+  review = original = null;
+  respond(data(5,"  mix 42 0 0 0"));
+  await late;
+  assert.equal(codexReply().prompt,"遅い返事");
+  assert.equal(codexReply().conflict,true);
+  assert.equal(session.options.length,4);
+  review = session;
+  original = job.base;
+  await requestGain(40);
+  await requestGain(35);
+  assert.equal(input.maxIdeas,1);
+  await askCodex("もう一度","suggest");
+  assert.equal(review.options.length,6);
+  assert.equal(original,job.base);
+  fetch = async (url,options)=>{
+    assert.equal(url,"http://127.0.0.1:1234/v1/chat/completions");
+    const input = JSON.parse(options.body);
+    assert.equal(input.model,"local-test");
+    assert.deepEqual(JSON.parse(input.messages.at(-1).content),{current:readMix(tr),prompt:"弱く",choices:{}});
+    return {ok:true,json:async()=>({choices:[{message:{content:'{"values":{"gain":55}}'}}]})};
+  };
+  assert.deepEqual(await localMix("弱く",readMix(tr),1234,"local-test",{}),{values:{gain:55}});
+}.toString()+")()",ctx).then(()=>console.log("codex-model OK")).catch(e=>{console.error(e);process.exitCode=1});

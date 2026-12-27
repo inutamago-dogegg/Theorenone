@@ -14,6 +14,7 @@ mod transaction;
 pub use state::{BranchStatus, Confirmation, RequestStatus, stamp};
 use transaction::*;
 mod binary;
+pub use crate::abreast::abreast;
 #[cfg(feature = "history")]
 pub use crate::history;
 use crate::shared::{At, ensure_dir, json, local, optional};
@@ -232,14 +233,17 @@ impl Store {
     }
     fn check_disk(&self, patch: &Patch) -> Result<()> {
         let head = self.layout.head;
-        for k in
-            std::iter::once(head).chain(patch.keys().map(String::as_str).filter(|k| *k != head))
-        {
-            self.name(k)?;
-            let path = self.path(k)?;
-            if (k == head || !(self.layout.ephemeral)(k))
-                && optional(&path)?.as_ref() != self.raw.get(k)
-            {
+        let names: Vec<_> = std::iter::once(head)
+            .chain(patch.keys().map(String::as_str).filter(|k| *k != head))
+            .collect();
+        let (root, layout, raw) = (&self.root, self.layout, &self.raw);
+        let same = abreast(&names, |&k| {
+            layout.name(k)?;
+            let path = path(root, k)?;
+            Ok((k != head && (layout.ephemeral)(k)) || optional(&path)?.as_ref() == raw.get(k))
+        });
+        for (k, same) in names.into_iter().zip(same) {
+            if !same? {
                 return Err(Error::Changed(k.into()));
             }
         }
@@ -273,11 +277,13 @@ impl Store {
         let _lock = self.resume()?;
         let mut disk = self.raw.clone();
         let mut changed = Vec::new();
-        for k in names {
-            if k.eq_ignore_ascii_case(&self.internal("state.json")) {
-                continue;
-            }
-            let v = self.read(k)?;
+        let state = self.internal("state.json");
+        let names: Vec<_> = names
+            .into_iter()
+            .filter(|k| !k.eq_ignore_ascii_case(&state))
+            .collect();
+        for (k, v) in names.iter().copied().zip(self.read_all(&names)) {
+            let v = v?;
             if v.as_ref() != disk.get(k) {
                 changed.push(k.to_owned());
                 if let Some(v) = v {

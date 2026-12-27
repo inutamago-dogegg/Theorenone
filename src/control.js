@@ -19,7 +19,7 @@ const methods = [
   "undo",
   "redo",
 ];
-function compileChanges(base, changes, scope = editScope, lock = protection) {
+function applyScoreLines(base, changes, origins) {
   if (!Array.isArray(changes) || !changes.length || changes.length > 500)
     throw Error("変更を1〜500件指定してください");
   let lines = base.split("\n"),
@@ -40,10 +40,16 @@ function compileChanges(base, changes, scope = editScope, lock = protection) {
     )
       throw Error("対象行が重複するか、変更前の内容が一致しません");
     lines.splice(line - 1, before.length, ...after);
+    if (origins && before.length !== after.length)
+      origins.splice(line - 1, before.length, ...after.map(() => null));
     limit = line;
   }
   let result = lines.join("\n");
   if (result.length > 8000000) throw Error("変更が大きすぎます");
+  return result;
+}
+function compileChanges(base, changes, scope = editScope, lock = protection) {
+  const result = applyScoreLines(base, changes);
   let parsed = parse(result);
   enforceScope(parse(base), parsed, scope);
   protect(base, result, lock);
@@ -320,7 +326,8 @@ function controlPanel(selectionOnly = false) {
     $("mode").textContent = automatic ? "自動反映 オン" : "自動反映 オフ";
     $("mode").setAttribute("aria-pressed", String(automatic));
     updateExecute();
-    $("suggest").hidden = !automatic;
+    $("suggest").hidden = !automatic || !!review?.codex;
+    $("explain").hidden = !!review?.codex;
   }
   showMode();
   click("mode", () => {

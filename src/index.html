@@ -2156,6 +2156,9 @@
     #aiRail #scopeOptions > summary {font-weight:600;}
     #aiRail #modelSettings {clear:both;}
     #aiRail #codexInfo:not([hidden]) {display:block; margin:5px 0; letter-spacing:normal; font-weight:400; line-height:1.5;}
+    #codexState.working { display:flex; align-items:center; gap:4px; }
+    #codexState.working > span { flex:1; min-width:0; line-height:1.3; min-height:2lh; font-size:12px; letter-spacing:normal; font-variant-numeric:tabular-nums; }
+    #stopCodex { flex:none; white-space:nowrap; }
     #aiRail #execute:disabled {opacity:.55; cursor:wait;}
     #aiRail .ideas {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:5px; margin-bottom:8px; letter-spacing:normal;}
     #aiRail .ideas button {display:grid; gap:2px; white-space:normal; text-align:left; overflow-wrap:anywhere; padding:6px; font-weight:400;}
@@ -2417,7 +2420,7 @@
         value="-60"
       ></meter>
     </button>
-    <button id="commands">検索 Ctrl K</button
+    <button id="commands">検索</button
     ><button id="console">ログ</button><span id="count"></span>
   </footer>
   <dialog id="map">
@@ -2540,9 +2543,11 @@
     >
       キーの割り当てを初期設定に戻す</button
     ><button onclick="this.closest('dialog').close()">閉じる</button></div>
+    <div id="keyNotice" role="status" style="min-height:1.6em"></div>
     <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
   </dialog>
   <script src="/selection.js"></script>
+  <script src="/theo-keys.js"></script>
   <script src="/commands.js"></script>
   <script src="/follow-notes.js"></script>
   <script src="/listening.js"></script>
@@ -2580,4 +2585,5 @@
   <script src="/chord-panel.js"></script>
   <script src="/note-tools.js"></script>
   <script src="/source-tools.js"></script>
+  <script>startCommandKeys();</script>
 </html>

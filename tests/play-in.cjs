@@ -60,6 +60,13 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.waitForFunction(()=>!/音を選択/.test($("status").textContent));
     await p.locator("#noteLayer .note").first().click();
     assert.equal(await position(),480);
+    // 選んだ音符はBackspaceで消え、一度で戻る。
+    await p.keyboard.press("Backspace");
+    assert.equal((await notes()).length,0);
+    await p.keyboard.press("ControlOrMeta+z");
+    assert.equal((await notes()).length,1);
+    // 何も選ばずに押しても、クリップは消えない。
+    await p.keyboard.press("Escape");
     await p.keyboard.press("Backspace");
     assert.equal((await notes()).length,1);
     await p.locator("#grid .ruler").click({position:{x:134,y:10}});

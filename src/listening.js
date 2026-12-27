@@ -243,6 +243,7 @@ function setupListening() {
     entered.push({start:position,rest:true});
     advance(position+inputLength());
   };
+  box.entering=canEnter;
   box.backstep=()=>{
     if(!canEnter() || !entered.length) return false;
     if(entered.at(-1).rest) {

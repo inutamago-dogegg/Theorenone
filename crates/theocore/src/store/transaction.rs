@@ -36,6 +36,37 @@ fn stage(tmp: &Path, data: &str) -> Result<()> {
     file.write_all(data.as_bytes()).at(tmp)?;
     file.sync_all().at(tmp)
 }
+impl Layout {
+    pub(super) fn name(self, k: &str) -> Result<()> {
+        valid(k)?;
+        if self.reserved(k) || !(self.accepts)(k) {
+            return Err(Error::Invalid(k.into()));
+        }
+        Ok(())
+    }
+    fn reserved(self, k: &str) -> bool {
+        let mut parts = k.split('/');
+        parts.next().unwrap().eq_ignore_ascii_case(self.workspace)
+            && parts.next().is_none_or(|n| {
+                matches!(
+                    n.to_ascii_lowercase().as_str(),
+                    "lock" | "commit.json" | "previous.json" | "state.json" | "staging" | "history"
+                ) || n.to_ascii_lowercase().starts_with("damaged-")
+            })
+    }
+}
+pub(super) fn path(root: &Path, k: &str) -> Result<PathBuf> {
+    let mut p = root.to_owned();
+    for part in k.split('/') {
+        p.push(part);
+        local(&p)?;
+    }
+    Ok(p)
+}
+fn read(root: &Path, layout: Layout, k: &str) -> Result<Option<String>> {
+    layout.name(k)?;
+    optional(&path(root, k)?)
+}
 impl Store {
     pub(super) fn internal(&self, k: &str) -> String {
         format!("{}/{k}", self.layout.workspace)
@@ -44,36 +75,21 @@ impl Store {
         self.internal("previous.json")
     }
     pub(super) fn name(&self, k: &str) -> Result<()> {
-        valid(k)?;
-        if self.reserved(k) || !(self.layout.accepts)(k) {
-            return Err(Error::Invalid(k.into()));
-        }
-        Ok(())
-    }
-    fn reserved(&self, k: &str) -> bool {
-        let mut parts = k.split('/');
-        parts
-            .next()
-            .unwrap()
-            .eq_ignore_ascii_case(self.layout.workspace)
-            && parts.next().is_none_or(|n| {
-                matches!(
-                    n.to_ascii_lowercase().as_str(),
-                    "lock" | "commit.json" | "previous.json" | "state.json" | "staging" | "history"
-                ) || n.to_ascii_lowercase().starts_with("damaged-")
-            })
+        self.layout.name(k)
     }
     pub(super) fn path(&self, k: &str) -> Result<PathBuf> {
-        let mut p = self.root.clone();
-        for part in k.split('/') {
-            p.push(part);
-            local(&p)?;
-        }
-        Ok(p)
+        path(&self.root, k)
     }
     pub(super) fn read(&self, k: &str) -> Result<Option<String>> {
-        self.name(k)?;
-        optional(&self.path(k)?)
+        read(&self.root, self.layout, k)
+    }
+    /// 結果は渡した順に並ぶ。
+    pub(super) fn read_all<K: AsRef<str> + Sync>(
+        &self,
+        names: &[K],
+    ) -> Vec<Result<Option<String>>> {
+        let (root, layout) = (&self.root, self.layout);
+        abreast(names, |k| read(root, layout, k.as_ref()))
     }
     pub(super) fn acquire(&self) -> Result<File> {
         if !fs::metadata(&self.root).at(&self.root)?.is_dir() {

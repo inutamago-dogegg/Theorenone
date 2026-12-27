@@ -1,15 +1,17 @@
 //! 作品ごとの依頼と、届いた返事の受け渡し。
+pub mod codex;
+pub use codex::{Codex, Settings, find};
 mod kept;
 #[cfg(test)]
 mod tests;
 mod words;
-pub use kept::{End, Kept, KeptError, reopen};
+pub use kept::{End, Kept, KeptError, forget, reopen};
 pub use words::{Words, cancelled_words, not_kept_words};
 
 use serde_json::Value;
 use std::{
     fmt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -53,6 +55,9 @@ pub struct Request {
     pub schema: Option<Value>,
     pub conversation: Conversation,
     pub keep: Option<PathBuf>,
+    /// 控えの最初の行に書く、ツールが決める文字列。AIへは送らない。
+    /// 1024バイトまで。超えると、何も送らずに Settings で終わる。
+    pub note: Option<String>,
 }
 
 impl fmt::Debug for Request {
@@ -100,8 +105,14 @@ pub enum Failure {
 }
 
 /// 一回の依頼で届く知らせ。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Event {
+    /// 道具を外せず停止した時の、確認済みの名前だけを渡す。
+    Blocked {
+        method: String,
+        item: Option<String>,
+        names: Vec<String>,
+    },
     State(State),
     Delta(String),
     Reply(String),
@@ -113,6 +124,23 @@ pub enum Event {
     Failed(Failure),
 }
 
+impl fmt::Debug for Event {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Failed(e) => f.debug_tuple("Failed").field(e).finish(),
+            Self::Usage(n) => f.debug_tuple("Usage").field(n).finish(),
+            Self::State(State::Opening(_)) => f.write_str("Opening"),
+            Self::State(s) => s.fmt(f),
+            Self::Delta(_) => f.write_str("Delta"),
+            Self::Reply(_) => f.write_str("Reply"),
+            Self::Conversation(_) => f.write_str("Conversation"),
+            Self::Blocked { .. } => f.write_str("Blocked"),
+            Self::Finished => f.write_str("Finished"),
+            Self::Cancelled => f.write_str("Cancelled"),
+            Self::NotKept => f.write_str("NotKept"),
+        }
+    }
+}
 impl Event {
     fn terminal(&self) -> bool {
         matches!(self, Self::Finished | Self::Cancelled | Self::Failed(_))
@@ -131,6 +159,7 @@ struct Progress {
     // 最初の決定だけを採用する。None は実行済み、Some は取りやめた時刻。
     decision: OnceLock<Option<Instant>>,
     kept: AtomicBool,
+    created: AtomicBool,
 }
 
 impl Progress {
@@ -168,6 +197,9 @@ impl Link {
                 || name.split(':').next().unwrap_or_default().to_owned(),
                 |(ip, _)| format!("{ip}]"),
             );
+            if let Some((end, _)) = host.char_indices().nth(55) {
+                host.truncate(end)
+            }
         }
         if !event.terminal() && event != Event::NotKept && !self.cancelled() {
             let _ = self.tx.send(event);
@@ -183,6 +215,7 @@ impl Link {
 /// 一つの作品に結び付いた実行。手放すと取りやめる。
 pub struct Turn {
     work: String,
+    keep: Option<PathBuf>,
     rx: Receiver<Event>,
     progress: Arc<Progress>,
     done: bool,
@@ -218,6 +251,14 @@ impl Turn {
         let _ = self.progress.decision.set(Some(Instant::now()));
     }
 
+    /// 控えのファイル。まだ作っていない時と、作れなかった時は None。
+    /// 知らせが一つでも届いた後は、作れたかどうかが決まっている。
+    pub fn file(&self) -> Option<&Path> {
+        self.keep
+            .as_deref()
+            .filter(|_| self.progress.created.load(Ordering::Acquire))
+    }
+
     /// 返事の全部または一部がファイルに残ったかを返す。
     pub fn kept(&self) -> bool {
         self.progress.kept.load(Ordering::Acquire)
@@ -240,12 +281,17 @@ fn launch(provider: Arc<dyn Provider>, request: Request, open: kept::Open) -> Tu
     let progress = Arc::new(Progress::default());
     let turn = Turn {
         work: request.work.clone(),
+        keep: request.keep.clone(),
         rx,
         progress: progress.clone(),
         done: false,
     };
     let _ = thread::Builder::new().spawn(move || {
-        let mut log = kept::Log::new(request.keep.as_deref(), open, &out, &progress.kept);
+        if request.note.as_ref().is_some_and(|n| n.len() > 1024) {
+            let _ = out.send(Event::Failed(Failure::Settings));
+            return;
+        }
+        let mut log = kept::Log::new(&request, open, &out, &progress);
         let json = request.schema.is_some();
         let (tx, input) = mpsc::channel();
         let link = Link {

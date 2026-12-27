@@ -273,12 +273,20 @@ impl Disk {
                     d.warn(name, Error::Corrupt(name.clone()));
                     continue;
                 }
-                if let Some(p) = rows.remove(id)
+                if let Some(mut p) = rows.remove(id)
                     && serial(&p.branch).is_some()
                     && let Some(mark) = old.stamps.remove(id)
                     && let Some(keys) = old.sources.remove(id)
                     && keys.is_subset(&retained)
                 {
+                    // 理由の語を知らない版が写しを書くと「その他」になる。正本の語に戻す。
+                    if p.reason == Reason::Other
+                        && let Ok(original) = decode::<Point>(&dir.join(name), "point")
+                        && original.reason != p.reason
+                    {
+                        p.reason = original.reason;
+                        d.rebuilt = true;
+                    }
                     d.catalog.stamps.insert(id.into(), mark);
                     d.catalog.sources.insert(id.into(), keys);
                     d.catalog.points.push(p);
@@ -401,6 +409,13 @@ impl Disk {
 
     pub(super) fn cached_packs(&mut self) -> BTreeMap<String, Arc<Files>> {
         self.cache.drain(..).collect()
+    }
+
+    pub(super) fn open_pack(&self, dir: &Path, key: &str) -> Result<Arc<Files>> {
+        if let Some((_, files)) = self.cache.iter().find(|(k, _)| k == key) {
+            return Ok(Arc::clone(files));
+        }
+        pack(&dir.join(format!("{key}.pack"))).map(Arc::new)
     }
 
     pub fn add(

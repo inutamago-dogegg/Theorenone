@@ -500,12 +500,18 @@ fn retention_boundaries() {
     assert_eq!(discard(&p, &Files::new(), now, 60).len(), 1);
     let mut p = points(&[30 * DAY + 1, 30 * DAY, 29 * DAY + 1, 29 * DAY, 0]);
     for q in &mut p {
-        q.reason = Reason::BeforeAi
+        q.reason = Reason::Other
     }
-    assert_eq!(
-        discard(&p, &Files::new(), now, 0),
-        BTreeSet::from(["0".into()])
-    );
+    assert!(discard(&p, &Files::new(), now, 0).is_empty());
+    for reason in [Reason::BeforeAi, Reason::External] {
+        for q in &mut p {
+            q.reason = reason
+        }
+        assert_eq!(
+            discard(&p, &Files::new(), now, 0),
+            BTreeSet::from(["0".into()])
+        );
+    }
     assert!(discard(&p, &Files::from([("0".into(), "名".into())]), now, 0).is_empty());
 }
 
@@ -700,4 +706,112 @@ fn external_and_legacy_changes_follow_branch() {
     let seen = s.stamp();
     h.switch(&mut s, &seen, &first).unwrap().unwrap();
     assert_eq!(s.raw(), &data(true));
+}
+
+#[test]
+fn names_and_outside_changes() {
+    let (_dir, mut s, h) = setup();
+    s.save(data(true)).unwrap();
+    let id = h.save(s.raw(), Reason::External, None).unwrap();
+    s.save(data(false)).unwrap();
+    let last = h.named(&s, "後".into()).unwrap();
+    let reason = |h: &History| {
+        let row = rows(h).into_iter().find(|e| e.id == id).unwrap();
+        row.point.unwrap().reason
+    };
+    assert_eq!(reason(&h), Reason::External);
+
+    // この理由を知らない版が、写しだけを「その他」で書き直した形。
+    let index = h.0.dir.join("index");
+    let mut c = decode::<Catalog>(&index, "index").unwrap();
+    for p in &mut c.points {
+        if p.id == id {
+            p.reason = Reason::Other
+        }
+    }
+    put(&h.0.dir, "index", &encode("index", &c)).unwrap();
+    assert_eq!(reason(&h), Reason::External);
+
+    // 束がなくても名前は読める。
+    for file in fs::read_dir(&h.0.dir).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_some_and(|x| x == "pack") {
+            fs::remove_file(path).unwrap()
+        }
+    }
+    let r = h.reader().unwrap();
+    let expected: BTreeSet<_> = body(&data(true)).into_keys().collect();
+    assert_eq!(r.names(&id).unwrap(), expected);
+    assert!(matches!(r.names("000999-00000000"), Err(Error::Unknown(_))));
+    fs::write(h.0.dir.join(format!("{last}.point")), b"?").unwrap();
+    let r = h.reader().unwrap();
+    assert!(matches!(r.names(&last), Err(Error::Corrupt(_))));
+    assert_eq!(r.names(&id).unwrap(), expected);
+}
+
+#[test]
+fn reading_writes_nothing() {
+    type Seen = BTreeMap<PathBuf, (Vec<u8>, std::time::SystemTime)>;
+    fn all(dir: &Path) -> Seen {
+        let mut found = Seen::new();
+        for e in fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            let time = path.metadata().unwrap().modified().unwrap();
+            if path.is_dir() {
+                found.extend(all(&path));
+                found.insert(path, (vec![], time));
+            } else {
+                found.insert(path.clone(), (fs::read(path).unwrap(), time));
+            }
+        }
+        found
+    }
+    #[allow(clippy::permissions_set_readonly_false)]
+    fn protect(dir: &Path, on: bool) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::Permissions::from_mode(if on { 0o555 } else { 0o755 });
+            fs::set_permissions(dir, mode).unwrap();
+        }
+        for path in all(dir).into_keys().filter(|p| p.is_file()) {
+            let mut mode = path.metadata().unwrap().permissions();
+            mode.set_readonly(on);
+            fs::set_permissions(path, mode).unwrap();
+        }
+    }
+
+    let empty = Folder::new();
+    let root: &Path = &empty;
+    fs::create_dir_all(root).unwrap();
+    for path in ["history", "inner/history"] {
+        let r = History::new(&root.join(path), |_| false, Options::default());
+        let r = r.reader().unwrap();
+        assert!(r.missing() && r.list().is_empty() && r.branches().is_empty());
+    }
+    assert!(all(root).is_empty());
+
+    let (_dir, mut s, h) = setup();
+    s.save(data(true)).unwrap();
+    let id = h.named(&s, "前".into()).unwrap();
+    let dir = h.0.dir.clone();
+    drop((s, h));
+    // 一覧の写しが壊れていても、ロックがなくても、直さずに読む。
+    for broken in [false, true] {
+        if broken {
+            fs::write(dir.join("index"), b"?").unwrap();
+        }
+        protect(&dir, true);
+        let before = all(&dir);
+        let mut r = History::new(&dir, |_| false, Options::default())
+            .reader()
+            .unwrap();
+        assert!(!r.missing());
+        assert!(r.list().iter().any(|e| e.id == id));
+        assert!(!r.names(&id).unwrap().is_empty());
+        assert!(!r.read(&id, None).unwrap().is_empty());
+        let after = all(&dir);
+        protect(&dir, false);
+        assert_eq!(before, after);
+    }
 }

@@ -105,40 +105,27 @@ function pasteNotes(notes, at, fromShift=0) {
     draw();
   }
 }
-function editKey(e) {
-  if ((e.metaKey && !macShortcuts()) || e.altKey || e.shiftKey) return false;
-  if (
-    !primaryModifier(e) &&
-    ![
-      "ArrowUp",
-      "ArrowDown",
-      "ArrowLeft",
-      "ArrowRight",
-      "Escape",
-      "Delete",
-    ].includes(e.code)
-  )
-    return false;
-  if (primaryModifier(e) && !["KeyA", "KeyC", "KeyV", "KeyD", "KeyX"].includes(e.code))
-    return false;
+function editKey(e,id) {
+  if (id && !Object.hasOwn(editNames,id)) return false;
+  if (!id && (primaryModifier(e) || e.altKey || e.shiftKey || e.metaKey)) return false;
   const notes = selectedNotes();
-  if (primaryModifier(e) && e.code === "KeyC" && window.getSelection()?.toString())
+  if (id === "copy" && window.getSelection()?.toString())
     return false;
-  if (primaryModifier(e) && e.code === "KeyA") {
+  if (id === "select-all") {
     for (let n of gridNotes) noteGroup.add(noteKey(n));
     selected = [...noteGroup].at(-1) ?? -1;
     draw();
     return true;
   }
-  if (e.code === "Escape" && notes.length) {
+  if (!id && e.code === "Escape" && notes.length) {
     clearNoteSelection();
     return true;
   }
-  if (primaryModifier(e) && (e.code === "KeyC" || e.code === "KeyX")) {
+  if (id === "copy" || id === "cut") {
     localCopy = notes.length
       ? { notes, shift:gridShift() }
       : { clip: model.lines.slice(c.row, c.end + 1), generated: c.generated };
-    if (e.code === "KeyX" && notes.length && !showA)
+    if (id === "cut" && notes.length && !showA)
       batchNotes(notes, () => null);
     msg(
       notes.length
@@ -148,7 +135,7 @@ function editKey(e) {
     return true;
   }
   if (showA) return false;
-  if (primaryModifier(e) && e.code === "KeyV" && localCopy) {
+  if (id === "paste" && localCopy) {
     if (localCopy.notes)
       pasteNotes(
         localCopy.notes,
@@ -158,17 +145,18 @@ function editKey(e) {
     else if (!notes.length) clipEdit.run("paste");
     return true;
   }
-  if (primaryModifier(e) && e.code === "KeyD") {
+  if (id === "duplicate") {
     if (notes.length)
       pasteNotes(notes, Math.max(...notes.map((n) => n.start + n.len)),gridShift());
     else $("copy").click();
     return true;
   }
-  if (!notes.length || primaryModifier(e)) return false;
-  if (e.code === "Delete" && notes.length > 1) {
+  if (!notes.length) return false;
+  if (id === "delete" && notes.length > 1) {
     batchNotes(notes, () => null);
     return true;
   }
+  if (id) return false;
   const delta = {
     ArrowUp: [1, 0],
     ArrowDown: [-1, 0],

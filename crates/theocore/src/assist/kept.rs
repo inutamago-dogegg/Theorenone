@@ -1,9 +1,9 @@
-use super::Event;
+use super::{Event, Progress, Request};
 use serde_json::Value;
 use std::{
     fs::File,
-    io::{self, BufRead, BufReader, Write},
-    path::Path,
+    io::{self, BufRead, BufReader, Read, Write},
+    path::{Component, Path},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::Sender,
@@ -25,6 +25,8 @@ pub struct Kept {
     pub replies: Vec<String>,
     pub part: String,
     pub conversation: Option<String>,
+    /// 依頼した側が付けた文字列。
+    pub note: Option<String>,
     pub end: Option<End>,
     pub damaged: bool,
 }
@@ -67,8 +69,12 @@ pub fn reopen(path: &Path) -> Result<Kept, KeptError> {
         }
         let row = serde_json::from_slice::<Value>(&line);
         if !header {
-            match row.ok().and_then(|v| v["theo-reply"].as_u64()) {
-                Some(1) => header = true,
+            let row = row.unwrap_or_default();
+            match row["theo-reply"].as_u64() {
+                Some(1) => {
+                    header = true;
+                    kept.note = row["note"].as_str().map(Into::into);
+                }
                 Some(2..) => return Err(KeptError::Newer),
                 _ => return Err(KeptError::Corrupt),
             }
@@ -82,6 +88,43 @@ pub fn reopen(path: &Path) -> Result<Kept, KeptError> {
     } else {
         Err(KeptError::Corrupt)
     }
+}
+
+/// フォルダの中の控えを一件消す。すでにない時は成功とする。
+/// 控えでない物、リンク、フォルダの外を指す名前は、消さずに Corrupt を返す。
+pub fn forget(dir: &Path, name: &str) -> Result<(), KeptError> {
+    let mut parts = Path::new(name).components();
+    // Windows の `名前:別の中身` も、ファイル名としては受け取らない。
+    if !matches!(parts.next(), Some(Component::Normal(v)) if v == name)
+        || parts.next().is_some()
+        || name.contains(':')
+    {
+        return Err(KeptError::Corrupt);
+    }
+    let path = dir.join(name);
+    let gone = |e: io::Error| match e.kind() {
+        io::ErrorKind::NotFound => Ok(()),
+        _ => Err(KeptError::Io),
+    };
+    match path.symlink_metadata() {
+        Ok(m) if m.is_file() => {}
+        Ok(_) => return Err(KeptError::Corrupt),
+        Err(e) => return gone(e),
+    }
+    const HEAD: &[u8] = b"{\"theo-reply\":";
+    let mut head = Vec::new();
+    match File::open(&path).and_then(|f| f.take(HEAD.len() as u64).read_to_end(&mut head)) {
+        // 最初の行を書く途中で落ちた控えも消せるようにする。
+        Ok(_) if HEAD.starts_with(&head) => {}
+        Ok(_) => return Err(KeptError::Corrupt),
+        Err(e) => return gone(e),
+    }
+    if let Err(e) = std::fs::remove_file(&path) {
+        return gone(e);
+    }
+    #[cfg(unix)]
+    crate::sync::directory(dir).map_err(|_| KeptError::Io)?;
+    Ok(())
 }
 
 impl Kept {
@@ -138,23 +181,32 @@ pub(super) struct Log<'a> {
 
 impl<'a> Log<'a> {
     pub(super) fn new(
-        path: Option<&Path>,
+        request: &Request,
         open: Open,
         out: &'a Sender<Event>,
-        kept: &'a AtomicBool,
+        progress: &'a Progress,
     ) -> Self {
         let mut log = Self {
             sink: None,
             out,
-            kept,
+            kept: &progress.kept,
             part: String::new(),
             last: Instant::now(),
         };
-        if let Some(path) = path {
+        if let Some(path) = request.keep.as_deref() {
             match open(path) {
                 Ok(file) => {
                     log.sink = Some(file);
-                    log.write(b"{\"theo-reply\":1}\n", false, false);
+                    progress.created.store(true, Ordering::Release);
+                    let note = request.note.as_ref().map_or(String::new(), |n| {
+                        format!(",\"note\":{}", Value::from(n.as_str()))
+                    });
+                    // 消す時の見分けに使うので、版の印を必ず先頭に置く。
+                    log.write(
+                        format!("{{\"theo-reply\":1{note}}}\n").as_bytes(),
+                        false,
+                        false,
+                    );
                 }
                 Err(_) => log.disable(),
             }

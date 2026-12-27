@@ -81,6 +81,7 @@ function update(next, record = true, keepPlaying = false, committed = null, open
     draw();
     return false;
   }
+  if (next !== src && codexJob?.parent && !codexJob.switching) codexJob.changed = true;
   if (next !== src && record) {
     past.push(src);
     if (past.length > 100) past.shift();
@@ -2100,14 +2101,13 @@ addEventListener("keydown", e => {
 }, true);
 addEventListener("pointerdown", releaseSlider, true);
 function spacePlays(e) {
-  if (e.code !== "Space" || shortcutTarget(e) !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
+  if (e.code !== "Space" || shortcutTarget(e,"open") !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
   if (e.target.matches?.("input[type=number],input[type=range]")) return true;
   // 窓の中のボタンで閉じると、焦点は開いたボタンへ戻る。押したボタンが見えなくなっていたら、その続きとみなす。
   const closed = pressedControl && !pressedControl.getClientRects().length;
   return (closed || e.target === pressedControl) && !e.target.matches?.("input:not([type=checkbox]),textarea,[contenteditable]");
 }
 if (macShortcuts()) {
-  $("commands").textContent = shortcutLabel($("commands").textContent);
   for (const id of ["rowMinus", "rowPlus"]) $(id).title = shortcutLabel($(id).title);
 }
 document.onkeydown = (e) => {
@@ -2121,74 +2121,58 @@ document.onkeydown = (e) => {
   }
   if (!e.defaultPrevented && $("listening").typePlay?.(e)) return;
   // 日本語入力がオンのままでも、上の鍵盤は弾ける。ほかのキーはここで止める。
-  if (reservedShortcut(e)) return;
-  if (e.defaultPrevented || e.target.isContentEditable) return;
-  if (/INPUT|TEXTAREA/.test(e.target.tagName) && primaryModifier(e) &&
-      ["KeyA","KeyC","KeyX","KeyV"].includes(e.code)) return;
-  // 選択欄やつまみを触った後でも、検索はすぐ開ける。
-  if (primaryModifier(e) && shortcutTarget(e) === "commands" && !document.querySelector("dialog[open]:not(.docked)")) {
-    e.preventDefault();
-    $("commands").click();
-    return;
-  }
+  if (e.defaultPrevented || e.target.isContentEditable || !commandChord(e) ||
+      document.querySelector("dialog[open]:not(.docked)") ||
+      e.target.ownerDocument?.querySelector("dialog[open]:not(.docked)")) return;
+  const id=shortcutTarget(e);
   if (spacePlays(e)) {
     e.preventDefault();
     if (!e.repeat) $("play").click();
     return;
   }
-  if (primaryModifier(e) && e.code === "KeyS" && !e.altKey) {
-    const saveAction = shortcutTarget(e);
-    if (saveAction === "save" || saveAction === "saveAs") {
-      e.preventDefault();
-      $(saveAction).click();
-      return;
-    }
-  }
-  if (
-    document.querySelector("dialog[open]:not(.docked)") ||
-    (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !(e.target.type === "range" && primaryModifier(e)))
-  )
+  if (primaryModifier(e) && ["commands","save","save-as"].includes(id)) {
+    e.preventDefault();
+    const button=Object.keys(commandIds).find(key=>commandIds[key]===id);
+    $(button || id).click();
     return;
+  }
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !(e.target.type==="range" && primaryModifier(e))) return;
   if (e.target.closest?.("button,[role=tab]") && ["Space","Enter"].includes(e.code)) return;
-  if (e.key === "Backspace" && !primaryModifier(e) && !e.altKey && !e.shiftKey && !e.metaKey &&
-      $("listening").backstep?.()) {
+  // 音を入れている間は、戻る音がなくなった後の一押しでクリップを消さない。
+  if (commandChord(e)==="Backspace" && ($("listening").backstep?.() || $("listening").entering?.() &&
+      !selectedNotes().length && !repeatSelection.range() && AudioLanes.selectedIndex()<0)) {
     e.preventDefault();
     return;
   }
-  if (AudioLanes.key(e) ||
-      NoteTools.key(e) ||
-      SongTools.key(e) ||
-      repeatSelection.key(e) ||
-      ((!clipEdit.rangeKey(e) || selectedNotes().length) && (clipEdit.key(e) || editKey(e)))) {
+  if (runEditCommand(id,e)) {
     e.preventDefault();
     return;
   }
-  let id = shortcutTarget(e);
-  if (id === "allOff") {
+  if (!id || Object.hasOwn(editNames,id)) return;
+  if (id==="allOff") {
     e.preventDefault();
-    releaseKeys();
-    return;
+    return releaseKeys();
   }
-  if (id?.startsWith("focus.")) {
+  const button=$(Object.keys(commandIds).find(key=>commandIds[key]===id) || id);
+  if (button?.tagName==="BUTTON" && button.onclick) {
     e.preventDefault();
-    focusControl(id.slice(6));
-    return;
+    return button.click();
   }
-  if (id?.startsWith("panel.")) {
-    e.preventDefault();
-    revealTile(id.slice(6));
-    return;
-  }
-  if (id?.startsWith("workspace.")) {
-    e.preventDefault();
-    workspace(id.slice(10));
-    return;
-  }
-  if (id && $(id)) {
-    e.preventDefault();
-    $(id).click();
-  }
+  const action=commandActions().find(a=>a.id===id);
+  if (!action) return;
+  e.preventDefault();
+  if (!action.disabled) action.run();
 };
+function runEditCommand(id,e) {
+  if (AudioLanes.key(e,id) || NoteTools.key(e,id) || SongTools.key(e,id) ||
+      repeatSelection.key(e,id) ||
+      ((!clipEdit.rangeKey(id) || selectedNotes().length) && (clipEdit.key(e,id) || editKey(e,id)))) return true;
+  if (id==="delete" && $("del")) {
+    $("del").click();
+    return true;
+  }
+  return false;
+}
 for (let id of ["roll", "timeline"])
   $(id).addEventListener(
     "wheel",

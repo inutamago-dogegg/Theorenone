@@ -1574,7 +1574,7 @@ function referencePanel(expanded = true) {
           if (!current()) return;
         }
         const score=melodyScore(before,target,at,size,result.notes,bpm,result.polyphonic,region);
-        return commitMelody(score,suffix+"。録音を消すには帯を選んで Delete");
+        return commitMelody(score,suffix+"。録音を消すには帯を選んで "+(commandLabel("delete") || "右クリックから削除"));
       }
       report(2,"拍を調べています"+suffix);
       const beat = await analyzeClip(audio,0,end,signal);

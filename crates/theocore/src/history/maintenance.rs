@@ -36,7 +36,11 @@ fn discard_except<'a>(
         }
         match p.reason {
             Reason::Auto | Reason::Opened => (),
-            Reason::BeforeRestore | Reason::Restored | Reason::BeforeAi | Reason::Saved
+            Reason::BeforeRestore
+            | Reason::Restored
+            | Reason::BeforeAi
+            | Reason::Saved
+            | Reason::External
                 if age >= 30 * DAY => {}
             _ => continue,
         }
