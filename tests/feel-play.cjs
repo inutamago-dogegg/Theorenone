@@ -17,10 +17,10 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.evaluate(async()=>{
       const grid=step();
       const target=(Math.ceil(tick/grid)+1)*grid;
-      // 時計が粗く進む機器でも、目盛りを過ぎてから叩く。
+      // 時計が粗く進む機器や、処理が詰まった時でも、目盛りを過ぎてから叩く。次の目盛りとの中間よりは手前。
       const late=()=>playbackBus.position(ctx.currentTime)-target;
       await new Promise(resolve=>{
-        const frame=()=>late()<Math.min(40,grid/8) ? setTimeout(frame,1) : resolve();
+        const frame=()=>late()<Math.min(80,grid/3) ? setTimeout(frame,1) : resolve();
         frame();
       });
       $("soundPads").querySelector("button").dispatchEvent(new MouseEvent("click",{detail:0}));

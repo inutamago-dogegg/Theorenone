@@ -2187,8 +2187,10 @@
       body nav #pos {font-size:17px;padding-inline:4px;}
       /* The notice sits under the clock so it takes no width of its own. */
       #transport #emptyPlayback:not(:empty) {width:0;margin:0 -3px 2px 0;align-self:flex-end;text-indent:4px;font-size:10px;line-height:12px;}
-      #transport #countIn {width:48px;padding-inline:2px;font-size:10px;line-height:12px;white-space:normal;}
+      #transport #countIn {width:56px;padding-inline:1px;font-size:10px;line-height:12px;white-space:normal;}
       #transport #countIn:not([hidden]) ~ small {display:none;}
+      #transport #countIn:not([hidden]) ~ select {padding-inline:2px;}
+      #transport #countIn:not([hidden]) ~ #tempoMap {padding-inline:2px;}
       #transport #emptyPlayback:not(:empty) + #pos {align-self:flex-start;line-height:20px;}
     }
 
