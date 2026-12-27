@@ -1965,12 +1965,33 @@ function piano(ruler, explicit) {
   if (typeof ChordPanel !== "undefined") ChordPanel.paint(model,ti,pi,unit);
 }
 click("commands", commandPalette);
+// マウスで押したボタンや欄は、選ばれたまま残る。そこでのSpaceは、もう一度押すのではなく再生に使う。
+// Tabで選んだ時は、ふつうのボタンと同じに扱う。
+let pressedControl = null;
+addEventListener("pointerdown", e => {
+  pressedControl = e.target.closest?.("button,select,input,[role=tab]") ?? null;
+}, true);
+addEventListener("keydown", e => {
+  if (e.key === "Tab") pressedControl = null;
+  // 数を決めたら、そのまま弾けるように欄から離れる。
+  if (e.key === "Enter" && !e.isComposing && e.target.matches?.("input[type=number]") && !e.target.closest("dialog"))
+    setTimeout(() => { if (document.activeElement === e.target) e.target.blur(); });
+}, true);
+// マウスで始めた操作の続きで焦点が移っても、Spaceは再生のままにする。
+function followPressed(el) {
+  if (pressedControl) pressedControl = el;
+  el.focus({preventScroll:true});
+}
+function spacePlays(e) {
+  if (e.code !== "Space" || shortcutTarget(e) !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
+  if (e.target.matches?.("input[type=number]")) return true;
+  return e.target === pressedControl && !e.target.matches("input:not([type=range],[type=checkbox])");
+}
 if (macShortcuts()) {
   $("commands").textContent = shortcutLabel($("commands").textContent);
   for (const id of ["rowMinus", "rowPlus"]) $(id).title = shortcutLabel($(id).title);
 }
 document.onkeydown = (e) => {
-  if (reservedShortcut(e)) return;
   if (e.key === "Escape" && cancelClipDrag) {
     e.preventDefault();
     return cancelClipDrag();
@@ -1980,6 +2001,8 @@ document.onkeydown = (e) => {
     return cancelNoteDrag();
   }
   if (!e.defaultPrevented && $("listening").typePlay?.(e)) return;
+  // 日本語入力がオンのままでも、上の鍵盤は弾ける。ほかのキーはここで止める。
+  if (reservedShortcut(e)) return;
   if (e.defaultPrevented || e.target.isContentEditable) return;
   if (/INPUT|TEXTAREA/.test(e.target.tagName) && primaryModifier(e) &&
       ["KeyA","KeyC","KeyX","KeyV"].includes(e.code)) return;
@@ -1987,6 +2010,11 @@ document.onkeydown = (e) => {
   if (primaryModifier(e) && shortcutTarget(e) === "commands" && !document.querySelector("dialog[open]:not(.docked)")) {
     e.preventDefault();
     $("commands").click();
+    return;
+  }
+  if (spacePlays(e)) {
+    e.preventDefault();
+    if (!e.repeat) $("play").click();
     return;
   }
   if (primaryModifier(e) && e.code === "KeyS" && !e.altKey) {

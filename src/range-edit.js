@@ -10,6 +10,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   for (const b of [action,del]) b.style.cssText = "height:24px;padding:1px 6px;font-size:12px";
   group.append(action,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
+  const syncFade = fadeBarsUI(group,get,commit);
   function position() {
     if (!get()) return;
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth;
@@ -87,6 +88,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   let drag, suppress;
   function sync(ruler) {
     naming.sync(ruler);
+    syncFade();
     if (menuSong && menuSong!==model) closeMenu();
     if (menuSong) showLine(insertAt);
     if (drag && drag.song!==model) endDrag();

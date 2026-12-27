@@ -90,6 +90,7 @@ const ChordPanel = (() => {
       const result = ChordModel.preview(a.s,pick);
       const plan = liveEffects.plan(result.plan);
       a.result = result;
+      if (ghost) revealPitches(result.pitches);
       drawGhost();
       pending = async () => {
         try {
@@ -168,10 +169,11 @@ const ChordPanel = (() => {
     return {a,b:Math.min(end,a+width),label:pos.bar+"小節目"+(beat ? "・"+pos.beat+"拍目" : "")};
   }
   function openRange(r) {
-    const first = model.grid.position(r.a).bar;
+    // 参考曲で選んだ範囲の頭を、このクリップの頭に合わせる。
+    const first = model.grid.position(view?.origin ?? r.a).bar;
     const refs = ($("waveform")?.readHarmony?.() ?? []).map((symbol,i)=>({bar:first+i,symbol}))
       .filter(ref=>{
-        if (!ref.symbol || model.grid.at(ref.bar)>=r.b) return false;
+        if (!ref.symbol || model.grid.at(ref.bar)>=r.b || model.grid.at(ref.bar+1)<=r.a) return false;
         try { return chord(ref.symbol,model.key,"close").length > 0; }
         catch { return false; }
       });
@@ -196,6 +198,12 @@ const ChordPanel = (() => {
       session = openRange(selection);
       showChoices();
     } catch (e) { say(e.message); }
+  }
+  function revealPitches(pitches) {
+    const roll = $("roll"), room = roll.clientHeight-25;
+    const top = Math.min(...pitches.map(pitchRow))*rowHeight, bottom = (Math.max(...pitches.map(pitchRow))+1)*rowHeight;
+    if (!pitches.length || room <= 0 || (top >= roll.scrollTop && bottom <= roll.scrollTop+room)) return;
+    roll.scrollTop = bottom-top > room ? top : (top+bottom-room)/2;
   }
   function drawGhost() {
     if (!ghost) return;
@@ -262,7 +270,7 @@ const ChordPanel = (() => {
     const target = buttons.find(b=>b.tabIndex===0) ?? buttons[0];
     if (target) {
       target.tabIndex = 0;
-      if (focus || hadFocus) target.focus({preventScroll:true});
+      if (focus || hadFocus) followPressed(target);
     }
     drawGhost();
   }
@@ -289,7 +297,9 @@ const ChordPanel = (() => {
       el.onclick = ()=>listen(c);
       return el;
     }));
-    $("chordHelp").textContent = roots.some(c=>c.common.length) || $("chordRef").textContent
+    const {a,b} = session.range;
+    const others = model.plan.notes.some(n=>n.track !== ti && !model.tracks[n.track].mute && n.start < b && n.start+n.len > a);
+    $("chordHelp").textContent = others || $("chordRef").textContent
       ? "押すと、ほかのパートと一緒に聴けます" : "ほかの音がないので、和音だけで聴けます";
     if (choices.some(c=>c.common.length)) $("chordHelp").textContent += "　下線は、今鳴っている音と同じ音";
     $("chordNotice").textContent = wording(notice);
@@ -404,12 +414,13 @@ const ChordPanel = (() => {
   }
   function back() {
     if (active) { cancel(); drawStrip(true); }
-    else { toggle(false); entry.focus(); }
+    else { toggle(false); followPressed(entry); }
   }
   function keys(e) {
     if (e.isComposing || primaryModifier(e) || e.altKey || e.metaKey || e.target.closest("select,input,textarea")) return;
     const onStrip = strip.contains(e.target);
     if (e.key === "Escape") back();
+    else if (e.key === " " && !active && spacePlays(e)) return;
     else if (onStrip && ["ArrowLeft","ArrowRight"].includes(e.key)) {
       const here = cell(+e.target.dataset.at);
       const next = cell(e.key === "ArrowLeft" ? here.a-1 : here.b);
@@ -450,10 +461,9 @@ const ChordPanel = (() => {
       <div id="chordHead">
         <div class="chordLine"><select aria-label="和音の区切り" id="chordUnit"><option>小節ごと</option><option>拍ごと</option></select>
           <label>目印 <select id="chordGuide"></select></label><span id="chordGuideLabel"></span>
-          <span id="chordFocus"></span></div>
+          <span id="chordStatus" role="status"></span><span id="chordFocus"></span></div>
         <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
       </div>
-      <div id="chordStatus" role="status"></div>
       <div id="chordSheet" hidden>
         <div class="chordLine"><span id="chordHelp"></span><span id="chordRef"></span><span id="chordNotice"></span></div>
         <div id="chordBody"><div class="chordCards"><div id="chordChoices"></div>
@@ -478,8 +488,9 @@ const ChordPanel = (() => {
     const style = document.createElement("style");
     style.textContent = `
       body.chordOpen {--toolsHeight:40px!important}
-      body.chordOpen.chordCompact {--songSize:clamp(90px,calc(100vh - 680px),160px)!important}
+      body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 690px),200px)!important}
       body.chordOpen #rollDesk #listening {max-height:max(46px,calc(100% - 314px))}
+      body.chordOpen #emptyGridHint {display:none}
       body.chordOpen #feelPanel:not([hidden]) {max-height:none;overflow:visible}
       #chordPanel {flex:none;position:relative;overflow:auto;max-height:var(--chordLimit,30vh);scrollbar-width:thin;
         font-size:12px;line-height:1.35;background:var(--panel);color:var(--ink);scroll-padding-top:82px;scroll-padding-bottom:34px}
@@ -508,7 +519,10 @@ const ChordPanel = (() => {
       #chordStrip button {position:absolute;bottom:0;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0}
       #chordStrip.guided button {height:52px;display:flex;flex-direction:column-reverse;align-items:stretch;line-height:26px}
       #chordStrip span {display:block;height:24px;line-height:24px;background:var(--panel);color:var(--ink);overflow:hidden}
-      #chordStatus {padding:2px 6px;min-height:21px}
+      #chordStatus {min-width:0;padding-left:6px}
+      #chordPanel.narrow {scroll-padding-top:104px}
+      #chordPanel.narrow #chordHead .chordLine {flex-wrap:wrap}
+      #chordPanel.narrow #chordStatus {flex:1 0 100%;order:1;min-height:17px}
       #chordBody {display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:4px;padding:3px}
       #chordChoices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
       #chordChoices button {height:auto;min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere}
@@ -519,7 +533,8 @@ const ChordPanel = (() => {
       #chordChoices u {text-underline-offset:2px}
       #chordMore summary {cursor:pointer}
       #chordPanel.narrow #chordBody {grid-template-columns:minmax(0,1fr)}
-      #chordPanel.narrow #chordChoices {grid-template-columns:repeat(2,minmax(0,1fr))}
+      #chordPanel.slim #chordChoices {grid-template-columns:repeat(2,minmax(0,1fr))}
+      @media (max-width:980px) {body.chordOpen.chordCompact {--songSize:calc(var(--refHeight,42px) + 48px)!important}}
       #chordGhost {position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
       #chordGhost i {position:absolute;height:var(--row);box-sizing:border-box;border:2px dashed var(--ink);
         background:color-mix(in srgb,var(--accent) 36%,transparent)}
@@ -584,16 +599,20 @@ const ChordPanel = (() => {
       const desk = $("rollDesk");
       const body = document.body;
       const roll = $("roll");
+      // 参考曲を開いている分だけ、曲の一覧も広げて、今のパートを隠さない。
+      if (!$("refLane").classList.contains("expanded")) body.style.setProperty("--refHeight",$("refLane").offsetHeight+"px");
       // Leave one pixel for rounding between flex layout and integer client heights.
       const limit = desk.clientHeight-$("listening").offsetHeight-161-(roll.offsetHeight-roll.clientHeight);
-      if (limit<170) body.classList.add("chordCompact");
+      // 候補の下に、三つの音が一度に見える高さを残す。
+      if (limit<285) body.classList.add("chordCompact");
       panel.style.setProperty("--chordLimit",Math.max(0,limit)+"px");
       panel.classList.toggle("narrow",innerWidth<=980 || panel.clientWidth<760);
+      panel.classList.toggle("slim",panel.clientWidth<600);
       revealTrack();
       drawStrip();
     };
     const observer = new ResizeObserver(resize);
-    for (const id of ["rollDesk","roll","listening","timeline"]) observer.observe($(id));
+    for (const id of ["rollDesk","roll","listening","timeline","refLane"]) observer.observe($(id));
     $("timeline").addEventListener("scroll",()=>{
       if (!panel.hidden && $("timeline").scrollTop !== lastScroll) lastScroll = null;
     });

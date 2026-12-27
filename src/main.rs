@@ -838,6 +838,7 @@ fn html() -> &'static [u8] {
         embed!("range-model", "range-model.js");
         embed!("song-changes", "song-changes.js");
         embed!("restore-bars", "restore-bars.js");
+        embed!("fade-bars", "fade-bars.js");
         embed!("range-edit", "range-edit.js");
         embed!("repeat-bars", "repeat-bars.js");
         embed!("volume-move", "volume-move.js");

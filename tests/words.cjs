@@ -58,7 +58,7 @@ for (const [term,id,label] of [
 for(const [term,expected] of [["残響",/余韻/],["ディレイ",/繰り返し/],["ドライブ",/ひずみ/]]) {
   search.value=term;
   search.oninput();
-  assert.match(rows.find(r=>r.go.textContent.startsWith("線 ・")).detail.textContent,expected);
+  assert.match(rows.find(r=>r.go.textContent.startsWith("音量や効果を線で変える")).detail.textContent,expected);
 }
 search.value="ざらつき";
 search.oninput();

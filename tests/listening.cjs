@@ -115,6 +115,8 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     if (!(await p.isVisible("#refMoment"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#refMoment");
     await p.waitForFunction(()=>audition?.loop);
+    // 幅に合わせて「…」の中へ移るのを待ってから、開くかどうかを決める。
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
     if (!(await p.isVisible("#refBack"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#refBack");
     assert(!await p.evaluate(()=>!!audition));

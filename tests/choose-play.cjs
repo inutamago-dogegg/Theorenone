@@ -16,6 +16,16 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       Math.round((parseFloat($("stepHead").style.left)-54)*960/zoom)]);
     await page.selectOption("#noteLength","480");
     await page.click("#rest");
+    // 選んですぐ閉じても、その音になる。
+    await page.click("#openSoundList");
+    await page.evaluate(()=>{
+      [...document.querySelectorAll(".soundRow button:last-child")].find(b=>b.textContent.startsWith("Pad")).click();
+      $("soundClose").click();
+    });
+    await page.waitForFunction(()=>voices[tr.voice]==="Pad");
+    assert.deepEqual(await page.evaluate(()=>[c.notes.length,$("soundPicker").hidden]),[0,true]);
+    await key("Control+z");
+    assert.deepEqual(await state(),[0,[],480]);
     await choose("Bass","empty");
     assert.deepEqual(await state(),[3,[],480]);
     assert(await page.isHidden("#soundAccept"));

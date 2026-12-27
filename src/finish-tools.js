@@ -15,6 +15,8 @@ const FinishTools = (() => {
 
   function hint() {
     if (drag && drag.song !== model) drag.cancel();
+    // 打楽器は、下の鍵盤に名前とキーが出ている。重ねると、置くマスが隠れる。
+    if (drumRows) { hintSong = null; return $("emptyGridHint")?.remove(); }
     if (hintSong === model) return;
     hintSong = model;
     $("emptyGridHint")?.remove();

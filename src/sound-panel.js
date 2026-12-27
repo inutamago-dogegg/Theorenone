@@ -147,12 +147,13 @@ const soundPicker = (() => {
   }
   const available = () => typeof soundCatalog !== "undefined" && typeof soundPreview !== "undefined";
   let view;
-  function close(restoreFocus = true) {
+  function close(restoreFocus = true, keepChoice = false) {
     if (!view) return;
     if (view.player.busy) return false;
     const old = view;
     view = null;
-    old.player.cancel();
+    // 選んですぐ閉じても、読み込みを待って、その音にする。
+    if (!keepChoice || !old.target.immediate || old.player.active?.status !== "loading") old.player.cancel();
     $("listening").syncPads?.();
     old.observer.disconnect();
     window.removeEventListener("keydown", old.keys, true);
@@ -242,11 +243,11 @@ const soundPicker = (() => {
       if ($("refLane").classList.contains("expanded") || $("aiRail").classList.contains("reviewWide")) close();
     });
     for (const el of [$("refLane"), $("aiRail")]) observer.observe(el, {attributes:true, attributeFilter:["class"]});
-    const instance = view = {root, track:tr, place:p, player, observer, keys, lib};
+    const instance = view = {root, target, track:tr, place:p, player, observer, keys, lib};
     const toggle = voiceSampleToggle($("sampleOption"));
     toggle.addEventListener("change", () => player.cancel());
     window.addEventListener("keydown", keys, true);
-    $("soundClose").onclick = () => close();
+    $("soundClose").onclick = () => close(true, true);
     $("soundDetails").onclick = soundPanel;
     accept.onclick = () => player.accept();
     undo.onclick = () => { player.cancel(); cursor = marked; filter(); query.focus(); };

@@ -22,12 +22,14 @@ return contentId(wav)
 for(const [i,ext] of (mp3?["wav","mp3"]:["wav"]).entries()){
 await p.click("#library")
 await p.evaluate(({i,ext})=>{
+// 前の音の推定が残っている間に、次へ進まない。
+$("estimates").textContent=""
 const dt=new DataTransfer()
 dt.items.add(new File([clips[i]],"reference."+ext,{type:i?"audio/mpeg":"audio/wav"}))
 $("refFile").files=dt.files;$("refFile").dispatchEvent(new Event("change"))
 },{i,ext})
 await p.waitForFunction(()=>$("estimates").textContent.includes("flux-autocorrelation"))
-await p.click("#refFine summary");await p.fill("#beatOffset","0.125")
+await p.evaluate(()=>{$("refFine").open=true});await p.fill("#beatOffset","0.125")
 await p.fill("#refBeats","3")
 await p.fill("#refAccent","1")
 await p.selectOption("#analysisMode","transient")
