@@ -106,7 +106,8 @@ const { chromium } = require("playwright");
     assert.equal((await save("#bounce")).length, dry.length);
     await p.fill("#fromFrame", "107");
     await p.fill("#toFrame", "44207");
-    assert.ok(await p.isDisabled("#tail"));
+    assert.ok(await p.isEnabled("#tail"));
+    assert.ok(!await p.isChecked("#tail"));
     assert.equal((await save("#bounce")).length, 44 + 44100 * 4);
   } finally {
     await browser.close();

@@ -4,6 +4,7 @@ const defaultBindings = {
   redo: "Ctrl+KeyY",
   saveAs: "Ctrl+Shift+KeyS",
   save: "Ctrl+KeyS",
+  open: "Ctrl+KeyO",
   del: "Delete",
   commands: "Ctrl+KeyK",
 };
@@ -53,6 +54,11 @@ const focusActions = {
   bars: "クリップの長さ ・ 小節数",
 };
 function focusControl(key) {
+  if (key === "clearsolo" || key === "clearmute") {
+    const actions = [];
+    FinishTools.actions(actions);
+    return actions.find(a => a.id === "focus." + key)?.run();
+  }
   const el = $(key);
   if (!el || el.disabled) return msg("今の選択では操作できません");
   el.scrollIntoView({ block: "nearest" });
@@ -80,6 +86,7 @@ function commandPalette() {
       title: "パネル " + name,
       run: () => revealTile(name),
     });
+  FinishTools.actions(actions);
   for (const option of $("workspace").querySelectorAll("[data-view]"))
     actions.push({
       title: "画面 " + option.textContent,
