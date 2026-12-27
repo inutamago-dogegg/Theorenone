@@ -427,7 +427,7 @@ function instrumentPanel(target, current, select) {
       current();
       const name = select.value;
       if (!name || target.vst?.plugin !== name)
-        throw Error("先に選択した楽器を読み込んでください");
+        throw Error("「楽器を読み込む」を押してから、もう一度試してください");
       notice("パラメーターを取得中…");
       const { result } = await plugin({
         action: "parameters",
@@ -1054,7 +1054,7 @@ function voicePalette(target, current, index) {
   action("deleteSound", () => {
     pick();
     const i = +selected.value - voices.length;
-    if (i < 0) throw Error("内蔵音色は削除できません");
+    if (i < 0) throw Error("内蔵音色は削除できません。登録した音色を選んでください");
     const next = library.filter((_, j) => i !== j);
     if (saveList("voiceLibrary", next)) {
       library = next;
@@ -1112,7 +1112,7 @@ function voicePalette(target, current, index) {
     $("gainBars").hidden = !limited;
     const label = trackLabel(target) +
       (limited ? " "+$("gainFirst").value+"〜"+$("gainLast").value+"小節" : !gain && onlyHere ? "「"+p.name+"」" : "全体");
-    $("chooseSound").textContent = factor === "voice" ? "選択音色を適用" :
+    $("chooseSound").textContent = factor === "voice" ? "この音色にする" :
       label + (gain ? "の音量を" : "の音域を") + Math.abs(amount) +
       (gain ? " dB" : "半音") + (amount < 0 ? "下げる" : "上げる");
     const section = factor === "pitch" && (onlyHere ? [p] : target.places).some(item => item.section);

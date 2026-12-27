@@ -120,7 +120,7 @@ function renderLog() {
 function diagnostics() {
   panel(
     "コンソール",
-    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">すべての鍵盤を離す</button></p><small>試奏のみ・録音なし</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
+    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">鳴り続ける音を止める</button></p><small>試奏のみ・録音なし</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
   );
   devicePanel();
   hardwarePanel();
@@ -288,7 +288,7 @@ function mixView() {
       "<b>" +
       t.name +
       "</b>" + stripVolumeRows(t.gain) +
-      '<small>定位</small><p><input aria-label="定位" type="range" min="-100" max="100" value="' +
+      '<small>パン</small><p><input aria-label="パン" type="range" min="-100" max="100" value="' +
       t.pan +
       '"><output>' +
       t.pan +
@@ -341,7 +341,7 @@ function mixView() {
 function floatPanel(d, rect) {
   d.classList.toggle("floating", !!rect);
   const button = d.querySelector(".floatToggle");
-  if (button) button.textContent = rect ? "固定" : "浮動";
+  if (button) button.textContent = rect ? "パネルを戻す" : "パネルを切り離す";
   if (!rect) {
     for (const key of ["left", "top", "width", "height"])
       d.style.removeProperty(key);
@@ -374,7 +374,7 @@ function showPanel(d) {
   if (d.id === "studio") {
     let btn = document.createElement("button");
     btn.id = "dualCode";
-    btn.textContent = "＋ ソース";
+    btn.textContent = "＋ 曲のテキスト";
     btn.onclick = () => {
       if ($("editor").open) $("editor").close();
       else openSplit();
@@ -383,7 +383,8 @@ function showPanel(d) {
   }
   const float = document.createElement("button");
   float.className = "floatToggle";
-  float.textContent = "浮動";
+  if (d.id === "studio" || d.id === "editor") float.id = d.id === "studio" ? "floatStudio" : "floatEditor";
+  float.textContent = "パネルを切り離す";
   float.onclick = () => {
     const r = d.getBoundingClientRect();
     d.classList.remove("wide");
@@ -412,7 +413,7 @@ function showPanel(d) {
     ["stack", "上下"],
     ["columns", "左右分割"],
     ["panel", "タブ · 操作"],
-    ["source", "タブ · ソース"],
+    ["source", "タブ · 曲のテキスト"],
   ])
     arrangement.add(new Option(text, id));
   arrangement.value = document.body.dataset.dockMode || "stack";
@@ -513,7 +514,7 @@ function showPanel(d) {
     if (document.body.classList.contains("splitDock")) {
       document.body.classList.remove("splitDock");
       if (d.id === "studio" && $("editor").open) markView("Code");
-      if ($("dualCode")) $("dualCode").textContent = "＋ ソース";
+      if ($("dualCode")) $("dualCode").textContent = "＋ 曲のテキスト";
       saveLayout();
     }
     floatPanel(d, null);
@@ -1103,7 +1104,7 @@ function openSplit() {
   }
   $("studio").classList.remove("wide");
   document.body.classList.add("splitDock");
-  $("dualCode").textContent = "− ソース";
+  $("dualCode").textContent = "− 曲のテキスト";
   saveLayout();
 }
 function restoreLayout(layout) {

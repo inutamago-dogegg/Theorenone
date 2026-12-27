@@ -35,12 +35,12 @@ fn state_header(data: &[u8]) -> Result<Vec<u8>, String> {
         return Err("設定情報が長すぎます".into());
     }
     let meta: Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
-    let name = meta["name"].as_str().ok_or("VST3 name")?;
+    let name = meta["name"].as_str().ok_or("VST3の名前を読み取れません。プラグインを選び直してください")?;
     let version = meta["version"].as_str().unwrap_or_default();
     let mut header = json!({"name":name,"version":version});
     if let Some(id) = meta["classId"].as_str() {
         if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
-            return Err("VST3 class ID".into());
+            return Err("VST3の種類を識別できません。プラグインを確認してください".into());
         }
         header["classId"] = json!(id.to_ascii_uppercase());
     }
@@ -182,7 +182,7 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let key = uuid::Uuid::new_v4().simple().to_string();
     if path == "/voice-state" {
-        let split = data.iter().position(|&b| b == b'\n').ok_or("VST3 header")?;
+        let split = data.iter().position(|&b| b == b'\n').ok_or("VST3のデータを読み取れません。プラグインを確認してください")?;
         let header = state_header(&data[..split])?;
         fs::write(dir.join(format!("{key}.json")), header).map_err(|e| e.to_string())?;
         fs::write(dir.join(format!("{key}.state")), &data[split + 1..])
@@ -288,7 +288,7 @@ fn run_worker(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "VST3 ワーカーをセットアップしてください")?;
+        .map_err(|_| "VST3の準備が必要です。配布フォルダのSetup-VST.ps1を実行してください")?;
     let start = Instant::now();
     let mut input = child.stdin.take().unwrap();
     let payload = data.to_owned();
@@ -299,7 +299,7 @@ fn run_worker(
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             if !status.success() {
                 return Err(failed(format!(
-                    "VST3 子プロセスが異常終了しました ({status})"
+                    "VST3が途中で停止しました。音源の設定を確認してください ({status})"
                 )));
             }
             break;

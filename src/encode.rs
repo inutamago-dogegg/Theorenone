@@ -39,8 +39,8 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|_| "FFmpegを起動できません")?;
-    let mut stdin = child.stdin.take().ok_or("FFmpeg input")?;
+        .map_err(|_| "書き出しに必要なFFmpegを起動できません。インストール先を確認してください")?;
+    let mut stdin = child.stdin.take().ok_or("FFmpegに音声を渡せません。書き出しをやり直してください")?;
     let output = std::thread::scope(|scope| {
         scope.spawn(move || {
             let _ = stdin.write_all(pcm);

@@ -2082,6 +2082,19 @@
     body nav #tempoMap {background:transparent;border-color:#47616e;}
     body .tools {gap:2px;}
     body .tools button {padding-inline:4px;}
+    #commandList p {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;}
+    #commandList button:first-child {height:auto;white-space:normal;overflow-wrap:anywhere;}
+    @media(max-width:1100px) {
+      #workspace button {padding-inline:min(var(--tabPadding,14px),8px);white-space:nowrap;}
+      body .tools {padding-inline:4px;gap:1px;}
+      body .tools button {padding-inline:2px;font-size:12px;white-space:nowrap;}
+      .tools #part {padding-right:4px;}
+      dialog.docked .dockHandle button {padding-inline:3px;white-space:nowrap;}
+      #studio .dockHandle button.dockPosition {min-width:24px;}
+      #inspect :is(#resync,#independent), #soundPicker #soundDetails, #takeRail #takeRows button:last-child {font-size:12px;padding-inline:4px;white-space:nowrap;}
+      #studio :is(#renderSF,#fxRegion,#saveOutput,#loadOutput,#savePart,#deleteRef,#setAux,#boardCompare),
+      #editor :is(#revert,#restoreDraft), #rescue, #splitFiles {font-size:12px;padding-inline:4px;max-width:100%;height:auto;white-space:normal;}
+    }
     .tools :is(#remove,#unlink):disabled {display:none;}
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) auto;}
     #inspect .trackFields > * {min-width:0;}
@@ -2229,7 +2242,7 @@
   <div id="workspace" role="group" aria-label="作業画面">
     <button data-view="Arrange">ピアノロール</button
     ><button data-view="Mix">ミキサー</button><button id="effectsTab" onclick="fxPanel()">エフェクト</button><span id="focusSummary"></span>
-    <button id="code" data-view="Code">ソースを編集</button>
+    <button id="code" data-view="Code">曲をテキストで編集</button>
     <button data-view="All">ツール</button>
   </div>
   <nav id="transport" aria-label="再生とテンポ">
@@ -2248,7 +2261,7 @@
       <option value="1/8">♪</option>
       <option value="1/4" selected>♩</option>
       <option value="1/4.">♩.</option></select
-    ><select id="keepTempo" title="基準音価の変更時に維持">
+    ><select id="keepTempo" title="基準の音符を変えたときに保つもの">
       <option value="speed">速さを保つ</option>
       <option value="number">BPMを保つ</option></select
     ><input id="meter" type="number" min="1" max="12" />/
@@ -2259,7 +2272,7 @@
       <option>16</option></select
     ><button id="tempoMap">テンポ変化</button>
     <div class="spacer"></div>
-    <button id="compare" hidden>今の曲を残して聴き比べる</button>
+    <button id="compare" hidden>今の曲を残して比較を始める</button>
   </nav>
   <div id="comparison" role="group" aria-label="A/B 比較">
     <span id="compareState" role="status"></span><button id="a">A 変更前</button
@@ -2304,10 +2317,10 @@
   </section>
   <div class="tools">
     <b id="part"></b><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="locate">再生位置へ</button
-    ><button id="steps">ステップ</button><button id="structure">構成</button
+    ><button id="steps">ステップ入力</button><button id="structure">構成</button
     ><button id="add">＋ クリップ</button><button id="link">共有コピー</button
-    ><button id="copy">複製</button><button id="repeatBars" title="全部のパートの同じ小節を、すぐ後ろに入れる（Ctrl+D）"></button><button id="unlink">共有を解除</button
-    ><button id="remove">配置を削除</button>
+    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製（Ctrl+D）"></button><button id="unlink">共有を解除</button
+    ><button id="remove">クリップを削除</button>
     <div class="spacer"></div>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     グリッド<select id="snap">
@@ -2394,12 +2407,12 @@
 
     <button id="applyTheme" class="hot">適用</button
     ><button id="cancelTheme">キャンセル</button
-    ><button id="recoverPanels">別窓を回収</button
-    ><button id="resetLayout">配置を初期化</button
+    ><button id="recoverPanels">別の窓をここに戻す</button
+    ><button id="resetLayout">画面の並びを初期状態に戻す</button
     ><button id="resetTheme">既定に戻す</button>
   </dialog>
   <dialog id="editor">
-    <h3>楽曲ソース</h3>
+    <h3>曲のテキスト</h3>
     <details id="sourceExtras">
       <summary>共有部分と下書き</summary>
       <select id="symbols"></select
@@ -2414,16 +2427,16 @@
       ><button id="expandDef">音符行に展開</button
       ><button id="simplifyDraft" title="音価を約分し、1倍の指定を省略">
         簡略化</button
-      ><button id="formatDraft">字下げを整形</button
+      ><button id="formatDraft">字下げを整える</button
       ><button id="validateDraft">書き方を確認</button
       ><button id="watchSource">外部ファイルを監視</button
-      ><button id="saveDraft">下書き保存</button>
+      ><button id="saveDraft">下書きを保存</button>
     </details>
     <textarea spellcheck="false" id="source"></textarea>
     <p id="error"></p>
     <button id="apply" class="hot">曲に反映</button>
     <button id="close">下書きを残して閉じる</button>
-    <button id="revert">下書きを退避して現在の曲に戻す</button><button id="restoreDraft" hidden>退避した下書きを戻す</button>
+    <button id="revert">下書きを別に残して今の曲に戻す</button><button id="restoreDraft" hidden>別に残した下書きを戻す</button>
   </dialog>
   <script src="/language.js"></script>
   <script src="/pattern.js"></script>
@@ -2458,7 +2471,7 @@
     <input id="commandSearch" placeholder="操作名・画面名" /><button
       id="defaultKeys"
     >
-      標準キーに戻す</button
+      キーの割り当てを初期設定に戻す</button
     ><button onclick="this.closest('dialog').close()">閉じる</button>
     <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
   </dialog>
