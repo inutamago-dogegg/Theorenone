@@ -40,7 +40,7 @@ const readSource = file => fs.readFileSync(__dirname + "/../src/" + file + ".js"
 const app = readSource("app");
 const helpers = app.slice(app.indexOf("function trackLabel("),app.indexOf("function trackLabelFor("));
 const api = Function("fflate",code+"\n"+helpers+"\n"+readSource("exchange")+"\n"+readSource("musicxml")+
-  "\nreturn {trackLabel,midiPlan,writeMusicXML,exportDAW,trackText}")({
+  "\nreturn {trackLabel,midiPlan,midiExportNames,writeMusicXML,exportDAW,trackText}")({
   strToU8:s=>Buffer.from(s),zipSync:files=>files
 });
 const expanded = parse(source+"\n"+api.trackText("Track_05").replace("bars 4","bars 1\n    C4:1/4"));
@@ -57,3 +57,44 @@ api.exportDAW(expanded,false).then(files=>{
   assert(files["project.xml"].toString().includes('name="'+escaped+'"'));
   console.log("export labels OK");
 }).catch(error=>{ console.error(error); process.exitCode=1; });
+
+const originalData = {...data,names:[name,name,name,name]};
+const labels = song.tracks.map(t=>api.trackLabel(t));
+function output(list, input=originalData) {
+  return api.midiExportNames({...song.plan,track_names:list}, input);
+}
+assert.deepEqual(output(labels).track_names,[]);
+assert.deepEqual(output(again.tracks.map(t=>api.trackLabel(t)),data).track_names,[]);
+assert.deepEqual(output(labels.map((_,i)=>"MIDI_"+(i+1))).track_names,[]);
+assert.deepEqual(api.midiPlan(parse(api.trackText("Lead").replace("bars 4","bars 1\n    C4:1/4"))).track_names,["Lead"]);
+for (const list of [["Solo",...labels.slice(1)],labels.slice(1),[...labels,"New"],
+  [...labels.slice(1),"New"],labels.slice().reverse()]) {
+  assert.deepEqual(output(list).track_names,list);
+}
+const sjis = [0x83,0x73,0x83,0x41,0x83,0x6d];
+const pair = {...data,tracks:data.tracks.slice(0,2),names:[sjis,[]],split:[false,false]};
+const edit = output(["ピアノ","打楽器 A"],pair);
+assert.deepEqual(edit.track_name_bytes,[sjis,null]);
+assert.deepEqual(output(["打楽器 A","ピアノ"],pair).track_name_bytes,[null,sjis]);
+const reopened = parse(midiImport.build({...pair,names:[sjis,Buffer.from(edit.track_names[1])]}).source);
+assert.deepEqual(reopened.tracks.map(t=>api.trackLabel(t)),edit.track_names);
+assert.deepEqual(output(["ピアノ","Drums"],pair).track_names,[]);
+const send = Function("fetch",code+"\n"+helpers+"\n"+app.match(/async function request\([\s\S]*?\n}/)[0]+
+  "\nreturn request")(async (path,{body})=>{
+    if (path === "/import") {
+      assert.deepEqual([...body],[1]);
+      return {ok:true,json:()=>originalData};
+    }
+    return {ok:true,arrayBuffer:()=>JSON.parse(body)};
+  });
+(async ()=>{
+  for (const path of ["midi","midi0","mpe"]) {
+    assert.deepEqual((await send(path,api.midiPlan(song))).track_names,[]);
+    const renamed = parse(source.replace("弦 / 一_ch1\"","主旋律\""));
+    const sent = await send(path,api.midiPlan(renamed));
+    assert.deepEqual(sent.track_names,["主旋律",...labels.slice(1)]);
+  }
+  assert.deepEqual((await send("midi",{track_names:["New"]})).track_names,["New"]);
+  assert.match(readSource("bounce"),/request\("midi", midiPlan\(song\)\)[^]*?zip\["full-song.mid"\] = new Uint8Array\(midi\)/);
+  console.log("MIDI export requests OK");
+})().catch(error=>{console.error(error);process.exitCode=1;});

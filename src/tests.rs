@@ -5,6 +5,7 @@ fn fixture() -> Plan {
         original: String::new(),
         midi_channels: vec![],
         track_names: vec![],
+        track_name_bytes: vec![],
         controls: None,
         midi_mix: false,
         zones: vec![],
@@ -66,7 +67,13 @@ fn preview_matches_export() {
     assert_eq!(split[44..], full[byte(480)..byte(1440)]);
     assert!(full[44..byte(240)].iter().all(|x| *x == 0));
     assert!(full[byte(960)..].iter().all(|x| *x == 0));
-    assert!(full[44..].as_chunks::<4>().0.iter().all(|frame| frame[2..] == [0, 0]));
+    assert!(
+        full[44..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|frame| frame[2..] == [0, 0])
+    );
 }
 #[test]
 fn reject_invalid_inputs() {
@@ -340,8 +347,8 @@ fn imported_song_with_an_added_part_keeps_its_utf8_label() {
     let data: serde_json::Value =
         serde_json::from_slice(&import::read(&original).unwrap()).unwrap();
     plan.original = data["original"].as_str().unwrap().to_owned();
-    plan.track_names.push("Keys".into());
     assert_eq!(plan.midi().unwrap(), original);
+    plan.track_names.push("Keys".into());
     let mut added = fixture().notes.remove(0);
     added.track = 1;
     added.pitch = 67;
@@ -367,4 +374,87 @@ fn imported_song_with_an_added_part_keeps_its_utf8_label() {
             .collect();
         assert_eq!(names, vec!["Keys / 弦 2".as_bytes()]);
     }
+}
+
+#[test]
+fn renamed_import_keeps_other_name_bytes_and_text() {
+    let mut plan = fixture();
+    let mut second = fixture().notes.remove(0);
+    second.track = 1;
+    plan.notes.push(second);
+    let sjis = vec![0x83, 0x73, 0x83, 0x41, 0x83, 0x6d];
+    let bytes = plan.midi().unwrap();
+    let mut file = Smf::parse(&bytes).unwrap();
+    for (track, name) in [(1, sjis.as_slice()), (2, b"Old".as_slice())] {
+        file.tracks[track].insert(
+            0,
+            TrackEvent {
+                delta: 0.into(),
+                kind: Kind::Meta(Meta::TrackName(name)),
+            },
+        );
+    }
+    file.tracks[1].insert(
+        0,
+        TrackEvent {
+            delta: 0.into(),
+            kind: Kind::Meta(Meta::Text(b"memo")),
+        },
+    );
+    let mut original = vec![];
+    file.write_std(&mut original).unwrap();
+    plan.original = URL_SAFE.encode(original);
+    plan.notes[0].vel += 1;
+    let names = |bytes: Vec<u8>| {
+        let file = Smf::parse(&bytes).unwrap();
+        assert!(
+            file.tracks
+                .iter()
+                .flatten()
+                .any(|e| matches!(e.kind, Kind::Meta(Meta::Text(t)) if t == b"memo"))
+        );
+        file.tracks
+            .iter()
+            .flatten()
+            .filter_map(|e| match e.kind {
+                Kind::Meta(Meta::TrackName(n)) => Some(n.to_vec()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(plan.midi().unwrap()), [sjis.clone(), b"Old".to_vec()]);
+    plan.track_names = vec!["ピアノ".into(), "弦 A".into()];
+    plan.track_name_bytes = vec![Some(sjis.clone()), None];
+    let out = plan.midi().unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&import::read(&out).unwrap()).unwrap();
+    assert_eq!(data["names"], serde_json::json!([sjis, "弦 A".as_bytes()]));
+    for out in [
+        plan.single_track().unwrap(),
+        plan.export_midi(true).unwrap(),
+    ] {
+        assert_eq!(names(out), ["ピアノ / 弦 A".as_bytes().to_vec()]);
+    }
+    plan.track_names.reverse();
+    plan.track_name_bytes.reverse();
+    assert_eq!(
+        names(plan.midi().unwrap()),
+        ["弦 A".as_bytes().to_vec(), sjis]
+    );
+    plan.notes.pop();
+    plan.track_names.pop();
+    assert_eq!(names(plan.midi().unwrap()), ["弦 A".as_bytes().to_vec()]);
+}
+#[test]
+fn renamed_channel_of_a_split_track_reopens_separately() {
+    let mut plan = fixture();
+    let mut second = fixture().notes.remove(0);
+    second.track = 1;
+    plan.notes.push(second);
+    plan.track_names = vec!["Pair".into()];
+    plan.original = URL_SAFE.encode(plan.single_track().unwrap());
+    plan.track_names = vec!["Pair_ch1".into(), "Lead".into()];
+    let out = plan.midi().unwrap();
+    let data: serde_json::Value = serde_json::from_slice(&import::read(&out).unwrap()).unwrap();
+    assert_eq!(data["names"], serde_json::json!([b"Pair_ch1", b"Lead"]));
+    assert_eq!(data["split"], serde_json::json!([false, false]));
 }

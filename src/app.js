@@ -630,6 +630,12 @@ click("apply", () => {
   }
 });
 async function request(path, plan) {
+  if (plan.original && plan.track_names?.length) {
+    const binary = atob(plan.original.replaceAll("-", "+").replaceAll("_", "/"));
+    const response = await fetch("/import", {method:"POST", body:Uint8Array.from(binary, c => c.charCodeAt(0))});
+    if (!response.ok) throw Error(await response.text());
+    plan = midiExportNames(plan, await response.json());
+  }
   if (path === "wav" || path.startsWith("audio/"))
     plan = await prepareInstruments(safeAudioPlan(plan));
   if (path === "wav" || path.startsWith("audio/"))
@@ -1257,6 +1263,17 @@ function trackLabel(t, numbered = true) {
 }
 function midiPlan(song) {
   return {...song.plan, track_names: song.tracks.map(t => trackLabel(t))};
+}
+function midiExportNames(plan, data) {
+  const {parts} = midiImport.partNames(data);
+  const labels = parts.map(p => trackLabel({name:p.name, voice:voices.indexOf(p.voice), meta:{display_name:p.display}}));
+  const names = plan.track_names;
+  if (names.length === parts.length && names.every((name,i) =>
+    name === labels[i] || (name === "MIDI_" + (i+1) && !labels.includes(name))))
+    return {...plan, track_names:[]};
+  // Only reuse bytes that still spell the complete label, including any suffix.
+  const original = new Map(parts.map((p,i) => [labels[i], p.raw === labels[i] ? data.names[i] : null]));
+  return {...plan, track_name_bytes:names.map(name => original.get(name) ?? null)};
 }
 function xmlTrackLabel(track) {
   return trackLabel(track).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
