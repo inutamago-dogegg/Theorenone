@@ -2347,7 +2347,7 @@ dependencies = [
 
 [[package]]
 name = "theorenone"
-version = "0.17.2"
+version = "0.18.0"
 dependencies = [
  "base64",
  "hound",
@@ -2358,6 +2358,7 @@ dependencies = [
  "rustysynth",
  "serde",
  "serde_json",
+ "sha2",
  "tao",
  "theocore",
  "tiny_http",

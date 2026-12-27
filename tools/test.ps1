@@ -1,4 +1,4 @@
-param([switch]$Fixtures,[switch]$Plugins)
+param([switch]$Plugins)
 $ErrorActionPreference = "Stop"
 Push-Location (Join-Path $PSScriptRoot "..")
 try {
@@ -12,11 +12,7 @@ try {
     cargo clippy --release --locked -- -D warnings
     if ($LASTEXITCODE) { throw "Clippy failed" }
     $cases = Get-Content tests/suites.json -Raw | ConvertFrom-Json
-    if ($Plugins) { & ./tests/vst-bus.ps1; $cases += @("studio","integrity","separation") }
-    if ($Fixtures) {
-        $cases += @("fixtures","midi-controls","midi-reference","parts","sampler-play","timbre","reference-formats","soundfont","comparison","meters","musicxml","production")
-        if ($Plugins) { $cases += @("instruments","latency") }
-    }
+    if ($Plugins) { & ./tests/vst-bus.ps1; $cases += @("studio","integrity","separation","instruments","latency") }
     node tests/run.cjs @cases
     if ($LASTEXITCODE) { throw "Tests failed" }
 } finally {

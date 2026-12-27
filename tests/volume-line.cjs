@@ -193,7 +193,7 @@ const {chromium}=require("playwright");
     });
     const lane=page.locator("#arr .lane").first();
     const score=()=>page.evaluate(()=>src);
-    const undo=()=>page.keyboard.press("Control+z");
+    const undo=()=>page.keyboard.press("ControlOrMeta+z");
     async function drag(target,dx,dy=0) {
       const box=await target.boundingBox();
       const x=box.x+box.width/2, y=box.y+box.height*.75;

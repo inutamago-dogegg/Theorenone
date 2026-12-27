@@ -7,7 +7,11 @@ const {chromium}=require('playwright'),path=require('node:path'),fs=require("nod
  p.setDefaultTimeout(240000)
  const dir=process.argv[2]
  await p.goto(require("../app.cjs").url)
- await p.setInputFiles("#file",path.join(process.env.THEORENONE_FIXTURES,"layers.theo"))
+ const {short}=require("../own-songs.cjs").create()
+ await require("../own-layers.cjs")(p,short)
+ const file=await require("../save-request.cjs")(p)
+ await p.click("#fresh")
+ await p.setInputFiles("#file",{name:"layers.theo",mimeType:"text/plain",buffer:file})
  await p.waitForFunction(()=>model.tracks.length===16)
  await p.click('#render')
  await p.selectOption('#exportRate','48000')

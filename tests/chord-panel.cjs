@@ -217,7 +217,7 @@ async function screen() {
     assert(await cell(0).locator("span").textContent());
     await page.selectOption("#chordGuide","-1");
     await page.evaluate(()=>select(1,0));
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.deepEqual(await source(),before);
     await cell(0).click();
     await choices.first().click(); await ready();
@@ -255,7 +255,7 @@ async function screen() {
     await page.keyboard.press("Control+z");
     assert.deepEqual(await source(),before);
     for (const query of ["和音","コード"]) {
-      await page.keyboard.press("Control+k");
+      await page.keyboard.press("ControlOrMeta+k");
       await page.fill("#commandSearch",query);
       await page.locator("#commandList").getByRole("button",{name:"和音",exact:true}).click();
       assert(await page.isVisible("#chordPanel"));
@@ -277,8 +277,8 @@ async function screen() {
     await choices.first().click(); await ready();
     await page.click("#chordAccept");
     assert.equal(await page.getByText("個別の編集を破棄",{exact:true}).count(),0);
-    await page.keyboard.press("Control+z");
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.deepEqual(await source(),before);
     await page.click("#feel");
     // 二回目の取り消しでクリップが一つ減り、選択は3小節目へ移っている。
@@ -358,7 +358,7 @@ async function screen() {
       await page.keyboard.press("Enter"); await empty();
       assert.equal(await page.evaluate(()=>+document.activeElement.dataset.at),Math.min(bar,3)*3840);
     }
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await page.evaluate(()=>tr.places[0].clip.notes.length),9);
   } finally { await browser.close(); }
 }

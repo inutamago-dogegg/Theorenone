@@ -349,7 +349,7 @@ const NoteTools = (() => {
   }
   function key(e) {
     if (cancelNoteDrag) return false;
-    if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
+    if (!e.shiftKey || primaryModifier(e) || e.altKey || e.metaKey) {
       const id=shortcutTarget(e);
       if (!id) return false;
       const action=commands().find(a=>a.id===id);

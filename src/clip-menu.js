@@ -56,7 +56,7 @@ const clipEdit = (() => {
       }
       select(ti,job.index,action!=="duplicate");
       if (action==="paste") rememberPaste(copy);
-      if (job.notice) msg(job.notice);
+      if (job.notice) msg(shortcutLabel(job.notice));
     } catch (err) { msg(err.message); }
   }
   function rememberPaste(copy) {
@@ -97,7 +97,7 @@ const clipEdit = (() => {
       const button = document.createElement("button");
       button.setAttribute("role","menuitem");
       button.style.cssText = "display:grid;grid-template-columns:1fr auto;gap:2px 24px;width:100%;text-align:left;height:auto;padding:5px 9px;white-space:normal";
-      button.innerHTML = "<span>"+label+"</span><kbd>"+key+"</kbd>";
+      button.innerHTML = "<span>"+label+"</span><kbd>"+shortcutLabel(key)+"</kbd>";
       if (why) {
         button.setAttribute("aria-disabled","true");
         button.style.opacity = ".65";
@@ -146,17 +146,17 @@ const clipEdit = (() => {
   });
   function rangeKey(e) {
     return !!document.getElementById("barRange") &&
-      (e.code==="Delete" || e.ctrlKey && ["KeyC","KeyX","KeyV"].includes(e.code));
+      (e.code==="Delete" || primaryModifier(e) && ["KeyC","KeyX","KeyV"].includes(e.code));
   }
   function key(e) {
-    if (e.target.isContentEditable || e.altKey || e.metaKey || selectedNotes().length) return false;
-    if (e.shiftKey && e.code==="F10" && !e.ctrlKey) {
+    if (e.target.isContentEditable || e.altKey || (e.metaKey && !macShortcuts()) || selectedNotes().length) return false;
+    if (e.shiftKey && e.code==="F10" && !primaryModifier(e)) {
       const rect = arr.querySelector(".clip.active").getBoundingClientRect();
       open(rect.left,rect.bottom,Math.round(tick));
       return true;
     }
     if (e.shiftKey) return false;
-    const action = e.ctrlKey ? {KeyC:"copy",KeyX:"cut",KeyV:"paste",KeyE:"split"}[e.code] :
+    const action = primaryModifier(e) ? {KeyC:"copy",KeyX:"cut",KeyV:"paste",KeyE:"split"}[e.code] :
       {Delete:"delete",F2:"rename"}[e.code];
     if (!action || (action==="paste" && localCopy?.notes) ||
         (action==="copy" && window.getSelection()?.toString())) return false;

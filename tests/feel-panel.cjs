@@ -148,7 +148,7 @@ async function screen() {
     assert.equal(await source(),before);
     await page.keyboard.up("Home");
     assert.notEqual(await source(),before);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await source(),before);
     // 矢印キーを続けて押した分は、一回で元に戻る。
     for(let i=0;i<5;i++) await page.press("#feel_bounce","ArrowRight");
@@ -157,8 +157,8 @@ async function screen() {
     // ドラムの打音は、ずらしても一マス分の幅でつかめる。
     if(await page.evaluate(()=>!!drumRows)) assert(await page.evaluate(()=>
       [...document.querySelectorAll("#noteLayer .note")].every(e=>Math.abs(e.offsetWidth-step()*zoom/960)<1.5)));
-    await page.keyboard.press("Control+z");
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await source(),before);
     await page.selectOption("#feel_division","16");
     await page.press("#feel_bounce","End");

@@ -453,12 +453,13 @@ const FeelPanel = (() => {
       sync();
     },true);
     window.addEventListener("keydown",e=>{
+      if (reservedShortcut(e)) return;
       if(e.key==="Escape" && (active || !$("feelList").hidden)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!$("feelList").hidden) hide();
         else end(false);
-      } else if (e.ctrlKey && e.code==="KeyZ" && root.contains(e.target)) {
+      } else if (primaryModifier(e) && e.code==="KeyZ" && root.contains(e.target)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         end(false);

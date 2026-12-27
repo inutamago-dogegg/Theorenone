@@ -1,12 +1,13 @@
 if (require("./app.cjs").standalone(module)) return;
+if(!require("./own-worker.cjs")(false)) return;
+const songs=require('./own-songs.cjs'), {short}=songs.create();
 const {chromium}=require("playwright"),assert=require("node:assert/strict"),path=require("node:path")
 ;(async()=>{
  const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
  try{
  const p=await b.newPage()
  await p.goto(require("./app.cjs").url)
- await p.setInputFiles("#file",path.join(process.env.THEORENONE_FIXTURES,"roundtrip.theo"))
- await p.waitForFunction(()=>model.plan.notes.length===2076)
+ await songs.open(p,short);
  const result=await p.evaluate(async()=>{
  const plan={...model.plan,end:8000,notes:model.plan.notes.filter(n=>n.start<8000).map(n=>({...n,track:0,gain:.1}))}
  // Compare identical performed note lengths before and after the neutral insert.

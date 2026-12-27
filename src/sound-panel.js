@@ -337,8 +337,8 @@ const soundPicker = (() => {
       const inside = root.contains(e.target);
       if (!inside && (e.key !== "Escape" || document.querySelector("dialog[open]:not(.docked)") ||
           e.target.matches?.("input,textarea,select,[contenteditable]"))) return;
-      if (inside && e.target !== query && (e.ctrlKey || e.metaKey || /^Key[A-Z]$/.test(e.code))) return;
-      if (e.target === query && !query.value && (e.ctrlKey || e.metaKey) && e.code === "KeyZ") {
+      if (inside && e.target !== query && (primaryModifier(e) || e.metaKey || /^Key[A-Z]$/.test(e.code))) return;
+      if (e.target === query && !query.value && primaryModifier(e) && e.code === "KeyZ") {
         e.preventDefault();
         $(e.shiftKey ? "redo" : "undo").click();
         return;
