@@ -239,7 +239,10 @@ const takeRail = (() => {
       e.stopPropagation();
       if (e.isComposing || e.keyCode === 229 || field.readOnly) return;
       if (e.key === "Escape") finish();
-      if (e.key === "Enter") row.rename.click();
+      if (e.key !== "Enter") return;
+      // Focus moves to the button at once; the same key press must not open the name again.
+      e.preventDefault();
+      row.rename.click();
     };
     field.select();
   }
@@ -325,6 +328,7 @@ const takeRail = (() => {
           align-items:center;padding:5px 0;border-top:1px solid var(--edge)}
         #takeRows input {width:100%;min-width:0;box-sizing:border-box}
         #takeRows button:first-child {text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+        #takeRows strong {font-size:inherit}
         #takeRows span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
         #takeRows button:disabled {opacity:1;color:var(--muted)}
         #takeStatus {overflow-wrap:anywhere}
