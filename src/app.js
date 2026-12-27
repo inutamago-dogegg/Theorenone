@@ -1440,6 +1440,7 @@ function changeVoice(lines, voice) {
   else patch(lines, tr.instrument, text);
 }
 function inspect() {
+  if (typeof soundPicker !== "undefined") soundPicker.sync();
   let n = gridNotes.find((x) => noteKey(x) === selected);
   const inspector = $("inspect");
   const previous = inspector.dataset.target;
@@ -1571,6 +1572,9 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("harmony", () => workspace("Compose"));
   click("fx", fxPanel);
   click("render", renderPanel);
+  if (typeof soundPicker !== "undefined" && soundPicker.available()) {
+    soundPicker.attach();
+  } else {
   $("voice").selectedIndex = tr.voice;
   bindVoiceSample($("voice"), () => ({ voice: $("voice").selectedIndex, zones: tr.zones }),
     $("voice").closest(".trackFields").nextElementSibling);
@@ -1632,6 +1636,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     $("voice").focus();
   });
   click("applyTone", () => $("listening").applyVoice());
+  }
   $("rename").onchange = (e) => {
     if (e.target.value === trackLabel(tr)) return;
     edit((lines) => {

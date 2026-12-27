@@ -773,6 +773,7 @@ fn html() -> &'static [u8] {
         embed!("clip-edit", "clip-edit.js");
         embed!("clip-menu", "clip-menu.js");
         embed!("clip-shape", "clip-shape.js");
+        embed!("sound-panel", "sound-panel.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text
@@ -906,6 +907,15 @@ fn serve(server: Server, host: &str) {
             });
         }
     });
+}
+
+#[cfg(test)]
+#[test]
+fn sound_panel_precedes_app() {
+    let page = std::str::from_utf8(html()).unwrap();
+    assert!(
+        page.find("const soundPicker =").unwrap() < page.find("function chosenVoice()").unwrap()
+    );
 }
 
 #[cfg(test)]
