@@ -280,6 +280,15 @@ async function screen() {
     assert.deepEqual(await chosen(),[60,64]);
     assert(await page.locator("#hearNotes").isEnabled());
     await page.keyboard.press("Escape");
+    await load(base);
+    const inView=()=>page.evaluate(()=>{ const r=$("roll").getBoundingClientRect(); return selectedNotes().every(n=>{
+      const y=25+pitchRow(n.pitch)*rowHeight-$("roll").scrollTop; return y>=25 && y+rowHeight<=$("roll").clientHeight; }); });
+    await page.evaluate(()=>{ select(0,0); toggleNote(gridNotes[0]); });
+    for (let i=0;i<3;i++) { await page.keyboard.press("Shift+ArrowUp"); assert(await inView()); }
+    for (let i=0;i<5;i++) { await page.keyboard.press("Shift+ArrowDown"); assert(await inView()); }
+    for (let i=0;i<14;i++) await page.keyboard.press("ArrowUp");
+    assert(await inView());
+    await page.keyboard.press("Escape");
     await page.setViewportSize({width:980,height:800});
     assert(await page.evaluate(()=>["snap","noteLength","rowPlus"].every(id=>{
       const b=$(id).getBoundingClientRect(),r=$("snap").closest(".tools").getBoundingClientRect();

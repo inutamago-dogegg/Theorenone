@@ -1964,6 +1964,23 @@ function piano(ruler, explicit) {
   if (typeof ChordPanel !== "undefined") ChordPanel.paint(model,ti,pi,unit);
 }
 click("commands", commandPalette);
+// マウスで押したボタンや欄は、選ばれたまま残る。そこでのSpaceは、もう一度押すのではなく再生に使う。
+// Tabで選んだ時は、ふつうのボタンと同じに扱う。
+let pressedControl = null;
+addEventListener("pointerdown", e => {
+  pressedControl = e.target.closest?.("button,select,input,[role=tab]") ?? null;
+}, true);
+addEventListener("keydown", e => {
+  if (e.key === "Tab") pressedControl = null;
+  // 数を決めたら、そのまま弾けるように欄から離れる。
+  if (e.key === "Enter" && !e.isComposing && e.target.matches?.("input[type=number]") && !e.target.closest("dialog"))
+    setTimeout(() => { if (document.activeElement === e.target) e.target.blur(); });
+}, true);
+function spacePlays(e) {
+  if (e.code !== "Space" || shortcutTarget(e) !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
+  if (e.target.matches?.("input[type=number]")) return true;
+  return e.target === pressedControl && !e.target.matches("input:not([type=range],[type=checkbox])");
+}
 document.onkeydown = (e) => {
   if (e.key === "Escape" && cancelClipDrag) {
     e.preventDefault();
@@ -1979,6 +1996,11 @@ document.onkeydown = (e) => {
   if (e.ctrlKey && shortcutTarget(e) === "commands" && !document.querySelector("dialog[open]:not(.docked)")) {
     e.preventDefault();
     $("commands").click();
+    return;
+  }
+  if (spacePlays(e)) {
+    e.preventDefault();
+    if (!e.repeat) $("play").click();
     return;
   }
   if (e.ctrlKey && e.code === "KeyS" && !e.altKey) {

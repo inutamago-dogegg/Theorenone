@@ -47,7 +47,7 @@ function shortcutTarget(e) {
 }
 
 const focusActions = {
-  effectLine: "線 ・ 音量の線 ・ パンの線 ・ 残響の線 ・ ディレイの線 ・ ドライブの線 ・ ローパスの線",
+  effectLine: "線 ・ 音量の線 ・ パンの線 ・ 残響の線 ・ ディレイの線 ・ ドライブの線 ・ ローパスの線 ・ フェードイン ・ フェードアウト ・ だんだん消える ・ だんだん大きく",
   pan: "パン ・ 音を左右に振る ・ 定位 ・ ステレオ位置",
   gain: "音量 ・ 音を大きくする ・ 音を小さくする ・ ボリューム",
   openSoundList: "音色を変える ・ 楽器を選ぶ",
@@ -68,7 +68,7 @@ function focusControl(key) {
 const commandSoundHints = {
   "focus.gain":"ほかのパートに対して、このパートを前に出したり奥に引いたりします。",
   "focus.pan":"中央から左右に動かすと、音がその側から聞こえます。",
-  "focus.effectLine":"曲の途中で音の大きさや響きを徐々に変えられます。",
+  "focus.effectLine":"曲の途中で音の大きさや響きを徐々に変えられます。クリップの上の角を横に引くだけでも、だんだん消せます。",
   残響:"音が止まった後にも、部屋に響くような余韻が残ります。",
   ディレイ:"少し遅れて同じ音が繰り返し聞こえます。",
   ドライブ:"上げるほど音がひずみ、ざらつきが増します。",
@@ -113,6 +113,7 @@ function commandPalette() {
   function drawList() {
     list.replaceChildren();
     const bindings = shortcuts(), query = q.value.toLowerCase();
+    let found = false;
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
       const alias = ({
@@ -203,7 +204,9 @@ function commandPalette() {
       }
       if (reference) list.prepend(row);
       else list.append(row);
+      found = true;
     }
+    if (!found) list.textContent = "見つかりません。別の言葉で探してください";
   }
   q.value = "";
   q.oninput = drawList;

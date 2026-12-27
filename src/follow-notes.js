@@ -32,6 +32,18 @@ function followInputNotes(start, next, pitches = []) {
   if (left !== roll.scrollLeft || top !== roll.scrollTop) roll.scrollTo(left, top);
 }
 
+// キーで動かした音が、上や下へ出て見えなくなるのを防ぐ。
+function followMovedNotes() {
+  const roll = $("roll"), space = roll.clientHeight - 25;
+  const rows = selectedNotes().map(n => pitchRow(n.pitch)).filter(row => row >= 0);
+  if (!rows.length || space <= 0) return;
+  const first = Math.min(...rows) * rowHeight, end = (Math.max(...rows) + 1) * rowHeight;
+  const seen = rows.some(row => (row + 1) * rowHeight > roll.scrollTop && row * rowHeight < roll.scrollTop + space);
+  if (seen && end - first > space) return;
+  const {top} = inputScroll(roll, rows, rowHeight, roll.scrollLeft, roll.scrollLeft);
+  if (top !== roll.scrollTop) roll.scrollTop = top;
+}
+
 let draggingRoll = false;
 if (typeof document !== "undefined") {
   const roll = document.getElementById("roll");
