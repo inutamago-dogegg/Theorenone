@@ -153,7 +153,7 @@ AIは許された範囲で調査、解析、試聴、候補作成を行える。
 
 ### 現状と最初の作業
 
-対象は Windows の C:\WorkSpace\Softs\Theorenone。既存の Cargo.toml、Cargo.lock、src/main.rs、src/vst.rs、src/index.html を先に確認する。確認時点では mydaw というRustパッケージ、ローカルHTTP処理、子プロセス、特定のDLLとVSTPluginMainを扱う試作があり、index.html は2バイト。VST3ホスト、製品GUI、完成した再生基盤として見積もらない。既存資産を保全してから作業する。
+対象は Windows で動くこのリポジトリ。既存の Cargo.toml、Cargo.lock、src/main.rs、src/vst.rs、src/index.html を先に確認する。確認時点では mydaw というRustパッケージ、ローカルHTTP処理、子プロセス、特定のDLLとVSTPluginMainを扱う試作があり、index.html は2バイト。VST3ホスト、製品GUI、完成した再生基盤として見積もらない。既存資産を保全してから作業する。
 
 最初の実装では、同じ4小節を2回配置し、2回目だけ1音を伸ばし、GUI・ソース・API・出音が一致することを確認する。候補のA/B、採用、Undo、保存再開を1本の手順で通す。正式文法の最小部分をテストで固定し、その後に対応範囲を広げる。
 

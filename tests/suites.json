@@ -11,7 +11,7 @@
   "source-tools",
   "control",
   "control-number",
-  "control-bridge",
+  "control-bridge", "control-live",
   "freeze",
   "routing",
   "automation",
