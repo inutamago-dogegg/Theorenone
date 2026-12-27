@@ -7,7 +7,7 @@ use std::{
     sync::Mutex,
 };
 static SESSION: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-fn id(value: impl Hash) -> String {
+pub(crate) fn id(value: impl Hash) -> String {
     let mut h = DefaultHasher::new();
     value.hash(&mut h);
     format!("{:016x}", h.finish())
@@ -41,7 +41,7 @@ fn replace(path: &Path, bytes: &[u8], expected: Option<&str>) -> io::Result<()> 
     }
     result
 }
-fn known(list: &[PathBuf], key: &str) -> io::Result<PathBuf> {
+pub(crate) fn known(list: &[PathBuf], key: &str) -> io::Result<PathBuf> {
     list.iter()
         .find(|p| id(p) == key)
         .cloned()
@@ -57,9 +57,6 @@ fn info(p: &Path) -> Value {
     json!({"id":id(p),"path":p,"name":p.file_name().unwrap_or_default().to_string_lossy(),"time":time,"missing":!p.is_file()})
 }
 pub fn handle(action: &str, data: &[u8]) -> io::Result<Vec<u8>> {
-    let mut session = SESSION
-        .lock()
-        .map_err(|_| io::Error::other("再起動してください"))?;
     let root = crate::library::root();
     let root = root.parent().unwrap();
     if action == "draft" {
@@ -67,9 +64,30 @@ pub fn handle(action: &str, data: &[u8]) -> io::Result<Vec<u8>> {
         return draft(&root.join("draft.json"), data);
     }
     let index = root.join("recent-songs.json");
+    let mut session = SESSION
+        .lock()
+        .map_err(|_| io::Error::other("再起動してください"))?;
     handle_in(action, data, &index, &mut session)
 }
-fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
+pub(crate) fn take_path(root: &Path, key: &str) -> io::Result<PathBuf> {
+    let session = SESSION.try_lock().map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?;
+    if let Ok(path) = known(&session, key) {
+        return Ok(path);
+    }
+    drop(session);
+    let list: Vec<PathBuf> = serde_json::from_slice(&fs::read(root.join("recent-songs.json"))?)?;
+    known(&list, key)
+}
+
+pub(crate) fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
+    static WRITER: Mutex<()> = Mutex::new(());
+    let _writer = WRITER.lock().map_err(|_| io::Error::other("下書きを開き直してください"))?;
+    let _guard = if data.is_empty() || !crate::takes::enabled() { None } else {
+        let file = fs::OpenOptions::new().create(true).truncate(false).write(true)
+            .open(path.with_extension("lock"))?;
+        file.try_lock().map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?;
+        Some(file)
+    };
     let old = match fs::read(path) {
         Ok(bytes) => Some(bytes),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
@@ -181,6 +199,11 @@ fn handle_in(
         };
         replace(&path, body, previous.as_deref())?;
         result = info(&path);
+        if let Some(source) = meta.get("takes")
+            && crate::takes::saved(index.parent().unwrap(), source, &list, &path, body).is_err()
+        {
+            result["takeWarning"] = json!(true);
+        }
         body
     } else {
         content = fs::read(&path)?;

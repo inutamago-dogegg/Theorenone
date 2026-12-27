@@ -34,7 +34,7 @@ pub fn unsaved() -> String {
     Uuid::new_v4().simple().to_string()
 }
 
-fn valid(id: &str) -> bool {
+pub(crate) fn valid(id: &str) -> bool {
     id.len() == 32
         && id
             .bytes()
@@ -111,6 +111,13 @@ fn update(
     root: &Path,
     change: impl FnOnce(&mut Vec<Song>) -> io::Result<String>,
 ) -> io::Result<String> {
+    update_index(root, |index| change(&mut index.songs))
+}
+
+fn update_index(
+    root: &Path,
+    change: impl FnOnce(&mut Index) -> io::Result<String>,
+) -> io::Result<String> {
     fs::create_dir_all(root)?;
     let _lock = lock(root)?;
     let path = root.join("songs.json");
@@ -142,7 +149,7 @@ fn update(
                 }
             }
         }
-        let id = change(&mut index.songs)?;
+        let id = change(&mut index)?;
         let mut file = fs::File::create(&tmp)?;
         file.write_all(&serde_json::to_vec(&index)?)?;
         file.sync_all()?;
@@ -157,6 +164,72 @@ fn update(
         let _ = fs::remove_file(tmp);
     }
     result
+}
+
+pub fn draft(root: &Path, key: &str) -> io::Result<String> {
+    if root.is_dir()
+        && let Some(data) = read(&root.join("songs.json"))?
+    {
+        let index: Index = serde_json::from_slice(&data)?;
+        if let Some(id) = index
+            .extra
+            .get("drafts")
+            .and_then(|d| d.get(key))
+            .and_then(Value::as_str)
+            && valid(id)
+        {
+            return Ok(id.to_owned());
+        }
+    }
+    update_index(root, |index| {
+        let drafts = index
+            .extra
+            .entry("drafts")
+            .or_insert_with(|| Value::Object(Map::new()));
+        let drafts = drafts
+            .as_object_mut()
+            .ok_or_else(|| io::Error::other("下書きの控えが不正です"))?;
+        let id = drafts
+            .entry(key)
+            .or_insert_with(|| Value::String(unsaved()));
+        id.as_str()
+            .filter(|s| valid(s))
+            .map(str::to_owned)
+            .ok_or_else(|| io::Error::other("下書きの番号が不正です"))
+    })
+}
+
+pub fn originals(root: &Path, id: &str) -> io::Result<Vec<String>> {
+    let mut chain = vec![id.to_owned()];
+    if let Some(data) = read(&root.join("songs.json"))? {
+        let index: Index = serde_json::from_slice(&data)?;
+        while let Some(parent) = index
+            .songs
+            .iter()
+            .find(|s| Some(&s.id) == chain.last())
+            .and_then(|s| s.original.as_ref())
+        {
+            if !valid(parent) || chain.contains(parent) {
+                return Err(io::Error::other("元の曲の番号が不正です"));
+            }
+            chain.push(parent.clone());
+        }
+    }
+    Ok(chain)
+}
+
+pub fn at_path(root: &Path, path: &Path) -> io::Result<Option<String>> {
+    fs::create_dir_all(root)?;
+    let Some(data) = read(&root.join("songs.json"))? else {
+        return Ok(None);
+    };
+    let index: Index = serde_json::from_slice(&data)?;
+    let target = key(&normalize(path)?);
+    Ok(index
+        .songs
+        .into_iter()
+        .find(|s| s.replaced_by.is_none() && key(&s.path) == target)
+        .map(|s| s.id))
 }
 
 pub fn open(root: &Path, path: &Path, bytes: &[u8]) -> io::Result<String> {
