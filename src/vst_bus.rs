@@ -302,7 +302,7 @@ unsafe fn process(
 ) -> Result<Value, String> {
     let cpu = c
         .cast::<IAudioProcessor>()
-        .ok_or("Missing IAudioProcessor")?;
+        .ok_or("音声処理を開始できません。VST3を確認してください")?;
     let state = ComWrapper::new(Stream(Mutex::new(Cursor::new(
         std::fs::read(&j.state).map_err(|e| e.to_string())?,
     ))))
@@ -466,7 +466,7 @@ unsafe fn run(j: Job) -> Result<Value, String> {
     let get = module
         .get::<unsafe extern "system" fn() -> *mut IPluginFactory>(b"GetPluginFactory")
         .map_err(|e| e.to_string())?;
-    let factory = ComPtr::from_raw(get()).ok_or("Missing factory")?;
+    let factory = ComPtr::from_raw(get()).ok_or("VST3を読み込めません。プラグインのインストールを確認してください")?;
     let mut raw = null_mut();
     for i in 0..factory.countClasses() {
         let mut info: PClassInfo = std::mem::zeroed();
@@ -484,7 +484,7 @@ unsafe fn run(j: Job) -> Result<Value, String> {
             break;
         }
     }
-    let component = ComPtr::<IComponent>::from_raw(raw.cast()).ok_or("VST3 class unavailable")?;
+    let component = ComPtr::<IComponent>::from_raw(raw.cast()).ok_or("このVST3を使えません。プラグインを選び直してください")?;
     let host = ComWrapper::new(Host)
         .to_com_ptr::<IHostApplication>()
         .unwrap();
@@ -506,7 +506,7 @@ unsafe fn run(j: Job) -> Result<Value, String> {
         let mut raw = null_mut();
         factory.createInstance(id.as_ptr(), IEditController_iid.as_ptr(), &mut raw);
         let ctrl =
-            ComPtr::<IEditController>::from_raw(raw.cast()).ok_or("Cannot create controller")?;
+            ComPtr::<IEditController>::from_raw(raw.cast()).ok_or("VST3の操作を準備できません。プラグインを確認してください")?;
         require(
             ctrl.initialize(host.as_ptr().cast()) == 0,
             "Cannot initialize controller",

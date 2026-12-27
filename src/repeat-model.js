@@ -90,7 +90,7 @@ function writeBars(source, first, last, parts, repeat = false) {
     if (extra.length) lines[target.end] = "  " + extra.join("\n  ") + "\n" + lines[target.end];
   }
   function writeTrack({owner,t,own},extra) {
-    if (t.vst && t.vst.freeze !== "-") stop("音声に固定したトラックの固定を解除してください");
+    if (t.vst && t.vst.freeze !== "-") stop("トラックのフリーズを解除してください");
     if (edit) edit.track(owner,t,own,extra,fresh);
     else repeatBacking(song, t, begin, end, extra, fresh, stop, slices);
     repeatControls(owner, t, begin, end, extra, stop, own, edit);

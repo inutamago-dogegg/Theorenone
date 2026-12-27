@@ -77,7 +77,7 @@ try {
     $env:LOCALAPPDATA = $dir.FullName
     Wait-Until { Test-Server 17946 $test } "test"
     $first = Start-Workspace
-    Press-Choice "前のTheorenoneが終わりきっていません" "終わらせて開く"
+    Press-Choice "前のTheorenoneがまだ終了していません" "前のTheorenoneを終了して開く"
     Wait-Until { $old.HasExited -and (Test-Server 17846 $first) } "recovery"
     Wait-Until { $first.Refresh(); $first.MainWindowHandle -ne 0 } "window"
     $handle = $first.MainWindowHandle

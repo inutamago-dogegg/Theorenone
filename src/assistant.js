@@ -203,7 +203,7 @@ function assistantUI() {
   };
   $("aiOptions").insertAdjacentHTML(
     "beforeend",
-    ' <button id="explain">変更点を説明</button> <button id="suggest">比較する</button>',
+    ' <button id="explain">変更点を説明</button> <button id="suggest">変更案を聴き比べる</button>',
   );
   if (assistantHistory.length) {
     const log = document.createElement("details");

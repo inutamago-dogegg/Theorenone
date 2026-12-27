@@ -10,7 +10,7 @@ def run():
     inp = sys.stdin.buffer
     size, frames, gpu = struct.unpack("<III", inp.read(12))
     if not 0 < size <= 256_000_000 or not 0 < frames <= 60*44100:
-        raise ValueError("model or audio length")
+        raise ValueError("分離モデルと音声の長さを確認してください")
     model = inp.read(size)
     samples = np.frombuffer(inp.read(), dtype="<f4").reshape(2, frames)
     options = ort.SessionOptions()
@@ -23,12 +23,12 @@ def run():
     session = ort.InferenceSession(model, sess_options=options, providers=providers)
     source, = session.get_inputs()
     if len(source.shape)!=3 or source.type!="tensor(float)" or source.shape[1]!=2:
-        raise ValueError("expected float32 [1,2,T] at 44100 Hz")
+        raise ValueError("44.1 kHzのステレオ入力（float32 [1,2,T]）に対応するモデルを選んでください")
     length = source.shape[-1]
     if not isinstance(length, int):
         length = 44100*5
     if not 1024 <= length <= 44100*60:
-        raise ValueError("unsupported block length")
+        raise ValueError("この処理単位の長さには対応していません。別のモデルを選んでください")
     hop = length//2
     window = np.maximum(0.001,np.hanning(length)).astype(np.float32)
     gain = np.zeros(frames, dtype=np.float32)
@@ -41,7 +41,7 @@ def run():
         result = session.run(None,{source.name:block})
         data = result[0][0] if len(result)==1 and result[0].ndim==4 else np.stack([v[0] for v in result])
         if data.ndim!=3 or not 1<=len(data)<=8 or data.shape[1:]!=(2,length) or not np.isfinite(data).all():
-            raise ValueError("expected 1-8 stereo waveform stems")
+            raise ValueError("ステレオで1〜8本のステムを出力するモデルを選んでください")
         if stems is None:
             stems = np.zeros((len(data),2,frames),np.float32)
         stems[:,:,lo:hi] += data[:,:,part]*window[part]

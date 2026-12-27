@@ -50,7 +50,7 @@ pub fn handle(path: &str, body: &[u8]) -> Result<Vec<u8>, String> {
             let result = rx.recv_timeout(Duration::from_secs(8));
             *PENDING.lock().map_err(|_| "busy")? = None;
             Ok(result
-                .map_err(|_| "エディター未接続または応答なし。再実行前に版を確認してください")?
+                .map_err(|_| "編集画面から応答がありません。再実行の前に接続と曲の版を確認してください")?
                 .to_string()
                 .into_bytes())
         }

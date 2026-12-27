@@ -32,7 +32,7 @@ function clipProposal(source,request) {
     return scoreProposal(source,barNameChange(source,request),
       request.action==="bars_name" ? "小節に名前を付ける" : "小節の名前を外す");
   const {action,track,placement,tick,name} = request;
-  const purposes = {split:"ここで切る",duplicate:"複製",paste:"貼り付け",delete:"消す",rename:"名前を変える"};
+  const purposes = {split:"ここで切る",duplicate:"複製",paste:"貼り付け",delete:"クリップを削除",rename:"名前を変える"};
   const base = parse(source), i = base.tracks.findIndex(t=>t.name===track);
   if (!Object.hasOwn(purposes,action) || !Number.isInteger(placement) ||
       !base.tracks[i]?.places[placement-1]) throw Error("クリップと操作を確認してください");
@@ -43,7 +43,7 @@ function clipProposal(source,request) {
   if (!dest) throw Error("貼り付け先のパートを確認してください");
   const song = target===track ? origin : stepTrackScore(base,dest);
   const t = song.tracks.find(t=>t.name===target);
-  if (t.vst && t.vst.freeze!=="-") throw Error("音声の固定を解除してください");
+  if (t.vst && t.vst.freeze!=="-") throw Error("トラックのフリーズを解除してください");
   const copy = ["duplicate","paste"].includes(action) ? clipSnapshot(origin,from,q) : null;
   const at = action==="duplicate" ? duplicatePosition(song,t) : tick ?? (target===track ? q.stop : q.start);
   if (!Number.isInteger(at) || at<0) throw Error("位置を確認してください");
