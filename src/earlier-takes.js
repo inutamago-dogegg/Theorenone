@@ -62,25 +62,29 @@ function takeSession(store, current, listen, apply) {
 
 function takeDifferences() {
   const pairs = [];
-  return (previous, current) => {
-    const hit = pairs.find(pair => pair.previous === previous && pair.current === current);
-    if (hit) return hit.text;
-    const {text} = songChanges(previous, current);
-    pairs.push({previous, current, text});
-    if (pairs.length > 64) pairs.shift();
-    return text;
+  return {
+    known: (previous, current) =>
+      pairs.find(pair => pair.previous === previous && pair.current === current)?.text,
+    keep(previous, current, text) {
+      pairs.push({previous, current, text});
+      if (pairs.length > 64) pairs.shift();
+      return text;
+    }
   };
 }
 
-// Run the parser and diff off the playback thread. Injected test functions have
-// no script URL, so they use the same cache in the idle callback.
+// Reading and comparing songs takes long enough to disturb playback, so the app
+// serves this file with the parser as /take-worker.js and runs it on the side.
 if (typeof importScripts === "function") {
-  importScripts("/language.js", "/pattern.js", "/functions.js", "/model.js",
-    "/volume-move.js", "/volume-line.js", "/song-changes.js");
-  const summarize = takeDifferences();
-  self.onmessage = ({data}) => {
-    try { self.postMessage(summarize(...data)); }
-    catch { self.postMessage(""); }
+  let text, song;
+  self.onmessage = ({data:[previous, current]}) => {
+    try {
+      if (text !== current) {
+        song = parse(current);
+        text = current;
+      }
+      self.postMessage(previous === current ? "今と同じ" : songChanges(previous, song).text);
+    } catch { self.postMessage(""); }
   };
 }
 
@@ -112,10 +116,11 @@ const takeRail = (() => {
   let epoch = 0, timer, worker, running = false;
   const differences = takeDifferences();
   function summarize(previous, current) {
-    if (!document.querySelector('script[src$="song-changes.js"]')) return differences(previous, current);
-    worker ??= new Worker("/earlier-takes.js");
+    const known = differences.known(previous, current);
+    if (known != null) return known;
+    worker ??= new Worker("/take-worker.js");
     return new Promise((resolve, reject) => {
-      worker.onmessage = event => resolve(event.data);
+      worker.onmessage = event => resolve(differences.keep(previous, current, event.data));
       worker.onerror = () => {
         worker.terminate();
         worker = null;
