@@ -21,6 +21,11 @@ exports.standalone = mod => {
 function fail(error) { console.error(error); process.exitCode = 1; }
 
 exports.run = async (files, args = []) => {
+  const takes = files.find(f => path.basename(f) === "takes-store.cjs");
+  if (takes && files.length > 1) {
+    await exports.run(files.filter(f => f !== takes),args);
+    return exports.run([takes],args);
+  }
   const restart = files.find(f => path.basename(f) === "keep-played.cjs");
   if (restart && !args.length) {
     const other = files.filter(f => f !== restart);
@@ -59,7 +64,7 @@ exports.run = async (files, args = []) => {
       const file = path.join(dir, "round.theo");
       fs.writeFileSync(path.join(root,"recent-songs.json"), JSON.stringify([file]));
     }
-    if (!restart) app = exports.launch(env);
+    if (!restart && !takes) app = exports.launch(env);
     let failure;
     app?.on("error", e => failure = e);
     app?.on("exit", () => { failure = Error("Test app stopped"); child?.kill(); });

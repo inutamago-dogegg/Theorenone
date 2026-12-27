@@ -174,6 +174,7 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
                 return LRESULT(0);
             }
             WM_DESTROY => {
+                crate::takes::shutdown();
                 if let Some(view) = VIEW.with(|v| v.borrow_mut().take()) {
                     let _ = view.Close();
                 }
