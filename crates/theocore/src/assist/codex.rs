@@ -1,6 +1,7 @@
 //! Codex の起動と会話。
 mod compat;
 mod protocol;
+mod settle;
 #[cfg(test)]
 mod tests;
 mod tree;
@@ -262,6 +263,7 @@ type Preparation = std::sync::OnceLock<Result<()>>;
 #[derive(Default)]
 struct Connections {
     generation: u64,
+    settling: Vec<(bool, thread::JoinHandle<()>)>,
     preparing: [Option<Arc<Preparation>>; 2],
 }
 
@@ -298,15 +300,21 @@ impl Codex {
             trace: Default::default(),
         }
     }
-    /// 待機しているプロセスを終了する。
+    /// 待機中と取り消し後の片付け中のプロセスを終了する。
     pub fn shutdown(&self) {
-        let idle = {
+        let (idle, jobs) = {
             let mut state = self.connections.lock().unwrap();
             state.generation = state.generation.wrapping_add(1);
             state.preparing = Default::default();
-            self.idle.lock().unwrap().take()
+            (
+                self.idle.lock().unwrap().take(),
+                std::mem::take(&mut state.settling),
+            )
         };
-        drop(idle)
+        drop(idle);
+        for (_, job) in jobs {
+            let _ = job.join();
+        }
     }
     /// 作品を送らず、起動、認証と道具の無効化を同期的に確認する。
     pub fn check(&self, cancelled: &dyn Fn() -> bool) -> std::result::Result<(), Failure> {
@@ -341,6 +349,7 @@ impl Codex {
             l.send(Event::State(State::Connecting))
         }
         let mut preparation = None;
+        let mut waiting = None;
         let idle = loop {
             w.tick()?;
             let pending = {
@@ -351,6 +360,27 @@ impl Codex {
                 if let Some(pending) = &state.preparing[index] {
                     pending.clone()
                 } else {
+                    state.settling.retain(|(_, job)| !job.is_finished());
+                    if state
+                        .settling
+                        .iter()
+                        .any(|(research, _)| *research == r.research)
+                        && self
+                            .idle
+                            .lock()
+                            .unwrap()
+                            .as_ref()
+                            .is_none_or(|v| v.research != r.research)
+                    {
+                        let since = waiting.get_or_insert_with(Instant::now);
+                        if let Some(left) = settle::REUSE_WAIT.checked_sub(since.elapsed()) {
+                            drop(state);
+                            #[cfg(test)]
+                            self.trace.lock().unwrap().push(json!({"reuse_wait":true}));
+                            thread::sleep(left.min(w.tick()?));
+                            continue;
+                        }
+                    }
                     if matches!(action, Action::Prepare) {
                         preparation = Some(
                             state.preparing[index]
@@ -373,6 +403,13 @@ impl Codex {
                 return *result;
             }
         };
+        #[cfg(test)]
+        if let Some(since) = waiting {
+            self.trace
+                .lock()
+                .unwrap()
+                .push(json!({"wait_ms":since.elapsed().as_millis()}));
+        }
         let result = self.connect(bin, r, action, &w, generation, idle);
         if let Some(pending) = preparation {
             let mut state = self.connections.lock().unwrap();
@@ -437,6 +474,7 @@ impl Codex {
                         plan,
                         research: r.research,
                         initialized: false,
+                        cancelled_turns: Default::default(),
                     }
                 }
             };
@@ -447,6 +485,10 @@ impl Codex {
             } else {
                 session.run(self, r, prepare)
             };
+            if let Some(cleanup) = session.cleanup.take() {
+                self.settle(server, generation, cleanup);
+                return result;
+            }
             if session.fallback && !fallback && !(w.cancelled)() {
                 *self.cache.lock().unwrap() = None;
                 fallback = true;
@@ -485,4 +527,5 @@ struct Server {
     plan: compat::Plan,
     research: bool,
     initialized: bool,
+    cancelled_turns: std::collections::HashSet<String>,
 }

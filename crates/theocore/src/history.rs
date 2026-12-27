@@ -28,7 +28,7 @@ pub(crate) use branches::Target;
 pub use branches::{Addition, Branch, BranchError};
 mod imports;
 mod objects;
-pub use objects::{Change, Hit, ObjectEvent, Occurrence, Search, SearchStep, Take};
+pub use objects::{Change, Hit, ObjectEvent, Occurrence, Recent, Search, SearchStep, Take};
 mod locking;
 #[path = "history/maintenance.rs"]
 mod maintenance;
@@ -52,6 +52,8 @@ pub enum Reason {
     Added,
     /// 本人が自分で保存した。
     Saved,
+    /// 外で直された。
+    External,
     #[serde(other)]
     Other,
 }
@@ -142,10 +144,12 @@ struct LastRecord {
 
 /// 保存とは独立した読み取り用の写し。
 pub struct Reader {
+    points: Mutex<std::collections::VecDeque<Arc<Point>>>,
     branch: Option<String>,
     dir: PathBuf,
     ephemeral: fn(&str) -> bool,
     disk: Disk,
+    missing: bool,
 }
 
 fn order(a: &str, b: &str) -> std::cmp::Ordering {
@@ -660,16 +664,29 @@ impl History {
     }
 
     /// 別スレッドで使える読み取り用の写しを開く。
+    /// フォルダもロックも作らない。
+    /// 履歴がまだなければ空の写しを返し、`Reader::missing` が true になる。
     /// 写しを作れない場合は Err。
     pub fn reader(&self) -> Result<Reader> {
-        let disk = self.0.verification.snapshot(&self.0.dir)?;
+        let dir = &self.0.dir;
+        let parent = dir
+            .parent()
+            .ok_or_else(|| Error::Invalid(dir.display().to_string()))?;
+        let missing = local(parent)?.is_none() || local(dir)?.is_none();
+        let disk = if missing {
+            Disk::default()
+        } else {
+            self.0.verification.snapshot(dir)?
+        };
         // 新しい版の時点があっても、読める物は見せる。
         let disk = self.0.verification.collect(disk);
         Ok(Reader {
+            points: Mutex::default(),
             branch: self.branch(),
             dir: self.0.dir.clone(),
             ephemeral: self.0.ephemeral,
             disk,
+            missing,
         })
     }
 
@@ -856,6 +873,18 @@ impl Prepared {
     }
 }
 impl Reader {
+    fn point(&self, id: &str) -> Result<Arc<Point>> {
+        let mut points = self.points.lock().unwrap();
+        let point = if let Some(i) = points.iter().position(|p| p.id == id) {
+            points.remove(i).unwrap()
+        } else {
+            Arc::new(self.disk.point(&self.dir, id)?)
+        };
+        points.push_front(Arc::clone(&point));
+        points.truncate(4);
+        Ok(point)
+    }
+
     /// 時刻順に時点と名前を返す。時刻の読めない時点は、番号が一つ前の時点の次に置く。
     pub fn list(&self) -> Vec<Entry> {
         let c = &self.disk.catalog;
@@ -891,24 +920,42 @@ impl Reader {
     /// 指定した名前の原文を読む。None なら全部。
     /// 指定時点や必要な束を読めなければ Err。
     pub fn read(&mut self, id: &str, names: Option<&BTreeSet<String>>) -> Result<Files> {
-        self.disk.get(&self.dir, id, names)
+        let point = self.point(id)?;
+        self.disk.contents(&self.dir, &point, names)
+    }
+    /// 履歴がまだ一度も作られていないか。
+    pub fn missing(&self) -> bool {
+        self.missing
+    }
+    /// 時点にある名前だけを返す。中身の束は読まない。
+    /// 時点がない場合や記録を読めない場合は Err。
+    pub fn names(&self, id: &str) -> Result<BTreeSet<String>> {
+        Ok(self.point(id)?.files.keys().cloned().collect())
     }
     /// 二時点、または時点と現在の原文で異なる名前を返す。
     /// 比較する時点や必要な束の情報がなければ Err。
     pub fn diff(&self, id: &str, other: Against<'_>) -> Result<BTreeSet<String>> {
         let find = |key: &str| {
             let c = &self.disk.catalog;
-            let p = self.disk.point(&self.dir, key)?;
+            let p = self.point(key)?;
             if p.files.values().any(|h| !c.packs.contains_key(h)) {
                 return Err(Error::Corrupt(key.into()));
             }
-            Ok(p.files)
+            Ok(p)
         };
         let a = find(id)?;
+        let (point, current);
         let b = match other {
-            Against::Point(key) => find(key)?,
-            Against::Current(raw) => hashes(self.ephemeral, raw),
+            Against::Point(key) => {
+                point = find(key)?;
+                &point.files
+            }
+            Against::Current(raw) => {
+                current = hashes(self.ephemeral, raw);
+                &current
+            }
         };
+        let a = &a.files;
         Ok(a.keys()
             .chain(b.keys())
             .filter(|k| a.get(*k) != b.get(*k))

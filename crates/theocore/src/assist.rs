@@ -11,7 +11,7 @@ pub use words::{Words, cancelled_words, not_kept_words};
 use serde_json::Value;
 use std::{
     fmt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
@@ -55,6 +55,9 @@ pub struct Request {
     pub schema: Option<Value>,
     pub conversation: Conversation,
     pub keep: Option<PathBuf>,
+    /// 控えの最初の行に書く、ツールが決める文字列。AIへは送らない。
+    /// 1024バイトまで。超えると、何も送らずに Settings で終わる。
+    pub note: Option<String>,
 }
 
 impl fmt::Debug for Request {
@@ -156,6 +159,7 @@ struct Progress {
     // 最初の決定だけを採用する。None は実行済み、Some は取りやめた時刻。
     decision: OnceLock<Option<Instant>>,
     kept: AtomicBool,
+    created: AtomicBool,
 }
 
 impl Progress {
@@ -211,6 +215,7 @@ impl Link {
 /// 一つの作品に結び付いた実行。手放すと取りやめる。
 pub struct Turn {
     work: String,
+    keep: Option<PathBuf>,
     rx: Receiver<Event>,
     progress: Arc<Progress>,
     done: bool,
@@ -246,6 +251,14 @@ impl Turn {
         let _ = self.progress.decision.set(Some(Instant::now()));
     }
 
+    /// 控えのファイル。まだ作っていない時と、作れなかった時は None。
+    /// 知らせが一つでも届いた後は、作れたかどうかが決まっている。
+    pub fn file(&self) -> Option<&Path> {
+        self.keep
+            .as_deref()
+            .filter(|_| self.progress.created.load(Ordering::Acquire))
+    }
+
     /// 返事の全部または一部がファイルに残ったかを返す。
     pub fn kept(&self) -> bool {
         self.progress.kept.load(Ordering::Acquire)
@@ -268,12 +281,17 @@ fn launch(provider: Arc<dyn Provider>, request: Request, open: kept::Open) -> Tu
     let progress = Arc::new(Progress::default());
     let turn = Turn {
         work: request.work.clone(),
+        keep: request.keep.clone(),
         rx,
         progress: progress.clone(),
         done: false,
     };
     let _ = thread::Builder::new().spawn(move || {
-        let mut log = kept::Log::new(request.keep.as_deref(), open, &out, &progress.kept);
+        if request.note.as_ref().is_some_and(|n| n.len() > 1024) {
+            let _ = out.send(Event::Failed(Failure::Settings));
+            return;
+        }
+        let mut log = kept::Log::new(&request, open, &out, &progress);
         let json = request.schema.is_some();
         let (tx, input) = mpsc::channel();
         let link = Link {

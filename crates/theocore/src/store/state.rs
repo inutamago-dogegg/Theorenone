@@ -222,8 +222,10 @@ impl Store {
                 }
             }
         }
-        for k in names {
-            let disk = self.read(&k)?;
+        let names: Vec<_> = names.into_iter().collect();
+        let found = self.read_all(&names);
+        for (k, disk) in names.into_iter().zip(found) {
+            let disk = disk?;
             if disk.as_ref() != self.raw.get(&k) {
                 if let Some(v) = disk {
                     hashes.insert(k, hex(Sha256::digest(v)));

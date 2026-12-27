@@ -72,7 +72,7 @@ fn open(dir: &Path, tool: &str) -> Keys {
     .unwrap()
 }
 fn find<'a>(k: &'a Keys, s: &str) -> Option<&'a str> {
-    k.find(&key(s), &[GLOBAL], false)
+    k.find(&key(s), &[GLOBAL], Focus::Open)
 }
 fn take(k: &mut Keys, id: &str, s: &str) {
     k.assign(id, vec![key(s)], Replace::Take).unwrap()
@@ -92,12 +92,42 @@ fn cases() {
             assert_eq!(key(&k.to_string()), k);
         }
     }
+    let shared = data["common"].as_array().unwrap();
+    let actions = || {
+        table(
+            shared
+                .iter()
+                .map(|c| serde_json::from_value(c["action"].clone()).unwrap())
+                .collect(),
+        )
+    };
+    let keys = Keys::open(&t.0, "ink", actions()).unwrap();
+    for (row, c) in keys.all().iter().zip(shared) {
+        assert_eq!(row.name, c["action"]["name"]);
+        assert_eq!(json!(row.words), c["words"]);
+        if row.id == "new" {
+            let base = common("new").unwrap();
+            assert_eq!(base.name, row.name);
+            assert_eq!(base.words, row.words);
+        }
+    }
+    for c in data["invalid"].as_array().unwrap() {
+        let action = serde_json::from_value(c.clone()).unwrap();
+        assert_eq!(
+            Keys::open(&t.0, "ink", table(vec![action])).err(),
+            Some(TableError::Common)
+        );
+    }
     for c in data["find"].as_array().unwrap() {
         let p = serde_json::from_value(c["platform"].clone()).unwrap();
         let mut k = Keys::open_for(
             &t.0,
             "ink",
-            serde_json::from_value(data["table"].clone()).unwrap(),
+            if c["common"] == true {
+                actions()
+            } else {
+                serde_json::from_value(data["table"].clone()).unwrap()
+            },
             p,
         )
         .unwrap();
@@ -112,12 +142,15 @@ fn cases() {
             k.find(
                 &key(c["key"].as_str().unwrap()),
                 &scopes,
-                c["typing"].as_bool().unwrap()
+                serde_json::from_value(c["focus"].clone()).unwrap()
             ),
             c["out"].as_str(),
             "{c}"
         );
-        assert_eq!(json!(k.all())[0]["keys"][0]["key"], "A");
+        assert_eq!(
+            json!(k.all())[0]["keys"][0]["key"],
+            if c["common"] == true { "Delete" } else { "A" }
+        );
     }
     assert!(fs::read_dir(&t.0).unwrap().next().is_none());
 }
@@ -163,6 +196,7 @@ fn validation() {
         "redo",
         "save",
         "save-as",
+        "new",
         "open",
         "find",
         "commands",
@@ -181,6 +215,8 @@ fn validation() {
         a.scopes.push("page".into());
         assert_eq!(check(vec![a.clone()]), None);
         a.name.clear();
+        assert_eq!(check(vec![a.clone()]), None);
+        a.keys.clear();
         assert_eq!(check(vec![a]), Some(TableError::Common));
     }
     let mut a = common("undo").unwrap();

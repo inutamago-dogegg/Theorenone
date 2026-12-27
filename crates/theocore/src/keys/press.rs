@@ -111,16 +111,26 @@ impl Chord {
                 label.push_str(g)
             }
         }
-        label.push_str(
-            self.0
-                .trim_start_matches("Mod+")
-                .trim_start_matches("Alt+")
-                .trim_start_matches("Shift+"),
-        );
+        let key = self
+            .0
+            .trim_start_matches("Mod+")
+            .trim_start_matches("Alt+")
+            .trim_start_matches("Shift+");
+        label.push_str(match key {
+            "Backspace" => "⌫",
+            "Delete" => "⌦",
+            _ => key,
+        });
         label
     }
-    pub(super) fn allowed(&self, p: Platform, delegate: bool) -> bool {
+    pub(super) fn allowed(&self, focus: super::Focus, p: Platform, delegate: bool) -> bool {
         let s = self.0.as_str();
+        match focus {
+            super::Focus::Open => return true,
+            super::Focus::Control => return !matches!(s, "Backspace" | "Shift+Backspace"),
+            super::Focus::Text if s == "Shift+F10" => return false,
+            super::Focus::Text => {}
+        }
         if delegate
             && matches!(
                 s,

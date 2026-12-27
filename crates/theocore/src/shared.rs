@@ -105,6 +105,12 @@ impl<T> At<T> for io::Result<T> {
     }
 }
 
+#[cfg(any(
+    feature = "store",
+    feature = "history",
+    feature = "keys",
+    feature = "bridge"
+))]
 pub(super) fn json<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string_pretty(v).expect("文字列の表") + "\n"
 }
@@ -196,12 +202,25 @@ fn swap(
         .parent()
         .ok_or_else(|| Error::Invalid(path.display().to_string()))?;
     verify(path, expected)?;
-    let (tmp, ()) = staged(dir, |f| f.write_all(new))?;
+    let (tmp, ()) = staged(dir, |f| {
+        #[cfg(all(test, feature = "shelf"))]
+        let new = {
+            let (first, rest) = new.split_at(new.len() / 2);
+            f.write_all(first)?;
+            crate::shelf::update_tests::pause(path, "writing");
+            rest
+        };
+        f.write_all(new)
+    })?;
     verify(path, expected)?;
     if expected.is_none() {
         publish(&tmp.0, path, |src, dst| fs::hard_link(src, dst))?;
     } else {
+        #[cfg(all(test, feature = "shelf"))]
+        crate::shelf::update_tests::pause(path, "before");
         rename(&tmp.0).at(path)?;
+        #[cfg(all(test, feature = "shelf"))]
+        crate::shelf::update_tests::pause(path, "after");
     }
     #[cfg(unix)]
     {

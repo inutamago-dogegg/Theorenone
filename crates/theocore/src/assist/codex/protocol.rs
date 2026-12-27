@@ -260,12 +260,13 @@ pub(super) fn unknown() -> Event {
     }
 }
 pub(super) struct Session<'a> {
-    server: &'a mut Server,
+    pub(super) server: &'a mut Server,
     w: &'a Wait<'a>,
     link: Option<&'a Link>,
-    thread: Value,
-    turn: Value,
-    sent: bool,
+    pub(super) thread: Value,
+    pub(super) progress: settle::Progress,
+    pub(super) cleanup: Option<(Value, settle::Progress)>,
+    pub(super) sent: bool,
     pub(super) fallback: bool,
     pub(super) blocked: Option<Event>,
     last: Option<State>,
@@ -279,7 +280,8 @@ impl<'a> Session<'a> {
             w,
             link,
             thread: Value::Null,
-            turn: Value::Null,
+            progress: Default::default(),
+            cleanup: None,
             sent: false,
             fallback: false,
             blocked: None,
@@ -305,7 +307,7 @@ impl<'a> Session<'a> {
         self.w.tick()?;
         self.server.process.write(line)
     }
-    fn receive(&mut self, w: &Wait) -> Result<Value> {
+    pub(super) fn receive(&mut self, w: &Wait) -> Result<Value> {
         let exec = !self.server.plan.server;
         loop {
             let Some(line) = self.server.process.line(w)? else {
@@ -342,6 +344,14 @@ impl<'a> Session<'a> {
                     && p["thread_id"] != self.thread)
             {
                 continue;
+            }
+            if !exec {
+                if self.progress.stale(p, &self.server.cancelled_turns) {
+                    continue;
+                }
+                if self.sent {
+                    self.progress.observe(&v, &self.thread);
+                }
             }
             return Ok(v);
         }
@@ -471,38 +481,12 @@ impl<'a> Session<'a> {
         let result = self.submit(c, r, prepare);
         if self.server.plan.server {
             if (self.w.cancelled)() && self.sent && self.blocked.is_none() {
-                self.interrupt()
+                self.cleanup = Some((self.thread.take(), std::mem::take(&mut self.progress)))
             } else if result == Err(Failure::Limit(None)) && !self.fallback {
                 return self.rate_limit();
             }
         }
         result
-    }
-    fn interrupt(&mut self) {
-        let w = Wait {
-            cancelled: &|| false,
-            start: Instant::now(),
-            limit: Duration::from_millis(1500),
-        };
-        let mut requested = false;
-        loop {
-            if !requested && self.turn.is_string() {
-                let interrupt = json!({"id":4,"method":"turn/interrupt","params":{"threadId":self.thread,"turnId":self.turn}});
-                if self.server.process.send(interrupt).is_err() {
-                    return;
-                }
-                requested = true;
-            }
-            let Ok(v) = self.receive(&w) else { return };
-            if v["method"] == "turn/completed" || v["id"] == 4 {
-                return;
-            }
-            if v["method"] == "turn/started" {
-                self.turn = v["params"]["turn"]["id"].clone()
-            } else if v["id"] == 3 {
-                self.turn = v["result"]["turn"]["id"].clone()
-            }
-        }
     }
     fn rate_limit(&mut self) -> Result<()> {
         let w = Wait {
@@ -575,10 +559,7 @@ impl<'a> Session<'a> {
                     self.thread = p["thread_id"].clone();
                     self.conversation(r)?
                 }
-                "turn/started" => {
-                    self.turn = p["turn"]["id"].clone();
-                    self.state(State::Accepted)
-                }
+                "turn/started" => self.state(State::Accepted),
                 "item/started" | "item.started" if kind == "reasoning" => {
                     self.state(State::Thinking)
                 }
@@ -622,9 +603,6 @@ impl<'a> Session<'a> {
                         self.emit(Event::Reply(text))
                     }
                     return Ok(());
-                }
-                _ if v["id"] == 3 && v["result"]["turn"]["id"].is_string() => {
-                    self.turn = v["result"]["turn"]["id"].clone()
                 }
                 _ => {}
             }

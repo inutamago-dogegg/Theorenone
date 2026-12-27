@@ -23,9 +23,11 @@ export function chord(event, platform) {
 }
 
 // 渡された場面だけを手前から探す。
-export function find(all, key, scopes, typing, platform, delegate = true) {
+export function find(all, key, scopes, focus, platform, delegate = true) {
   if (!key) return null;
-  if (typing) {
+  if (focus === "control" && (key === "Backspace" || key === "Shift+Backspace")) return null;
+  if (focus === "text") {
+    if (key === "Shift+F10") return null;
     if (delegate && editing.has(key)) return null;
     if (!key.startsWith("Mod+") && !(platform !== "Mac" && key.startsWith("Alt+"))
         && !fn.test(key.split("+").at(-1))) return null;
@@ -38,13 +40,24 @@ export function find(all, key, scopes, typing, platform, delegate = true) {
   return null;
 }
 
-// 文字を編集できる欄だけを守る。
-export function typing(element) {
-  if (!element || element.readOnly || element.disabled) return false;
-  switch (element.tagName?.toLowerCase()) {
-    case "textarea": return true;
-    case "input": return /^(text|search|email|password|tel|url|number|date|datetime-local|month|time|week)$/.test(element.type || "text");
-    case "select": case "button": return false;
-    default: return !!element.isContentEditable;
+// キーを受け取る場所を判定する。
+export function focus(element) {
+  if (!element) return "open";
+  const tag = element.tagName?.toLowerCase();
+  if (tag === "input" || tag === "textarea") {
+    if (tag === "input" && !/^(text|search|email|password|tel|url|number|date|datetime-local|month|time|week)$/.test(element.type || "text"))
+      return "control";
+    return element.readOnly || element.disabled ? "open" : "text";
   }
+  if (element.isContentEditable) return "text";
+  if (tag === "button" || tag === "select" || element.closest?.("button, select")) return "control";
+  return "open";
+}
+
+// 正規化したキーを画面用の表記にする。
+export function label(key, platform) {
+  if (platform !== "Mac") return key.replace("Mod+", "Ctrl+");
+  const name = key.replace(/^(Mod\+)?(Alt\+)?(Shift\+)?/, "");
+  return (key.includes("Alt+") ? "⌥" : "") + (key.includes("Shift+") ? "⇧" : "")
+    + (key.includes("Mod+") ? "⌘" : "") + (name === "Backspace" ? "⌫" : name === "Delete" ? "⌦" : name);
 }

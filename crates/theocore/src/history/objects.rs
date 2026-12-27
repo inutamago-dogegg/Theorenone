@@ -321,3 +321,144 @@ impl<F: FnMut(&str) -> bool> Iterator for Search<'_, F> {
         }
     }
 }
+
+/// 新しい時点から順に探す検索。時点をまたいで照合結果を再利用する。
+pub struct Recent<'a, W, F> {
+    reader: &'a Reader,
+    wanted: W,
+    matches: F,
+    rows: Vec<String>,
+    total: usize,
+    pending: std::collections::VecDeque<(String, Vec<Occurrence>)>,
+    seen: BTreeSet<(String, String, String)>,
+    matched: BTreeMap<String, bool>,
+    packs: std::collections::VecDeque<(String, Arc<Files>)>,
+    failed: BTreeSet<String>,
+}
+
+impl Reader {
+    /// 名前を選び、中身・名前・案の組ごとに最新の出現箇所を返す。
+    pub fn recent<W, F>(&self, wanted: W, matches: F) -> Recent<'_, W, F>
+    where
+        W: FnMut(&str) -> bool,
+        F: FnMut(&str) -> bool,
+    {
+        let catalog = &self.disk.catalog;
+        let rows: Vec<_> = if catalog.broken.is_empty() {
+            catalog.points.iter().map(|p| p.id.clone()).collect()
+        } else {
+            self.list().into_iter().map(|e| e.id).collect()
+        };
+        Recent {
+            reader: self,
+            wanted,
+            matches,
+            total: rows.len(),
+            rows,
+            pending: Default::default(),
+            seen: BTreeSet::new(),
+            matched: BTreeMap::new(),
+            packs: Default::default(),
+            failed: BTreeSet::new(),
+        }
+    }
+}
+
+impl<W: FnMut(&str) -> bool, F: FnMut(&str) -> bool> Recent<'_, W, F> {
+    /// 読めなかった時点も含め、照合まで終えた時点の数。
+    pub fn read(&self) -> usize {
+        self.total - self.rows.len() - usize::from(!self.pending.is_empty())
+    }
+
+    /// 検索対象の時点の総数。
+    pub fn total(&self) -> usize {
+        self.total
+    }
+
+    /// 一時点の収集か一つの中身の照合を行う。読めない時点や束は一度だけ Err を返す。
+    pub fn advance(&mut self) -> Result<SearchStep> {
+        if let Some((hash, occurrences)) = self.pending.pop_front() {
+            return self.check(hash, occurrences);
+        }
+        let Some(id) = self.rows.pop() else {
+            return Ok(SearchStep::Done);
+        };
+        let point = self.reader.point(&id)?;
+        let mut indices = BTreeMap::new();
+        for (name, hash) in &point.files {
+            if !(self.wanted)(name)
+                || self.matched.get(hash) == Some(&false)
+                || !self
+                    .seen
+                    .insert((hash.clone(), name.clone(), point.branch.clone()))
+            {
+                continue;
+            }
+            let i = *indices.entry(hash).or_insert_with(|| {
+                self.pending.push_back((hash.clone(), Vec::new()));
+                self.pending.len() - 1
+            });
+            self.pending[i].1.push(Occurrence {
+                id: id.clone(),
+                branch: point.branch.clone(),
+                name: name.clone(),
+            });
+        }
+        Ok(SearchStep::Pending)
+    }
+
+    fn check(&mut self, hash: String, occurrences: Vec<Occurrence>) -> Result<SearchStep> {
+        let disk = &self.reader.disk;
+        let Some(key) = disk.catalog.packs.get(&hash) else {
+            self.matched.insert(hash.clone(), false);
+            return Err(Error::Corrupt(hash));
+        };
+        if self.failed.contains(key) {
+            return Ok(SearchStep::Pending);
+        }
+        let files = if let Some(i) = self.packs.iter().position(|(k, _)| k == key) {
+            self.packs.remove(i).unwrap().1
+        } else {
+            match disk.open_pack(&self.reader.dir, key) {
+                Ok(files) => files,
+                Err(e) => {
+                    self.failed.insert(key.clone());
+                    return Err(e);
+                }
+            }
+        };
+        self.packs.push_front((key.clone(), Arc::clone(&files)));
+        self.packs.truncate(16);
+        let Some(text) = files.get(&hash) else {
+            self.failed.insert(key.clone());
+            return Err(Error::Corrupt(hash));
+        };
+        if *self
+            .matched
+            .entry(hash)
+            .or_insert_with(|| (self.matches)(text))
+        {
+            Ok(SearchStep::Found(Hit {
+                text: text.clone(),
+                occurrences,
+            }))
+        } else {
+            Ok(SearchStep::Pending)
+        }
+    }
+}
+
+impl<W: FnMut(&str) -> bool, F: FnMut(&str) -> bool> Iterator for Recent<'_, W, F> {
+    type Item = Result<Hit>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            match self.advance() {
+                Ok(SearchStep::Pending) => continue,
+                Ok(SearchStep::Done) => return None,
+                Ok(SearchStep::Found(hit)) => return Some(Ok(hit)),
+                Err(e) => return Some(Err(e)),
+            }
+        }
+    }
+}

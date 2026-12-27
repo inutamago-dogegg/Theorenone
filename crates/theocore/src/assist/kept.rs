@@ -1,4 +1,4 @@
-use super::Event;
+use super::{Event, Progress, Request};
 use serde_json::Value;
 use std::{
     fs::File,
@@ -25,6 +25,8 @@ pub struct Kept {
     pub replies: Vec<String>,
     pub part: String,
     pub conversation: Option<String>,
+    /// 依頼した側が付けた文字列。
+    pub note: Option<String>,
     pub end: Option<End>,
     pub damaged: bool,
 }
@@ -67,8 +69,12 @@ pub fn reopen(path: &Path) -> Result<Kept, KeptError> {
         }
         let row = serde_json::from_slice::<Value>(&line);
         if !header {
-            match row.ok().and_then(|v| v["theo-reply"].as_u64()) {
-                Some(1) => header = true,
+            let row = row.unwrap_or_default();
+            match row["theo-reply"].as_u64() {
+                Some(1) => {
+                    header = true;
+                    kept.note = row["note"].as_str().map(Into::into);
+                }
                 Some(2..) => return Err(KeptError::Newer),
                 _ => return Err(KeptError::Corrupt),
             }
@@ -175,23 +181,32 @@ pub(super) struct Log<'a> {
 
 impl<'a> Log<'a> {
     pub(super) fn new(
-        path: Option<&Path>,
+        request: &Request,
         open: Open,
         out: &'a Sender<Event>,
-        kept: &'a AtomicBool,
+        progress: &'a Progress,
     ) -> Self {
         let mut log = Self {
             sink: None,
             out,
-            kept,
+            kept: &progress.kept,
             part: String::new(),
             last: Instant::now(),
         };
-        if let Some(path) = path {
+        if let Some(path) = request.keep.as_deref() {
             match open(path) {
                 Ok(file) => {
                     log.sink = Some(file);
-                    log.write(b"{\"theo-reply\":1}\n", false, false);
+                    progress.created.store(true, Ordering::Release);
+                    let note = request.note.as_ref().map_or(String::new(), |n| {
+                        format!(",\"note\":{}", Value::from(n.as_str()))
+                    });
+                    // 消す時の見分けに使うので、版の印を必ず先頭に置く。
+                    log.write(
+                        format!("{{\"theo-reply\":1{note}}}\n").as_bytes(),
+                        false,
+                        false,
+                    );
                 }
                 Err(_) => log.disable(),
             }

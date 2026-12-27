@@ -74,7 +74,8 @@ impl Verification {
             return Disk::snapshot(dir);
         }
         let mut disk = Disk::scan(dir, true)?;
-        if let Some(_lock) = try_lock(&self.lock)?
+        // 直せなくても、読んだ物は返す。
+        if let Ok(Some(_lock)) = try_lock(&self.lock)
             && disk.repair(dir).unwrap_or(false)
         {
             self.state.repair.store(false, Ordering::Release);

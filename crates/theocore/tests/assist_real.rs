@@ -145,6 +145,7 @@ fn real_codex() {
         r.research = true;
         assert!(ask(&c, r, false).1.contains("333"));
         ask(&c, request("1から100まで順に書いてください。"), true);
+        c.shutdown();
         #[cfg(windows)]
         {
             let end = Instant::now();
@@ -196,4 +197,81 @@ fn real_codex_times() {
     }
     c.shutdown();
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[ignore]
+fn real_codex_again() {
+    let home = env::var_os("CODEX_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| env::home_dir().unwrap().join(".codex"));
+    let path = home.join("config.toml");
+    let before = hash(&path);
+    let dir = env::temp_dir().join(format!("assist-again-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut s = Settings::new("assist-test".into(), dir.clone());
+    s.effort = Some("low".into());
+    let c = Arc::new(Codex::new(s));
+    let outcome = std::panic::catch_unwind(|| {
+        let short = || Request {
+            prompt: "2+3 の答えを数字だけで書いてください。".into(),
+            ..Default::default()
+        };
+        assert_eq!(ask(&c, short(), false).1.trim(), "5");
+        for round in 1..=3 {
+            let mut t = start(
+                c.clone(),
+                Request {
+                    prompt: "1から100まで順に書いてください。".into(),
+                    ..Default::default()
+                },
+            );
+            let began = Instant::now();
+            let mut cancelled = false;
+            loop {
+                assert!(began.elapsed() < Duration::from_secs(200));
+                match t.poll() {
+                    Some(Event::State(State::Accepted)) => {
+                        t.cancel();
+                        cancelled = true;
+                    }
+                    Some(Event::Cancelled) if cancelled => break,
+                    Some(Event::Finished | Event::Failed(_) | Event::Cancelled) => {
+                        panic!("取り消し失敗")
+                    }
+                    None => thread::sleep(Duration::from_millis(5)),
+                    _ => {}
+                }
+            }
+            let again = Instant::now();
+            let mut next = start(c.clone(), short());
+            let mut accepted = None;
+            let mut answer = None;
+            loop {
+                assert!(again.elapsed() < Duration::from_secs(200));
+                match next.poll() {
+                    Some(Event::State(State::Accepted)) => accepted = Some(again.elapsed()),
+                    Some(Event::Reply(text)) => answer = Some((text, again.elapsed())),
+                    Some(Event::Finished) => break,
+                    Some(Event::Failed(_) | Event::Cancelled) => panic!("頼み直し失敗"),
+                    None => thread::sleep(Duration::from_millis(5)),
+                    _ => {}
+                }
+            }
+            let (text, elapsed) = answer.unwrap();
+            eprintln!(
+                "{round}回目 受け付けまで {:?} 答えまで {elapsed:?}",
+                accepted.unwrap()
+            );
+            assert_eq!(text.trim(), "5");
+        }
+    });
+    c.shutdown();
+    fs::remove_dir_all(dir).unwrap();
+    assert!(before == hash(&path));
+    #[cfg(windows)]
+    assert_eq!(children(), 0);
+    if let Err(e) = outcome {
+        std::panic::resume_unwind(e);
+    }
 }

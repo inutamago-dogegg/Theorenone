@@ -1047,6 +1047,145 @@ fn object_events_across_branches_and_damage() {
 }
 
 #[test]
+fn recent_finds_newest_before_reading_a_broken_point() {
+    let dir = Temp::new();
+    let h = history(&dir.0);
+    h.open(&raw("最初"), None).unwrap();
+    let bad = h.save(&raw("途中"), Reason::Auto, None).unwrap();
+    h.save(&raw("最新"), Reason::Auto, None).unwrap();
+    let r = h.reader().unwrap();
+    fs::write(h.0.dir.join(format!("{bad}.point")), b"?").unwrap();
+    let mut hits = r.recent(|_| true, |_| true);
+    assert_eq!((hits.read(), hits.total()), (0, 3));
+    assert!(matches!(hits.advance(), Ok(SearchStep::Pending)));
+    assert_eq!(hits.read(), 0);
+    assert!(matches!(hits.advance(), Ok(SearchStep::Found(hit)) if hit.text == "最新"));
+    assert_eq!(hits.read(), 1);
+    assert!(matches!(hits.advance(), Err(Error::Corrupt(_))));
+    assert_eq!(hits.read(), 2);
+    assert_eq!(hits.next().unwrap().unwrap().text, "最初");
+    assert_eq!(hits.read(), 3);
+    assert!(hits.next().is_none());
+}
+
+#[test]
+fn recent_returns_each_matching_name_and_branch_once() {
+    let dir = Temp::new();
+    let h = history(&dir.0);
+    let mut files = raw("一致");
+    files.insert("private".into(), "秘密".into());
+    h.open(&files, None).unwrap();
+    let mut deleted = files.clone();
+    deleted.remove("draft");
+    deleted.insert("old".into(), "一致".into());
+    deleted.insert("skip".into(), "対象外".into());
+    h.save(&deleted, Reason::Auto, None).unwrap();
+    files.insert("other".into(), "一致".into());
+    files.insert("skip".into(), "対象外".into());
+    let back = h.save(&files, Reason::Auto, None).unwrap();
+    let fork = h.prepare_fork(&files, None, None, "別".into()).unwrap();
+    let branch = fork.restored.after.clone();
+    fork.done().unwrap();
+
+    let allowed = BTreeSet::from(["draft", "other", "old", "skip"].map(String::from));
+    let mut r = h.reader().unwrap();
+    let collect = |hits: Vec<Hit>| {
+        let mut keys = BTreeSet::new();
+        for hit in hits {
+            for o in hit.occurrences {
+                keys.insert((hit.text.clone(), o.name, o.branch));
+            }
+        }
+        keys
+    };
+    let expected = collect(
+        r.search(&allowed, |s| s == "一致")
+            .collect::<Result<_>>()
+            .unwrap(),
+    );
+    let mut checked = BTreeSet::new();
+    let hits = r
+        .recent(
+            |n| allowed.contains(n),
+            |s| {
+                assert!(checked.insert(s.to_owned()));
+                s == "一致"
+            },
+        )
+        .collect::<Result<Vec<_>>>()
+        .unwrap();
+    assert_eq!(
+        checked,
+        BTreeSet::from(["一致", "対象外"].map(String::from))
+    );
+    assert_eq!(hits.len(), 3);
+    for (hit, id) in hits.iter().zip([branch, back]) {
+        assert_eq!(hit.occurrences.len(), 2);
+        assert!(hit.occurrences.iter().all(|o| o.id == id));
+    }
+    assert_eq!(hits[2].occurrences.len(), 1);
+    assert_eq!(hits[2].occurrences[0].name, "old");
+    assert_eq!(collect(hits), expected);
+}
+
+#[test]
+fn recent_reports_a_broken_pack_once() {
+    let dir = Temp::new();
+    let h = history(&dir.0);
+    h.open(&raw("残る"), None).unwrap();
+    let mut files = raw("一");
+    files.insert("other".into(), "二".into());
+    let bad = h.save(&files, Reason::Auto, None).unwrap();
+    let r = h.reader().unwrap();
+    fs::write(h.0.dir.join(format!("{bad}.pack")), b"?").unwrap();
+    let mut hits = r.recent(|_| true, |_| true);
+    assert!(matches!(hits.next(), Some(Err(Error::Corrupt(_)))));
+    assert_eq!(hits.next().unwrap().unwrap().text, "残る");
+    assert!(hits.next().is_none());
+    assert_eq!((hits.read(), hits.total()), (2, 2));
+}
+
+#[test]
+fn reader_reuses_four_points_without_hiding_loss_from_history() {
+    fn send<T: Send>() {}
+    send::<Reader>();
+    let dir = Temp::new();
+    let h = history(&dir.0);
+    h.open(&raw("0"), None).unwrap();
+    let ids: Vec<_> = (1..=5)
+        .map(|i| h.save(&raw(&i.to_string()), Reason::Auto, None).unwrap())
+        .collect();
+    let mut r = h.reader().unwrap();
+    for id in &ids[1..] {
+        r.names(id).unwrap();
+    }
+    let last = &ids[4];
+    let names = r.names(last).unwrap();
+    for id in [&ids[1], last] {
+        fs::remove_file(h.0.dir.join(format!("{id}.point"))).unwrap();
+    }
+    assert_eq!(r.names(last).unwrap(), names);
+    assert!(
+        r.diff(last, Against::Current(&raw("5")))
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(r.read(last, None).unwrap(), raw("5"));
+    assert_eq!(
+        r.recent(|_| true, |_| true).next().unwrap().unwrap().text,
+        "5"
+    );
+    r.names(&ids[0]).unwrap();
+    assert!(r.names(&ids[1]).is_err());
+    let replacement = h.save(&raw("5"), Reason::Auto, None).unwrap();
+    assert_ne!(&replacement, last);
+    assert_eq!(
+        h.reader().unwrap().read(&replacement, None).unwrap(),
+        raw("5")
+    );
+}
+
+#[test]
 fn search_groups_only_allowed_text_and_survives_cleanup() {
     let dir = Temp::new();
     let h = history(&dir.0);

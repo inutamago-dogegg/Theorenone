@@ -3,26 +3,38 @@ use super::*;
 pub const PART: usize = 2 * 1024 * 1024;
 /// 原文一件の最大バイト数。
 pub const MAX: u64 = 64 * 1024 * 1024 * 1024;
+use super::frames::{Sequence, parse};
+
+/// 総枚数と欠けた枚の番号（0から）を返す。clip が真なら棚を読む。
+pub fn frames(root: &Path, id: &str, clip: bool) -> Result<(usize, Vec<usize>)> {
+    let seq = Sequence::read(root, id, clip)?;
+    Ok((seq.rows.len(), seq.missing))
+}
+
+/// 指定した一枚を開く。先頭は0。clip が真なら棚を読む。
+pub fn frame(root: &Path, id: &str, clip: bool, index: usize) -> Result<fs::File> {
+    Ok(open_frame(root, id, clip, index)?.1)
+}
+
 /// 情報と、長さを確かめた原文を開く。
 pub fn source(root: &Path, id: &str, clip: bool) -> Result<(Value, fs::File)> {
+    open_frame(root, id, clip, 0)
+}
+
+pub(super) fn open_frame(
+    root: &Path,
+    id: &str,
+    clip: bool,
+    index: usize,
+) -> Result<(Value, fs::File)> {
     let info = metadata(root, id, clip)?;
     let dir = root.join(id);
-    let name = original(info["ext"].as_str().unwrap_or_default())
-        .map_err(|_| Error::Corrupt(dir.join(names(clip))))?;
-    let path = dir.join(name);
-    safe(&path)?;
-    if !path.is_file() {
-        return Err(Error::Corrupt(path));
+    let rows = parse(&info).map_err(|_| Error::Corrupt(dir.join(names(clip))))?;
+    let row = rows.get(index).ok_or(Error::Invalid)?;
+    if index != 0 {
+        rows[0].open(&dir, 0)?;
     }
-    let f = fs::File::open(&path).at(&path)?;
-    let meta = f.metadata().at(&path)?;
-    if meta.len() > MAX {
-        return Err(Error::TooLarge(path));
-    }
-    if !meta.is_file() || info["size"] != meta.len() {
-        return Err(Error::Corrupt(path));
-    }
-    Ok((info, f))
+    Ok((info, row.open(&dir, index)?))
 }
 fn stage(root: &Path, id: &str) -> Result<PathBuf> {
     check(valid(id))?;
@@ -48,20 +60,28 @@ fn equal(a: &Path, mut b: fs::File) -> io::Result<bool> {
 /// 指定した位置から作品の資料に追記する。
 pub fn chunk(root: &Path, req: &Value, bytes: &[u8]) -> Result<()> {
     let id = req["id"].as_str().unwrap_or_default();
-    let size = req["info"]["size"].as_u64().unwrap_or_default();
-    let offset = req["offset"].as_u64().unwrap_or(u64::MAX);
+    let index = match req.get("frame") {
+        None => 0,
+        Some(v) => index(v)?,
+    };
+    let offset = req["offset"].as_u64().ok_or(Error::Invalid)?;
     check(valid(id) && req["info"]["id"] == id && req["info"]["version"] == 1)?;
-    if size > MAX || bytes.len() > PART {
+    let rows = parse(&req["info"])?;
+    let row = rows.get(index).ok_or(Error::Invalid)?;
+    if row.size > MAX || bytes.len() > PART {
         return Err(Error::TooLarge(root.join(id)));
     }
-    check(!bytes.is_empty() && offset <= size && bytes.len() as u64 <= size - offset)?;
-    let name = original(req["info"]["ext"].as_str().unwrap_or_default())?;
-    let temp = if offset == 0 {
+    check(!bytes.is_empty() && offset <= row.size && bytes.len() as u64 <= row.size - offset)?;
+    let start = offset == 0 && index == 0;
+    let temp = if start {
         stage::begin(root, id)?
     } else {
         stage(root, id)?
     };
-    let path = temp.join(name);
+    if index != 0 {
+        directory(&temp.join("frames"))?;
+    }
+    let path = temp.join(&row.name);
     let result = (|| {
         let mut f = if offset == 0 {
             fs::File::create_new(&path)
@@ -73,7 +93,7 @@ pub fn chunk(root: &Path, req: &Value, bytes: &[u8]) -> Result<()> {
         check(f.metadata().at(&path)?.len() == offset)?;
         f.write_all(bytes).at(&path)
     })();
-    if result.is_err() && offset == 0 {
+    if result.is_err() && start {
         let _ = fs::remove_dir_all(temp);
     }
     result
@@ -83,42 +103,107 @@ pub fn abort(root: &Path, id: &str) -> Result<()> {
     let temp = stage(root, id)?;
     fs::remove_dir_all(&temp).at(&temp)
 }
+
+pub(super) fn index(value: &Value) -> Result<usize> {
+    value
+        .as_u64()
+        .and_then(|n| n.try_into().ok())
+        .ok_or(Error::Invalid)
+}
+
+fn exact(dir: &Path, expected: std::collections::HashSet<&str>) -> Result<()> {
+    let mut left = expected;
+    for entry in fs::read_dir(dir).at(dir)? {
+        let entry = entry.at(dir)?;
+        safe(&entry.path())?;
+        check(left.remove(entry.file_name().to_str().ok_or(Error::Invalid)?))?;
+    }
+    check(left.is_empty())
+}
+
+fn duplicate(
+    root: &Path,
+    candidate: &str,
+    temp: &Path,
+    rows: &[frames::Frame],
+    info: &Value,
+) -> Result<bool> {
+    let Ok(old) = metadata(root, candidate, false) else {
+        return Ok(false);
+    };
+    if old["url"] != info["url"] {
+        return Ok(false);
+    }
+    let Ok(other) = parse(&old) else {
+        return Ok(false);
+    };
+    if rows.len() != other.len() {
+        return Ok(false);
+    }
+    for (i, (a, b)) in rows.iter().zip(other).enumerate() {
+        if a.size != b.size {
+            return Ok(false);
+        }
+        let Ok(file) = b.open(&root.join(candidate), i) else {
+            return Ok(false);
+        };
+        let path = temp.join(&a.name);
+        if !equal(&path, file).at(&path)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// 同一の資料を照合してから作品への転送を確定する。
 pub fn finish(root: &Path, req: &Value) -> Result<Vec<u8>> {
     let info = &req["info"];
     let id = req["id"].as_str().unwrap_or_default();
+    check(info["id"] == id && info["version"] == 1)?;
+    let rows = parse(info)?;
     let temp = stage(root, id)?;
-    let file = temp.join(original(info["ext"].as_str().unwrap_or_default())?);
-    safe(&file)?;
-    let f = fs::OpenOptions::new().write(true).open(&file).at(&file)?;
-    let size = f.metadata().at(&file)?.len();
-    if size > MAX {
-        return Err(Error::TooLarge(file));
+    let data = encode(info)?;
+    if data.len() > LIMIT {
+        return Err(Error::TooLarge(temp.join(names(false))));
     }
-    check(info["id"] == id && info["version"] == 1 && info["size"] == size && size > 0)?;
-    f.sync_all().at(&file)?;
-    drop(f);
+    let mut top = std::collections::HashSet::from([rows[0].name.as_str()]);
+    if rows.len() > 1 {
+        top.insert("frames");
+    }
+    exact(&temp, top)?;
+    if rows.len() > 1 {
+        exact(
+            &temp.join("frames"),
+            rows[1..]
+                .iter()
+                .map(|r| &r.name["frames/".len()..])
+                .collect(),
+        )?;
+    }
+    for row in &rows {
+        let path = temp.join(&row.name);
+        let meta = path.symlink_metadata().at(&path)?;
+        if meta.len() > MAX {
+            return Err(Error::TooLarge(path));
+        }
+        check(meta.is_file() && meta.len() == row.size && row.size > 0)?;
+        let file = fs::OpenOptions::new().write(true).open(&path).at(&path)?;
+        file.sync_all().at(&path)?;
+    }
+    sync_frames(&temp)?;
     for candidate in req["existing"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
     {
-        if let Ok((old, other)) = source(root, candidate, false)
-            && old["size"] == size
-            && old["url"] == info["url"]
-            && equal(&file, other).at(&file)?
-        {
+        if duplicate(root, candidate, &temp, &rows, info)? {
             abort(root, id)?;
             return encode(&json!({"duplicate":candidate}));
         }
     }
     #[cfg(test)]
     tests::interrupt(root, "original");
-    let data = encode(info)?;
-    if data.len() >= 65536 {
-        return Err(Error::TooLarge(temp.join(names(false))));
-    }
     stage::record(&temp, false, &data)?;
     #[cfg(test)]
     tests::interrupt(root, "info");
@@ -133,11 +218,11 @@ fn pour(
     dest: &mut fs::File,
     path: &Path,
     watch: &mut Watch<'_>,
+    block: &mut [u8],
 ) -> Result<u64> {
-    let mut block = vec![0; 1024 * 1024];
     let mut total = 0;
     loop {
-        let n = match src.read(&mut block) {
+        let n = match src.read(block) {
             Ok(0) => return Ok(total),
             Ok(n) => n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
@@ -159,50 +244,89 @@ pub(super) fn copy(
 ) -> Result<()> {
     check(valid(new))?;
     let clip = extra.is_none();
-    let (mut info, mut src) = source(from, id, clip)?;
-    info["id"] = json!(new);
-    if let Some((tool, origin)) = extra {
-        public(&info)?;
-        info["tool"] = json!(tool);
-        if let Some(o) = origin {
-            o.put(&mut info)
-        }
-    }
-    let data = encode(&info)?;
-    if data.len() > if clip { 65536 } else { LIMIT } {
-        return Err(Error::TooLarge(to.join(new).join(names(!clip))));
-    }
-    if alone {
-        watch.total = info["size"].as_u64().unwrap_or_default();
-    }
-    stage::publish(to, new, |temp| {
-        let path = temp.join(original(info["ext"].as_str().unwrap_or_default())?);
-        let mut dest = fs::File::create_new(&path).at(&path)?;
-        #[cfg(test)]
-        let first = {
-            let n = io::copy(&mut Read::by_ref(&mut src).take(1), &mut dest).at(&path)?;
-            if let Some(dir) = to.parent().and_then(Path::parent) {
-                tests::interrupt(dir, "copying");
-            }
-            n
-        };
-        #[cfg(not(test))]
-        let first = 0;
-        watch.done += first;
-        if info["size"] != first + pour(&mut src, &mut dest, &path, watch)? {
-            return Err(Error::Corrupt(path));
-        }
-        dest.sync_all().at(&path)?;
-        drop(dest);
-        #[cfg(test)]
-        tests::interrupt(to, "original");
-        stage::record(temp, !clip, &data)?;
-        #[cfg(test)]
-        tests::interrupt(to, "info");
-        if alone { watch.call() } else { Ok(()) }
-    })?;
-    if !clip {
-        stage::keep_local(to);
+    let seq = Sequence::read(from, id, clip)?;
+    seq.write(&from.join(id), to, new, extra, watch, alone)
+}
+
+fn sync_frames(temp: &Path) -> Result<()> {
+    let dir = temp.join("frames");
+    if dir.is_dir() {
+        safe(&dir)?;
+        #[cfg(unix)]
+        crate::sync::directory(&dir).at(&dir)?;
     }
     Ok(())
+}
+
+impl Sequence {
+    pub(super) fn write(
+        mut self,
+        from: &Path,
+        to: &Path,
+        new: &str,
+        extra: Option<(&str, Option<&Origin>)>,
+        watch: &mut Watch<'_>,
+        alone: bool,
+    ) -> Result<()> {
+        let clip = extra.is_none();
+        let info = &mut self.info;
+        info["id"] = json!(new);
+        if let Some((tool, origin)) = extra {
+            public(info)?;
+            info["tool"] = json!(tool);
+            if let Some(o) = origin {
+                o.put(info)
+            }
+        }
+        let data = encode(info)?;
+        if data.len() > LIMIT {
+            return Err(Error::TooLarge(to.join(new).join(names(!clip))));
+        }
+        if alone {
+            watch.total = self.bytes();
+        }
+        stage::publish(to, new, |temp| {
+            let mut block = vec![0; 1024 * 1024];
+            if self.present().nth(1).is_some() {
+                directory(&temp.join("frames"))?;
+            }
+            for (i, row) in self.present() {
+                safe(from)?;
+                let mut src = row.open(from, i)?;
+                let path = temp.join(&row.name);
+                let mut dest = fs::File::create_new(&path).at(&path)?;
+                #[cfg(test)]
+                let first = {
+                    let n = io::copy(&mut Read::by_ref(&mut src).take(1), &mut dest).at(&path)?;
+                    if let Some(dir) = to.parent().and_then(Path::parent) {
+                        tests::interrupt(dir, "copying");
+                    }
+                    n
+                };
+                #[cfg(not(test))]
+                let first = 0;
+                watch.done += first;
+                if row.size != first + pour(&mut src, &mut dest, &path, watch, &mut block)? {
+                    return Err(Error::Corrupt(path));
+                }
+                dest.sync_all().at(&path)?;
+                drop(dest);
+                #[cfg(test)]
+                if i == 1 {
+                    tests::interrupt(to, "frame");
+                }
+            }
+            sync_frames(temp)?;
+            #[cfg(test)]
+            tests::interrupt(to, "original");
+            stage::record(temp, !clip, &data)?;
+            #[cfg(test)]
+            tests::interrupt(to, "info");
+            if alone { watch.call() } else { Ok(()) }
+        })?;
+        if !clip {
+            stage::keep_local(to);
+        }
+        Ok(())
+    }
 }

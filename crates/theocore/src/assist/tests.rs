@@ -101,7 +101,7 @@ fn stream_and_reopen() {
             part: "続".into(),
             conversation: Some("c".into()),
             end: Some(End::Finished),
-            damaged: false
+            ..Default::default()
         }
     );
 }
@@ -226,15 +226,14 @@ fn completed_before_cancel() {
 fn timed_parts_and_idle_flush() {
     let dir = Dir::new();
     let (tx, _rx) = mpsc::channel();
-    let flag = AtomicBool::new(false);
-    let r = dir.request();
-    let mut log = kept::Log::new(r.keep.as_deref(), kept::create, &tx, &flag);
+    let progress = Progress::default();
+    let mut log = kept::Log::new(&dir.request(), kept::create, &tx, &progress);
     let at = Instant::now();
     for s in ["a", "b"] {
         log.record(&Delta(s.into()), at);
     }
     log.tick(at + D::from_millis(500));
-    assert!(!flag.load(Ordering::Acquire));
+    assert!(!progress.kept.load(Ordering::Acquire));
     log.tick(at + D::from_secs(1));
     assert_eq!(dir.read().part, "ab");
     log.record(&Delta("c".into()), at + D::from_millis(1500));
@@ -422,8 +421,12 @@ fn crash_child() {
     let root = PathBuf::from(root);
     let path = root.join("log");
     let (tx, _rx) = mpsc::channel();
-    let flag = AtomicBool::new(false);
-    let mut log = kept::Log::new(Some(&path), kept::create, &tx, &flag);
+    let request = Request {
+        keep: Some(path.clone()),
+        ..Default::default()
+    };
+    let progress = Progress::default();
+    let mut log = kept::Log::new(&request, kept::create, &tx, &progress);
     let stage = std::env::var("THEO_ASSIST_STAGE").unwrap();
     if stage != "before" {
         log.record(&reply("ok"), Instant::now());
@@ -579,4 +582,49 @@ fn forget_one() {
         assert!(dir.join("link").is_symlink());
     }
     assert!(full.exists() && dir.join("b").exists() && dir.join("other").exists());
+}
+
+#[test]
+fn note_and_file() {
+    let finish = |request: Request| {
+        let script = Script(vec![(D::ZERO, Reply("a".into()))]);
+        let mut turn = start(Arc::new(script), request);
+        let begin = Instant::now();
+        loop {
+            assert!(begin.elapsed() < D::from_secs(10));
+            match turn.poll() {
+                Some(e) if e.terminal() => return (turn, e),
+                Some(_) => {}
+                None => thread::sleep(D::from_millis(1)),
+            }
+        }
+    };
+    let dir = Dir::new();
+    let note = "作品 7\n\"調べる\"";
+    let mut request = dir.request();
+    request.note = Some(note.into());
+    let (turn, end) = finish(request.clone());
+    assert_eq!(end, Finished);
+    assert_eq!(turn.file(), Some(dir.0.join("log").as_path()));
+    assert_eq!(dir.read().note.as_deref(), Some(note));
+    assert_eq!(dir.read().replies, ["a"]);
+
+    // 同じ名前がもうある時は、前の控えを自分の物として返さない。
+    let (turn, end) = finish(request.clone());
+    assert_eq!((turn.file(), end), (None, Finished));
+    assert_eq!(forget(&dir.0, "log"), Ok(()));
+
+    request.note = Some("a".repeat(1025));
+    let (turn, end) = finish(request.clone());
+    assert_eq!((turn.file(), end), (None, Failed(Failure::Settings)));
+    assert!(!dir.0.join("log").exists());
+
+    request.note = Some("a".repeat(1024));
+    assert_eq!(finish(request).1, Finished);
+    assert_eq!(dir.read().note.unwrap().len(), 1024);
+
+    fs::write(dir.0.join("log"), "{\"theo-reply\":1}\n{\"reply\":\"b\"}\n").unwrap();
+    assert_eq!(dir.read().note, None);
+    assert_eq!(dir.read().replies, ["b"]);
+    assert!(finish(Request::default()).0.file().is_none());
 }

@@ -10,6 +10,18 @@ use std::path::{Path, PathBuf};
 /// 全体の操作を探す場面。
 pub const GLOBAL: &str = "global";
 
+/// キーを受け取る場所。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Focus {
+    /// 通常の画面。
+    Open,
+    /// ボタンや選択欄など。
+    Control,
+    /// 文字を編集できる欄。
+    Text,
+}
+
 /// 操作の定義。場面が空なら全体。
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Action {
@@ -30,6 +42,7 @@ pub fn common(id: &str) -> Option<Action> {
         "redo" => ("やり直す", "リドゥ 再実行", "Mod+Y Mod+Shift+Z"),
         "save" => ("保存", "上書き セーブ", "Mod+S"),
         "save-as" => ("別名で保存", "名前を付けて保存 保存先", "Mod+Shift+S"),
+        "new" => ("新しい作品", "新規 作る", "Mod+N"),
         "open" => ("開く", "読み込み ロード", "Mod+O"),
         "find" => ("検索", "探す", "Mod+F"),
         "commands" => ("操作を検索", "コマンド ショートカット", "Mod+K"),
@@ -37,7 +50,7 @@ pub fn common(id: &str) -> Option<Action> {
         "copy" => ("コピー", "写す", "Mod+C"),
         "paste" => ("貼り付け", "ペースト 貼る", "Mod+V"),
         "duplicate" => ("複製", "複写 増やす", "Mod+D"),
-        "delete" => ("削除", "消す デリート", "Delete"),
+        "delete" => ("削除", "消す デリート", "Delete Backspace"),
         "select-all" => ("すべて選択", "全選択 全部", "Mod+A"),
         "play" => ("再生・一時停止", "止める ポーズ", "Space"),
         "fit" => ("全体を表示", "全景 フィット", "Shift+1"),
@@ -68,6 +81,7 @@ pub struct Table {
 pub enum TableError {
     Global,
     Duplicate,
+    /// 共通の既定のキーか、その順が違う。
     Common,
     Conflict,
     Reserved,
@@ -145,17 +159,14 @@ impl Table {
             return Err(TableError::Global);
         }
         for (i, a) in self.actions.iter().enumerate() {
-            if a.id.is_empty()
-                || self.actions[..i].iter().any(|b| a.id == b.id)
-                || duplicate(&a.keys)
-            {
+            if a.id.is_empty() || self.actions[..i].iter().any(|b| a.id == b.id) {
                 return Err(TableError::Duplicate);
             }
-            if let Some(mut expected) = common(&a.id) {
-                expected.scopes.clone_from(&a.scopes);
-                if &expected != a {
-                    return Err(TableError::Common);
-                }
+            if common(&a.id).is_some_and(|expected| expected.keys != a.keys) {
+                return Err(TableError::Common);
+            }
+            if duplicate(&a.keys) {
+                return Err(TableError::Duplicate);
             }
             if a.keys.iter().any(|k| k.reserved(p).is_some()) {
                 return Err(TableError::Reserved);
@@ -192,14 +203,28 @@ impl Keys {
     pub fn open_for(
         place: &Path,
         tool: &str,
-        table: Table,
+        mut table: Table,
         platform: Platform,
     ) -> Result<Self, TableError> {
         table.validate(platform)?;
         let shared = table
             .actions
-            .iter()
-            .map(|a| common(&a.id).is_some())
+            .iter_mut()
+            .map(|a| {
+                let base = common(&a.id);
+                let shared = base.is_some();
+                let mut words = std::mem::take(&mut a.words);
+                if let Some(mut base) = base {
+                    words.append(&mut base.words);
+                    words.push(base.name);
+                }
+                for word in words {
+                    if word != a.name && !a.words.contains(&word) {
+                        a.words.push(word);
+                    }
+                }
+                shared
+            })
             .collect();
         let mut keys = Self {
             path: place.join("keys.json"),
@@ -228,8 +253,8 @@ impl Keys {
         self.delegate = on
     }
     /// 指定された場面だけを手前から探す。
-    pub fn find(&self, chord: &Chord, scopes: &[&str], typing: bool) -> Option<&str> {
-        if typing && !chord.allowed(self.platform, self.delegate) {
+    pub fn find(&self, chord: &Chord, scopes: &[&str], focus: Focus) -> Option<&str> {
+        if !chord.allowed(focus, self.platform, self.delegate) {
             return None;
         }
         scopes.iter().find_map(|&s| {

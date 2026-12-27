@@ -175,7 +175,7 @@ fn serve(
                 deadline = Some(Instant::now() + idle);
                 if STOP.swap(false, SeqCst) || CLOSED.load(SeqCst) {
                     let _ = tx.send(Err("cancel".into()));
-                    // Stopping ends the connection. Have the next one ready.
+                    // Stopping while connecting ends the connection. Have the next one ready.
                     if let Some(p) = &provider
                         && !cancelled()
                     {
