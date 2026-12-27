@@ -355,17 +355,15 @@ const NoteTools = (() => {
     }
     paintParts();
   }
-  function key(e) {
+  function key(e,id) {
     if (cancelNoteDrag) return false;
-    if (!e.shiftKey || primaryModifier(e) || e.altKey || e.metaKey) {
-      const id=shortcutTarget(e);
+    if (id || !e.shiftKey || primaryModifier(e) || e.altKey || e.metaKey) {
       if (!id) return false;
       const action=commands().find(a=>a.id===id);
       if (!action) return false;
-      if (!action.disabled) action.run();
+      if (!action.disabled && !(id==="zoomNotes" && e.repeat)) action.run();
       return true;
     }
-    if (e.code==="KeyZ") { if(!e.repeat) focus(); return true; }
     if (e.code!=="ArrowUp" && e.code!=="ArrowDown") return false;
     const items=selectedNotes();
     if (!items.length) return false;
@@ -396,7 +394,7 @@ const NoteTools = (() => {
   }
   function commands() {
     return [
-      {id:"zoomNotes",title:"選んだ所を拡大（音符・クリップ） Shift+Z",run:focus},
+      {id:"zoomNotes",title:"選んだ所を拡大（音符・クリップ）",run:focus},
       {id:"pickNote",title:"音符を選択",disabled:!gridNotes.length,run:choose},
       {id:"noteStrength",title:"音符の強さ",run:()=>focusControl("vel")},
       {id:"noteTiming",title:"音符のずれ (ms)",run:()=>focusControl("noteOffset")},

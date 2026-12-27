@@ -26,6 +26,7 @@ mod separate;
 mod soundfont;
 use base64::{Engine, engine::general_purpose::URL_SAFE};
 mod codex;
+mod keys;
 mod control;
 mod encode;
 #[cfg(windows)]
@@ -762,6 +763,9 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         let root = library::root();
         return takes::handle(root.parent().unwrap(), action, data);
     }
+    if let Some(action) = path.strip_prefix("/keys/") {
+        return keys::handle(action, data);
+    }
     if let Some(action) = path.strip_prefix("/codex/") {
         return codex::handle(action, data);
     }
@@ -915,6 +919,10 @@ fn html() -> &'static [u8] {
         embed!("exchange", "exchange.js");
         embed!("pattern", "pattern.js");
         embed!("selection", "selection.js");
+        text = text.replace("<script src=\"/theo-keys.js\"></script>", &format!(
+            "<script>const TheoKeys = (() => {{\n{}\nreturn {{chord, find, focus, label}}; }})();</script>",
+            include_str!("../crates/theocore/js/keys.js").replace("export function ", "function ")
+        ));
         embed!("commands", "commands.js");
         embed!("follow-notes", "follow-notes.js");
         embed!("listening", "listening.js");
@@ -1018,6 +1026,7 @@ fn serve(server: Server, host: &str) {
                         continue;
                     }
                     if (path.starts_with("/codex/")
+                        || path.starts_with("/keys/")
                         || path.starts_with("/control/")
                         || path.starts_with("/takes/")
                         || path.starts_with("/songs/"))
@@ -1046,6 +1055,7 @@ fn serve(server: Server, host: &str) {
                         }
                         _ => {
                             if (path.starts_with("/codex/")
+                                || path.starts_with("/keys/")
                                 || path.starts_with("/takes/")
                                 || path.starts_with("/songs/") || path.starts_with("/separate/")
                                 || path.starts_with("/native/")

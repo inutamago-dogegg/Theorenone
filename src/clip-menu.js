@@ -2,9 +2,9 @@ const clipEdit = (() => {
   let manual = false, menu, lastPaste;
   const arr = document.getElementById("arr");
   const commands = [
-    ["copy","コピー","Ctrl+C"],["cut","切り取り","Ctrl+X"],
-    ["paste","貼り付け","Ctrl+V"],["duplicate","複製","Ctrl+D"],["join","結合",""],
-    ["split","ここで切る","Ctrl+E"],["rename","名前を変える","F2"],["delete","クリップを削除","Delete"]
+    ["copy","コピー",""],["cut","切り取り",""],
+    ["paste","貼り付け",""],["duplicate","複製",""],["join","結合",""],
+    ["split","ここで切る","Ctrl+E"],["rename","名前を変える","F2"],["delete","クリップを削除",""]
   ];
   function reason(action,at,target=tr) {
     if (action==="paste") {
@@ -125,7 +125,7 @@ const clipEdit = (() => {
       const button = document.createElement("button");
       button.setAttribute("role","menuitem");
       button.style.cssText = "display:grid;grid-template-columns:1fr auto;gap:2px 24px;width:100%;text-align:left;height:auto;padding:5px 9px;white-space:normal";
-      button.innerHTML = "<span>"+label+"</span><kbd>"+shortcutLabel(key)+"</kbd>";
+      button.innerHTML = "<span>"+label+"</span><kbd>"+(Object.hasOwn(editNames,action) ? commandLabel(action) : shortcutLabel(key))+"</kbd>";
       if (why) {
         button.setAttribute("aria-disabled","true");
         button.style.opacity = ".65";
@@ -180,20 +180,18 @@ const clipEdit = (() => {
     if (e.clientX<box.left+trackWidth) return;
     make([...arr.querySelectorAll(".lane")].indexOf(lane),(e.clientX-box.left-trackWidth)*model.bar/barWidth);
   });
-  function rangeKey(e) {
-    return !!document.getElementById("barRange") &&
-      (e.code==="Delete" || primaryModifier(e) && ["KeyC","KeyX","KeyV"].includes(e.code));
+  function rangeKey(id) {
+    return !!document.getElementById("barRange") && ["cut","copy","paste","delete"].includes(id);
   }
-  function key(e) {
-    if (e.target.isContentEditable || e.altKey || (e.metaKey && !macShortcuts()) || selectedNotes().length) return false;
-    if (e.shiftKey && e.code==="F10" && !primaryModifier(e)) {
+  function key(e,id) {
+    if (e.target.isContentEditable || selectedNotes().length) return false;
+    if (!id && e.shiftKey && e.code==="F10" && !primaryModifier(e) && !e.altKey) {
       const rect = arr.querySelector(".clip.active").getBoundingClientRect();
       open(rect.left,rect.bottom,Math.round(tick));
       return true;
     }
-    if (e.shiftKey) return false;
-    const action = primaryModifier(e) ? {KeyC:"copy",KeyX:"cut",KeyV:"paste",KeyE:"split"}[e.code] :
-      {Delete:"delete",F2:"rename"}[e.code];
+    const action = id ? (["copy","cut","paste","delete"].includes(id) && id) :
+      !e.shiftKey && !e.altKey && (primaryModifier(e) ? e.code==="KeyE" && "split" : e.code==="F2" && "rename");
     if (!action || (action==="paste" && localCopy?.notes) ||
         (action==="copy" && window.getSelection()?.toString())) return false;
     if (!e.repeat) run(action);

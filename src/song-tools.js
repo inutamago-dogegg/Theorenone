@@ -184,11 +184,9 @@ const SongTools = (() => {
     draw();
     el.scrollLeft=old?old[1]:0;
   }
-  function key(e) {
-    if (e.altKey || (e.metaKey && !macShortcuts()) || e.target.isContentEditable) return false;
-    if (!primaryModifier(e) && !e.shiftKey && e.code==="Home") home();
-    else if (!primaryModifier(e) && e.shiftKey && e.code==="KeyX") { if (!e.repeat) fit(); }
-    else if (primaryModifier(e) && !e.shiftKey && e.code==="KeyD" && !selectedNotes().length && !repeatSelection.range()) {
+  function key(e,id) {
+    if (id==="song.fit") { if (!e.repeat) fit(); }
+    else if (id==="duplicate" && !selectedNotes().length && !repeatSelection.range()) {
       if (!e.repeat) $("copy").click();
     } else return false;
     return true;
@@ -215,7 +213,7 @@ const SongTools = (() => {
   const track=(i,to,clone)=>commit(i,()=>arrange(model,i,to,clone),true);
   function commands(actions) {
     const add=(id,title,run)=>actions.push({id:"song."+id,title,run});
-    add("fit","曲全体を表示（Shift+X）",fit);
+    add("fit","曲全体を表示",fit);
     add("join","次のクリップと結合",join);
     add("clone","パートを音符ごと複製",()=>track(ti,ti,true));
     for (const dir of [-1,1]) {

@@ -11,7 +11,7 @@ for (const [,file,old,next] of table.matchAll(/^\|((?:src|tools)\/[^:]+):\d+\|([
     .replace("MIDIに変換","旋律を音符にする")
     .replace("要確認","鳴り続ける音を止める");
   if (label==="全パートの小節を直後に複製（Ctrl+D）") {
-    assert.ok(read("src/repeat-bars.js").includes('action.title=shortcutLabel("'+label+'")'));
+    assert.ok(read("src/repeat-bars.js").includes('action.title=commandHint("'+label.split("（")[0]+'","duplicate")'));
     assert.ok(read(file).includes('id="repeatBars" title="全パートの小節を直後に複製"'));
   } else assert.ok(read(file).includes(label), file + " " + label);
   count++;
@@ -51,7 +51,7 @@ assert.ok(read("src/sound-panel.js").includes('lib.stars.has(row.key) ? "の星�
 let clicked;
 const rows = [], search = {focus(){}};
 const fields = {
-  commandSearch:search, commandList:{replaceChildren(){rows.length=0},append(go){rows.push(go)}},
+  keyNotice:{}, commands:{}, commandSearch:search, commandList:{replaceChildren(){rows.length=0},append(go){rows.push(go)}},
   palette:{showModal(){},close(){}}, defaultKeys:{textContent:"キーの割り当てを初期設定に戻す"}, workspace:{querySelectorAll:()=>[]},
   pan:{scrollIntoView(){},focus(){clicked="pan"}}
 };
@@ -61,7 +61,7 @@ const document = {querySelectorAll:()=>buttons,createElement:()=>({
   setAttribute(name,value){this[name]=value},
   append(go,bind){if(bind) Object.assign(this,{go,bind}); else this.detail=go}
 })};
-vm.runInNewContext(read("src/song-tools.js")+"\n"+read("src/finish-tools.js")+"\n"+read("src/commands.js")+"\ncommandPalette()", {model:{tracks:[{}],lines:[]},ti:0,$:id=>fields[id],document,localStorage:{},boardCommands:[],releaseKeys(){clicked="allOff"}});
+vm.runInNewContext(read("src/song-tools.js")+"\n"+read("src/finish-tools.js")+"\n"+read("src/commands.js")+"\ncommandPalette()", {XMLHttpRequest:class {open(){} setRequestHeader(){} send(){this.responseText='{"all":[],"skipped":[]}'}},model:{tracks:[{}],lines:[]},ti:0,$:id=>fields[id],document,localStorage:{},boardCommands:[],releaseKeys(){clicked="allOff"}});
 for (const [term,id,label] of [
   ["共有コピー","link","連動コピー"],
   ["共有を解除","unlink","連動を解除"],

@@ -1,13 +1,19 @@
-const defaultBindings = {
-  play: "Space",
-  undo: "Ctrl+KeyZ",
-  redo: "Ctrl+KeyY",
-  saveAs: "Ctrl+Shift+KeyS",
-  save: "Ctrl+KeyS",
-  open: "Ctrl+KeyO",
-  del: "Delete",
-  commands: "Ctrl+KeyK",
+const oldDefaults = {
+  play:"Space", undo:"Ctrl+KeyZ", redo:"Ctrl+KeyY", saveAs:"Ctrl+Shift+KeyS",
+  save:"Ctrl+KeyS", open:"Ctrl+KeyO", del:"Delete", commands:"Ctrl+KeyK",
 };
+const localCommandKeys = {home:["Home"], zoomNotes:["Shift+Z"], "song.fit":["Shift+X"]};
+const commandIds = {saveAs:"save-as", del:"delete", copy:"clipDuplicate"};
+const editNames = {cut:"切り取り",copy:"コピー",paste:"貼り付け",duplicate:"複製","select-all":"すべて選択",delete:"音符を削除"};
+const commandId = id => Object.hasOwn(commandIds,id) ? commandIds[id] : id;
+const sharedCommands = new Set([...Object.keys(oldDefaults).map(commandId), ...Object.keys(editNames)]);
+let commandRows = [], commandTable = [], commandDraw;
+function previousKeys() {
+  try {
+    return Object.fromEntries(Object.entries(JSON.parse(localStorage.shortcuts || "{}"))
+      .filter(([id,key]) => oldDefaults[id] !== key).map(([id,key]) => [commandId(id),key]));
+  } catch { return {}; }
+}
 const actionNames = {
   link: "連動コピー",
   play: "再生・一時停止",
@@ -16,21 +22,11 @@ const actionNames = {
   redo: "やり直す",
   saveAs: "別名で保存",
   save: "曲を保存",
-  del: "音符を削除",
+  copy: "クリップを複製",
   commands: "コマンド検索",
   console: "ログ",
   fx: "エフェクトとバス",
 };
-function shortcuts() {
-  try {
-    return {
-      ...defaultBindings,
-      ...JSON.parse(localStorage.shortcuts || "{}"),
-    };
-  } catch {
-    return { ...defaultBindings };
-  }
-}
 function macShortcuts() {
   return /^Mac/i.test(globalThis.navigator?.platform);
 }
@@ -41,30 +37,68 @@ function primaryModifier(e) {
   if (e.isComposing || e.keyCode === 229 || macContextClick(e)) return false;
   return !!e.ctrlKey || (!!e.metaKey && macShortcuts());
 }
-function reservedShortcut(e) {
-  if (e.isComposing || e.keyCode === 229) return true;
-  if (!macShortcuts()) return !!e.metaKey;
-  return e.metaKey && (e.ctrlKey || ["KeyQ","KeyH","KeyM","KeyW","Space","Tab"].includes(e.code));
+function commandChord(e) {
+  if (e.keyCode === 229 || (macShortcuts() && e.metaKey && e.ctrlKey)) return null;
+  // AltGrで文字を打つ時は奪わず、従来のCtrl+Altの位置指定は引き継ぐ。
+  if (e.ctrlKey && e.altKey && !e.metaKey && !e.isComposing && /^Key[A-Z]$/.test(e.code) &&
+      e.key?.length===1 && !e.getModifierState?.("AltGraph") && TheoKeys.focus(e.target)!=="text")
+    return TheoKeys.chord({code:e.code,ctrlKey:true,altKey:true,shiftKey:e.shiftKey},"Windows");
+  // Macでも従来の物理Ctrlの打鍵を受け付ける。マウスのCtrlは変換しない。
+  return TheoKeys.chord(e,macShortcuts() && !(e.ctrlKey && !e.metaKey) ? "Mac" : "Windows");
+}
+function shortcutTarget(e, focus = TheoKeys.focus(e.target)) {
+  return TheoKeys.find(commandRows, commandChord(e), ["global"], focus, macShortcuts()?"Mac":"Windows");
+}
+function commandLabel(id) {
+  return commandRows.find(r=>r.id===id)?.keys.map(k=>TheoKeys.label(k.key,macShortcuts()?"Mac":"Windows")).join(" / ") || "";
+}
+function commandHint(title,id) {
+  const keys=commandLabel(id);
+  return title+(keys?"（"+keys+"）":"");
 }
 function shortcutLabel(text) {
   if (!macShortcuts()) return text;
   return text.replace(/Ctrl[+＋ ]/g, "⌘").replace(/Key([A-Z])\b/g, "$1").replace(/Digit(\d)\b/g, "$1");
 }
-function chordName(e) {
-  return (
-    (primaryModifier(e) ? "Ctrl+" : "") +
-    (e.altKey ? "Alt+" : "") +
-    (e.shiftKey ? "Shift+" : "") +
-    e.code
-  );
+function keyRequest(op, fields={}) {
+  const notice=$("keyNotice");
+  try {
+    const request=new XMLHttpRequest();
+    request.open("POST","/keys/"+op,false);
+    request.setRequestHeader("X-Theorenone","1");
+    request.send(JSON.stringify({table:{actions:commandTable},...fields}));
+    const {all,error,health,skipped}=JSON.parse(request.responseText);
+    if (!Array.isArray(all)) throw Error();
+    if (!error || !commandRows.length || op==="open") commandRows=all;
+    $("commands").textContent=("検索 "+commandLabel("commands")).trim();
+    for (const [id,title,action] of [["repeatRange","全パートの小節を直後に複製","duplicate"],["deleteRange","全部のパートから選んだ小節を消して詰める","delete"]])
+      if ($(id)) $(id).title=commandHint(title,action);
+    const warning=error || health || (skipped.length ? skipped.join("、")+"のキーを移せません。検索から設定してください" : "");
+    notice.textContent=warning;
+    if (warning && !$("palette").open) msg(warning);
+    return !error;
+  } catch {
+    notice.textContent="キー設定を更新できません。もう一度お試しください";
+    if (!$("palette").open) msg(notice.textContent);
+    return false;
+  }
 }
-function shortcutTarget(e) {
-  if (reservedShortcut(e)) return null;
-  const chord = chordName(e);
-  return (
-    Object.keys(shortcuts()).find((id) => shortcuts()[id] === chord) ??
-    (chord === "Ctrl+Shift+KeyZ" ? "redo" : null)
-  );
+function openCommandKeys(actions, legacy) {
+  const entries=new Map(commandTable.map(row=>[row.id,row]));
+  // An earlier binding can belong to a panel that isn't visible at startup.
+  for (const id of Object.keys(legacy || {}))
+    if (id && !["new","find"].includes(id)) entries.set(id,{id,name:id});
+  for (const {id,title} of actions)
+    entries.set(id,{id,name:title,keys:localCommandKeys[id]});
+  commandTable=[...entries.values()];
+  keyRequest("open",{legacy});
+}
+function refreshCommandKeys() {
+  if (keyRequest("refresh") && $("palette").open) commandDraw?.();
+}
+function startCommandKeys() {
+  openCommandKeys(commandActions(),previousKeys());
+  window.addEventListener("focus",refreshCommandKeys);
 }
 
 const focusActions = {
@@ -100,14 +134,11 @@ const commandSoundHints = {
   feel:"裏拍を遅らせると、リズムが跳ねて聞こえます。",
   chordButton:"同じメロディーでも、重ねる音によって響きの明るさや緊張感が変わります。",
 };
-function commandPalette() {
-  const d = $("palette"),
-    q = $("commandSearch"),
-    list = $("commandList");
+function commandActions() {
   const actions = [...document.querySelectorAll("button[id]")]
     .filter((b) => (!b.closest("dialog:not(.docked)") || ["recoverPanels","resetLayout","deviceSettings"].includes(b.id)) && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
     .map((b) => ({
-      id: b.id,
+      id: commandId(b.id),
       title: actionNames[b.id] || (b.id === "bridge" ? b.textContent : b.title) || b.textContent,
       run: () => b.click(),
       disabled: b.disabled,
@@ -142,9 +173,23 @@ function commandPalette() {
       run: () => workspace(option.dataset.view),
     });
   SongTools.commands(actions);
+  const unique=new Map(actions.map(a=>[a.id,a]));
+  for (const id of Object.keys(oldDefaults)) {
+    if (!unique.has(commandId(id)) && $(id))
+      unique.set(commandId(id),{id:commandId(id),title:actionNames[id] || $(id).textContent,run:()=>$(id).click()});
+  }
+  for (const [id,title] of Object.entries(editNames))
+    unique.set(id,{id,title,run:()=>runEditCommand(id,{target:document.body})});
+  return [...unique.values()];
+}
+function commandPalette() {
+  const d=$("palette"), q=$("commandSearch"), list=$("commandList");
+  const actions=commandActions();
+  openCommandKeys(actions);
+  commandDraw=drawList;
   function drawList() {
     list.replaceChildren();
-    const bindings = shortcuts(), query = q.value.toLowerCase();
+    const query = q.value.toLowerCase();
     let found = false;
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
@@ -183,7 +228,8 @@ function commandPalette() {
         storeDefinition:"現在の状態を定義して参照",useDefinition:"定義を参照",allOff:"全離鍵 すべての鍵盤を離す",
         soundCandidate:"B 候補",soundOriginal:"A 現在"
       })[id] || focusActions[id.replace("focus.","")] || "";
-      if (!reference && !alias.toLowerCase().includes(query) && !(title + " " + id).toLowerCase().includes(query))
+      const words=commandRows.find(r=>r.id===id)?.words.join(" ") || "";
+      if (!reference && ![alias,title,id,words].some(s=>s.toLowerCase().includes(query)))
         continue;
       const row = document.createElement("p"),
         go = document.createElement("button"),
@@ -194,38 +240,24 @@ function commandPalette() {
         d.close();
         run();
       };
-      bind.textContent = bindings[id]
-        ? shortcutLabel(bindings[id]).replace(/\b(?:Key(?=[A-Z]$)|Digit(?=\d$))/, "")
-        : "キーを割り当てる";
+      bind.textContent = commandLabel(id) || "キーを割り当てる";
       bind.onclick = () => {
         bind.textContent = "キーを入力　Esc で取消";
-        bind.onkeydown = (e) => {
-          if (reservedShortcut(e)) return;
+        $("keyNotice").textContent=sharedCommands.has(id) ? "ほかのTheoのツールでも、このキーに変わります" : "";
+        bind.onkeydown = e => {
           e.preventDefault();
           e.stopPropagation();
-          if (e.key === "Escape") {
-            drawList();
+          if (e.repeat || /^(Control|Shift|Alt|Meta)$/.test(e.key)) return;
+          if (e.key==="Escape") {
+            $("keyNotice").textContent="";
+            return drawList();
+          }
+          const key=commandChord(e);
+          if (!key || ["F6","Tab","Shift+Tab","Escape"].includes(key)) {
+            $("keyNotice").textContent="使えないキーです。別のキーを入力";
             return;
           }
-          if (
-            !/^(Key[A-Z]|Digit[0-9]|Space|Delete|F[1-9]|F1[0-2])$/.test(
-              e.code,
-            ) ||
-            e.code === "F6"
-          )
-            return;
-          const combo = chordName(e);
-          if (
-            Object.entries(bindings).some(
-              ([key, v]) => v === combo && key !== id,
-            )
-          ) {
-            bind.textContent = "割当済み　別のキーを入力";
-            return;
-          }
-          bindings[id] = combo;
-          localStorage.shortcuts = JSON.stringify(bindings);
-          drawList();
+          if (keyRequest("assign",{id,key})) drawList();
         };
       };
       row.append(go, bind);
@@ -254,8 +286,9 @@ function commandPalette() {
       list.querySelector("p button:first-child:not(:disabled)")?.click();
     }
   };
+  $("defaultKeys").title="元に戻す、保存などは、ほかのTheoのツールでも初期設定に戻ります";
   $("defaultKeys").onclick = () => {
-    localStorage.removeItem("shortcuts");
+    keyRequest("reset-all");
     drawList();
   };
   drawList();

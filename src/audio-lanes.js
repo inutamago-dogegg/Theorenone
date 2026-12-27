@@ -104,10 +104,10 @@ const AudioLanes = (() => {
       }
     } catch(e) { msg(e.message); }
   }
-  function key(e) {
-    if (selectedIndex()<0 || selectedNotes().length || repeatSelection.range() ||
-        e.altKey || e.shiftKey || e.target.isContentEditable) return false;
-    const op=primaryModifier(e)?{KeyD:"duplicate",KeyE:"split"}[e.code]:{Delete:"delete"}[e.code];
+  function key(e,id) {
+    if (selectedIndex()<0 || selectedNotes().length || repeatSelection.range() || e.target.isContentEditable) return false;
+    const op=id ? ["duplicate","delete"].includes(id) && id :
+      !e.altKey && !e.shiftKey && primaryModifier(e) && e.code==="KeyE" && "split";
     if (!op) return false;
     if (!e.repeat) run(op);
     return true;
@@ -117,10 +117,10 @@ const AudioLanes = (() => {
     e.stopPropagation();
     menu=document.createElement("div");
     menu.style.cssText="position:fixed;z-index:10000;padding:4px;background:var(--panel);border:1px solid var(--edge)";
-    for (const [op,label] of Object.entries({details:"音声を調整",melody:"旋律を音符にする",split:"再生位置で分割　Ctrl+E",duplicate:"複製　Ctrl+D",delete:"クリップを削除　Delete"})) {
+    for (const [op,label] of Object.entries({details:"音声を調整",melody:"旋律を音符にする",split:"再生位置で分割　Ctrl+E",duplicate:"複製",delete:"クリップを削除"})) {
       const b=document.createElement("button");
       b.style.cssText="display:block;text-align:left;width:100%";
-      b.textContent=shortcutLabel(label);
+      b.textContent=commandHint(shortcutLabel(label),op);
       b.onclick=()=>{menu.remove();run(op);};
       menu.append(b);
     }

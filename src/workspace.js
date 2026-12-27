@@ -69,8 +69,10 @@ function separatePanel(d, button) {
   button.textContent = "戻す";
   doc.body.append(d);
   child.addEventListener("pagehide", () => collectPanel(d), { once: true });
+  child.addEventListener("focus",refreshCommandKeys);
   child.addEventListener("keydown", (e) => {
     if (e.key === "Escape") collectPanel(d);
+    else if (shortcutTarget(e)) document.onkeydown(e);
   });
   saveLayout();
 }

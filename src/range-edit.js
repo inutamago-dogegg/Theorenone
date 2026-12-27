@@ -6,7 +6,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   const del = document.createElement("button");
   del.id = "deleteRange";
   del.textContent = "消して詰める";
-  del.title = "全部のパートから選んだ小節を消して詰める（Delete）";
+
   for (const b of [action,del]) b.style.cssText = "height:24px;padding:1px 6px;font-size:12px";
   group.append(action,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
@@ -14,6 +14,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   shiftBarsUI(group,get,commit);
   function position() {
     if (!get()) return;
+    del.title=commandHint("全部のパートから選んだ小節を消して詰める","delete");
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth;
     const [a,b] = get();
     group.style.left = Math.max(left,Math.min(right,x(b)<=right?x(b):x(a)-group.offsetWidth))+"px";
@@ -179,17 +180,14 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   arr.addEventListener("click",e=>{
     if (suppress && !e.target.closest("button")) e.stopPropagation();
   },true);
-  function key(e) {
+  function key(e,op) {
     if (e.code==="Escape" && (drag || get() || menu.isConnected)) {
       if (menu.isConnected) closeMenu();
       else if (drag) cancel();
       else clear();
       return true;
     }
-    if (!get() || drag || e.shiftKey || e.altKey || (e.metaKey && !macShortcuts()) || selectedNotes().length) return false;
-    const op = primaryModifier(e) ? {KeyC:"copy",KeyX:"cut",KeyV:"paste"}[e.code] :
-      e.code==="Delete" && "delete";
-    if (!op) return false;
+    if (!get() || drag || selectedNotes().length || !["copy","cut","paste","delete"].includes(op)) return false;
     if (!e.repeat) run(op);
     return true;
   }
