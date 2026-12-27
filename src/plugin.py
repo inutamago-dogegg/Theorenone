@@ -26,6 +26,65 @@ def available_plugins(pb):
 files = available_plugins(pb)
 
 
+def catalog_info(path):
+    path = Path(path)
+    bundle = next((p for p in path.parents if p.suffix.lower() == ".vst3"), path)
+    try:
+        info = bundle / "Contents" / "Resources" / "moduleinfo.json"
+        classes = [c for c in json.loads(info.read_text(encoding="utf-8-sig"))["Classes"]
+                   if c["Category"] == "Audio Module Class"]
+        if len(classes) == 1:
+            c = classes[0]
+            tags = c.get("Sub Categories", [])
+            if isinstance(tags, list) and "Fx" in tags and "Instrument" not in tags:
+                return {"effect": True}
+            if re.fullmatch("[a-fA-F0-9]{32}", c["CID"]):
+                return {"cid": c["CID"].upper()}
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return {}
+
+
+def preset_files():
+    for var, folder in (("USERPROFILE", "Documents"), ("PUBLIC", "Documents"),
+                        ("PROGRAMDATA", ""), ("APPDATA", "")):
+        if not os.environ.get(var):
+            continue
+        base = Path(os.environ[var]) / folder / "VST3 Presets"
+        for directory, dirs, names in os.walk(base):
+            if hasattr(Path, "is_junction"):
+                dirs[:] = [d for d in dirs if not (Path(directory) / d).is_junction()]
+            for name in names:
+                if not name.lower().endswith(".vstpreset"):
+                    continue
+                path = Path(directory) / name
+                try:
+                    if path.is_symlink() or path.stat().st_size > 11000000:
+                        continue
+                    with path.open("rb") as stream:
+                        header = stream.read(48)
+                    if len(header) == 48 and header[:4] == b"VST3" and re.fullmatch(
+                            b"[a-fA-F0-9]{32}", header[8:40]):
+                        yield path, header[8:40].decode("ascii").upper()
+                except OSError:
+                    continue
+
+
+def catalog():
+    items = {name: catalog_info(path) for name, path in files.items()}
+    owners = {}
+    for name, info in items.items():
+        if "cid" in info:
+            owners.setdefault(info["cid"], []).append(name)
+    if owners:
+        for path, cid in preset_files():
+            matches = owners.get(cid, [])
+            if len(matches) == 1:
+                items[matches[0]].setdefault("sounds", []).append(
+                    {"name": path.stem, "file": str(path)})
+    return items
+
+
 def apply_effect(plugin, settings):
     source = params["source"]
     if not re.fullmatch("[a-f0-9]{32}", source):
@@ -118,6 +177,8 @@ def execute():
         return settings
     if params["action"] == "list":
         return sorted(files)
+    if params["action"] == "catalog":
+        return catalog()
     plugin = pb.load_plugin(files[params["plugin"]])
     settings = {
         "name": plugin.name,
@@ -133,6 +194,20 @@ def execute():
             settings["classId"] = header[8:].decode("ascii").upper()
     except (RuntimeError, ValueError, NotImplementedError):
         pass
+    if params["action"] == "candidate":
+        if not plugin.is_instrument:
+            return settings
+        if params.get("file"):
+            cid = settings.get("classId")
+            if not cid or catalog_info(files[params["plugin"]]).get("cid") != cid:
+                raise ValueError("VST3 class ID mismatch")
+            path = next(p for p, owner in preset_files()
+                        if owner == cid and str(p) == params["file"])
+            with path.open("rb") as stream:
+                data = stream.read(11000001)
+            if len(data) > 11000000 or data[:4] != b"VST3" or data[8:40].upper() != cid.encode():
+                raise ValueError("Invalid sound")
+            plugin.preset_data = data
     if params["action"]=="version":
         return settings
     old = params.get("state", "")

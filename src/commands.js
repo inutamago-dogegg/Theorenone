@@ -48,7 +48,7 @@ function shortcutTarget(e) {
 const focusActions = {
   pan: "定位 ・ 音を左右に振る ・ パン ・ ステレオ位置",
   gain: "音量 ・ 音を大きくする ・ 音を小さくする ・ ボリューム",
-  voice: "音色を変える ・ 楽器を選ぶ",
+  openSoundList: "音色を変える ・ 楽器を選ぶ",
   tempo: "速さを変える ・ テンポ ・ BPM",
   bars: "クリップの長さ ・ 小節数",
 };

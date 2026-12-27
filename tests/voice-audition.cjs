@@ -30,43 +30,39 @@ const limit = setTimeout(() => {
       }
       return src;
     });
-    const toggle = page.locator("#inspect [data-voice-sample]");
+    await page.click("#openSoundList");
+    const toggle = page.locator("#soundPicker [data-voice-sample]");
     const started = count => page.waitForFunction(n =>
       events.filter(x => x === "start").length >= n, count);
     step = "楽器の初期値と上下キー";
     assert.ok(await toggle.isChecked());
-    await page.press("#voice", "ArrowDown");
+    await page.press("#soundQuery", "ArrowDown");
     await started(1);
-    await page.press("#voice", "ArrowUp");
+    await page.press("#soundQuery", "ArrowUp");
     await started(2);
     assert.deepEqual(await page.evaluate(() => events), ["start", "stop", "start"]);
     step = "遅れて届いた試奏を破棄";
     await page.evaluate(async () => {
       const original = request;
-      let release;
-      const gate = new Promise(resolve => { release = resolve; });
-      request = async (...args) => {
+      const gate = new Promise(resolve => { window.releaseSample = resolve; });
+      request = (...args) => {
         request = original;
-        await gate;
-        return original(...args);
+        return window.oldSample = gate.then(()=>original(...args));
       };
-      const playNote = preview;
-      let old;
-      preview = (...args) => (old = playNote(...args));
-      $("voice").selectedIndex = 1;
-      $("voice").dispatchEvent(new Event("change"));
-      preview = playNote;
-      if (!old) throw Error("Missing pending preview");
-      document.querySelector("#inspect [data-voice-sample]").click();
-      release();
-      await old;
+    });
+    await page.press("#soundQuery","ArrowDown");
+    await page.waitForFunction(()=>!!window.oldSample);
+    await toggle.uncheck();
+    await page.evaluate(async()=>{
+      releaseSample();
+      await oldSample;
     });
     assert.equal(await page.evaluate(() => events.filter(x => x === "start").length), 2);
     step = "オフと音色管理への設定共有";
     await toggle.uncheck();
-    await page.selectOption("#voice", "Bass");
+    await require("./sound-steps.cjs").choose(page,"Bass","try");
     assert.equal(await page.evaluate(() => src), source);
-    await page.click("#sound");
+    await page.click("#soundDetails");
     await page.click('[data-sound="3"]');
     await page.click("#voicePalette summary");
     const saved = page.locator("#voicePalette [data-voice-sample]");
@@ -84,12 +80,13 @@ const limit = setTimeout(() => {
     step = "曲の再生中は試奏しない";
     await page.click("#play");
     await page.waitForFunction(() => playing);
-    await page.selectOption("#voice", "Bass");
+    await require("./sound-steps.cjs").choose(page,"Bass","try");
     assert.ok(await page.evaluate(() => playing && !voiceSample && tr.voice === 2));
     await page.click("#stop");
     step = "再読み込み後の設定";
     await toggle.uncheck();
     await page.reload();
+    await page.click("#openSoundList");
     assert.equal(await toggle.isChecked(), false);
     console.log("voice audition OK");
   } finally {

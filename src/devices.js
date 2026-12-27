@@ -46,6 +46,7 @@ function midiMessage({ data }) {
   const key = channel * 128 + pitch;
   releaseKey(key);
   if (command !== 144 || !velocity) return;
+  if (soundPicker.blocked()) return;
   const pending = {};
   liveKeys.set(key, pending);
   preview(pitch, velocity, { key, pending }, 0, chosenVoice()).catch((e) => msg(e.message));
