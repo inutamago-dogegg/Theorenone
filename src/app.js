@@ -1488,9 +1488,9 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     );
   }
 }
-function unique() {
+function unique(track=tr) {
   let i = 1;
-  while (tr.clips.some((x) => x.name === "part" + i)) i++;
+  while (track.clips.some((x) => x.name === "part" + i)) i++;
   return "part" + i;
 }
 for (let id of ["add", "copy", "link"])
