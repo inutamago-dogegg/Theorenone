@@ -1,0 +1,111 @@
+[
+  {
+    "source": "tempo 120\nmeter 4/4\ntrack Track_01 {\n  instrument \"Keys\"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}",
+    "plan": {
+      "original": "",
+      "instruments": [
+        null
+      ],
+      "outputFx": {},
+      "inserts": [
+        []
+      ],
+      "freezes": [
+        null
+      ],
+      "midi_channels": [
+        0
+      ],
+      "zones": [],
+      "channels": [],
+      "bpm": 120,
+      "beats": 4,
+      "denominator": 4,
+      "tempos": [],
+      "meters": [],
+      "regions": [],
+      "notes": [],
+      "end": 15360
+    }
+  },
+  {
+    "source": "tempo 120\nmeter 4/4\ntrack Track_01 {\n  instrument \"Keys\"\n  mix 80 -37 0 0\n  clip part1 {\n    bars 4\n    C4:1/1\n    room_send 120 30 2\n  }\n  level 0 92 7\n  cutoff 300 500 1\n  at bar 1 use part1\n}",
+    "plan": {
+      "original": "",
+      "instruments": [
+        null
+      ],
+      "outputFx": {},
+      "inserts": [
+        []
+      ],
+      "freezes": [
+        null
+      ],
+      "midi_channels": [
+        0
+      ],
+      "zones": [],
+      "channels": [
+        {
+          "track": 0,
+          "lowpass": 22000,
+          "drive": 0,
+          "send": 0,
+          "delay": 0,
+          "mono": false,
+          "invert": false,
+          "automation": [
+            {
+              "row": 10,
+              "tick": 0,
+              "lane": 0,
+              "value": 0.92,
+              "curve": 7
+            },
+            {
+              "row": 8,
+              "tick": 120,
+              "lane": 1,
+              "value": 0.3,
+              "curve": 2
+            },
+            {
+              "row": 11,
+              "tick": 300,
+              "lane": 4,
+              "value": 500,
+              "curve": 1
+            }
+          ]
+        }
+      ],
+      "bpm": 120,
+      "beats": 4,
+      "denominator": 4,
+      "tempos": [],
+      "meters": [],
+      "regions": [],
+      "notes": [
+        {
+          "row": 7,
+          "key": "7.0",
+          "spelling": "C4",
+          "writtenPitch": 60,
+          "cents": 0,
+          "offsetMs": 0,
+          "pitch": 60,
+          "start": 0,
+          "len": 3840,
+          "vel": 96,
+          "track": 0,
+          "voice": 0,
+          "gain": 0.8,
+          "pan": -0.37,
+          "frozen": false
+        }
+      ],
+      "end": 15360
+    }
+  }
+]

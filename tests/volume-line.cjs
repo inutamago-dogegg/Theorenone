@@ -111,7 +111,7 @@ vm.runInContext("("+function check(){
     assert.deepEqual(levels(move(source,s=>s.replace("bars 1","bars 2"))),levels(source));
   }
   const data = lanes.flatMap(name=>[0,5000,12680,19200].map((tick,i)=>
-    [name,tick,(name==="cutoff" ? [20,13793,22000,800] : [10,73,20,90])[i],i===1?1:0].join(" ")));
+    [name,tick,(name==="cutoff" ? [20,13793,22000,800] : name==="pan" ? [-90,73,-20,90] : [10,73,20,90])[i],i===1?1:0].join(" ")));
   for (const id of ["a%20b p","a%20b q","c p"])
     [0,5000,12680,19200].forEach((t,i)=>data.push("vst_point "+id+" "+t+" "+[123,7543,2123,9999][i]));
   const multi=parse(song.replace("at bar 1 use part1",data.join("\n  ")+"\n  at bar 2 use part1"));
@@ -130,7 +130,7 @@ vm.runInContext("("+function check(){
       for (let t=0;t<20000;t+=7) {
         if (mode==="move" && t>=3840 && t<7680) continue;
         const source=t>=11520 && t<15360 ? t-7680 : t;
-        const tolerance=i===4 ? .51 : i>=5 ? 0 : .0051;
+        const tolerance=i===4 ? .51 : i>=lanes.length ? 0 : .0051;
         assert(Math.abs(at(list,source)-at(after[i],t))<=tolerance,mode+" lane "+i+" tick "+t);
       }
     });
