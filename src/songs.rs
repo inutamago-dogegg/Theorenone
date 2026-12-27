@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::{
     fs,
     hash::{DefaultHasher, Hash, Hasher},
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -13,33 +13,32 @@ pub(crate) fn id(value: impl Hash) -> String {
     format!("{:016x}", h.finish())
 }
 fn replace(path: &Path, bytes: &[u8], expected: Option<&str>) -> io::Result<()> {
-    let tmp = path.with_file_name(format!(
-        ".theorenone-{:?}-{}.tmp",
-        std::process::id(),
-        id(path)
-    ));
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)?;
-    let result = (|| {
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        let current = match fs::read(path) {
-            Ok(data) => Some(id(data)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e),
-        };
-        if current.as_deref() != expected {
-            return Err(io::Error::other("ほかで変更または削除されました"));
-        }
-        fs::rename(&tmp, path)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
+    // Keep refusing to overwrite a file with an interrupted legacy write.
+    let old_tmp = path.with_file_name(format!(".theorenone-{:?}-{}.tmp", std::process::id(), id(path)));
+    if old_tmp.try_exists()? {
+        return Err(io::ErrorKind::AlreadyExists.into());
     }
-    result
+    let current = match fs::read(path) {
+        Ok(data) => Some(data),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    if current.as_deref().map(id).as_deref() != expected {
+        return Err(io::Error::other("ほかで変更または削除されました"));
+    }
+    use theocore::history::Error;
+    theocore::history::replace_file(path, current.as_deref(), bytes).map_err(|e| {
+        let (kind, text) = match e {
+            Error::Changed(_) => (io::ErrorKind::Other, "ほかで変更または削除されました"),
+            Error::Full(..) => (io::ErrorKind::StorageFull, "ディスクの空きが足りないため、保存できませんでした"),
+            Error::Denied(..) | Error::Busy(..) => (
+                io::ErrorKind::PermissionDenied,
+                "書き込めませんでした。ほかのソフトで開いていないか確かめてください",
+            ),
+            _ => (io::ErrorKind::Other, "保存できませんでした。保存先を確かめてください"),
+        };
+        io::Error::new(kind, text)
+    })
 }
 pub(crate) fn known(list: &[PathBuf], key: &str) -> io::Result<PathBuf> {
     list.iter()
@@ -82,7 +81,7 @@ pub(crate) fn take_path(root: &Path, key: &str) -> io::Result<PathBuf> {
 pub(crate) fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
     static WRITER: Mutex<()> = Mutex::new(());
     let _writer = WRITER.lock().map_err(|_| io::Error::other("下書きを開き直してください"))?;
-    let _guard = if data.is_empty() || !crate::takes::enabled() { None } else {
+    let _guard = if data.is_empty() { None } else {
         let file = fs::OpenOptions::new().create(true).truncate(false).write(true)
             .open(path.with_extension("lock"))?;
         file.try_lock().map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?;
@@ -309,9 +308,15 @@ fn draft_rejects_stale_writes() {
     let first = br#"{"base":0,"version":1,"score":"a"}"#;
     let next = br#"{"base":1,"version":2,"score":"b"}"#;
     draft(&path, first).unwrap();
+    let tmp = path.with_file_name(format!(".theorenone-{:?}-{}.tmp", std::process::id(), id(path.as_path())));
+    fs::write(&tmp, b"partial").unwrap();
+    assert!(draft(&path, next).is_err());
+    assert_eq!(fs::read(&path).unwrap(), first);
+    fs::remove_file(tmp).unwrap();
     draft(&path, next).unwrap();
     assert_eq!(draft(&path, first).unwrap(), b"conflict");
     assert!(draft(&path, b"{").is_err());
     assert_eq!(draft(&path, b"").unwrap(), next);
+    fs::remove_file(path.with_extension("lock")).unwrap();
     fs::remove_file(path).unwrap();
 }

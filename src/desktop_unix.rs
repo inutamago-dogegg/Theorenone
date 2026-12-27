@@ -157,6 +157,7 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
                 window_id,
                 ..
             } if window_id == window.id() => {
+                crate::takes::shutdown();
                 crate::codex::shutdown();
                 let _ = std::fs::remove_file(&socket);
                 *flow = ControlFlow::Exit;

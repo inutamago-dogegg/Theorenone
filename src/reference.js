@@ -490,6 +490,7 @@ function referencePanel(expanded = true) {
     return source.connect(filter);
   }
   function playFrom(at, turn = null, switching = false) {
+    if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
     if (!turn && alternate) stop();
     const switchFromSong = playing;
     if (playing) stop();
@@ -690,6 +691,15 @@ function referencePanel(expanded = true) {
     gainNode?.disconnect();
   };
   canvas.stopReference = stopSample;
+  let harmonyRange;
+  canvas.readHarmony = () => {
+    if (canvas !== $("waveform") || !analysis?.harmony || !buffer) return [];
+    try {
+      if (range().join("/") !== harmonyRange) return [];
+      const text = $("refHarmony").value.trim();
+      return text ? text.split(text.includes("|") ? "|" : /\s+/).map(s=>s.trim()) : [];
+    } catch { return []; }
+  };
   const alternateButton = $("alternate");
   lane.paintAlternate = () => {
     let selected = false;
@@ -1131,6 +1141,7 @@ function referencePanel(expanded = true) {
               await request("audio/" + from + "/" + to, plan),
             );
             if (id !== compareTicket || canvas !== $("waveform")) return;
+            if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
             audition = ctx.createBufferSource();
             audition.buffer = audio;
             audition.connect(monitor());
@@ -1309,6 +1320,7 @@ function referencePanel(expanded = true) {
       )
       .join(" ／ ");
     if (saved?.estimated?.harmony) data.harmony = saved.estimated.harmony;
+    harmonyRange = [a,b].join("/");
     $("guessInfo").textContent = data.harmony
       ? "原推定 " + data.harmony.text
       : "";
@@ -1521,6 +1533,7 @@ function referencePanel(expanded = true) {
         return { node, gain, factor: level / rms };
       });
       const when = ctx.currentTime + 0.03;
+      if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
       nodes.forEach((x) => x.node.start(when));
       audition = { stop: () => nodes.forEach((x) => x.node.stop()) };
       comparison = (choice) => {
@@ -1634,6 +1647,7 @@ function referencePanel(expanded = true) {
     if (analysis !== base || canvas !== $("waveform")) return;
     if (!groups.length) throw Error("解析区間が短すぎます");
     const text = groups.map((x) => x.symbol).join(" | ");
+    harmonyRange = [a,b].join("/");
     analysis.harmony = {
       text,
       groups,
@@ -1785,6 +1799,7 @@ function referencePanel(expanded = true) {
         const node = ctx.createBufferSource();
         node.buffer = clip;
         node.connect(monitor());
+        if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
         audition = node;
         status.textContent = "試聴中";
         node.onended = () => {
@@ -2110,6 +2125,7 @@ function setupParts(getAudio, range, run, stopSample, monitor) {
     stopSample();
     stop();
     unlock();
+    if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
     audition = ctx.createBufferSource();
     audition.buffer = pcm;
     audition.connect(monitor());
@@ -2351,6 +2367,7 @@ function midiReference(run, stopSample, monitor) {
       await request("audio/" + lo + "/" + stopAt, plan),
     );
     if (version !== id || !picker.isConnected) return;
+    if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
     audition = ctx.createBufferSource();
     audition.buffer = audio;
     audition.connect(monitor());

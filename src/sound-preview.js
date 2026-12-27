@@ -56,6 +56,7 @@ const soundPreview = (() => {
     };
   }
   function begin({track = tr, clip = p, onStatus, write, silent}) {
+    if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
     if (typeof FeelPanel !== "undefined") FeelPanel.end(false);
     active?.cancel();
     const song = model, text = src;
@@ -266,6 +267,7 @@ const soundPreview = (() => {
     return node;
   }
   function cancelPreview() {
+    if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
     active?.cancel();
     lastSample?.stop();
     lastSample = null;

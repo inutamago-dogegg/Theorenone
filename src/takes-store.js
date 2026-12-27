@@ -90,14 +90,18 @@ async function importTakePoints(send) {
 }
 
 function startTakeStore(send = takeTransport()) {
+  let closing = false;
   let warned = false, tail = Promise.resolve(), timer, dirty = false, applied, session;
   const identity = () => activeFile ? {file:activeFile.id} : {draftKey};
+  // That the song was saved matters most, so add to that message instead of replacing it.
+  function tell(text) {
+    const shown = globalThis.document?.getElementById("status")?.textContent ?? "";
+    msg((shown.startsWith("保存しました") ? shown.replace(/。?$/,"。") : "")+text);
+  }
   function warn() {
     if (warned) return;
     warned = true;
-    const points = globalThis.document?.getElementById("legacyPoints");
-    if (points) points.hidden = false;
-    msg("前の形を残せませんでした。作業は続けられます");
+    tell("前の形を残せませんでした。作業は続けられます");
   }
   function enqueue(work) {
     const result = tail.then(work);
@@ -116,12 +120,12 @@ function startTakeStore(send = takeTransport()) {
   function report(opened, result) {
     if (result !== "unreadable" || opened !== session || opened.notified) return;
     opened.notified = true;
-    msg("読めない前の形がありますが、作業は続けられます");
+    tell("読めない前の形がありますが、作業は続けられます");
   }
   // Theocore verifies older points in the background, after open returns.
   // Later writes report damage themselves, so stop asking after a minute.
   function watch(opened, ref, left = 12) {
-    if (!left || opened !== session || opened.notified) return;
+    if (closing || !left || opened !== session || opened.notified) return;
     setTimeout(async () => {
       if (opened !== session || opened.notified) return;
       try { report(opened, await send("warning",ref)); }
@@ -130,6 +134,7 @@ function startTakeStore(send = takeTransport()) {
     },5000);
   }
   function record(action, ref, score) {
+    if (closing) return;
     const opened = session;
     enqueue(async () => {
       const result = await retry(() => send(action,ref,score));
@@ -143,6 +148,7 @@ function startTakeStore(send = takeTransport()) {
     record(action,ref,original ?? src);
   }
   function open() {
+    if (closing) return;
     session = {notified:false};
     clearInterval(timer);
     dirty = false;
@@ -154,17 +160,36 @@ function startTakeStore(send = takeTransport()) {
     },600000);
   }
   open();
-  setTimeout(async () => {
+  const maintenance = new Promise(resolve => setTimeout(resolve,0)).then(async () => {
     await tail;
     try { await navigator.locks.request("theorenone-takes",()=>importTakePoints((...args)=>retry(()=>send(...args)))); }
     catch { warn(); }
     try { await retry(()=>send("prune",{offset:-new Date().getTimezoneOffset()})); }
     catch { msg("前の形の整理を見送りました"); }
-  },0);
+  });
+  async function finishWrites() {
+    closing = true;
+    clearInterval(timer);
+    session = null;
+    let timeout;
+    try {
+      await Promise.race([
+        Promise.allSettled([tail,maintenance]).then(()=>send("flush",{})),
+        new Promise((_,reject)=>{ timeout=setTimeout(()=>reject(Error("Busy")),2000); })
+      ]);
+    } finally { clearTimeout(timeout); }
+  }
+  globalThis.addEventListener?.("pagehide", event => {
+    if (event.persisted) return;
+    // The browser may discard the worker before its next reply.
+    fetch("/takes/flush",{method:"POST",headers:{"X-Theorenone":"1"},keepalive:true}).catch(warn);
+    finishWrites().catch(warn);
+  });
   return {
-    identity, open, capture,
+    identity, open, capture, finishWrites,
+    get closing() { return closing; },
     get failed() { return warned; },
-    edit() { dirty = true; },
+    edit() { if (!closing) dirty = true; },
     saved(file, text) {
       if (file.takeWarning) warn();
       record("save",{file:file.id,reason:"Saved"},text);
@@ -175,11 +200,15 @@ function startTakeStore(send = takeTransport()) {
       return send("list",ref);
     },
     read(id) { return send("read",{...identity(),id}); },
-    name(id,name) { return send("name",{...identity(),id,name}); },
+    name(id,name) {
+      if (closing) return Promise.reject(Error("Busy"));
+      const ref = identity();
+      return enqueue(()=>retry(()=>send("name",{...ref,id,name})));
+    },
     async restore(id,before,target,partial=false) {
       const epoch = songIdentity, ref = identity(), base = diskVersion;
       await tail;
-      if (rescueInPlace || epoch !== songIdentity || before !== src || original !== null ||
+      if (closing || rescueInPlace || epoch !== songIdentity || before !== src || original !== null ||
           base !== diskVersion || typeof target !== "string")
         throw Error("下書きを確認してから、もう一度お試しください");
       const version = Math.max(base,draftVersion)+1;
