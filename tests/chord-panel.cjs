@@ -330,7 +330,8 @@ async function screen() {
       });
       for (const [name,ratio] of m.colors) assert(ratio>=4.5,tag+" contrast "+name+" "+ratio);
       m.heights.forEach((h,i)=>assert(h>=44,tag+" button "+i+" height "+h));
-      assert(m.roll>=160,tag+" roll height "+m.roll);
+      const minimum = await page.evaluate(()=>$("chordPanel").classList.contains("small") ? 25+3*rowHeight : 160);
+      assert(m.roll>=minimum,tag+" roll height "+m.roll);
       assert(m.h>80,tag+" panel height "+m.h);
       assert(m.scroll<=m.w,tag+" scrollWidth "+m.scroll+" clientWidth "+m.w);
       assert.equal(m.columns,m.w<600?2:3,tag+" columns "+m.columns);
@@ -367,6 +368,56 @@ async function screen() {
     }
     await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await page.evaluate(()=>tr.places[0].clip.notes.length),9);
+    await page.reload();
+    await page.evaluate(()=>{
+      const part = trackText("Chords").replace("bars 4","bars 4"+[0,1,2,3].map(bar=>
+        ["C3","E3","G3"].map(p=>"\n    at "+bar+"/1 "+p+":1/1").join("")).join(""));
+      if (!update(blank+"\n"+part)) throw Error("chords");
+      select(1,0);
+    });
+    const heights = ()=>page.evaluate(()=>["timeline","roll","chordPanel"].map(id=>$(id).clientHeight));
+    const settle = ()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    const hit = async locator=>locator.evaluate(b=>{
+      const r=b.getBoundingClientRect(), p=$("chordPanel").getBoundingClientRect();
+      if (b.closest("#chordChoices") && r.bottom>$("chordFoot").getBoundingClientRect().top) return false;
+      return r.top>=p.top && r.bottom<=p.bottom && r.left>=p.left && r.right<=p.right &&
+        b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    });
+    for (const [width,height] of [[980,700],[1280,720],[1440,900]]) {
+      await page.setViewportSize({width,height});
+      await settle();
+      const closed=await heights();
+      await page.click("#chordButton");
+      await cell(0).click();
+      await settle();
+      assert.equal(await choices.count(),6);
+      const accept=page.locator("#chordAccept"), back=page.locator("#chordBack");
+      for (const button of [...await choices.all(),accept,back]) assert(await hit(button),width+" before scrolling");
+      for (let i=0;i<6;i++) {
+        const button=choices.nth(i);
+        assert(await hit(button),width+" choice "+i);
+        assert(await button.evaluate(b=>b.offsetHeight)>=(width===1440?44:28));
+        await button.click(); await ready();
+        assert.equal(await button.getAttribute("aria-pressed"),"true");
+        assert(await hit(accept) && await hit(back),width+" actions");
+      }
+      assert(await page.evaluate(()=>{
+        const roll=$("roll"), top=roll.getBoundingClientRect().top;
+        return roll.clientHeight>=25+3*rowHeight && [...$("chordGhost").children].some(el=>{
+          const r=el.getBoundingClientRect();
+          return r.top>=top+25 && r.bottom<=top+roll.clientHeight+1;
+        });
+      }),width+" preview");
+      await back.click(); await empty();
+      await choices.first().click(); await ready();
+      const history=(await source())[1];
+      await accept.click(); await empty();
+      assert.equal((await source())[1],history+1);
+      await page.click("#chordButton");
+      await settle();
+      assert.deepEqual(await heights(),closed,width+" restore");
+      await page.keyboard.press("ControlOrMeta+z");
+    }
   } finally { await browser.close(); }
 }
 (async()=>{ await modelOnly(); if(!process.argv.includes("--model-only")) await screen(); })().catch(e=>{console.error(e);process.exitCode=1;});

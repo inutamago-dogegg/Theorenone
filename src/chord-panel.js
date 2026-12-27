@@ -304,7 +304,18 @@ const ChordPanel = (() => {
     if (choices.some(c=>c.common.length)) $("chordHelp").textContent += "　下線は、今鳴っている音と同じ音";
     $("chordNotice").textContent = wording(notice);
     reflect();
-    panel.scrollTop = $("feelPanel").offsetHeight;
+    fitChoices(true);
+  }
+  function fitChoices(reset = false) {
+    const start = $("feelPanel").offsetHeight;
+    const cards = $("chordChoices"), foot = $("chordFoot");
+    const end = cards.offsetTop + cards.offsetHeight + foot.offsetHeight;
+    const moved = panel.classList.contains("moveHead");
+    const offset = Math.max(start,end-panel.clientHeight+1);
+    panel.classList.toggle("moveHead",offset>start && panel.classList.contains("small"));
+    if (panel.classList.contains("moveHead")) {
+      if (reset || panel.scrollTop>=start && panel.scrollTop<offset) panel.scrollTop = offset;
+    } else if (reset || moved) panel.scrollTop = start;
   }
   function reflect() {
     if (!panel) return;
@@ -534,6 +545,12 @@ const ChordPanel = (() => {
       #chordMore summary {cursor:pointer}
       #chordPanel.narrow #chordBody {grid-template-columns:minmax(0,1fr)}
       #chordPanel.slim #chordChoices {grid-template-columns:repeat(2,minmax(0,1fr))}
+      #chordPanel.short :is(#chordChoices,#chordFamily) button {min-height:28px;padding-block:1px}
+      #chordPanel.short #chordHead .chordLine {flex-wrap:nowrap}
+      #chordPanel.short #chordStatus {flex:0 1 auto;order:0;overflow-wrap:anywhere}
+      #chordPanel.short .chordLine,#chordPanel.short #chordFoot {padding-block:1px}
+      #chordPanel.moveHead #chordHead {position:static}
+      #chordPanel.moveHead {scroll-padding-top:0}
       @media (max-width:980px) {body.chordOpen.chordCompact {--songSize:calc(var(--refHeight,42px) + 48px)!important}}
       #chordGhost {position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
       #chordGhost i {position:absolute;height:var(--row);box-sizing:border-box;border:2px dashed var(--ink);
@@ -602,17 +619,31 @@ const ChordPanel = (() => {
       // 参考曲を開いている分だけ、曲の一覧も広げて、今のパートを隠さない。
       if (!$("refLane").classList.contains("expanded")) body.style.setProperty("--refHeight",$("refLane").offsetHeight+"px");
       // Leave one pixel for rounding between flex layout and integer client heights.
-      const limit = desk.clientHeight-$("listening").offsetHeight-161-(roll.offsetHeight-roll.clientHeight);
-      // 候補の下に、三つの音が一度に見える高さを残す。
+      const room = desk.clientHeight-$("listening").offsetHeight-1-(roll.offsetHeight-roll.clientHeight);
+      const limit = room-160;
       if (limit<285) body.classList.add("chordCompact");
-      panel.style.setProperty("--chordLimit",Math.max(0,limit)+"px");
+      // 窮屈な時だけ、候補2段が見える分をマス目から譲る。目盛りと音の三行は残す。
+      const small = limit<285 && (innerWidth<1440 || innerHeight<900);
+      const cards = $("chordChoices");
+      const needed = sheet.hidden ? 0 : cards.offsetTop+cards.offsetHeight-$("feelPanel").offsetHeight+$("chordFoot").offsetHeight+2;
+      const available = small ? Math.min(room-25-3*rowHeight,Math.max(limit,needed)) : limit;
+      panel.classList.toggle("small",small);
+      panel.style.setProperty("--chordLimit",Math.max(0,available)+"px");
+      panel.classList.toggle("short",small && limit<160);
       panel.classList.toggle("narrow",innerWidth<=980 || panel.clientWidth<760);
       panel.classList.toggle("slim",panel.clientWidth<600);
       revealTrack();
       drawStrip();
+      if (!sheet.hidden) fitChoices();
+      if (active?.result && small) revealPitches(active.result.pitches);
     };
     const observer = new ResizeObserver(resize);
     for (const id of ["rollDesk","roll","listening","timeline","refLane"]) observer.observe($(id));
+    const content = new ResizeObserver(()=>{
+      if (!panel.hidden && !sheet.hidden && panel.classList.contains("small")) resize();
+    });
+    content.observe($("chordHead"));
+    content.observe(sheet);
     $("timeline").addEventListener("scroll",()=>{
       if (!panel.hidden && $("timeline").scrollTop !== lastScroll) lastScroll = null;
     });
