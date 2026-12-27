@@ -49,7 +49,7 @@ fn preview_matches_export() {
     assert_eq!(split[44..], full[byte(480)..byte(1440)]);
     assert!(full[44..byte(240)].iter().all(|x| *x == 0));
     assert!(full[byte(960)..].iter().all(|x| *x == 0));
-    assert!(full[44..].chunks_exact(4).all(|frame| frame[2..] == [0, 0]));
+    assert!(full[44..].as_chunks::<4>().0.iter().all(|frame| frame[2..] == [0, 0]));
 }
 #[test]
 fn reject_invalid_inputs() {

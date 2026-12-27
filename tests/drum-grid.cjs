@@ -60,7 +60,22 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.click("#extendDrums");
     assert.deepEqual((await notes()).map(n=>n[0]+"/"+n[1]).sort(),
       ["0/38","11520/38","13440/42","1920/36","1920/42","3840/38","5760/42","7680/38","9600/42"].sort());
-    await p.keyboard.press("Control+z");
+    assert.match(await p.innerText("#extendDrums"),/^2小節目の/);
+    // 行の名前をShiftで押すと、その行を全部選べる。強さを続けて変えても選んだまま。
+    await p.locator(".pitch .key").filter({hasText:/^スネア$/}).click({modifiers:["Shift"]});
+    assert.deepEqual(await p.evaluate(()=>selectedNotes().map(n=>n.pitch)),[38,38,38,38]);
+    const kick=p.locator(".pitch .key").filter({hasText:/^キック$/});
+    await kick.click({modifiers:["Shift"]});
+    assert.equal(await p.evaluate(()=>selectedNotes().length),5);
+    await kick.click({modifiers:["Shift"]});
+    assert.deepEqual(await p.evaluate(()=>selectedNotes().map(n=>n.pitch)),[38,38,38,38]);
+    await p.click('[data-vel="50"]');
+    await p.click('[data-vel="116"]');
+    assert.deepEqual((await notes()).filter(n=>n[1]===38).map(n=>n[3]),[116,116,116,116]);
+    assert.equal((await notes()).filter(n=>n[3]===88).length,(await notes()).length-4);
+    await p.keyboard.press("Delete");
+    assert.equal((await notes()).filter(n=>n[1]===38).length,0);
+    for(let i=0;i<4;i++) await p.keyboard.press("Control+z");
     assert.equal((await notes()).length,3);
     await p.evaluate(()=>{
       update(blank.replace("Keys","Drums").replace("bars 4","bars 1"));
