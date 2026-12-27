@@ -6,10 +6,10 @@ async function modelOnly() {
   const app = read("app");
   const code = ["language","pattern","functions","model","earlier-takes"].map(read).join("\n");
   const {takeSession, takeDifferences, earlierTakes, blank, parse, comparisonTick} =
-    Function("songChanges","restoreBars",code+"\n"+
+    Function("restoreBars",code+"\n"+
       app.slice(app.indexOf("function comparisonTick("),app.indexOf("function compare(a,"))+
       "return {takeSession,takeDifferences,earlierTakes,blank,parse,comparisonTick}")(
-      (a,b) => ({text:++calls}), (a,b,first,last) => {
+      (a,b,first,last) => {
         assert.deepEqual([a,b,first,last],[blank,old,2,4]);
         return {source:old,first,last};
       });
@@ -50,11 +50,20 @@ async function modelOnly() {
       assert.equal(model.displayBpm,120);
     }`)(parse,blank,old,assert,takeSession);
   await exercise();
-  let calls = 0, current = blank, side = false, release, writes = [];
+  let current = blank, side = false, release, writes = [];
   const diff = takeDifferences();
-  assert.equal(diff(old,blank),diff(old,blank));
-  assert.notEqual(diff(blank,old),diff(old,blank));
-  assert.equal(calls,2);
+  assert.equal(diff.known(old,blank),undefined);
+  assert.equal(diff.keep(old,blank,"テンポ"),"テンポ");
+  assert.equal(diff.known(old,blank),"テンポ");
+  assert.equal(diff.known(blank,old),undefined);
+  // Run exactly the files that the app puts into the worker.
+  const files = [.../const TAKE_WORKER[^;]*;/s.exec(fs.readFileSync(path.join(__dirname,"../src/main.rs"),"utf8"))[0]
+    .matchAll(/include_str!\("(.+?)\.js"\)/g)].map(m=>m[1]);
+  const worker = {sent:[],postMessage(text) { this.sent.push(text); }};
+  Function("self","importScripts",files.map(read).join("\n"))(worker,()=>{});
+  const named = 'bars_name 1 2 "サビ"\n'+blank;
+  for (const pair of [[old,blank],[blank,blank],[named,blank],["?",blank],[blank,named]]) worker.onmessage({data:pair});
+  assert.deepEqual(worker.sent,["テンポ","今と同じ","小節の名前","前の形を読み取れません","小節の名前"]);
   assert.equal(comparisonTick(parse(blank),parse(old),3900),3900);
   const pending = () => new Promise(resolve => { release = resolve; });
   const store = {
@@ -121,7 +130,6 @@ if (require("./app.cjs").standalone(module)) return;
       $("undo").click();
       window.savedNow = src;
       window.oldTake = blank.replace("tempo 120","tempo 75");
-      window.songChanges = () => ({text:"テンポ",changes:[]});
       window.restoreBars = (now,before,first,last) => ({source:before,first,last});
       Object.assign(earlierTakes,{
         async list() { return [1,2,3].map(id=>({id,time:Date.now()+id,label:"形"+id,broken:id===2})); },
@@ -143,6 +151,7 @@ if (require("./app.cjs").standalone(module)) return;
     const row = page.locator("#takeRows>div>button:first-child");
     await page.click("#earlierTakes");
     await row.first().waitFor();
+    await page.waitForFunction(()=>$("takeRows").textContent.includes("テンポ"));
     for (const width of [980,1366]) {
       await page.setViewportSize({width,height:800});
       for (const theme of ["","indigo","fire","moon"]) {
