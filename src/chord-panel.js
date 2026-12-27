@@ -1,0 +1,573 @@
+const ChordPanel = (() => {
+  let view, panel, entry, strip, sheet, ghost, selection, session, active, frame, pending, busy;
+  let guide = -1, held = [], beat = false, anchorCell, cursor, opening, saving;
+  const chosen = () => ti + "/" + pi;
+  const available = t => t && !drumTrack(t) && !(t.regions?.length && !t.performance?.length);
+  const failed = "音を鳴らせませんでした。もう一度選んでください";
+  const stale = "曲が変わりました。場所を選び直してください";
+  const wording = text => (text || "").replaceAll("配置","クリップ").replaceAll("曲の文","曲のテキスト");
+  function say(text) {
+    if (panel) $("chordStatus").textContent = wording(text);
+  }
+  function valid(a) {
+    return active === a && a.s.source === src && a.s.song === model && a.target === chosen() &&
+      a.ticket === generation && !playing && !alternate && !listeningRange && !audition && !showA && !hardware;
+  }
+  function cancel() {
+    const a = active;
+    if (!a) return;
+    active = pending = null;
+    clearInterval(a.watch);
+    if (frame != null) cancelAnimationFrame(frame);
+    frame = null;
+    a.node?.stop();
+    if (a.s.song === model && a.ticket === generation && !playing && a.target === chosen()) {
+      tick = a.tick;
+      loop = a.loop;
+    }
+    ghost?.replaceChildren();
+    reflect();
+  }
+  function begin() {
+    if (hardware) throw Error("演奏を止めてから試してください");
+    const range = selection, notices = [];
+    if (showA || alternate) notices.push("比較を終えて今の曲で聴きます");
+    if (audition || alternate?.reference) notices.push("参考曲を止めて聴きます");
+    opening = true;
+    try {
+      soundPicker.cancelInput();
+      soundPreview.cancel();
+      FeelPanel.end(false);
+      liveEffects.finishComparison();
+      if (playing || alternate || listeningRange) stop();
+      $("waveform")?.stopReference?.();
+      if (audition) { audition.stop(); audition = null; }
+      $("listening")?.dismiss?.();
+      if (showA && takeRail.active) takeRail.endPreview();
+      else if (showA) compare(false);
+      if (range.ti !== ti) throw Error(stale);
+      selection = locate(range.a,range.b);
+      const changed = session.song !== model;
+      session = openRange(selection);
+      if (changed && panel) {
+        showChoices();
+        drawStrip(true);
+      }
+      unlock();
+      const a = active = {s:session,target:chosen(),ticket:generation,tick,loop,version:0};
+      a.watch = setInterval(()=>{
+        if (active === a && (!valid(a) || !panel?.isConnected || !panel.getClientRects().length ||
+            document.querySelector("dialog[open]:not(.docked)"))) cancel();
+      },40);
+      if (notices.length) msg(notices.join("　"));
+      return a;
+    } finally { opening = false; }
+  }
+  function listen(choice, changes = {}) {
+    if (!session || saving) return;
+    if (active && !valid(active)) cancel();
+    let a;
+    try { a = active || begin(); }
+    catch (e) { cancel(); say(e.code ? e.message : [stale,"演奏を止めてから試してください"].includes(e.message) ? e.message : failed); return; }
+    const old = a.pick;
+    const same = old && old.root === choice.root && old.kind === choice.kind;
+    a.choice = choice;
+    const retained = a.s.previousTop ?? a.heard?.result.pitches.at(-1);
+    a.pick = {root:choice.root,kind:choice.kind,top:old?.top == null ? null : retained,bass:same ? old.bass : null,
+      replace:old?.replace ?? ($("chordMode")?.value === "replace" && !!session.count),...changes};
+    a.version++;
+    pending = null;
+    reflect();
+    if (frame == null) frame = requestAnimationFrame(flush);
+  }
+  function flush() {
+    frame = null;
+    const a = active;
+    if (!a || !valid(a)) return cancel();
+    const {version,pick,choice} = a;
+    const current = () => valid(a) && version === a.version;
+    try {
+      const result = ChordModel.preview(a.s,pick);
+      const plan = liveEffects.plan(result.plan);
+      a.result = result;
+      drawGhost();
+      pending = async () => {
+        try {
+          if (!current()) return;
+          const input = await liveEffects.prepare(plan);
+          if (!current()) return;
+          const {a:from,b:to} = a.s.range;
+          const node = await soundPreview.loopClip(input,from,to,current,()=>a.start == null ? 0 : ctx.currentTime-a.start);
+          if (!current()) return node?.stop();
+          if (!node) throw Error();
+          a.start ??= ctx.currentTime;
+          a.node?.stop();
+          Object.assign(a,{node,ready:version,heard:{pick,choice,result}});
+          reflect();
+        } catch { if (current()) { cancel(); say(failed); } }
+      };
+      drain();
+    } catch (e) {
+      if (!current()) return;
+      if (e.code === "VOICE" && a.heard) {
+        Object.assign(a,a.heard,{ready:version});
+        drawGhost();
+        reflect();
+      } else cancel();
+      say(e.code ? e.message : failed);
+    }
+  }
+  async function drain() {
+    if (busy) return;
+    busy = true;
+    try {
+      while (pending) {
+        const job = pending;
+        pending = null;
+        await job();
+      }
+    } finally { busy = false; }
+  }
+  function commit() {
+    const a = active;
+    if (!a || saving || a.ready !== a.version) return;
+    if (!valid(a)) { cancel(); return say(stale); }
+    saving = true;
+    try {
+      const next = ChordModel.write(a.s,a.pick,src);
+      if (!valid(a)) throw Error();
+      cancel();
+      if (next !== src && !update(next,true,false)) throw Error();
+      guide = ti;
+      session = null;
+      if (sheet) {
+        sheet.hidden = true;
+        markers();
+        drawStrip(true);
+      }
+      say("和音を置きました");
+    } catch { cancel(); say("和音を置けませんでした"); }
+    finally { saving = false; }
+  }
+
+  function locate(a,b,track = ti) {
+    const list = model.tracks[track].places;
+    const selected = track === ti && list[pi]?.start <= a && list[pi].stop >= b;
+    const index = selected ? pi : list.findIndex(q=>q.start < b && q.stop > a);
+    return {ti:track,pi:index < 0 ? null : index,a,b};
+  }
+  function cell(at) {
+    const grid = model.grid, pos = grid.position(Math.max(view.origin,Math.floor(at)));
+    const start = grid.at(pos.bar), end = grid.at(pos.bar+1);
+    const width = beat ? 3840/(model.plan.meters.findLast(m=>m[0]<=start)?.[2] ?? model.plan.denominator) : end-start;
+    const a = start + (beat ? pos.beat-1 : 0)*width;
+    return {a,b:Math.min(end,a+width),label:pos.bar+"小節目"+(beat ? "・"+pos.beat+"拍目" : "")};
+  }
+  function openRange(r) {
+    const first = model.grid.position(r.a).bar;
+    const refs = ($("waveform")?.readHarmony?.() ?? []).map((symbol,i)=>({bar:first+i,symbol}))
+      .filter(ref=>{
+        if (!ref.symbol || model.grid.at(ref.bar)>=r.b) return false;
+        try { return chord(ref.symbol,model.key,"close").length > 0; }
+        catch { return false; }
+      });
+    const s = ChordModel.open(src,model,r,refs);
+    if (panel) $("chordRef").textContent = refs.length ? "参考曲の推定　"+refs.map(x=>x.symbol).join(" | ") : "";
+    return s;
+  }
+  function choose(from,to = from,focus = true) {
+    cancel();
+    anchorCell = from;
+    cursor = to;
+    selection = locate(Math.min(from.a,to.a),Math.max(from.b,to.b));
+    session = null;
+    sheet.hidden = true;
+    const roll = $("roll"), x = (to.a-view.origin)*view.unit;
+    if (x < roll.scrollLeft || (to.b-to.a)*view.unit >= roll.clientWidth-54) roll.scrollLeft = x;
+    else if (x+(to.b-to.a)*view.unit > roll.scrollLeft+roll.clientWidth-54)
+      roll.scrollLeft = Math.max(x+(to.b-to.a)*view.unit-roll.clientWidth+54,0);
+    drawStrip(focus);
+    try {
+      if (tr.voice == null && !tr.vst && !tr.zones?.length) return say("楽器を選んでください");
+      session = openRange(selection);
+      showChoices();
+    } catch (e) { say(e.message); }
+  }
+  function drawGhost() {
+    if (!ghost) return;
+    ghost.replaceChildren();
+    if (!active?.result) return;
+    const {a,b} = active.s.range, {unit,origin} = view, roll = $("roll");
+    const left = origin+roll.scrollLeft/unit, right = left+(roll.clientWidth-54)/unit;
+    function box(start,end,pitch,removed) {
+      start = Math.max(start,a,left);
+      end = Math.min(end,b,right);
+      if (end <= start) return;
+      const el = document.createElement("i");
+      if (removed) el.className = "cut";
+      el.style.cssText = "left:"+(54+(start-origin)*unit)+"px;width:"+((end-start)*unit)+
+        "px;top:"+(25+pitchRow(pitch)*rowHeight)+"px";
+      ghost.append(el);
+    }
+    for (const n of active.result.removed) box(n.start,n.start+n.len,n.pitch,true);
+    for (const pitch of active.result.pitches) box(a,b,pitch,false);
+  }
+  function markers() {
+    const menu = $("chordGuide");
+    menu.replaceChildren(new Option("なし",-1));
+    model.tracks.forEach((t,i)=>{
+      if (i !== ti && available(t)) menu.add(new Option(trackLabel(t),i));
+    });
+    menu.value = guide === ti ? -1 : guide;
+    if (menu.selectedIndex < 0) menu.value = -1;
+  }
+  function drawStrip(focus = false) {
+    if (!panel || panel.hidden) return;
+    const {origin,unit} = view, roll = $("roll");
+    view.scroll = roll.scrollLeft;
+    const left = origin+roll.scrollLeft/unit, right = left+(roll.clientWidth-54)/unit;
+    const cells = [];
+    for (let c = cell(left); c.a < right && c.b > c.a; c = cell(c.b)) cells.push(c);
+    const namesFor = i => cells.length ? ChordModel.names(model,cells.map(c=>locate(c.a,c.b,i))) : [];
+    const labels = namesFor(ti), marker = +$("chordGuide").value;
+    const other = marker >= 0 ? namesFor(marker) : null;
+    strip.classList.toggle("guided",!!other);
+    $("chordGuideLabel").textContent = other ? "目印　"+trackLabel(model.tracks[marker]) : "";
+    const hadFocus = strip.contains(document.activeElement);
+    const at = cursor?.a ?? cells[0]?.a;
+    const current = held.length ? ChordModel.held(held,model.key) : "";
+    const buttons = cells.map((c,i)=>{
+      const el = document.createElement("button");
+      const name = held.length && c.a <= tick && tick < c.b ? current : labels[i];
+      el.textContent = name || "＋";
+      el.title = c.label+"　"+el.textContent;
+      el.setAttribute("aria-label",el.title+(other ? "　目印　"+(other[i] || "なし") : ""));
+      el.setAttribute("aria-pressed",String(!!selection && c.a<selection.b && c.b>selection.a));
+      el.dataset.at = c.a;
+      el.tabIndex = c.a === at ? 0 : -1;
+      el.style.left = (c.a-left)*unit+"px";
+      el.style.width = (c.b-c.a)*unit+"px";
+      if (other) {
+        const tag = document.createElement("span");
+        tag.textContent = other[i];
+        el.append(tag);
+      }
+      return el;
+    });
+    strip.replaceChildren(...buttons);
+    const target = buttons.find(b=>b.tabIndex===0) ?? buttons[0];
+    if (target) {
+      target.tabIndex = 0;
+      if (focus || hadFocus) target.focus({preventScroll:true});
+    }
+    drawGhost();
+  }
+
+  function showChoices() {
+    const {choices,count,notice} = session;
+    sheet.hidden = false;
+    $("chordMode").value = "add";
+    $("chordMode").hidden = !count;
+    $("chordMore").open = false;
+    const roots = Array.from({length:12},(_,i)=>ChordModel.choice(session,i,""));
+    $("chordRoot").replaceChildren(...roots.map((c,i)=>new Option(c.tones[0],i)));
+    $("chordChoices").replaceChildren(...choices.slice(0,6).map(c=>{
+      const el = document.createElement("button");
+      const name = document.createElement("strong");
+      name.textContent = c.name;
+      el.append(name,"　");
+      for (const tone of c.tones) {
+        const span = document.createElement(c.common.includes(tone) ? "u" : "span");
+        span.textContent = tone;
+        el.append(span," ");
+      }
+      const common = document.createElement("small");
+      common.textContent = "重なる音　"+(c.common.join(" ") || "なし");
+      el.append(common);
+      el.onclick = ()=>listen(c);
+      return el;
+    }));
+    $("chordHelp").textContent = roots.some(c=>c.common.length) || $("chordRef").textContent
+      ? "押すと、ほかのパートと一緒に聴けます" : "ほかの音がないので、和音だけで聴けます";
+    $("chordNotice").textContent = wording(notice);
+    reflect();
+    panel.scrollTop = $("feelPanel").offsetHeight;
+  }
+  function reflect() {
+    if (!panel) return;
+    const a = active, ready = a && a.ready === a.version;
+    $("chordAccept").disabled = !ready;
+    const choice = a?.choice;
+    const status = ready ? "試聴中" : a ? "準備中…" : "";
+    say(choice && !session.choices.slice(0,6).some(c=>c.root===choice.root && c.kind===choice.kind)
+      ? choice.name+"　"+choice.tones.join(" ")+"　"+status : status);
+    [...$("chordChoices").children].forEach((el,i)=>{
+      const c = session?.choices[i];
+      const on = !!choice && c?.root === choice.root && c.kind === choice.kind;
+      el.setAttribute("aria-pressed",String(on));
+      el.querySelector("strong").textContent = (c?.name ?? "")+(on && ready ? "　試聴中" : "");
+    });
+    const bass = $("chordBass"), top = $("chordTop");
+    bass.disabled = !a;
+    top.disabled = !a || (session.previousTop == null && !a.heard);
+    top.value = a?.pick.top == null ? "smooth" : "hold";
+    bass.replaceChildren(new Option("自動",""));
+    if (choice) {
+      const tones = chord(names[choice.root]+choice.kind,model.key,"close");
+      choice.tones.forEach((name,i)=>bass.add(new Option(name,tones[i]%12)));
+      bass.value = a.pick.bass ?? "";
+      $("chordRoot").value = choice.root;
+      $("chordKind").value = choice.kind;
+    }
+    if (a) $("chordMode").value = a.pick.replace ? "replace" : "add";
+    $("chordCount").textContent = session?.count && $("chordMode").value === "replace"
+      ? "この区間の"+session.count+"音を置き換えます" : "";
+  }
+  function toggle(open) {
+    cancel();
+    sheet.hidden = true;
+    session = selection = anchorCell = cursor = null;
+    entry.setAttribute("aria-expanded",String(open));
+    document.body.classList.toggle("chordOpen",open);
+    document.body.classList.remove("chordCompact");
+    panel.hidden = !open;
+    const feel = $("feelPanel");
+    if (!open) {
+      entry.closest(".tools").append(feel);
+      if (view) $("grid").style.removeProperty("min-width");
+      return;
+    }
+    panel.prepend(feel);
+    paint(model,ti,pi,zoom/960);
+    say("和音を試す場所を選んでください");
+    drawStrip(true);
+  }
+  function paint(song,index,place,unit) {
+    if (!entry) return;
+    const track = song.tracks[index], origin = track.places[place]?.start ?? 0;
+    const changed = view?.song !== song || view.index !== index || view.place !== place;
+    if (view?.identity !== songIdentity) guide = -1;
+    if (changed && !opening && !saving) {
+      cancel();
+      session = selection = anchorCell = cursor = null;
+      sheet.hidden = true;
+      say("和音を試す場所を選んでください");
+    }
+    view = {song,index,place,origin,unit,identity:songIdentity};
+    entry.hidden = entry.disabled = !available(track);
+    if (entry.hidden && !panel.hidden) toggle(false);
+    if (panel.hidden) return;
+    const grid = $("grid");
+    if (!ghost.isConnected) grid.append(ghost);
+    const end = song.grid.at(song.grid.position(song.plan.end).bar+2);
+    grid.style.minWidth = "max(100%, "+(54+(end-origin)*unit)+"px)";
+    markers();
+    drawStrip();
+  }
+  function back() {
+    if (active) { cancel(); drawStrip(true); }
+    else { toggle(false); entry.focus(); }
+  }
+  function keys(e) {
+    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.target.closest("select,input,textarea")) return;
+    const onStrip = strip.contains(e.target);
+    if (e.key === "Escape") back();
+    else if (onStrip && ["ArrowLeft","ArrowRight"].includes(e.key)) {
+      const here = cell(+e.target.dataset.at);
+      const next = cell(e.key === "ArrowLeft" ? here.a-1 : here.b);
+      choose(e.shiftKey && anchorCell ? anchorCell : next,next);
+    } else if (session && ["ArrowUp","ArrowDown"].includes(e.key)) {
+      const list = $("chordChoices").children;
+      const i = [...list].findIndex(el=>el.getAttribute("aria-pressed")==="true");
+      const el = list[Math.max(0,Math.min(list.length-1,i+(e.key==="ArrowDown"?1:-1)))];
+      el.focus();
+      el.click();
+    } else if (e.key === "Enter" && active && (onStrip || e.target.closest("#chordChoices,#chordHear,#chordAccept"))) {
+      if (!e.repeat) commit();
+    } else if (onStrip && ["Enter"," "].includes(e.key)) {
+      if (!e.repeat) choose(cell(+e.target.dataset.at));
+    } else {
+      if (e.key === " ") e.stopPropagation();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function bind() {
+    if (entry) return;
+    entry = document.createElement("button");
+    entry.id = "chordButton";
+    entry.textContent = "和音";
+    entry.setAttribute("aria-expanded","false");
+    entry.setAttribute("aria-controls","chordPanel");
+    $("feel").after(entry);
+    ghost = document.createElement("div");
+    ghost.id = "chordGhost";
+    ghost.setAttribute("aria-hidden","true");
+    panel = document.createElement("div");
+    panel.id = "chordPanel";
+    panel.hidden = true;
+    panel.innerHTML = `
+      <div id="chordHead">
+        <div class="chordLine"><select aria-label="和音の区切り" id="chordUnit"><option>小節ごと</option><option>拍ごと</option></select>
+          <label>目印 <select id="chordGuide"></select></label><span id="chordGuideLabel"></span>
+          <span id="chordFocus"></span></div>
+        <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
+      </div>
+      <div id="chordStatus" role="status"></div>
+      <div id="chordSheet" hidden>
+        <div class="chordLine"><span id="chordHelp"></span><span id="chordRef"></span><span id="chordNotice"></span></div>
+        <div id="chordBody"><div id="chordChoices"></div>
+          <div class="chordLine">
+            <details id="chordMore"><summary>ほかの和音</summary>
+              <label>根の音 <select id="chordRoot"></select></label>
+              <label>種類 <select id="chordKind"></select></label>
+              <button id="chordHear">聴く</button>
+            </details>
+            <select id="chordTop" aria-label="積み方"><option value="smooth">滑らかに</option><option value="hold">上の音を残す</option></select>
+            <label>一番下の音 <select id="chordBass"></select></label>
+            <select id="chordMode" aria-label="今の音"><option value="add">今の音に重ねる</option><option value="replace">置き換える</option></select>
+            <span id="chordCount"></span>
+          </div>
+        </div>
+        <div id="chordFoot"><button id="chordAccept" disabled>この和音にする</button><button id="chordBack">戻す</button></div>
+      </div>`;
+    $("roll").before(panel);
+    strip = $("chordStrip");
+    sheet = $("chordSheet");
+    const style = document.createElement("style");
+    style.textContent = `
+      body.chordOpen {--toolsHeight:40px!important}
+      body.chordOpen.chordCompact {--songSize:clamp(90px,calc(100vh - 680px),160px)!important}
+      body.chordOpen #rollDesk #listening {max-height:max(46px,calc(100% - 314px))}
+      body.chordOpen #feelPanel:not([hidden]) {max-height:none;overflow:visible}
+      #chordPanel {flex:none;position:relative;overflow:auto;max-height:var(--chordLimit,30vh);scrollbar-width:thin;
+        font-size:12px;line-height:1.35;background:var(--panel);color:var(--ink);scroll-padding-top:82px;scroll-padding-bottom:34px}
+      #chordPanel [hidden],#chordButton[hidden],#chordPanel[hidden] {display:none}
+      #chordPanel :is(button,select) {font:inherit;color:var(--ink);background:var(--panel);padding:2px 5px;
+        min-width:0;max-width:100%;border:1px solid var(--edge)}
+      #chordPanel :is(button,select,summary):focus-visible {outline:2px solid var(--ink);outline-offset:-3px}
+      #chordPanel button:hover,#chordPanel button[aria-pressed=true],#chordButton[aria-expanded=true] {
+        background:var(--accent);color:var(--on)}
+      #chordPanel button[aria-pressed=true] {box-shadow:inset 0 0 0 2px currentColor}
+      #chordHead,#chordFoot {position:sticky;background:var(--panel);z-index:2}
+      #chordHead {top:0}
+      #chordHead .chordLine {flex-wrap:nowrap}
+      #chordFocus {white-space:nowrap}
+      #chordFoot {bottom:0;padding:3px;text-align:right;border-top:1px solid var(--edge)}
+      #chordFoot button {margin-inline:3px}
+      .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
+      .chordLine label {white-space:nowrap}
+      #chordGuide,#chordGuideLabel {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      #chordFocus {margin-left:auto}
+      #chordStrip {height:28px;position:relative;margin-left:54px;overflow:clip;touch-action:none;user-select:none}
+      #chordStrip.guided {height:52px}
+      #chordStrip button {position:absolute;bottom:0;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0}
+      #chordStrip.guided button {height:52px;display:flex;flex-direction:column-reverse;align-items:stretch;line-height:26px}
+      #chordStrip span {display:block;height:24px;line-height:24px;background:var(--panel);color:var(--ink);overflow:hidden}
+      #chordStatus {padding:2px 6px;min-height:21px}
+      #chordBody {display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:4px;padding:3px}
+      #chordChoices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+      #chordChoices button {height:auto;min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+      #chordChoices small {display:block;font:inherit}
+      #chordChoices strong {display:inline-block;min-width:8em}
+      #chordChoices u {text-underline-offset:2px}
+      #chordMore summary {cursor:pointer}
+      #chordPanel.narrow #chordBody {grid-template-columns:minmax(0,1fr)}
+      #chordPanel.narrow #chordChoices {grid-template-columns:repeat(2,minmax(0,1fr))}
+      #chordGhost {position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+      #chordGhost i {position:absolute;height:var(--row);box-sizing:border-box;border:2px dashed var(--ink);
+        background:color-mix(in srgb,var(--accent) 36%,transparent)}
+      #chordGhost i.cut {border:none;background:repeating-linear-gradient(135deg,var(--ink) 0 2px,transparent 2px 5px)}
+    `;
+    document.head.append(style);
+    for (const k of ["","m","7","maj7","m7","sus4","sus2","dim","aug","6","add9","m7b5"])
+      $("chordKind").add(new Option(k === "m" ? "マイナー" : k || "メジャー",k));
+    entry.onclick = ()=>toggle(panel.hidden);
+    $("chordGuide").onchange = e=>{ guide = +e.target.value; drawStrip(); };
+    $("chordUnit").onchange = e=>{
+      beat = !!e.target.selectedIndex;
+      if (selection) choose(cell(selection.a));
+      else drawStrip();
+    };
+    $("chordMore").ontoggle = e=>{
+      if (!e.target.open) return;
+      $("chordRoot").value = active?.choice.root ?? 0;
+      $("chordKind").value = active?.choice.kind ?? "";
+    };
+    $("chordHear").onclick = ()=>{
+      try { listen(ChordModel.choice(session,+$("chordRoot").value,$("chordKind").value)); }
+      catch (e) { say(e.message); }
+    };
+    $("chordTop").onchange = e=>listen(active.choice,{top:e.target.value==="hold" ?
+      session.previousTop ?? active.heard.result.pitches.at(-1) : null});
+    $("chordBass").onchange = e=>listen(active.choice,{bass:e.target.value === "" ? null : +e.target.value});
+    $("chordMode").onchange = e=>{
+      if (active) listen(active.choice,{replace:e.target.value==="replace"});
+      else reflect();
+    };
+    $("chordBack").onclick = back;
+    $("chordAccept").onclick = commit;
+    let drag;
+    strip.onpointerdown = e=>{
+      if (e.button || !e.target.closest("button")) return;
+      drag = cell(+e.target.closest("button").dataset.at);
+      strip.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      choose(drag);
+    };
+    strip.onpointermove = e=>{
+      if (!drag || !strip.hasPointerCapture(e.pointerId)) return;
+      const next = cell(view.origin+($("roll").scrollLeft+e.clientX-strip.getBoundingClientRect().left)/view.unit);
+      if (next.a !== cursor?.a) choose(drag,next);
+    };
+    strip.onlostpointercapture = ()=>drag = null;
+    strip.onclick = e=>{
+      const button = e.target.closest("button");
+      if (!e.detail && button) choose(cell(+button.dataset.at));
+    };
+    strip.onfocusin = e=>$("chordFocus").textContent = e.target.title;
+    strip.onfocusout = ()=>$("chordFocus").textContent = "";
+    panel.onkeydown = e=>{ if (!e.target.closest("#feelPanel")) keys(e); };
+    panel.addEventListener("focusin",e=>{
+      if (e.target.closest("#feelPanel")) return;
+      if (e.target.closest("#chordHead") && panel.scrollTop<$("feelPanel").offsetHeight)
+        panel.scrollTop = $("feelPanel").offsetHeight;
+    });
+    const resize = ()=>{
+      if (panel.hidden) return;
+      const desk = $("rollDesk");
+      const body = document.body;
+      const roll = $("roll");
+      const limit = desk.clientHeight-$("listening").offsetHeight-160-(roll.offsetHeight-roll.clientHeight);
+      if (limit<170) body.classList.add("chordCompact");
+      panel.style.setProperty("--chordLimit",Math.max(0,limit)+"px");
+      panel.classList.toggle("narrow",innerWidth<=980 || panel.clientWidth<760);
+      drawStrip();
+    };
+    const observer = new ResizeObserver(resize);
+    for (const id of ["rollDesk","roll","listening"]) observer.observe($(id));
+    window.addEventListener("resize",()=>{
+      document.body.classList.remove("chordCompact");
+      resize();
+    });
+    $("roll").addEventListener("scroll",()=>{ if (view && !panel.hidden && view.scroll !== $("roll").scrollLeft) drawStrip(); });
+    $("feel").addEventListener("click",()=>{ if (!panel.hidden) panel.scrollTop = 0; });
+    document.addEventListener("chord-held",e=>{
+      held = e.detail;
+      if (held.length) cancel();
+      drawStrip();
+    });
+    window.addEventListener("blur",cancel);
+    window.addEventListener("pagehide",cancel);
+    document.addEventListener("visibilitychange",()=>{ if (document.hidden) cancel(); });
+    document.addEventListener("pointerdown",e=>{
+      if (active && !panel.contains(e.target) && e.target !== entry && !e.target.closest("#roll")) cancel();
+      if (e.target.closest("#grid .key")) cancel();
+    },true);
+    paint(model,ti,pi,zoom/960);
+  }
+  return {bind,paint,cancel};
+})();
+if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded",ChordPanel.bind);
