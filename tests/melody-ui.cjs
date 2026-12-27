@@ -1,0 +1,57 @@
+if (require("./app.cjs").standalone(module)) return;
+const assert = require("node:assert/strict");
+const {chromium} = require("playwright");
+
+(async () => {
+  const browser = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    const page = await browser.newPage();
+    await page.goto(require("./app.cjs").url);
+    await page.waitForSelector("#arr .lane");
+    const read = () => page.evaluate(()=>src);
+    const original = await read();
+    async function drop(silent=false,seconds=8) {
+      await page.locator("#arr .lane").first().evaluate((lane,{silent,seconds})=>{
+        const count=seconds*44100, bytes=new ArrayBuffer(44+count*2), view=new DataView(bytes);
+        function tag(offset,s) { for(let i=0;i<s.length;i++) view.setUint8(offset+i,s.charCodeAt(i)); }
+        tag(0,"RIFF"); tag(8,"WAVEfmt "); tag(36,"data");
+        for(const [i,v] of [[4,36+count*2],[16,16],[24,44100],[28,88200],[40,count*2]]) view.setUint32(i,v,true);
+        for(const [i,v] of [[20,1],[22,1],[32,2],[34,16]]) view.setUint16(i,v,true);
+        if(!silent) for(let i=0;i<count;i++) {
+          const t=i/44100;
+          if(t%0.5<.36) view.setInt16(44+2*i,16000*Math.sin(2*Math.PI*440*t),true);
+        }
+        const dataTransfer=new DataTransfer();
+        dataTransfer.items.add(new File([bytes],"voice.wav",{type:"audio/wav"}));
+        lane.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer,
+          clientX:lane.getBoundingClientRect().left+trackWidth+4}));
+      },{silent,seconds});
+      await page.waitForSelector("#audioUse");
+    }
+    await drop();
+    assert.deepEqual(await page.locator("dialog[open] form p button").allTextContents(),
+      ["旋律を音符にする","録音をそのまま曲に置く","参考曲にする","取消"]);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>model.plan.notes.length===16 && !$("refLane").classList.contains("expanded"));
+    await page.click("#play");
+    await page.waitForFunction(()=>playing && tick>100);
+    await page.click("#stop");
+    await page.keyboard.press("Control+z");
+    assert.equal(await read(),original);
+    await drop(false,70);
+    await page.keyboard.press("Enter");
+    await page.locator("dialog[open] button").filter({hasText:"中止"}).click();
+    await drop(true);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>$("status").textContent.includes("伴奏のない"));
+    assert.equal(await read(),original);
+    await drop();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>model.plan.regions.length===1);
+    await page.keyboard.press("Escape");
+    await drop();
+    await page.click('dialog[open] button[value="library"]');
+    await page.waitForSelector("#refLane.expanded .loaded");
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error); process.exitCode=1;});

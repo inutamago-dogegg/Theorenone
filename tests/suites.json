@@ -110,6 +110,8 @@
   "arrange-song",
   "slow-reference",
   "reference-beats",
+  "melody",
+  "melody-ui",
   "beat-tempo",
   "alternate",
   "keep-played",

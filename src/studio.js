@@ -188,10 +188,8 @@ async function decodeNewAudio(bytes) {
     throw Error("音声を読み取れません。ファイルが壊れていないか確認し、元のアプリからWAV（16ビットPCM）で保存してお試しください。");
   }
 }
-async function insertAudioFiles(files) {
-  const target = tr,
-    at = Math.floor(tick),
-    rows = [];
+async function insertAudioFiles(files, target = tr, at = Math.floor(tick)) {
+  const before = model, rows = [];
   for (const f of files) {
     const buf = await decodeNewAudio(await f.arrayBuffer());
     if (buf.duration > 900) throw Error("素材は15分以内にしてください");
@@ -201,7 +199,7 @@ async function insertAudioFiles(files) {
       "  region " + key + " " + at + " 0 " + buf.length,
     );
   }
-  if (tr !== target)
+  if (model !== before || !model.tracks.includes(target))
     throw Error("変換中にトラックが変わりました。もう一度配置してください");
   if (!edit((l) => l.splice(target.end, 0, ...rows)))
     throw Error($("status").textContent);

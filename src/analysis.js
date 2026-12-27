@@ -1,7 +1,7 @@
 // Background feature extraction. Input PCM remains on this machine.
 self.onmessage = ({ data: { left, right, harmony, method } }) => {
-  if (method === "parts" || method === "persistent") {
-    const data = inspectParts(left, right, method === "persistent");
+  if (method === "parts" || method === "persistent" || method === "melody") {
+    const data = inspectParts(left, right, method === "persistent", method === "melody");
     self.postMessage(
       data,
       data.parts.flat().map((x) => x.buffer),
@@ -320,7 +320,7 @@ function estimateHarmony(left, right, { bar, offset }) {
 }
 
 // Hann-windowed overlap-add. Each bin is partitioned into complementary masks.
-function inspectParts(left, right, persistent) {
+function inspectParts(left, right, persistent, melody = false) {
   const N = 2048,
     H = 512;
   const win = Float64Array.from(
@@ -359,7 +359,7 @@ function inspectParts(left, right, persistent) {
   }
   const percussion = new Float32Array(N / 2 + 1),
     windowBins = new Float64Array(9);
-  const parts = Array.from({ length: 4 }, () => [
+  const parts = Array.from({ length: melody ? 0 : 4 }, () => [
     new Float32Array(left.length),
     new Float32Array(left.length),
   ]);
@@ -370,6 +370,7 @@ function inspectParts(left, right, persistent) {
     y = new Float64Array(N);
   const events = [],
     sections = [];
+  let voiced = 0, competing = 0;
   let last,
     previous = 0;
   for (let at = H - N; at < left.length; at += H) {
@@ -402,6 +403,17 @@ function inspectParts(left, right, persistent) {
         69 + 12 * Math.log2(((best + off) * 44100) / N / 440),
       );
       if (power > 0.1 && confidence > 0.08 && pitch >= 0 && pitch <= 127) {
+        // A strong simultaneous peak outside the main lobe and its harmonics.
+        voiced++;
+        for (let k = 3; k <= 80; k++) {
+          if (Math.abs(k-best) <= 1 || frame[k] < frame[best]*0.35 ||
+              frame[k] < frame[k-1] || frame[k] < frame[k+1]) continue;
+          const ratio = k/(best+off);
+          if (Math.abs(k-Math.round(ratio)*(best+off)) > 1) {
+            competing++;
+            break;
+          }
+        }
         if (last && last.pitch === pitch && time - last.end <= H)
           last.end = Math.min(time + H, left.length);
         else {
@@ -429,6 +441,7 @@ function inspectParts(left, right, persistent) {
         previous = db;
       }
     }
+    if (melody) continue;
     // Compare broadband energy across neighbouring bins to sustained energy over time.
     if (persistent)
       for (let k = 0; k <= N / 2; k++) {
@@ -467,6 +480,9 @@ function inspectParts(left, right, persistent) {
     for (let k = 0; k <= N / 2; k++)
       prev[k] = 0.7 * prev[k] + 0.3 * Math.sqrt(frame[k]);
   }
+  const polyphonic = voiced > 0 && competing > voiced / 2;
+  const notes = events.filter((n) => n.end - n.start >= 2048);
+  if (melody) return { parts, notes, polyphonic };
   for (let ch = 0; ch < 2; ch++)
     for (let i = 0; i < left.length; i++)
       parts[3][ch][i] =
@@ -474,7 +490,6 @@ function inspectParts(left, right, persistent) {
         parts[0][ch][i] -
         parts[1][ch][i] -
         parts[2][ch][i];
-  const notes = events.filter((n) => n.end - n.start >= 2048);
   const keys = [];
   for (let t = 0; t < left.length; t += 44100 * 8) {
     const histogram = Array(12).fill(0);
@@ -499,5 +514,5 @@ function inspectParts(left, right, persistent) {
       }
     keys.push({ time: t, key });
   }
-  return { parts, notes, sections, keys };
+  return { parts, notes, sections, keys, polyphonic };
 }

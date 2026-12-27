@@ -2,6 +2,8 @@
 
 好きな曲のどこに惹かれたのかを耳で探り、自分の手で曲にするための作曲アプリです。空の曲からパートを重ね、並べ、整えて、WAVとMIDIで書き出せます。Windows、Mac、Linuxで動きます。
 
+録音した歌や単音の楽器を落として「旋律を音符にする」を選ぶと、先頭60秒までを編集できる音符にします。原音は参考曲に残ります。
+
 *A music composition app (piano roll, arrangement, mixing) for Windows, macOS and Linux. The interface and documents are in Japanese.*
 
 ![作曲の画面。上に曲の並び、下に音を置くマス目がある](docs/images/finish-song/mix-1366.png)

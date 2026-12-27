@@ -8,6 +8,7 @@ for (const [,file,old,next] of table.matchAll(/^\|((?:src|tools)\/[^:]+):\d+\|([
     .replace("余韻を残すには、終了位置を曲の最後にしてください","余韻を上限の")
     .replace("ゲーム用ZIPには通常のWAVを選び、余韻をオフにしてください","ゲーム用ZIPには通常のWAVを選んでください")
     .replace("配置を削除","クリップを削除").replace("画面の配置を元に戻す","画面の並びを初期状態に戻す")
+    .replace("MIDIに変換","旋律を音符にする")
     .replace("要確認","鳴り続ける音を止める");
   if (label==="全パートの小節を直後に複製（Ctrl+D）") {
     assert.ok(read("src/repeat-bars.js").includes('action.title=shortcutLabel("'+label+'")'));

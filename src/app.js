@@ -311,26 +311,39 @@ window.addEventListener("drop", async (e) => {
   )
     return msg("プロジェクトは1件ずつ、音声はまとめてドロップできます");
   try {
+    const lane = e.target.closest("#arr .lane");
+    const target = lane ? model.tracks[[...$("arr").querySelectorAll(".lane")].indexOf(lane)] : tr;
+    const x = lane && e.clientX-lane.getBoundingClientRect().left-trackWidth;
+    const at = Math.floor(lane && x >= 0 && !e.target.closest(".row") ? x*model.bar/barWidth : tick);
+    const before = model;
     if (files.length === 1) {
       const d = document.createElement("dialog");
-      d.innerHTML =
-        "<h2>音声の使い方</h2><form method='dialog'><button value='place'>現在位置に配置</button> <button value='library'>参考曲を登録</button> <button value='pitch'>MIDIに変換</button> <button value='chords'>コードを推定</button> <button value='parts'>成分分離</button> <button value='detail'>詳細解析</button> <button value=''>取消</button></form>";
+      d.setAttribute("aria-labelledby","audioUse");
+      d.innerHTML = `<h2 id="audioUse">音声の使い方</h2><form method="dialog">
+        <p><button autofocus value="pitch" aria-describedby="pitchHint">旋律を音符にする</button><br><small id="pitchHint">歌や単音の楽器を聴き取り、パートに音符で入れます</small></p>
+        <p><button value="place" aria-describedby="placeHint">録音をそのまま曲に置く</button><br><small id="placeHint">落とした所から鳴らします</small></p>
+        <p><button value="library" aria-describedby="libraryHint">参考曲にする</button><br><small id="libraryHint">好きな所を繰り返し聴き、コードや音を拾います</small></p>
+        <div style="margin-left:1em;font-size:smaller"><button value="chords">コードを推定</button> <button value="parts">成分分離</button> <button value="detail">詳細解析</button></div>
+        <p><button value="">取消</button></p></form>`;
       document.body.append(d);
       d.showModal();
       await new Promise((resolve) => (d.onclose = resolve));
       const action = d.returnValue;
       d.remove();
       if (!action) return;
+      if (model !== before) return msg("曲が変わりました。もう一度音声を落としてください");
+      if (action === "pitch") return await $("refFile").insertMelody(files[0],target,at);
       if (action !== "place") {
         referencePanel();
         await $("refFile").openAudio(files[0], action);
         return;
       }
     }
-    await insertAudioFiles(files);
+    await insertAudioFiles(files,target,at);
+    if (target !== before.tracks[ti]) select(before.tracks.indexOf(target),0,true);
     soundPage = "2";
     soundPanel();
-    notice(files.length + " 件を現在位置に配置しました");
+    notice(files.length + " 件の録音を置きました");
   } catch (err) {
     msg(err.message);
   }

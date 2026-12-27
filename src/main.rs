@@ -819,6 +819,7 @@ fn html() -> &'static [u8] {
         embed!("sound-preview", "sound-preview.js");
         embed!("studio", "studio.js");
         embed!("slow-reference", "slow-reference.js");
+        embed!("melody", "melody.js");
         embed!("reference", "reference.js");
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
