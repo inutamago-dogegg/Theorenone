@@ -44,7 +44,7 @@ fn run(data: &[u8], dest: &std::path::Path, cancelled: &AtomicBool) -> Result<Ve
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|_| "Python解析環境を確認してください")?;
+        .map_err(|_| crate::library::WORKER_HELP)?;
     let mut stdin = child.stdin.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let errors = std::thread::spawn(move || {
@@ -69,9 +69,14 @@ fn run(data: &[u8], dest: &std::path::Path, cancelled: &AtomicBool) -> Result<Ve
         loop {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
                 if !status.success() {
-                    return Err(format!(
-                        "ONNX: {}",
-                        String::from_utf8_lossy(&errors.join().unwrap_or_default())
+                    let detail = errors.join().unwrap_or_default();
+                    let message = String::from_utf8_lossy(&detail);
+                    if message.contains("ImportError") || message.contains("ModuleNotFound") || message.contains("DLL") {
+                        return Err(crate::library::WORKER_HELP.into());
+                    }
+                    return Err(crate::library::own_words(
+                        &message,
+                        "分離できません。44.1 kHzのステレオ音声に対応した単体のONNXモデルを選ぶか、内蔵の分離方法をお試しください。",
                     ));
                 }
                 return fs::read(dest).map_err(|e| e.to_string());

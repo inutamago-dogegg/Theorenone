@@ -1,16 +1,39 @@
 use std::{io::Write, process::Stdio};
-pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
-    if pcm.get(..4) != Some(b"RIFF") || pcm.get(8..12) != Some(b"WAVE") {
-        return Err("WAV の形式ではありません".into());
-    }
-    let codec = match format {
+fn encoder(format: &str) -> Result<&'static str, String> {
+    Ok(match format {
         "flac" => "flac",
         "mp3" => "libmp3lame",
         "ogg" => "libvorbis",
         "aiff" => "pcm_s16be",
         "aac" | "m4a" => "aac",
         _ => return Err("未対応の形式です".into()),
-    };
+    })
+}
+
+pub fn check(data: &[u8]) -> Result<Vec<u8>, String> {
+    if data.len() > 64 {
+        return Err("出力形式を確認してください".into());
+    }
+    let formats = std::str::from_utf8(data).map_err(|_| "出力形式を確認してください")?;
+    let codecs = formats.split(',').map(encoder).collect::<Result<Vec<_>, _>>()?;
+    let list = crate::worker_command(crate::FFMPEG)
+        .args(["-nostdin", "-hide_banner", "-encoders"])
+        .output()
+        .map_err(|_| format!("WAV以外の書き出しにはFFmpegが必要です。{HELP}"))?;
+    let names = String::from_utf8_lossy(&list.stdout);
+    for codec in codecs {
+        if !list.status.success() || !names.lines().any(|line| line.split_whitespace().nth(1) == Some(codec)) {
+            return Err(format!("今のFFmpegは、選んだ形式を書き出せません。{HELP}"));
+        }
+    }
+    Ok(Vec::new())
+}
+
+pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
+    if pcm.get(..4) != Some(b"RIFF") || pcm.get(8..12) != Some(b"WAVE") {
+        return Err("WAV の形式ではありません".into());
+    }
+    let codec = encoder(format)?;
     let mut child = crate::worker_command(crate::FFMPEG)
         .args([
             "-v",
@@ -39,7 +62,7 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|_| "書き出しに必要なFFmpegを起動できません。インストール先を確認してください")?;
+        .map_err(|_| format!("WAV以外の書き出しにはFFmpegが必要です。{HELP}"))?;
     let mut stdin = child.stdin.take().ok_or("FFmpegに音声を渡せません。書き出しをやり直してください")?;
     let output = std::thread::scope(|scope| {
         scope.spawn(move || {
@@ -47,9 +70,9 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
         });
         child.wait_with_output()
     })
-    .map_err(|e| e.to_string())?;
+    .map_err(|_| "音声の変換が途中で止まりました。WAVでの書き出しをお試しください。")?;
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+        return Err("この形式に変換できません。別の形式かWAVで書き出してください。MP3は48 kHz以下にしてください。".into());
     }
     let mut bytes = output.stdout;
     // A non-seekable pipe leaves AIFF chunk lengths at zero.
@@ -67,3 +90,8 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
     }
     Ok(bytes)
 }
+
+#[cfg(windows)]
+pub const HELP: &str = "https://ffmpeg.org/download.html で入手方法を確認し、ffmpeg.exeをTheorenoneと同じフォルダーに置いてください。WAVはそのまま書き出せます。";
+#[cfg(not(windows))]
+pub const HELP: &str = "https://ffmpeg.org/download.html で入手方法を確認し、実行ファイルのフォルダーを検索先（PATH）に追加してください。WAVはそのまま書き出せます。";

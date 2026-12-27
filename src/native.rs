@@ -31,7 +31,7 @@ fn command() -> Result<Command, String> {
 fn launch(data: &[u8]) -> Result<Output, String> {
     let mut child = command()?
         .spawn()
-        .map_err(|_| "Setup-VST.ps1 を実行してください")?;
+        .map_err(|_| crate::library::WORKER_HELP)?;
     let stdout = child.stdout.take().ok_or("出力の準備に失敗しました")?;
     let (tx, events) = mpsc::channel();
     std::thread::spawn(move || {
@@ -97,7 +97,11 @@ pub fn handle(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         let out = launch(data)?;
         let status: Value = serde_json::from_str(&out.status).map_err(|e| e.to_string())?;
         if status["status"] != "ready" {
-            return Err(out.status.clone());
+            let reason = status["error"].as_str().unwrap_or_default();
+            return Err(crate::library::own_words(
+                reason,
+                "直接出力を開始できません。機器の接続とドライバーを確認してください。初めて使うときは、配布フォルダーの Setup-VST.ps1 を実行してください。通常の再生も試せます。",
+            ));
         }
         let reply = json!({"id":out.id,"status":"ready"})
             .to_string()

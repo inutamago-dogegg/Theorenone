@@ -179,7 +179,7 @@ fn recovery_only_reclaims_unlocked_pending_sounds() {
 
 pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     let dir = root();
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|_| "素材の保存先を作れません。ユーザー用フォルダーの書き込み許可と空き容量を確認してください。")?;
     let key = uuid::Uuid::new_v4().simple().to_string();
     if path == "/voice-state" {
         let split = data.iter().position(|&b| b == b'\n').ok_or("VST3のデータを読み取れません。プラグインを確認してください")?;
@@ -193,7 +193,7 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         if !data.starts_with(b"RIFF") || data.get(8..12) != Some(b"WAVE") {
             return Err("WAVを指定してください".into());
         }
-        fs::write(dir.join(format!("{key}.wav")), data).map_err(|e| e.to_string())?;
+        fs::write(dir.join(format!("{key}.wav")), data).map_err(|_| "素材を保存できません。ユーザー用フォルダーの書き込み許可と空き容量を確認してください。")?;
         return Ok(key.into_bytes());
     }
     let args: Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
@@ -288,7 +288,7 @@ fn run_worker(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "VST3の準備が必要です。配布フォルダのSetup-VST.ps1を実行してください")?;
+        .map_err(|_| WORKER_HELP)?;
     let start = Instant::now();
     let mut input = child.stdin.take().unwrap();
     let payload = data.to_owned();
@@ -298,9 +298,7 @@ fn run_worker(
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             if !status.success() {
-                return Err(failed(format!(
-                    "VST3が途中で停止しました。音源の設定を確認してください ({status})"
-                )));
+                return Err(failed(format!("音の処理が途中で停止しました。音源の設定を確認してください。初めて使うときは、配布フォルダーの Setup-VST.ps1 を実行してください ({status})")));
             }
             break;
         }
@@ -314,7 +312,10 @@ fn run_worker(
     let result = fs::read(dir.join(format!("{key}.json"))).map_err(|e| e.to_string())?;
     let result: Value = serde_json::from_slice(&result).map_err(|e| e.to_string())?;
     if let Some(e) = result["error"].as_str() {
-        return Err(e.to_owned());
+        return Err(own_words(
+            e,
+            "音を処理できません。音源の提供元の手順でVST3を入れ、音源の設定を確認してください。内蔵音源も使えます。",
+        ));
     }
     if args["action"] == "catalog" {
         let _ = fs::remove_file(dir.join(format!("{key}.json")));
@@ -352,6 +353,21 @@ fn isolated_plugin_survives_restart_until_explicit_reset() {
     fs::remove_dir(dir).unwrap();
 }
 
+pub const WORKER_HELP: &str = "Python 3.12 が必要です。https://www.python.org/downloads/windows/ から入れ、配布ZIPを展開して、使うアプリと同じ場所で Setup-VST.ps1 を実行してください。";
+
+/// The scripts explain what they can in Japanese. Anything else comes from a library or the OS.
+pub fn own_words(message: &str, other: &str) -> String {
+    let own = message.chars().any(|c| ('ぁ'..='ヿ').contains(&c));
+    if own { message } else { other }.trim().to_owned()
+}
+
+#[test]
+fn a_reason_we_wrote_is_kept() {
+    let reason = "出力先を選び直してください";
+    assert_eq!(own_words(reason, "other"), reason);
+    assert_eq!(own_words("No module named 'numpy'", "other"), "other");
+}
+
 pub fn worker_python() -> Result<PathBuf, String> {
     if !cfg!(windows) {
         return Err("この機能は今のところWindows版だけで使えます".into());
@@ -368,7 +384,7 @@ pub fn worker_python() -> Result<PathBuf, String> {
     {
         folder.join("../../.venv/Scripts/python.exe")
     } else {
-        return Err("配布フォルダの Setup-VST.ps1 を実行してください".into());
+        return Err(WORKER_HELP.into());
     };
     Ok(python)
 }
