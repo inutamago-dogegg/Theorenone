@@ -98,6 +98,9 @@ jobs:
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
       - if: runner.os == 'macOS'
-        run: brew install -q ffmpeg
+        run: |
+          # 普通のffmpegには、速さを変えずに伸ばすrubberbandが入っていない。
+          brew install -q ffmpeg-full
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
       - run: npm install --no-save playwright
       - run: node tests/run.cjs --part ${{ matrix.part }}/4

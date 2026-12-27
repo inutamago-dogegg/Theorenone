@@ -22,6 +22,21 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       assert(sizes[0]===25 && sizes[1]>=22 && sizes[2]>=14 && sizes.slice(4).every(x=>x<1));
       await page.screenshot({path:"docs/images/play-and-extend/keys-"+width+".png"});
     }
+    // 音のないうちにベースを選ぶと、鍵盤と同じ低い所がマス目に出る。戻すと元の高さ。
+    const shows=name=>page.evaluate(name=>{
+      const key=[...document.querySelectorAll("#grid .key")].find(k=>k.textContent===name).getBoundingClientRect();
+      const roll=$("roll").getBoundingClientRect();
+      return key.top>=roll.top+25 && key.bottom<=roll.bottom;
+    },name);
+    assert(await shows("C4"));
+    await page.click("#openSoundList");
+    await page.locator("#soundPicker button",{hasText:"Bass"}).last().click();
+    await page.waitForFunction(()=>voices[tr.voice]==="Bass");
+    assert(await shows("C2") && await shows("E2"));
+    await page.locator("#soundPicker button",{hasText:"閉じる"}).click();
+    assert(await shows("C2"));
+    await page.click("#undo");
+    assert(await shows("C4"));
     // マウスで押したボタンや欄に続くSpaceは再生。Tabで選んだボタンでは、そのボタンを押す。
     const playing=()=>page.evaluate(()=>playing);
     const beat=()=>page.getAttribute("#metronome","aria-pressed");
@@ -96,7 +111,11 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await key.press("s");
     assert.equal((await notes())[0][1],38);
     await page.click("#play");
-    await page.waitForFunction(()=>playing && tick>0);
+    await page.waitForFunction(()=>playing && tick>0).catch(async e=>{
+      console.error(await page.evaluate(()=>JSON.stringify([playing,tick,anchor,ctx?.state,ctx?.currentTime,ctx?.baseLatency,ctx?.outputLatency,
+        document.querySelector("footer").innerText])));
+      throw e;
+    });
     await key.down("a");
     await page.waitForTimeout(120);
     await key.up("a");

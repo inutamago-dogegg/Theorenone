@@ -6,4 +6,6 @@ Theorenone-Implementation-Kit/Theorenone-Implementation-Spec.md 第01章の製�
 
 このリポジトリは公開されている。変更のたびに、同じプルリクエストでREADME、CHANGELOG、`docs/` を今の状態に合わせる。入れてはいけないものと、合わせる文書の表は [theo-workflow](.claude/skills/theo-workflow/SKILL.md) の「公開リポジトリの決まり」にある。
 
+使う人に属する情報(曲、参考曲とその分析、残した瞬間、好み、設定)は、使う人のパソコンの中だけに保存する設計にする。リポジトリと配布版に入れるのは、それを作り、残し、探す仕組みだけ。
+
 実際の曲を共同編集するときは既存の theorenone スキルを使う。

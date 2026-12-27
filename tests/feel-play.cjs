@@ -34,7 +34,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       return [n.start%step(),n.played,model.plan,plain.plan];
     });
     assert.equal(result[0],0);
-    assert(result[1]>0);
+    assert(result[1]>0,"played "+result[1]);
     assert.deepEqual(result[2],result[3]);
     // 音が0.1秒遅れて聴こえる機器では、聴こえた拍に合わせて叩いた音が、次の目盛りへずれない。
     await page.evaluate(()=>setSong(blank,"late"));

@@ -481,6 +481,12 @@ function setupListening() {
     const voice=chosenVoice();
     drums=voices[voice]==="Drums" || (voice===tr.voice && drumTrack(tr));
     base=octaves.get(ti) ?? (voice===3 ? 36 : 60);
+    // 音のないパートで低い楽器を選んだら、マス目も鍵盤と同じ高さを見せる。
+    const last=(pads.dataset.layout ?? "").split("/");
+    if(!drums && last[0]===String(song) && last[1]===String(ti) && last[3]!==String(base) &&
+      !gridNotes.length && $("roll").clientHeight>25)
+      $("roll").scrollTop=base===60 ? 67.5*rowHeight-($("roll").clientHeight-25)/2 :
+        (129-base)*rowHeight-($("roll").clientHeight-25);
     const layout=[song,ti,drums,base,!!externalKit()].join("/");
     if(pads.dataset.layout===layout) return;
     pads.dataset.layout=layout;

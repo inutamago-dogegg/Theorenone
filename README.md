@@ -31,7 +31,7 @@
 2. 「＋ トラックを追加」で楽器を重ねます。音符の中央を引くと移動、右端で長さが変わり、右クリックで消えます。
 3. Ctrl+Sで保存します。初めは「ドキュメント」の中の `Theorenone` フォルダが候補になります。
 
-ほかの操作は [使い方](docs/Manual.md) にあります。読み込んだ音声などの素材は、Windowsでは `%LOCALAPPDATA%\Theorenone`、Macでは `~/Library/Application Support/Theorenone`、Linuxでは `~/.local/share/Theorenone` に入ります。別のパソコンへ移すときは「音声素材をまとめて保存」を使ってください。
+ほかの操作は [使い方](docs/Manual.md) にあります。読み込んだ音声などの素材は、Windowsでは `%LOCALAPPDATA%\Theorenone`、Macでは `~/Library/Application Support/Theorenone`、Linuxでは `~/.local/share/Theorenone` に入ります。参考曲、その分析、残した瞬間や好みのメモ、設定も、このパソコンの中だけに残ります。配布版には、曲も分析の結果も入っていません。別のパソコンへ移すときは「音声素材をまとめて保存」を使ってください。
 
 曲の編集にインターネットは要りません。「Codexに頼む」を使うと、依頼文と曲の譜面が、パソコンに入っているCodex CLIを通してOpenAIへ送られます。音声は送りません。
 
