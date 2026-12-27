@@ -91,7 +91,7 @@ function restoreContent(song,before,first,last) {
     song.progressions.map(g=>[g.name,chordBars(g)])],(key,value)=>key==="row"?undefined:value);
 }
 
-function restoreLayout(song,parts,stop) {
+function restoreGrid(song,parts,stop) {
   const {owner:old,from,size} = parts.find(p=>p.restore);
   const lo = song.grid.at(from), hi = song.grid.at(from+size);
   for (let i=from;i<from+size;i++) {
