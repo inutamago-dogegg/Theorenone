@@ -92,9 +92,36 @@ assert.equal(result.next.replace(/ override=\S+/g,""),shared);
 assert.deepEqual(result.song.tracks[0].places[0].clip.notes.filter(n=>n.pitch===62)
   .map(n=>[n.start,n.len,n.vel,n.cents,n.offsetMs,n.played]),[[0,960,71,12,8,-21],[1920,960,71,12,8,-21]]);
 roundtrip(result.next,r,replace);
-roundtrip(single.replace("use part1","use part1 override=0:62:0=- override=extra0=0:59:2400:77:0"),middle,replace);
+const custom=single.replace("use part1","use part1 override=0:62:0=- override=extra0=0:59:2400:77:0");
+assert.match(roundtrip(custom,middle,replace).next,/override=extra/);
+assert.equal(open(custom).notice,"");
+assert.equal(open(shared).notice,"このクリップだけ変わります");
+assert.equal(open(single+"\n"+trackText("Other")).notice,"");
+const globalClip=single.match(/  clip part1 \{[^}]*\}/)[0];
+const across=single.replace(globalClip,"").replace("track Track_01",globalClip+"\ntrack Track_01")+
+  "\n"+trackText("Other").replace(/  clip part1 \{[^}]*\}/,"");
+assert.equal(open(across).notice,"このクリップだけ変わります");
+assert.equal(roundtrip(across,middle,replace).next.replace(/ override=\S+/g,""),across);
+const multiline=single.replace("played=-21)","played=-21) /* first\n last */");
+assert.match(roundtrip(multiline,middle,replace).next,/override=/);
+let fourBars=blank;
+for (let a=0;a<15360;a+=3840) fourBars=roundtrip(fourBars,{...r,a,b:a+3840}).next;
+assert.doesNotMatch(fourBars,/override=/);
+assert.equal(fourBars.match(/^ +at \d+\/3840 /gm).length,12);
+const annotated=add(single,["at 1000/3840 E4:1/8 // gone","at 3000/3840 F4:1/8   // untouched"])
+  .replace(" D4:", " /* inside */ D4:").replaceAll("\n","\r\n");
+const split=roundtrip(annotated,middle,replace);
+assert.doesNotMatch(split.next,/override=|(?<!\r)\n|E4:1\/8/);
+assert.match(split.next,/\/\* inside \*\//);
+assert.match(split.next,/\/\/ gone/);
+assert.ok(split.next.includes("    at 3000/3840 F4:1/8   // untouched\r\n"));
+assert.deepEqual(sound(split.song.plan).filter(n=>n[3]===62),sound(result.song.plan).filter(n=>n[3]===62 && n[1]<3840));
+const generated="fn identity(root: Pitch) -> Pitch {\n return root\n}\n"+
+  blank.replace(/clip part1 \{[^}]*\}/,"clip part1 = identity(C4)");
+assert.match(roundtrip(generated).next,/origin \{ identity\(C4\) \}/);
+assert.doesNotMatch(roundtrip(blank.replace("bars 4","bars 4\n    span 2400")).next,/override=/);
 const implicit=single.replace("  at bar 1 use part1\n","");
-roundtrip(implicit,middle,replace);
+assert.doesNotMatch(roundtrip(implicit,middle,replace).next,/at bar|override=/);
 for (const src of [implicit,blank,blank.replaceAll("part1","chord1")]) {
   const gap=roundtrip(src,{...r,pi:null,a:15840,b:16320});
   assert.equal(gap.song.tracks[0].places[1].clip.notes[0].start,480);
@@ -127,7 +154,9 @@ for (let i=0;i<1000;i++) {
   });
   const src=add(blank,notes.map(noteText)), s=open(src,{...r,a,b});
   const p={...pick,root,kind,replace:!!random(2)};
-  const {pitches,plan}=C.preview(s,p), actual=parse(C.write(s,p,src)).plan;
+  const {pitches,plan}=C.preview(s,p), next=C.write(s,p,src), actual=parse(next).plan;
+  assert.doesNotMatch(next,/override=/);
+  assert.equal(plan.end,actual.end);
   assert.deepEqual(sound(plan),sound(actual));
   assert.deepEqual(pitches.map(x=>x%12).sort(),C.entry(root,kind).pcs.slice().sort());
   assert.ok(pitches.every(x=>x>=48 && x<=72));
