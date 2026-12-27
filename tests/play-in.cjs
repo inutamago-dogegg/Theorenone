@@ -39,6 +39,25 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await position(),1440);
     await p.keyboard.press("ControlOrMeta+z");
     assert.equal((await notes()).length,1);
+    // 途中まで弾いて、鳴らして確かめて止めても、続きは弾いた後ろから。目盛りを押せばそこへ移る。
+    await pad(1);
+    await p.keyboard.press("Space");
+    await p.waitForFunction(()=>playing && tick>120);
+    await p.keyboard.press("Space");
+    await p.waitForFunction(()=>!playing);
+    assert.equal(await position(),960);
+    await p.click("#stop");
+    await pad(2);
+    assert.deepEqual((await notes()).map(n=>n[0]),[0,480,960]);
+    await p.click("#home");
+    assert.equal(await position(),0);
+    await p.keyboard.press("ControlOrMeta+z");
+    await p.keyboard.press("ControlOrMeta+z");
+    // 選ぶのをやめたら、数の知らせも残らない。
+    await p.locator("#noteLayer .note").first().click({modifiers:["Shift"]});
+    await p.waitForFunction(()=>/音を選択/.test($("status").textContent));
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(()=>!/音を選択/.test($("status").textContent));
     await p.locator("#noteLayer .note").first().click();
     assert.equal(await position(),480);
     await p.keyboard.press("Backspace");

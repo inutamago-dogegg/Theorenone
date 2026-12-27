@@ -1189,6 +1189,8 @@ function compareNotes(unit,otherPlace) {
 
 function draw(selectionOnly = false, geometryOnly = false) {
   if (document.body.classList.contains("mixView")) mixView();
+  if (selected === -1 && !noteGroup.size && /^\d+ 音を選択$/.test($("status").textContent))
+    $("status").textContent = "";
   const { tracks, plan, bar } = model;
   ti = clamp(ti, 0, tracks.length - 1);
   tr = tracks[ti];

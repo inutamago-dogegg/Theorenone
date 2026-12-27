@@ -164,7 +164,7 @@ function setupListening() {
   }
   const enabled=$("playIn"), rest=$("rest");
   enabled.checked=localStorage.playIn!=="off";
-  let position=0, target, chord, writing=false;
+  let position=0, target, chord, writing=false, stepping=false;
   const entered=[];
   function canEnter(releasing = false) {
     return enabled.checked && playable(releasing);
@@ -198,6 +198,7 @@ function setupListening() {
   }
   function resetInput(at) {
     chord=null;
+    stepping=false;
     entered.length=0;
     if(!expanded && !auditioning) status.textContent="";
     position=at;
@@ -205,13 +206,15 @@ function setupListening() {
   }
   function advance(at, reveal=true) {
     position=at;
+    stepping=true;
     paintInput();
     if(reveal) followInputNotes(at,at);
   }
   box.moveInput=resetInput;
   box.seekInput=()=>resetInput(snapped(tick));
   box.inputPosition=()=>position;
-  box.followInput=()=>{ position=snapped(tick); paintInput(); };
+  // 止めて弾いている途中なら、鳴らして確かめた後も、弾いた続きへ戻る。
+  box.followInput=()=>{ if(!stepping) position=snapped(tick); paintInput(); };
   function syncInput() {
     const key=JSON.stringify([songIdentity,ti,pi,p.name,selected,...noteGroup,original!==null]);
     if(!writing && key!==target) {
@@ -348,6 +351,7 @@ function setupListening() {
   box.playIn=(pitch,vel,midi=false,typing=false,eventMs)=>{
     repeatSelection.clear();
     if(!canEnter()) return;
+    if(playing) stepping=false;
     if(playing && (tick<p.start || anchor==null || ctx.currentTime<anchor)) {
       status.textContent="まだクリップの手前です。";
       return;
