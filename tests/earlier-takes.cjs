@@ -165,7 +165,7 @@ if (require("./app.cjs").standalone(module)) return;
         },theme),width+" "+theme);
       }
     }
-    assert.match(await row.nth(1).innerText(),/この時点は読めません/);
+    assert.match(await row.nth(1).innerText(),/この時点の曲を読み取れません/);
     await row.first().click();
     assert.deepEqual(await state(),initial);
     await page.click("#takeNow");

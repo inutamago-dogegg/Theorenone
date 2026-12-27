@@ -518,11 +518,12 @@
       z-index: 2;
       touch-action: none;
     }
-    body.withDock:not(:has(dialog.docked[open]:not(.floating))) > section,
-    body.withDock:not(:has(dialog.docked[open]:not(.floating))) .tools {
+    /* The second arm cannot match this parent. It keeps the original selector specificity. */
+    body.withDock:not(:is(.fixedDock,dialog.docked[open]:not(.floating))) > section,
+    body.withDock:not(:is(.fixedDock,dialog.docked[open]:not(.floating))) .tools {
       margin-inline: 0;
     }
-    .splitDock:has(.floating) dialog.docked:not(.floating) {
+    .splitDock.hasFloating dialog.docked:not(.floating) {
       top: var(--dockTop) !important;
       bottom: 30px !important;
     }
@@ -610,7 +611,7 @@
         #ce311d0e 7px 10px
       );
     }
-    #changes details:has(input:not(:checked)) {
+    #changes details:is(.uncheckedChange,input:not(:checked)) {
       border: 1px dashed #686862;
       background: transparent;
       color: var(--muted, #595955);
@@ -775,12 +776,12 @@
       display: block;
       margin: 12px 0;
     }
-    body.withDock:not(:has(dialog.docked[open])) > section,
-    body.withDock:not(:has(dialog.docked[open])) .tools {
+    body.withDock:not(:is(.openDock,dialog.docked[open])) > section,
+    body.withDock:not(:is(.openDock,dialog.docked[open])) .tools {
       margin-inline: 0;
     }
-    .splitDock:not(:has(#editor[open])) #studio.docked,
-    .splitDock:not(:has(#studio[open])) #editor.docked {
+    .splitDock:not(:is(.editorOpen,#editor[open])) #studio.docked,
+    .splitDock:not(:is(.studioOpen,#studio[open])) #editor.docked {
       top: var(--dockTop);
       bottom: 30px;
     }
@@ -806,40 +807,32 @@
         [data-dock-mode="panel"],
         [data-dock-mode="source"],
         [data-dock-mode="columns"]
-      ):has(#studio[open]):has(#editor[open]):not(:has(.floating))
+      ):is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       dialog.docked:not(.wide) {
       top: var(--dockTop) !important;
       bottom: 30px !important;
     }
-    .splitDock[data-dock-mode="panel"]:has(#studio[open]):not(:has(.floating))
+    .splitDock[data-dock-mode="panel"]:is(.studioOpen,#studio[open]):not(.hasFloating)
       #editor,
-    .splitDock[data-dock-mode="source"]:has(#editor[open]):not(:has(.floating))
+    .splitDock[data-dock-mode="source"]:is(.editorOpen,#editor[open]):not(.hasFloating)
       #studio {
       display: none;
     }
-    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
-        #editor[open]
-      ):not(:has(.floating))
+    .splitDock[data-dock-mode="columns"]:is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       #editor.docked:not(.wide) {
       left: 0;
       right: auto;
     }
-    .splitDock.leftDock[data-dock-mode="columns"]:has(#studio[open]):has(
-        #editor[open]
-      ):not(:has(.floating))
+    .splitDock.leftDock[data-dock-mode="columns"]:is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       #editor.docked:not(.wide) {
       left: auto;
       right: 0;
     }
-    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
-        #editor[open]
-      ):not(:has(.floating))
+    .splitDock[data-dock-mode="columns"]:is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       :is(dialog.docked:not(.wide)) {
       width: min(var(--dockWidth), 30vw);
     }
-    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
-        #editor[open]
-      ):not(:has(.floating))
+    .splitDock[data-dock-mode="columns"]:is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       :is(section, .tools) {
       margin-inline: min(var(--dockWidth), 30vw);
     }
@@ -888,7 +881,7 @@
       padding: 1px 5px;
       font-size: 11px;
     }
-    .boardGrid:has(> .maxTile) > details:not(.maxTile) {
+    .boardGrid.hasMaxTile > details:not(.maxTile) {
       display: none;
     }
     .boardGrid > .maxTile {
@@ -1028,8 +1021,8 @@
     #studio.board .dockHandle > :is(.dockPosition, .expandDock) {
       display: none;
     }
-    body:has(#studio.board[open]:not(.floating)),
-    body.bottomDock:not(.splitDock):has(dialog.docked[open]:not(.floating)) {
+    body:is(.fixedBoard,#studio.board[open]:not(.floating)),
+    body.bottomDock:not(.splitDock):is(.fixedDock,dialog.docked[open]:not(.floating)) {
       & > section,
       & > .tools {
         margin-inline: 0;
@@ -1043,7 +1036,7 @@
       border-left: 0;
       border-top: 1px solid var(--edge);
     }
-    #studio:has(#prompt):not(.board)
+    #studio:is(.withPrompt,#prompt):not(.board)
       > :is(h2, div:not(.dockHandle), details, p) {
       max-width: 780px;
       margin-inline: auto;
@@ -1465,7 +1458,7 @@
       }
     }
 
-    #studio:has(#referenceDesk):not(.board) > h2 {
+    #studio:is(.withReference,#referenceDesk):not(.board) > h2 {
       display: none;
     }
     #referenceDesk {
@@ -1729,7 +1722,7 @@
     }
     #referenceDesk:not(.loaded) [data-ref]:not([data-ref="memory"]),
     #referenceDesk:not(.loaded) #similar,
-    #referenceDesk.loaded:not(:has(#refManager:not([hidden]))) #refShelf {
+    #referenceDesk.loaded:not(:is(.managerVisible,#refManager:not([hidden]))) #refShelf {
       display: none;
     }
     #refShelf {
@@ -1798,9 +1791,7 @@
       font-size: 12px;
     }
 
-    body.bottomDock:not(.splitDock):has(
-        dialog.docked[open]:not(.floating, .wide, .board, .detached)
-      ) {
+    body.bottomDock:not(.splitDock):is(.normalDock,dialog.docked[open]:not(.wide,.board,.floating,.detached)) {
       --bottomSize: clamp(
         130px,
         var(--dockHeight, 32vh),
@@ -1937,7 +1928,7 @@
       body:not(.withDock) #aiRail #requestTrack { grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); margin:2px 0; }
       body:not(.withDock) #aiRail .requestLine { margin:3px 0; padding-top:0; }
       body:not(.withDock) #aiRail .examples { display:none; }
-      body:not(.withDock) #aiContent > div:not([hidden]):has(#modelSettings:not([hidden]) #codexInfo:not([hidden])) {
+      body:not(.withDock) #aiContent > div:not([hidden]):is(.codexVisible,#modelSettings:not([hidden]) #codexInfo:not([hidden])) {
         grid-area:1 / 1 / 2 / -1;
         display:grid;
         grid-template-columns:1fr 1fr 1fr 50%;
@@ -1977,13 +1968,13 @@
     #workspace #focusSummary { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; }
     body.withDock:not(.splitDock) > #songArea,
     body.withDock:not(.splitDock) > .tools,
-    body.withDock:not(.splitDock) > section:has(#roll) {
+    body.withDock:not(.splitDock) > section#rollArea {
       margin-inline:0 var(--assistantWidth);
     }
-    body.withDock:not(.splitDock,.bottomDock,.leftDock):has(dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section:has(#roll) {
+    body.withDock:not(.splitDock,.bottomDock,.leftDock):is(.normalDock,dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section#rollArea {
       margin-right:calc(var(--assistantWidth) + min(var(--dockWidth),100vw - var(--assistantWidth) - 450px));
     }
-    body.withDock.leftDock:not(.splitDock,.bottomDock):has(dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section:has(#roll) {
+    body.withDock.leftDock:not(.splitDock,.bottomDock):is(.normalDock,dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section#rollArea {
       margin-left:min(var(--dockWidth),100vw - var(--assistantWidth) - 450px);
     }
     body.withDock:not(.splitDock,.bottomDock) dialog.docked[open]:not(.wide,.board,.floating,.detached) {
@@ -2091,6 +2082,19 @@
     body nav #tempoMap {background:transparent;border-color:#47616e;}
     body .tools {gap:2px;}
     body .tools button {padding-inline:4px;}
+    #commandList p {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;}
+    #commandList button:first-child {height:auto;white-space:normal;overflow-wrap:anywhere;}
+    @media(max-width:1100px) {
+      #workspace button {padding-inline:min(var(--tabPadding,14px),8px);white-space:nowrap;}
+      body .tools {padding-inline:4px;gap:1px;}
+      body .tools button {padding-inline:2px;font-size:12px;white-space:nowrap;}
+      .tools #part {padding-right:4px;}
+      dialog.docked .dockHandle button {padding-inline:3px;white-space:nowrap;}
+      #studio .dockHandle button.dockPosition {min-width:24px;}
+      #inspect :is(#resync,#independent), #soundPicker #soundDetails, #takeRail #takeRows button:last-child {font-size:12px;padding-inline:4px;white-space:nowrap;}
+      #studio :is(#renderSF,#fxRegion,#saveOutput,#loadOutput,#savePart,#deleteRef,#setAux,#boardCompare),
+      #editor :is(#revert,#restoreDraft), #rescue, #splitFiles {font-size:12px;padding-inline:4px;max-width:100%;height:auto;white-space:normal;}
+    }
     .tools :is(#remove,#unlink):disabled {display:none;}
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) auto;}
     #inspect .trackFields > * {min-width:0;}
@@ -2151,7 +2155,7 @@
     #rollDesk #listening {font-size:12px;margin:0;padding:7px 10px;border:0;border-top:1px solid var(--edge);background:var(--panel);max-height:60%;overflow:auto;flex:none;}
     #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
     #firstSound,#soundExperiment,#listenHeader {grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-    #rollDesk #listening:has(#firstSound:not([hidden])) {padding-block:0;}
+    #rollDesk #listening:is(.padsVisible,#firstSound:not([hidden])) {padding-block:0;}
     #firstSound {gap:3px;flex-wrap:nowrap;}
     #firstSound > button {padding:2px;min-width:30px;height:46px;}
     #soundPads {display:flex;position:relative;flex:1;min-width:0;margin:0;gap:0;}
@@ -2238,7 +2242,7 @@
   <div id="workspace" role="group" aria-label="作業画面">
     <button data-view="Arrange">ピアノロール</button
     ><button data-view="Mix">ミキサー</button><button id="effectsTab" onclick="fxPanel()">エフェクト</button><span id="focusSummary"></span>
-    <button id="code" data-view="Code">ソースを編集</button>
+    <button id="code" data-view="Code">曲をテキストで編集</button>
     <button data-view="All">ツール</button>
   </div>
   <nav id="transport" aria-label="再生とテンポ">
@@ -2257,7 +2261,7 @@
       <option value="1/8">♪</option>
       <option value="1/4" selected>♩</option>
       <option value="1/4.">♩.</option></select
-    ><select id="keepTempo" title="基準音価の変更時に維持">
+    ><select id="keepTempo" title="基準の音符を変えたときに保つもの">
       <option value="speed">速さを保つ</option>
       <option value="number">BPMを保つ</option></select
     ><input id="meter" type="number" min="1" max="12" />/
@@ -2268,7 +2272,7 @@
       <option>16</option></select
     ><button id="tempoMap">テンポ変化</button>
     <div class="spacer"></div>
-    <button id="compare" hidden>今の曲を残して聴き比べる</button>
+    <button id="compare" hidden>今の曲を残して比較を始める</button>
   </nav>
   <div id="comparison" role="group" aria-label="A/B 比較">
     <span id="compareState" role="status"></span><button id="a">A 変更前</button
@@ -2300,7 +2304,7 @@
     .soundRow [aria-pressed=true] {color:var(--accent);}
     .soundDesk .pluginPick[hidden] {display:none;}
     @media(max-width:1000px) {
-      body:not(.withDock):has(#soundPicker:not([hidden])) {--assistantWidth:238px;}
+      body:not(.withDock):is(.pickerVisible,#soundPicker:not([hidden])) {--assistantWidth:238px;}
       body:not(.withDock) #soundPicker:not([hidden]) {bottom:calc(30px + var(--railBottom,116px));}
       body:not(.withDock) #soundPicker:not([hidden]) + #aiRail {visibility:visible;}
     }
@@ -2313,10 +2317,10 @@
   </section>
   <div class="tools">
     <b id="part"></b><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="locate">再生位置へ</button
-    ><button id="steps">ステップ</button><button id="structure">構成</button
+    ><button id="steps">ステップ入力</button><button id="structure">構成</button
     ><button id="add">＋ クリップ</button><button id="link">共有コピー</button
-    ><button id="copy">複製</button><button id="repeatBars" title="全部のパートの同じ小節を、すぐ後ろに入れる（Ctrl+D）"></button><button id="unlink">共有を解除</button
-    ><button id="remove">配置を削除</button>
+    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製（Ctrl+D）"></button><button id="unlink">共有を解除</button
+    ><button id="remove">クリップを削除</button>
     <div class="spacer"></div>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
@@ -2330,10 +2334,10 @@
     横<button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
     縦<button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
   </div>
-  <section>
+  <section id="rollArea">
     <div id="rack"></div>
     <aside id="inspect"></aside>
-    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="1小節目の刻みを、クリップの終わりまで空いているマスに入れる。今ある音は消えません"></button> Shift＋クリックで選択　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
+    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="音を選ぶと、その小節の刻みが元になります。空いているマスにだけ入れ、今ある音は消えません"></button> Shift＋クリックで選択（行の名前なら全部）　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
   </section>
   <footer>
     <span id="status"></span>
@@ -2404,12 +2408,12 @@
 
     <button id="applyTheme" class="hot">適用</button
     ><button id="cancelTheme">キャンセル</button
-    ><button id="recoverPanels">別窓を回収</button
-    ><button id="resetLayout">配置を初期化</button
+    ><button id="recoverPanels">別の窓をここに戻す</button
+    ><button id="resetLayout">画面の並びを初期状態に戻す</button
     ><button id="resetTheme">既定に戻す</button>
   </dialog>
   <dialog id="editor">
-    <h3>楽曲ソース</h3>
+    <h3>曲のテキスト</h3>
     <details id="sourceExtras">
       <summary>共有部分と下書き</summary>
       <select id="symbols"></select
@@ -2424,16 +2428,16 @@
       ><button id="expandDef">音符行に展開</button
       ><button id="simplifyDraft" title="音価を約分し、1倍の指定を省略">
         簡略化</button
-      ><button id="formatDraft">字下げを整形</button
+      ><button id="formatDraft">字下げを整える</button
       ><button id="validateDraft">書き方を確認</button
       ><button id="watchSource">外部ファイルを監視</button
-      ><button id="saveDraft">下書き保存</button>
+      ><button id="saveDraft">下書きを保存</button>
     </details>
     <textarea spellcheck="false" id="source"></textarea>
     <p id="error"></p>
     <button id="apply" class="hot">曲に反映</button>
     <button id="close">下書きを残して閉じる</button>
-    <button id="revert">下書きを退避して現在の曲に戻す</button><button id="restoreDraft" hidden>退避した下書きを戻す</button>
+    <button id="revert">下書きを別に残して今の曲に戻す</button><button id="restoreDraft" hidden>別に残した下書きを戻す</button>
   </dialog>
   <script src="/language.js"></script>
   <script src="/pattern.js"></script>
@@ -2468,7 +2472,7 @@
     <input id="commandSearch" placeholder="操作名・画面名" /><button
       id="defaultKeys"
     >
-      標準キーに戻す</button
+      キーの割り当てを初期設定に戻す</button
     ><button onclick="this.closest('dialog').close()">閉じる</button>
     <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
   </dialog>

@@ -4,7 +4,7 @@ const clipEdit = (() => {
   const commands = [
     ["copy","コピー","Ctrl+C"],["cut","切り取り","Ctrl+X"],
     ["paste","貼り付け","Ctrl+V"],["duplicate","複製","Ctrl+D"],
-    ["split","ここで切る","Ctrl+E"],["rename","名前を変える","F2"],["delete","消す","Delete"]
+    ["split","ここで切る","Ctrl+E"],["rename","名前を変える","F2"],["delete","クリップを削除","Delete"]
   ];
   function reason(action,at,target=tr) {
     if (action==="paste") {
@@ -14,8 +14,8 @@ const clipEdit = (() => {
       if (why) return why;
     }
     if (action==="copy") return "";
-    if (showA) return "B を選んでください";
-    if (target.vst && target.vst.freeze!=="-") return "音声の固定を解除してください";
+    if (showA) return "「B 変更案」に切り替えてください";
+    if (target.vst && target.vst.freeze!=="-") return "トラックのフリーズを解除してください";
     if (action==="split" && !(p.start<at && at<p.stop)) return "クリップの途中を選んでください";
     return "";
   }

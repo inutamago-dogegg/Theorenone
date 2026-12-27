@@ -35,7 +35,7 @@ $("title").oninput = () => (localStorage.title = $("title").value);
 function persist() {
   if (rescueInPlace) {
     msg(
-      "容量が不足しています。復旧画面で元のソースを退避するまで自動保存を停止します",
+      "容量不足で自動保存を止めました。「プロジェクト」で元の曲のテキストを取り出してください",
     );
     return;
   }
@@ -89,7 +89,7 @@ function update(next, record = true, keepPlaying = false) {
       $("error").textContent = "";
     } else if (next !== draftBase)
       $("error").textContent =
-        "編集中に曲が変わりました。下書きを控えて再読込してください";
+        "編集中に曲が変わりました。下書きをコピーしてから曲を読み込み直してください";
     else $("error").textContent = "";
   }
   const volumeOnly = songVolumeOnly(model, parsed);
@@ -206,7 +206,8 @@ $("drumTools").onclick=e=>{
   if(!vel) return;
   const notes=selectedNotes();
   if(!notes.length) return msg("Shiftを押しながら打音を選んでください");
-  drumEdit(notes,notes.map(n=>({...n,vel})));
+  const changed=notes.map(n=>({...n,vel}));
+  drumEdit(notes,changed,changed);
 };
 click("structure", structurePanel);
 
@@ -302,7 +303,7 @@ window.addEventListener("drop", async (e) => {
     if (files.length === 1) {
       const d = document.createElement("dialog");
       d.innerHTML =
-        "<h2>音声の使い方</h2><form method='dialog'><button value='place'>現在位置に配置</button> <button value='library'>参考曲を登録</button> <button value='pitch'>MIDI変換</button> <button value='chords'>コード取得</button> <button value='parts'>成分分離</button> <button value='detail'>詳細解析</button> <button value=''>取消</button></form>";
+        "<h2>音声の使い方</h2><form method='dialog'><button value='place'>現在位置に配置</button> <button value='library'>参考曲を登録</button> <button value='pitch'>MIDIに変換</button> <button value='chords'>コードを推定</button> <button value='parts'>成分分離</button> <button value='detail'>詳細解析</button> <button value=''>取消</button></form>";
       document.body.append(d);
       d.showModal();
       await new Promise((resolve) => (d.onclose = resolve));
@@ -369,7 +370,7 @@ async function openProjectFile(f) {
       let text = await importDAW(f);
       setSong(text, name);
       msg(
-        "DAWproject　基本ノート・埋込音声・音量・定位を読込。プラグインやネストした素材は復元されません",
+        "DAWproject　基本ノート・埋込音声・音量・パンを読込。プラグインやネストした素材は復元されません",
       );
       return;
     }
@@ -593,7 +594,7 @@ function keepSource() {
     $("restoreDraft").hidden = false;
     return true;
   } catch {
-    $("error").textContent = "退避できません。下書きはそのままです";
+    $("error").textContent = "下書きを別に残せません。内容はそのままです。閉じる前にコピーしてください";
     return false;
   }
 }
@@ -615,7 +616,7 @@ click("close", () => $("editor").close());
 click("apply", () => {
   try {
     if (src !== draftBase)
-      throw Error("曲が変更されました。下書きを控えて再読込してください");
+      throw Error("曲が変わりました。下書きをコピーしてから曲を読み込み直してください");
     let next = $("source").value;
     parse(next);
     if (update(next)) {
@@ -1083,7 +1084,7 @@ function select(i, j, keepPosition = false) {
   $("roll").scrollLeft = 0;
   draw(true);
   if ($("studio").open && $("studio").classList.contains("docked"))
-    ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
+    ({ Compose: harmonyPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
@@ -1190,7 +1191,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
-  if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
+  if ($("aiContent").dataset.target !== controlTarget()) controlPanel(selectionOnly);
   $("tempo").value = model.displayBpm;
   $("beatUnit").value = model.beatUnit;
   $("meter").value = plan.beats;
@@ -1240,7 +1241,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   repeatSelection.draw();
   $("refLane").alignWave?.();
   if (geometryOnly) return;
-  inspect();
+  inspect(selectionOnly === true);
   piano(ruler, selectionOnly);
 }
 function trackLabel(t, numbered = true) {
@@ -1256,16 +1257,19 @@ function trackLabelFor(name) {
 function chosenVoice() {
   return soundPicker.voice();
 }
-function inspect() {
+function inspect(selectionOnly = false) {
   if (typeof soundPicker !== "undefined") soundPicker.sync();
   let n = gridNotes.find((x) => noteKey(x) === selected);
   const inspector = $("inspect");
   const previous = inspector.dataset.target;
   inspector.dataset.target = JSON.stringify([ti, pi, !!n]);
-  inspector.innerHTML = `
+  const reuseTrack = selectionOnly && !n && inspector.track === tr;
+  inspector.track = tr;
+  if (!reuseTrack) {
+    inspector.innerHTML = `
 ${
   n
-    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">ノート <strong>${label(n.pitch)}</strong><button id="del">削除</button></div>
+    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">音符 <strong>${label(n.pitch)}</strong><button id="del">削除</button></div>
 <div class="noteFields"><label>強さ<input type="number" id="vel" value="${n.vel}"></label>
 <label>ずれ (ms)<input id="noteOffset" type="number" min="-2000" max="2000" value="${n.offsetMs ?? 0}"></label>
 <label>音程 (cent)<input id="noteCents" type="number" min="-1200" max="1200" step="any" value="${n.cents ?? 0}"></label></div></div>`
@@ -1279,19 +1283,30 @@ ${["gain", "pan"]
     (
       key,
       i,
-    ) => `<div class="fader"><label for="${key}">${i ? "定位" : "音量"}</label>
+    ) => `<div class="fader"><label for="${key}">${i ? "パン" : "音量"}</label>
 <input type="range" id="${key}" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}">
-<input type="number" id="${key}Value" aria-label="${i ? "定位" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
+<input type="number" id="${key}Value" aria-label="${i ? "パン" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
   )
   .join("")}
 <div class="trackActions"><button id="sound">音源</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div></div>
-<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
-<div class="clipFields"><label>開始小節<input type="number" id="bar" value="${Math.floor(p.bar)}"></label><label>長さ (小節)<input type="number" id="bars" value="${c.bars}"></label></div>
-<div id="clipLinks"></div>
-${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
 <div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
+  } else inspector.querySelector(".noteEditor")?.remove();
+  const clipHTML = `<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
+<div class="clipFields"><label>開始小節<input type="number" id="bar" value=""></label><label>長さ (小節)<input type="number" id="bars" value=""></label></div>
+<div id="clipLinks"></div>
+${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">作り直した結果と比較</button> <button id="independent">関数とのつながりを切る</button>' : ""}</div>`;
+  if (reuseTrack && inspector.clipHTML === clipHTML) {
+    if (p.overrides || inspector.hadOverrides) $("clipLinks").replaceChildren();
+  } else {
+    if (reuseTrack) $("clipName").closest(".inspectBlock").remove();
+    inspector.querySelector(".trackFooter").insertAdjacentHTML("beforebegin",clipHTML);
+    inspector.clipHTML = clipHTML;
+  }
+  inspector.hadOverrides = !!p.overrides;
+  $("bar").defaultValue = $("bar").value = Math.floor(p.bar);
+  $("bars").defaultValue = $("bars").value = c.bars;
   $("rename").value = trackLabel(tr);
-  $("rename").closest(".trackFields").after(Object.assign(document.createElement("div"), {
+  if (!reuseTrack) $("rename").closest(".trackFields").after(Object.assign(document.createElement("div"), {
     innerHTML: '<div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
   }));
   quickIntent();
@@ -1318,7 +1333,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("transform", transformPanel);
   const uses = tr.places.filter((q) => q.name === c.name).length;
   if ((uses > 1 || p.overrides) && !p.section) {
-    let local = document.createElement("button");
+    let local = $("onlyHere") ?? document.createElement("button");
     local.id = "onlyHere";
     local.textContent = p.overrides
       ? "個別の編集を破棄"
@@ -1337,7 +1352,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         draw();
       }
     };
-    $("clipLinks").append(local);
+    if (!local.parentNode) $("clipLinks").append(local);
     if (p.overrides) {
       const promote = document.createElement("button");
       promote.textContent = "共有元を更新";
@@ -1381,7 +1396,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         promote.after(warning);
       }
     }
-  }
+  } else $("onlyHere")?.remove();
   click("metaEdit", metaPanel);
   click("sound", () => workspace("Sound"));
   click("harmony", () => workspace("Compose"));
@@ -1406,6 +1421,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   for (let k of ["gain", "pan"]) {
     const field = $(k + "Value"),
       slider = $(k);
+    if (reuseTrack) field.value = slider.value = tr[k];
     paintFader(slider);
     slider.oninput = () => (field.value = slider.value);
     field.onchange = () => {
@@ -1679,10 +1695,23 @@ function syncParts(explicit = false) {
   let center;
   $("otherParts").classList.toggle("on", showParts);
   $("otherParts").setAttribute("aria-pressed", String(showParts));
-  partRows = new Map();
-  if (showParts) {
+  const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
+  const range = [model,showParts,ti,!!drumRows,p.start,stop,p.transpose,p.invert];
+  if (partsRange && range.every((v,i) => v === partsRange[i])) {
+    center = partsCenter;
+  } else {
+    partsRange = range;
+    partRows = new Map();
+    center = partsCenter = showParts ? collectParts(stop) : undefined;
+  }
+  showSelectedNotes(explicit, center);
+  if (!partsFrame) partsFrame = requestAnimationFrame(() => {
+    partsFrame = 0;
+    paintParts();
+  });
+  function collectParts(stop) {
+    let center;
     const include = model.tracks.map((t,i) => i !== ti && drumTrack(t) === !!drumRows);
-    const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
     let first = Infinity;
     for (const n of model.plan.notes) {
       if (!include[n.track] || n.start >= stop || n.start+n.len <= p.start) continue;
@@ -1700,14 +1729,10 @@ function syncParts(explicit = false) {
       let lastEnd = 0;
       for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
     }
+    return center;
   }
-  showSelectedNotes(explicit, center);
-  if (!partsFrame) partsFrame = requestAnimationFrame(() => {
-    partsFrame = 0;
-    paintParts();
-  });
 }
-let partsFrame;
+let partsFrame, partsRange, partsCenter;
 function paintParts() {
   const layer = $("otherNotes"), roll = $("roll");
   if (!layer) return;
@@ -1771,13 +1796,15 @@ function piano(ruler, explicit) {
   $("drumTools").hidden=!isDrums;
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
-  $("extendDrums").textContent="1小節目の刻みを最後まで"+(shared?"（共有先も）":"");
-  $("extendDrums").disabled=showA || !gridNotes.some(n=>n.start<model.bar) || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
+  $("extendDrums").textContent=(gridNotes.length ? (p.bar+beatBar())+"小節目の" : "")+"刻みを全部の小節へ"+(shared?"（共有先も）":"");
+  $("extendDrums").disabled=showA || !gridNotes.length || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);
-  let signature = [rowHeight,gridClip.bars, model.bar, unit, p.bar, drumRows, !!externalKit()].join("/");
+  const signature = [rowHeight, drumRows, !!externalKit()].join("/");
+  const scale = [gridClip.bars, model.bar, unit, p.bar].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
+    g.dataset.scale = scale;
     g.innerHTML =
       ruler(gridClip.bars, 54, model.bar * unit, p.bar) +
       Array.from(
@@ -1785,13 +1812,16 @@ function piano(ruler, explicit) {
         (_, i) =>
           '<div class="pitch ' +
           (!isDrums && label(127 - i).includes("#") ? "black" : "") +
-          '"><div class="key">' +
+          '"><div class="key" title="Shift＋クリックで、この高さの音をまとめて選ぶ">' +
           (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i)%12 ? "" : label(127-i)) +
           "</div></div>",
       ).join("") +
       '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
+  } else if (g.dataset.scale !== scale) {
+    g.dataset.scale = scale;
+    g.querySelector(".ruler").outerHTML = ruler(gridClip.bars, 54, model.bar * unit, p.bar);
   }
-  $("noteLayer").innerHTML = gridNotes
+  const notesHTML = gridNotes
     .map(
       (n,i) =>
         '<div class="note ' +
@@ -1809,9 +1839,20 @@ function piano(ruler, explicit) {
         (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : label(n.pitch)+"<i></i>") + "</div>",
     )
     .join("");
-  if (typeof FeelPanel !== "undefined") FeelPanel.paint($("noteLayer"),model,{ti,pi},gridNotes,unit);
+  const layer = $("noteLayer");
+  const comparison = original === null ? null : JSON.stringify([
+    showA, otherPlace?.clip.notes, otherPlace?.transpose, otherPlace?.velocity,
+    p.transpose, p.velocity, gridNotes.map(n=>[n.vel,n.cents,n.offsetMs,n.len]),
+    unit, step(),
+  ]);
+  if (layer.renderedNotes !== notesHTML || layer.comparison !== comparison) {
+    layer.innerHTML = notesHTML;
+    layer.renderedNotes = notesHTML;
+    layer.comparison = comparison;
+    compareNotes(unit,otherPlace);
+  }
+  if (typeof FeelPanel !== "undefined") FeelPanel.paint(layer,model,{ti,pi},gridNotes,unit);
   g.classList.toggle("emptyClip", !gridNotes.length);
-  compareNotes(unit,otherPlace);
   $("listening").sync?.();
   syncParts(explicit);
   g.oncontextmenu = (e) => e.preventDefault();
@@ -1827,13 +1868,26 @@ function piano(ruler, explicit) {
         p.start +
           Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
       );
+    if (e.target.closest(".key") && e.shiftKey) {
+      if (showA) return;
+      const row=gridNotes.filter(n=>n.pitch===pitch);
+      if (!row.length) return msg("この高さの音はありません");
+      const chosen=new Set(selectedNotes()), drop=row.every(n=>chosen.has(n));
+      for (const n of row) drop ? chosen.delete(n) : chosen.add(n);
+      noteGroup.clear();
+      for (const n of chosen) noteGroup.add(noteKey(n));
+      selected=[...noteGroup].at(-1) ?? -1;
+      draw();
+      return msg(noteGroup.size + " 音を選択");
+    }
     if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch,96,null,0,chosenVoice());
     if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
-      if(hit && (e.shiftKey || e.ctrlKey || e.button===2)) {
+      if(hit && e.button===0 && (e.shiftKey || e.ctrlKey)) return toggleNote(hit);
+      if(hit && e.button===2) {
         noteGroup.clear();
         selected=noteKey(hit);
         draw();
@@ -1871,6 +1925,8 @@ function piano(ruler, explicit) {
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
     if (e.shiftKey || e.ctrlKey) return toggleNote(n);
+    // Pointer selection and dragging mutate the markup outside piano().
+    layer.renderedNotes = null;
     if (!noteGroup.has(noteKey(n))) {
       noteGroup.clear();
       g.querySelectorAll(".sel").forEach((x) => x.classList.remove("sel"));
@@ -1966,6 +2022,11 @@ document.onkeydown = (e) => {
     return;
   }
   let id = shortcutTarget(e);
+  if (id === "allOff") {
+    e.preventDefault();
+    releaseKeys();
+    return;
+  }
   if (id?.startsWith("focus.")) {
     e.preventDefault();
     focusControl(id.slice(6));
@@ -2022,7 +2083,7 @@ click("control", () => $("prompt").focus());
 initWorkspace();
 if (earlierTakesEnabled) globalThis.theoTakes = startTakeStore();
 if (rejectedScore() && src === blank)
-  msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
+  msg("自動保存を読み取れません。「プロジェクト」で元の曲のテキストを取り出せます");
 // Restore only against the exact saved base. Never restore an external session.
 if (localStorage.pendingComparison) {
   try {

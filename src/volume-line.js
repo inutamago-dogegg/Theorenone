@@ -41,7 +41,7 @@ const visibleVolumes = new Set();
 if (typeof document !== "undefined") {
   const style = document.createElement("style");
   style.textContent = `
-    #arr .row:is(.active,:has(.volumeToggle.on)) { gap:4px; padding-inline:6px; }
+    #arr .row:is(.active,.volumeOpen.volumeOpen) { gap:4px; padding-inline:6px; }
     #arr .volumeToggle { flex:none; font-size:11px; padding:2px 4px; }
     #arr .row:not(.active) .volumeToggle:not(.on) { display:none; }
     #arr .clip :is(.fadeIn,.fadeOut) {
@@ -216,6 +216,7 @@ function volumeLine(el, track, index) {
   toggle.textContent = "音量の線";
   toggle.title = "パートの音量に対する割合（100%でそのまま）";
   toggle.setAttribute("aria-pressed", open);
+  row.classList.toggle("volumeOpen", open);
   if (open) toggle.classList.add("on");
   toggle.onclick = () => {
     if (open) visibleVolumes.delete(track.name);
