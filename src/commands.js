@@ -46,6 +46,7 @@ function shortcutTarget(e) {
 }
 
 const focusActions = {
+  effectLine: "線 ・ 音量の線 ・ パンの線 ・ 残響の線 ・ ディレイの線 ・ ドライブの線 ・ ローパスの線",
   pan: "パン ・ 音を左右に振る ・ 定位 ・ ステレオ位置",
   gain: "音量 ・ 音を大きくする ・ 音を小さくする ・ ボリューム",
   openSoundList: "音色を変える ・ 楽器を選ぶ",

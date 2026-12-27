@@ -1498,6 +1498,8 @@ function fxPanel(lane = 0, relative = false) {
   });
   liveEffects.bind();
   modulationPanel(lane);
+  $("lane").add(new Option("パン"));
+  $("writeMod").disabled = lane === 5;
   $("lane").selectedIndex = lane;
   $("lane").onchange = () =>
     fxPanel($("lane").selectedIndex, $("autoAnchor").value === "clip");
@@ -1520,16 +1522,17 @@ function fxPanel(lane = 0, relative = false) {
   };
   if (relative) $("autoTime").value = Math.max(0, localTime(tick));
   let scale = lane === 4 ? 1 : 100;
-  let low = lane === 4 ? 20 : 0,
+  let low = lane === 4 ? 20 : lane === 5 ? -100 : 0,
     high = lane === 4 ? 22000 : lane === 0 ? 200 : 100;
   for (let id of ["autoValue", "autoKnob"]) {
     $(id).min = low;
     $(id).max = high;
-    $(id).value = [100, fx.send, fx.delay, fx.drive, fx.lowpass][lane];
+    $(id).value = [100, fx.send, fx.delay, fx.drive, fx.lowpass, tr.pan][lane];
   }
   paintFader($("autoKnob"));
   const target = tr;
   function write(changes) {
+    if (!EffectLines.writable()) return;
     if (tr !== target)
       return notice("編集対象が変わりました。ミキサーを開き直してください");
     const rows = new Map();
@@ -1573,11 +1576,12 @@ function fxPanel(lane = 0, relative = false) {
         " @" +
         pt.tick +
         "　" +
-        Math.round(pt.value * (pt.lane === 4 ? 1 : 100)),
+        EffectLines.format(pt.lane, pt.value),
     );
     $("pointRows").append(label, document.createElement("br"));
   }
   click("applyPoints", () => {
+    if (!EffectLines.writable()) return;
     if (tr !== target || !marked.size)
       return notice("編集対象の制御点を選択してください");
     const shift = +$("movePoints").value,
@@ -1634,11 +1638,11 @@ function fxPanel(lane = 0, relative = false) {
     btn.textContent =
       point.tick +
       " 目盛　" +
-      Math.round(point.value * scale) +
-      (lane === 4 ? " Hz　" : "%　") +
+      EffectLines.format(lane, point.value) + "　" +
       $("curve").options[point.curve].text +
       " ×";
     btn.onclick = () => {
+      if (!EffectLines.writable() || tr !== target) return;
       replace(point.row, "");
       fxPanel(lane, relative);
     };
