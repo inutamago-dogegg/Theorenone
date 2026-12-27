@@ -9,6 +9,8 @@ function inspect(root) {
     // Time runs horizontally here. Off-screen bars, notes and steps are reached by scrolling.
     if (el.closest(".ruler,#arr,#rollDesk,#stepRows")) continue;
     if (!el.getClientRects().length || el.matches("option,script,style,details:not([open])")) continue;
+    // 閉じた見出しの中の部品も大きさを返すので、見えている物だけを調べる。
+    if (el!==root && !el.checkVisibility()) continue;
     const style = getComputedStyle(el);
     if (style.visibility !== "visible") continue;
     const label = el.id || el.textContent.trim().slice(0,32) || el.tagName;
@@ -16,7 +18,8 @@ function inspect(root) {
     const width = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     if (text.length > 1 && (el.clientWidth ? width : rect(el).width) <= 1.25 * parseFloat(style.fontSize))
       problems.push("一文字幅 " + label);
-    if (el.clientWidth && el.scrollWidth > el.clientWidth + 2 &&
+    // 入力欄は、長い中身を欄の中で送れる。
+    if (!el.matches("input") && el.clientWidth && el.scrollWidth > el.clientWidth + 2 &&
         (el === root || !["auto","scroll"].includes(style.overflowX)))
       problems.push("横にはみ出し " + label);
     if (el.clientHeight && el.scrollHeight > el.clientHeight + 2 &&
@@ -34,8 +37,12 @@ function inspect(root) {
       if (box===root || css.overflowY!=="visible") {
         top=Math.max(top,r.top); bottom=Math.min(bottom,r.bottom);
       }
+      // 画面に固定した窓は、その外側の枠では切れない。
+      if (css.position==="fixed") break;
     }
-    if (b.left<left-2 || b.right>right+2 || b.top<top-2 || b.bottom>bottom+2)
+    // 窓より背の高い本文の欄は、窓を送って読む。
+    const tall = el.matches("textarea") && b.height>bottom-top;
+    if (b.left<left-2 || b.right>right+2 || !tall && (b.top<top-2 || b.bottom>bottom+2))
       problems.push("窓の外 " + label);
   }
   return problems;
@@ -56,7 +63,7 @@ function inspect(root) {
         if (!hasSteps()) throw Error("ステップ入力の準備");
         const sample=document.createElement("dialog");
         sample.id="brokenWindow";
-        sample.innerHTML='<div style="width:1em">文字の折り返し</div><div style="width:45px;overflow:hidden;white-space:nowrap">長い文章が見えません</div><button style="position:absolute;left:120%">外</button>';
+        sample.innerHTML='<div style="width:1em">文字の折り返し</div><div style="width:45px;overflow:hidden;white-space:nowrap">長い文章が見えません</div><button style="position:fixed;left:-60px;width:50px">外</button>';
         document.body.append(sample);
         sample.showModal();
         return {dialogs:[...document.querySelectorAll("dialog:not(#brokenWindow)")].map(d=>

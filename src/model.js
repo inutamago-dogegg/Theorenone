@@ -23,8 +23,9 @@ const voices = [
 ];
 // Only the editor owns a cache. Keep private copies of flat, literal data:
 // callers can change lines, places and playback notes after parse returns.
-function literalClipCopy(clip) {
-  return { ...clip, sequences: {}, notes: clip.notes.map(n => ({ ...n })) };
+function literalClipCopy(clip, shift = 0) {
+  return { ...clip, row:clip.row+shift, size:clip.size+shift, end:clip.end+shift,
+    sequences: {}, notes: clip.notes.map(n => ({ ...n, row:n.row+shift })) };
 }
 
 function parse(source) {
@@ -68,13 +69,32 @@ function parse(source) {
   const next = cache && source.length <= 8000000 && lines.length <= 120000
     ? { lines: lines.slice(), tracks: new Map(), clips: new Map(), placed: new Map() }
     : null;
+  // Map keys follow the current text. Frozen values keep their original rows.
+  const delta = next && previous ? lines.length - previous.lines.length : 0;
+  let suffix = lines.length;
+  if (delta) while (suffix > Math.max(0, delta) &&
+      lines[suffix-1] === previous.lines[suffix-1-delta]) suffix--;
+  const priorRow = r => r >= suffix ? r-delta : r;
   function unchanged(item) {
-    if (!next || !item || item.end >= lines.length) return false;
-    for (let i = item.row; i <= item.end; i++)
+    if (!next) return false;
+    if (row >= suffix) return true;
+    const end = row + (item.end - item.row);
+    if (end >= lines.length) return false;
+    for (let i = row; i <= end; i++)
       if (previous.lines[i] !== lines[i]) return false;
     return true;
   }
+  // Admit only known flat fields. Metadata, points, articulations and feel
+  // controls need the full reader and its nested row references.
+  function known(value, fields) {
+    for (const key in value) if (!fields.includes(key)) return false;
+    return true;
+  }
+  const noteFields = ["row","spelling","writtenPitch","cents","pitch","len","start","vel","played","offsetMs"];
+  const soundFields = [...noteFields,"track","voice","gain","pan","frozen"];
   function rememberTrack(track) {
+    if (!known(track, ["row","end","name","voice","instrument","mix","gain","pan","mute","solo","clips","places"]) ||
+        !track.places.every(p => known(p, ["row","name","bar","implicit"]))) return;
     // Shared clips, generated material and nested controls need the full reader.
     if (track.clips.some(x => x.row <= track.row || !next.clips.has(x.row))) return;
     for (let i = track.row; i <= track.end; i++) {
@@ -564,8 +584,9 @@ function parse(source) {
         if (next && t && c.size === c.row + 1 && c.end === c.size + c.notes.length + 1 &&
             /^clip [\wぁ-龥ー-]+ \{$/.test(lines[c.row].trim()) &&
             /^bars \d+$/.test(lines[c.size].trim()) && lines[row].trim() === "}" &&
+            known(c, ["row","end","size","name","notes","sequences","beat","bars"]) &&
             !Object.keys(c.sequences).length &&
-            c.notes.every((n,i) => n.row === c.size + i + 1 && n.spelling &&
+            c.notes.every((n,i) => n.row === c.size + i + 1 && n.spelling && known(n,noteFields) &&
               !lines[n.row].includes("/*")))
           next.clips.set(c.row, literalClipCopy(c));
         c = null;
@@ -694,11 +715,12 @@ function parse(source) {
           !t.clips.some((x) => x.name === m[1]),
           "クリップ名が重複しています",
         );
-        const saved = previous?.clips.get(row);
+        const saved = previous?.clips.get(priorRow(row));
         if (saved?.beat === 3840 / denominator && unchanged(saved)) {
-          t.clips.push(literalClipCopy(saved));
-          next.clips.set(row, saved);
-          row = saved.end;
+          const copy = literalClipCopy(saved, row-saved.row);
+          t.clips.push(copy);
+          next.clips.set(row, copy.row === saved.row ? saved : literalClipCopy(copy));
+          row = copy.end;
           continue;
         }
         c = {
@@ -1063,15 +1085,20 @@ function parse(source) {
       buses.set(id, { row, gain: num(m[2], 0, 200), mute: m[3] === "1" });
     } else if ((m = /^track ([\wぁ-龥ー-]+) \{$/.exec(line))) {
       check(!tracks.some((x) => x.name === m[1]), "トラック名が重複しています");
-      const saved = previous?.tracks.get(row);
+      const saved = previous?.tracks.get(priorRow(row));
       if (saved?.denominator === denominator && unchanged(saved)) {
         const { denominator: unused, ...track } = saved;
-        track.clips = saved.clips.map(literalClipCopy);
-        track.places = saved.places.map(p => ({ ...p }));
+        const shift = row - saved.row;
+        track.row = row;
+        track.end += shift;
+        if (track.instrument != null) track.instrument += shift;
+        if (track.mix != null) track.mix += shift;
+        track.clips = saved.clips.map(c => literalClipCopy(c, shift));
+        track.places = saved.places.map(p => ({ ...p, row:p.row+shift }));
         tracks.push(track);
         next.tracks.set(row, saved);
-        for (const clip of saved.clips) next.clips.set(clip.row, clip);
-        row = saved.end;
+        for (const clip of saved.clips) next.clips.set(clip.row+shift, clip);
+        row = track.end;
         continue;
       }
       t = { name: m[1], row, clips: [], places: [] };
@@ -1341,31 +1368,34 @@ function parse(source) {
       }
       let tail = p.stop;
       const literal = next?.tracks.get(tr.row);
-      const old = literal && literal === previous?.tracks.get(tr.row) && previous.placed.get(p.row);
+      const prior = priorRow(tr.row);
+      const old = literal && literal === previous?.tracks.get(prior) && previous.placed.get(p.row + prior - tr.row);
       const audible = !tr.mute && (!solo || tr.solo);
       // Rebuild indexes for the new place. On overflow, emit normally to
       // report the exact offending row. Tuning and offsets still run below.
       if (old && old.bar === bar && old.start === p.start && old.stop === p.stop &&
           old.track === track && old.audible === audible && total + old.notes.length <= 100000) {
         next.placed.set(p.row, old);
+        const shift = p.row - old.row;
         total += old.notes.length;
         for (const item of old.notes) {
-          const n = { ...item };
+          const n = { ...item, row:item.row+shift };
           if (typeof clipShape !== "undefined") clipShape.add(p, n);
           (tr.performance ??= []).push(n);
           row = n.row;
         }
-        for (const sound of old.sounds) notes.push({ ...sound });
+        for (const sound of old.sounds) notes.push({ ...sound, row:sound.row+shift });
         tails = Math.max(tails, old.lastEnd);
         if (feel) feel.add(p, first, audible, old.tail);
         continue;
       }
-      const placed = literal && { bar, start:p.start, stop:p.stop, track, audible,
+      let placed = literal && { row:p.row, bar, start:p.start, stop:p.stop, track, audible,
         notes:[], sounds:[], lastEnd:0 };
       for (let n of placedNotes(p, bar, check)) {
         tail = Math.max(tail, n.start + n.len);
         row = n.row;
         emit(n, p);
+        if (placed && (!known(n,noteFields) || (audible && !known(notes.at(-1),soundFields)))) placed = null;
         if (placed) {
           placed.notes.push({ ...n });
           if (audible) placed.sounds.push({ ...notes[notes.length-1] });

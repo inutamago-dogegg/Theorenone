@@ -125,7 +125,7 @@
       padding: 6px 14px;
       border-radius: 2px;
     }
-    section {
+    body > section {
       display: grid;
       grid-template-columns: var(--inspectorSize,275px) minmax(0,1fr);
       overflow: hidden;
@@ -1293,6 +1293,7 @@
       font-variant-numeric: tabular-nums;
     }
     .taskPane { min-width:0; overflow-wrap:anywhere; }
+    .tileBody textarea { display:block; max-width:100%; box-sizing:border-box; }
     .taskPane :is(select,input,button,audio) { max-width:100%; box-sizing:border-box; }
     #studio .taskPane :is(label,button,summary) { white-space:normal; }
     #studio .taskPane label { display:block; margin-block:5px; }
@@ -1343,7 +1344,7 @@
     :root body nav button:hover:not(:disabled) {
       text-decoration: underline;
     }
-    .designDesk { display: block; margin: 12px 0; border: 0; }
+    .designDesk { margin: 12px 0; }
     .designDesk :is(th,td button) { white-space: nowrap; }
     .designDesk input[type=number] { width: 6em; }
     .designDesk table { width: 100%; border-collapse: collapse; text-align: left; }
