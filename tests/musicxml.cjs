@@ -27,6 +27,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  assert.deepEqual(check,[true,true,true])
  if(!songs.ffmpeg('AAC/M4A')) return
  await p.click('#fresh');await p.click('#render')
+ await p.click("#frameOptions summary");
  await p.fill('#toFrame','44100')
  for(const fmt of ['aac','m4a']){
    await p.selectOption('#format',fmt)

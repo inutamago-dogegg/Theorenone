@@ -98,7 +98,7 @@ function devicePanel() {
           releaseKeys();
           keyboardInput.onmidimessage = null;
           keyboardInput = null;
-          msg("MIDI 鍵盤が切断されました。ログで再選択できます");
+          msg("MIDI 鍵盤が切断されました。設定の「音声・MIDI機器」で再選択できます");
         }
         list();
       };
@@ -133,9 +133,9 @@ async function checkSpeakers() {
       releaseKeys();
       if (ctx) await ctx.suspend();
       msg(
-        "選択した出力が見つからないため停止しました。ログから再接続してください",
+        "選択した出力が見つからないため停止しました。設定の「音声・MIDI機器」から再接続してください",
       );
-    } else msg("接続機器が変わりました。ログから出力先を変更できます");
+    } else msg("接続機器が変わりました。設定の「音声・MIDI機器」から出力先を変更できます");
     if ($("speaker")) speakerPanel();
   } catch (e) {
     msg(e.message);

@@ -118,13 +118,15 @@ function renderLog() {
   }
 }
 function diagnostics() {
-  panel(
-    "コンソール",
-    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label><input type="checkbox" id="keyboardPlayIn">鳴らした音を入れる</label> <small id="keyboardMode" aria-live="polite"></small> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
-  );
+  panel("ログ", '<section class="taskPane"><button id="showDevices">音声・MIDI機器へ</button><div id="routingIssues"></div><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div></section>');
+  click("showDevices", audioDevicesPanel);
+  renderDiagnostics();
+}
+function audioDevicesPanel() {
+  panel("音声・MIDI機器", '<section class="taskPane"><button id="showLog">ログへ</button><p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label><input type="checkbox" id="keyboardPlayIn">鳴らした音を入れる</label> <small id="keyboardMode" aria-live="polite"></small> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details></section>');
+  click("showLog", diagnostics);
   devicePanel();
   hardwarePanel();
-  layoutOptions();
   $("playRate").value = localStorage.playRate || "48000";
   speakerPanel();
   click("reconnect", async () => {
@@ -160,6 +162,8 @@ function diagnostics() {
     }
     if (old && old.state !== "closed") await old.close();
   });
+}
+function renderDiagnostics() {
   for (const [index, t] of model.tracks.entries()) {
     let reason = t.mute
       ? "ミュート中"
@@ -718,6 +722,7 @@ function revealTile(name) {
   if (name === "ミキサー" && !$("studio").open) return fxPanel();
   if (name === "ライブラリ") return referencePanel();
   if (name === "AI 操作・外部連携") return $("prompt").focus();
+  if (name === "コンソール" && $("showLog")) diagnostics();
   if (!$("studio").open || !$("studio").classList.contains("board"))
     workspace("All");
   const d = $("studio");
@@ -983,11 +988,13 @@ function initWorkspace() {
   });
   click("appearance", () => {
     theme.value = localStorage.theme || "urban";
+    layoutOptions();
     appearance.showModal();
   });
   click("deviceSettings", () => {
     appearance.close();
-    diagnostics();
+    audioDevicesPanel();
+    $("speaker").closest("details[data-name]")?.setAttribute("open", "");
     $("speaker").focus();
   });
   theme.onchange = () => displayTheme(theme.value);
@@ -1023,7 +1030,10 @@ function initWorkspace() {
       document.body.style.removeProperty(name);
     workspace("Arrange");
   });
-  click("console", diagnostics);
+  click("console", () => {
+    diagnostics();
+    $("filterLog").closest("details[data-name]")?.setAttribute("open", "");
+  });
   navigator.mediaDevices?.addEventListener("devicechange", checkSpeakers);
   markView(baseView());
   for (const button of $("workspace").querySelectorAll("[data-view]"))

@@ -125,7 +125,7 @@
       padding: 6px 14px;
       border-radius: 2px;
     }
-    section {
+    body > section {
       display: grid;
       grid-template-columns: var(--inspectorSize,275px) minmax(0,1fr);
       overflow: hidden;
@@ -1292,6 +1292,15 @@
     #studio :is(input[type="number"], output) {
       font-variant-numeric: tabular-nums;
     }
+    .taskPane { min-width:0; overflow-wrap:anywhere; }
+    .tileBody textarea { display:block; max-width:100%; box-sizing:border-box; }
+    .taskPane :is(select,input,button,audio) { max-width:100%; box-sizing:border-box; }
+    #studio .taskPane :is(label,button,summary) { white-space:normal; }
+    #studio .taskPane label { display:block; margin-block:5px; }
+    .taskPane .taskRow { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
+    .taskPane input[type=number] { width:8em; }
+    .taskPane summary { cursor:pointer; }
+    .taskPane summary small { margin-inline-start:.6em; }
     #studio #knobs p {
       display: grid;
       align-items: center;
@@ -1335,7 +1344,7 @@
     :root body nav button:hover:not(:disabled) {
       text-decoration: underline;
     }
-    .designDesk { display: block; margin: 12px 0; border: 0; }
+    .designDesk { margin: 12px 0; }
     .designDesk :is(th,td button) { white-space: nowrap; }
     .designDesk input[type=number] { width: 6em; }
     .designDesk table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -2424,6 +2433,7 @@
   <dialog id="themeSettings">
     <h3>設定</h3>
     <button id="deviceSettings">音声・MIDI 機器の設定</button>
+    <details id="layoutOptions"></details>
     <label
       >テーマ
       <select id="themeChoice">

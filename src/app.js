@@ -55,7 +55,8 @@ function persist() {
     msg("自動保存できません。ファイルに保存してください");
   }
 }
-function update(next, record = true, keepPlaying = false, committed = null) {
+let editReadCache = {};
+function update(next, record = true, keepPlaying = false, committed = null, opened = null) {
   if (globalThis.theoTakes?.closing) return false;
   if (showA) {
     msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
@@ -64,7 +65,7 @@ function update(next, record = true, keepPlaying = false, committed = null) {
   }
   let parsed;
   try {
-    parsed = committed?.parsed ?? parse(next);
+    parsed = committed?.parsed ?? opened ?? parse(next, editReadCache);
   } catch (e) {
     msg(e.message);
     draw();
@@ -225,8 +226,10 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   if (globalThis.theoTakes?.closing) return;
   if (original !== null)
     return msg("比較案を採用または取り消してから別の曲を開いてください");
+  const fresh = {};
+  let opened;
   try {
-    parse(text);
+    opened = parse(text, fresh);
   } catch (e) {
     msg(e.message);
     return;
@@ -266,7 +269,8 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   ti = pi = tick = 0;
   selected = -1;
   $("title").value = name;
-  update(text, false);
+  editReadCache = fresh;
+  update(text, false, false, null, opened);
   globalThis.theoTakes?.open();
   takeRail.reset();
   markSong();
@@ -703,7 +707,7 @@ function unlock() {
       });
     } catch {
       if (localStorage.outputId)
-        throw Error("ログから音声出力を再選択してください");
+        throw Error("設定の「音声・MIDI機器」から音声出力を再選択してください");
       ctx = new AudioContext();
     }
   }
