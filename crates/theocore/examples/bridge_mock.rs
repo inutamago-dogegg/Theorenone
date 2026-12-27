@@ -16,7 +16,7 @@ struct Work {
     data: Value,
     record: String,
 }
-struct Mock<const GRID: bool, const LIVE: bool = false> {
+struct Mock<const GRID: bool, const LIVE: bool = false, const KEY: bool = false> {
     dir: PathBuf,
     state: Work,
 }
@@ -29,8 +29,13 @@ fn failed(_: impl std::fmt::Display) -> Error {
 fn flag(name: &str) -> bool {
     std::env::args().any(|s| s == name)
 }
-impl<const GRID: bool, const LIVE: bool> Tool for Mock<GRID, LIVE> {
+impl<const GRID: bool, const LIVE: bool, const KEY: bool> Tool for Mock<GRID, LIVE, KEY> {
     const APP_ONLY: bool = LIVE;
+    const LOCKED: bool = KEY;
+    const LIMIT: usize = if KEY { 16 * 1024 * 1024 } else { LIMIT };
+    fn key() -> Option<String> {
+        std::env::var("BRIDGE_MOCK_KEY").ok()
+    }
     type Draft = Value;
     fn operations() -> Vec<Operation> {
         vec![
@@ -200,6 +205,7 @@ fn run<T: Tool>() -> Result<()> {
                 a.as_str(),
                 "--grid"
                     | "--app-only"
+                    | "--locked"
                     | "--diff"
                     | "--deny"
                     | "--before"
@@ -220,7 +226,10 @@ fn run<T: Tool>() -> Result<()> {
         let path = Path::new(dir);
         let (tx, rx) = std::sync::mpsc::channel();
         let signal = flag("--paused").then(|| path.join("queued"));
-        let owner = Owner::acquire_with_wake(path, Duration::from_secs(5), move || {
+        let lock = Lock::new();
+        lock.allow("試験の鍵");
+        let given = flag("--locked").then(|| lock.clone());
+        let owner = Owner::acquire_for::<T>(path, Duration::from_secs(5), given, move || {
             if let Some(p) = &signal {
                 let _ = fs::write(p, []);
             }
@@ -233,6 +242,9 @@ fn run<T: Tool>() -> Result<()> {
             while start.elapsed() < Duration::from_secs(6) && !path.join("resume").exists() {
                 std::thread::sleep(Duration::from_millis(5));
             }
+            if path.join("revoke").exists() {
+                lock.deny();
+            }
         }
         while rx.recv_timeout(Duration::from_secs(60)).is_ok() {
             owner.poll(&mut tool, Duration::ZERO);
@@ -244,7 +256,9 @@ fn run<T: Tool>() -> Result<()> {
     })
 }
 fn main() -> Result<()> {
-    if flag("--app-only") {
+    if flag("--locked") {
+        run::<Mock<false, true, true>>()
+    } else if flag("--app-only") {
         run::<Mock<false, true>>()
     } else if flag("--grid") {
         run::<Mock<true>>()

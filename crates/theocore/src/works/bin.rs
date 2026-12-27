@@ -158,18 +158,14 @@ fn send(path: &Path) -> Outcome {
 }
 #[cfg(target_os = "macos")]
 fn send(path: &Path) -> Outcome {
-    let output=std::process::Command::new("/usr/bin/osascript").args(["-l","JavaScript","-e",r#"function run(args){
- ObjC.import('Foundation');
- const dest=Ref();
- if(!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(args[0]),dest,null))throw Error("trash");
- return ObjC.unwrap(dest[0].path);
- }"#,"--"]).arg(path).output()?;
-    if !output.status.success() {
-        return Err(MoveIssue::Other(io::Error::other(output.status)));
-    }
-    let value = String::from_utf8(output.stdout).map_err(io::Error::other)?;
-    let item = PathBuf::from(value.strip_suffix('\n').unwrap_or(&value));
-    Ok(item.is_absolute().then(|| Ticket {
+    use objc2_foundation::{NSFileManager, NSURL};
+    let url = NSURL::from_file_path(path)
+        .ok_or_else(|| MoveIssue::Other(io::Error::other("URLにできない場所")))?;
+    let mut moved = None;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&url, Some(&mut moved))
+        .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+    Ok(moved.and_then(|u| u.to_file_path()).map(|item| Ticket {
         path: path.into(),
         file: false,
         item,
