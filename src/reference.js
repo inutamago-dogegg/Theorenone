@@ -1567,7 +1567,13 @@ function referencePanel(expanded = true) {
       const result = await analyzeClip(audio,0,end,signal,null,"melody");
       if (!current()) return;
       if (region) {
-        const score=melodyScore(before,target,at,size,result.notes,null,result.polyphonic,region);
+        let bpm=null;
+        if (onlyRecording(before,region)) {
+          report(2,"拍を調べています"+suffix);
+          bpm=(await analyzeClip(audio,0,end,signal)).bpm;
+          if (!current()) return;
+        }
+        const score=melodyScore(before,target,at,size,result.notes,bpm,result.polyphonic,region);
         return commitMelody(score,suffix+"。録音を消すには帯を選んで Delete");
       }
       report(2,"拍を調べています"+suffix);

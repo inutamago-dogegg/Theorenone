@@ -83,7 +83,7 @@ for (const [reverse,stretch,shift] of [[0,100,0],[1,100,0],[0,150,5],[1,50,-3]])
   const source=parse(text), part=source.tracks[0], r=part.regions[0];
   const range=melodyRange({length:audio.length,numberOfChannels:1,getChannelData:()=>audio},r);
   const heard=inspect(range.getChannelData(0)).notes;
-  const converted=melodyScore(source,part,r.start,240,heard,120,false,r);
+  const converted=melodyScore(source,part,r.start,240,heard,null,false,r);
   const output=parse(converted.text).plan;
   assert.equal(output.bpm,90);
   assert.equal(output.regions.length,1);
@@ -95,4 +95,15 @@ for (const [reverse,stretch,shift] of [[0,100,0],[1,100,0],[0,150,5],[1,50,-3]])
   });
   assert.equal(undo(text,converted.text),text);
 }
+// 録音だけの曲は録音の速さに合わせ、ほかに音や録音があれば速さを変えない。
+const strip="  region "+"a".repeat(32)+" 0 0 "+audio.length+" 0 0 0 100 100 0\n  mix";
+const alone=parse(original.replace("  mix",strip)), only=alone.tracks[0];
+const matched=melodyScore(alone,only,0,240,notes,120,false,only.regions[0]);
+assert.equal(parse(matched.text).plan.bpm,120);
+assert.deepEqual(parse(matched.text).plan.notes.map(n=>n.start),scale.map((_,i)=>i*480*2));
+assert.equal(parse(matched.text).tracks[1].name,"Melody");
+const slow=parse(original.replace("  mix",strip.replace("100 100 0","100 200 0")));
+assert.equal(parse(melodyScore(slow,slow.tracks[0],0,240,notes,120,false,slow.tracks[0].regions[0]).text).plan.bpm,60);
+const both=parse(original.replace("  mix",strip.replace("\n  mix","\n"+strip)));
+assert.equal(parse(melodyScore(both,both.tracks[0],0,240,notes,120,false,both.tracks[0].regions[0]).text).plan.bpm,90);
 console.log("melody OK");
