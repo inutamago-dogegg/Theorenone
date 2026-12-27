@@ -172,7 +172,7 @@ assert.equal(F.record(NaN,0,240,null),0);
 // Exercise the actual event handlers with a fixed clock and no DOM or audio device.
 const listening=read("listening"), devices=read("devices");
 const section=(source,a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
-const handlers=section(listening,"function snapped(","function resetInput(")+
+const handlers=read("song-tools")+"\n"+section(listening,"function snapped(","function resetInput(")+
   section(listening,"box.playIn=","const pads=")+section(listening,"function press(code","window.addEventListener")+
   section(listening,"box.typePlay=","function shift(")+section(listening,"pad.onpointerdown=","pads.append(pad)")+
   section(devices,"function midiMessage(","async function selectKeyboard(");

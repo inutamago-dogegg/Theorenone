@@ -78,7 +78,7 @@ const FeelPanel = (() => {
             return;
           }
           const r=a.s.refs[0], q=result.tracks?.[r.ti].places[r.pi] ?? a.s.song.tracks[r.ti].places[r.pi];
-          const node=await soundPreview.loopClip(input,q.start,q.stop,current,()=>ctx.currentTime-(a.start??ctx.currentTime));
+          const node=await soundPreview.loopClip(input,...(typeof SongTools==="undefined" ? [q.start,q.stop] : SongTools.hearing(q)),current,()=>ctx.currentTime-(a.start??ctx.currentTime));
           if (!current()) return node?.stop();
           a.start??=ctx.currentTime;
           a.node?.stop();

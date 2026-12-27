@@ -23,6 +23,8 @@ const repeatSelection = (() => {
   function draw() {
     if (range && (range.song !== model || selected!==-1 || noteGroup.size)) range = null;
     takeRail.range(range);
+    SongTools.mark();
+    action.title="全パートの小節を直後に複製（Ctrl+D）";
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
@@ -81,7 +83,7 @@ const repeatSelection = (() => {
     position();
     if (playing) {
       // Reuse the A/B crossfade so the previous buffer plays until the new one is ready.
-      if (loop) tick = p.start + Math.max(0, phase) % (p.stop - p.start);
+      if (loop) tick = SongTools.loop()[0] + Math.max(0, phase) % (SongTools.loop()[1]-SongTools.loop()[0]);
       start(null, true);
     }
   }
@@ -97,5 +99,5 @@ const repeatSelection = (() => {
     if (!e.repeat) run();
     return true;
   }
-  return { draw, key, clear, keepRange(other) { if (range) range.song = other; } };
+  return { draw, key, clear, range:()=>range, keepRange(other) { if (range) range.song = other; } };
 })();

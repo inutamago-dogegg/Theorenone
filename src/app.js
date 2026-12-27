@@ -810,10 +810,9 @@ async function start(experiment = null, switching = false, turn = null) {
   const ticket = generation,
     plan = experiment?.plan ?? model.plan,
     repeat = loop && !turn,
-    lo = turn?.start ?? experiment?.begin ?? (loop ? p.start : 0),
-    hi = turn?.stop ?? experiment?.end ?? (loop ? p.stop : plan.end);
+    [lo,hi] = turn ? [turn.start,turn.stop] : experiment ? [experiment.begin,experiment.end] : SongTools.loop();
   if (experiment || turn) tick = lo;
-  if (tick < lo || tick >= hi) tick = lo;
+  if (tick >= hi || (tick < lo && !SongTools.leadIn())) tick = lo;
   origin = Math.floor(tick);
   speed = timeline(plan);
   anchor = null;
@@ -995,12 +994,13 @@ click("stop", () => {
   if (alternate) return stop();
   $("waveform")?.stopReference?.();
   stop();
-  tick = loop ? p.start : 0;
+  tick = SongTools.loop()[0];
   $("listening").followInput();
 });
-click("home", () => seek(loop ? p.start : 0));
+click("home", () => SongTools.home());
 click("loop", () => {
   loop = !loop;
+  SongTools.toggle();
   $("loop").classList.toggle("on", loop);
   displayPlayback();
   refresh();
@@ -1975,6 +1975,7 @@ document.onkeydown = (e) => {
     return;
   }
   if (NoteTools.key(e) ||
+      SongTools.key(e) ||
       repeatSelection.key(e) ||
       ((!clipEdit.rangeKey(e) || selectedNotes().length) && (clipEdit.key(e) || editKey(e)))) {
     e.preventDefault();
@@ -2018,6 +2019,7 @@ for (let id of ["roll", "timeline"])
       if (id === "timeline" && e.ctrlKey) {
         e.preventDefault();
         let old = barWidth;
+        SongTools.resetZoom();
         barWidth = clamp(barWidth * (e.deltaY < 0 ? 1.25 : 0.8), 24, 360);
         let x = $("timeline").scrollLeft;
         draw();
