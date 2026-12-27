@@ -45,6 +45,29 @@ function barSlices({grid,plan},parts) {
   }
   return {slices,gapEnd};
 }
+// A bar boundary refers to the same absolute output sample on both sides.
+function writeAudioSlices(r,extra,lines,time,slices,stop) {
+  const sample=t=>Math.floor(time.seconds(t)*44100+1e-7);
+  const origin=sample(r.start);
+  const frame=t=>t===Infinity?r.length:Math.max(0,Math.min(r.length,
+    Math.round((sample(t)-origin)*100/r.stretch)));
+  const row=lines[r.row];
+  lines[r.row]="";
+  for (const [lo,hi,shift] of slices) {
+    const a=frame(lo), b=frame(hi);
+    if (a>=b) continue;
+    const start=Math.max(r.start,lo)+shift;
+    if (!a && b===r.length) {
+      extra.push(row.trim().replace(/^(region\s+\S+\s+)\d+/,(_,prefix)=>prefix+start));
+      continue;
+    }
+    const left=Math.round(a*r.stretch/100), right=Math.round((r.length-b)*r.stretch/100);
+    if (a && left<r.fade_in || b<r.length && right<r.fade_out)
+      stop("フェードの途中です。音声全体を選んでください");
+    extra.push(["region",r.id,start,r.offset+(r.reverse?r.length-b:a),b-a,
+      a?0:r.fade_in,b===r.length?r.fade_out:0,+r.reverse,r.clip_gain,r.stretch,r.shift].join(" "));
+  }
+}
 function repeatBars(source, first, last) {
   const parts = [{from:1,size:Infinity}];
   return writeBars(source,first,last,insertBars(parts,last,takeBars(parts,first,last)),true);
@@ -106,10 +129,9 @@ function writeBars(source, first, last, parts, repeat = false) {
         extra.push(memo(Math.max(first, d.from) + count, Math.min(last - 1, d.to) + count));
       }
     }
-    if (!edit) for (const r of t.regions ?? []) {
-      const moved = lines[r.row].replace(/(region\s+\S+\s+)\d+/, (_, prefix) => prefix + (r.start + width));
-      if (inside(r.start)) extra.push(moved.trim());
-      else if (r.start >= end) lines[r.row] = moved;
+    if (!edit && t.regions) {
+      const clock=timeline(owner.plan);
+      for (const r of t.regions) writeAudioSlices(r,extra,lines,clock,slices,stop);
     }
     const writeNote = edit ? edit.note : repeatNoteWriter(t, end, width, time);
     for (const p of t.places) {

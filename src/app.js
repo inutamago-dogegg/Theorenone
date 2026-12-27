@@ -85,7 +85,12 @@ function update(next, record = true, keepPlaying = false, committed = null, open
     resumed.vst?.freeze==="-" && resumed.vst.plugin===tr.vst.plugin &&
     resumed.places[pi]?.name===p?.name && selectedNotes().map(n=>gridNotes.indexOf(n));
   noteGroup.clear();
-  if (original === null && src !== next) globalThis.theoTakes?.edit();
+  if (original === null && src !== next) {
+    globalThis.theoTakes?.edit();
+    // 前の操作の知らせを、次の操作の結果と読み違えないように消す。
+    if ($("status").dataset.level === "Info" && !$("status").querySelector("button"))
+      $("status").textContent = "";
+  }
   src = next;
   takeRail.changed();
   markSong();
@@ -100,6 +105,8 @@ function update(next, record = true, keepPlaying = false, committed = null, open
   }
   const volumeOnly = songVolumeOnly(model, parsed);
   tick = mapPosition(model, parsed, tick);
+  AudioLanes.clear();
+  if ($("status").firstElementChild) $("status").textContent="";
   model = parsed;
   if (volumeOnly) {
     liveEffects.changed();
@@ -315,26 +322,39 @@ window.addEventListener("drop", async (e) => {
   )
     return msg("プロジェクトは1件ずつ、音声はまとめてドロップできます");
   try {
+    if (e.target.closest?.("#timeline")) {
+      const lane=e.target.closest(".lane");
+      const i=lane?[...$("arr").querySelectorAll(".lane")].indexOf(lane):-1;
+      const x=e.clientX-$("arr").getBoundingClientRect().left-trackWidth;
+      const at=model.grid.at(Math.floor(model.grid.number(Math.max(0,x*model.bar/barWidth))));
+      await insertAudioFiles(files,{i,at});
+      return;
+    }
+    const before=model, target=tr, at=Math.floor(tick);
     if (files.length === 1) {
       const d = document.createElement("dialog");
-      d.innerHTML =
-        "<h2>音声の使い方</h2><form method='dialog'><button value='place'>現在位置に配置</button> <button value='library'>参考曲を登録</button> <button value='pitch'>MIDIに変換</button> <button value='chords'>コードを推定</button> <button value='parts'>成分分離</button> <button value='detail'>詳細解析</button> <button value=''>取消</button></form>";
+      d.setAttribute("aria-labelledby","audioUse");
+      d.innerHTML = `<h2 id="audioUse">音声の使い方</h2><form method="dialog">
+        <p><button autofocus value="pitch" aria-describedby="pitchHint">旋律を音符にする</button><br><small id="pitchHint">歌や単音の楽器を聴き取り、パートに音符で入れます</small></p>
+        <p><button value="place" aria-describedby="placeHint">録音をそのまま曲に置く</button><br><small id="placeHint">再生位置から鳴らします</small></p>
+        <p><button value="library" aria-describedby="libraryHint">参考曲にする</button><br><small id="libraryHint">好きな所を繰り返し聴き、コードや音を拾います</small></p>
+        <div style="margin-left:1em;font-size:smaller"><button value="chords">コードを推定</button> <button value="parts">成分分離</button> <button value="detail">詳細解析</button></div>
+        <p><button value="">取消</button></p></form>`;
       document.body.append(d);
       d.showModal();
       await new Promise((resolve) => (d.onclose = resolve));
       const action = d.returnValue;
       d.remove();
       if (!action) return;
+      if (model !== before) return msg("曲が変わりました。もう一度音声を落としてください");
+      if (action === "pitch") return await $("refFile").insertMelody(files[0],target,at);
       if (action !== "place") {
         referencePanel();
         await $("refFile").openAudio(files[0], action);
         return;
       }
     }
-    await insertAudioFiles(files);
-    soundPage = "2";
-    soundPanel();
-    notice(files.length + " 件を現在位置に配置しました");
+    await insertAudioFiles(files,{i:before.tracks.indexOf(target),at});
   } catch (err) {
     msg(err.message);
   }
@@ -615,6 +635,12 @@ click("apply", () => {
   }
 });
 async function request(path, plan) {
+  if (plan.original && plan.track_names?.length) {
+    const binary = atob(plan.original.replaceAll("-", "+").replaceAll("_", "/"));
+    const response = await fetch("/import", {method:"POST", body:Uint8Array.from(binary, c => c.charCodeAt(0))});
+    if (!response.ok) throw Error(await response.text());
+    plan = midiExportNames(plan, await response.json());
+  }
   if (path === "wav" || path.startsWith("audio/"))
     plan = await prepareInstruments(safeAudioPlan(plan));
   if (path === "wav" || path.startsWith("audio/"))
@@ -672,7 +698,8 @@ function unlock() {
 
 const clickNodes = new Set();
 let clickBuffer,
-  metronome = localStorage.getItem("metronome") === "on";
+  metronome = localStorage.getItem("metronome") === "on",
+  countIn = localStorage.getItem("countIn") === "on";
 
 function midiEventText([time, ch, kind, param, value]) {
   return ["midi_event", time, ch + 1, kind, param, value].join(" ");
@@ -680,6 +707,9 @@ function midiEventText([time, ch, kind, param, value]) {
 function displayClick() {
   $("metronome").classList.toggle("on", metronome);
   $("metronome").setAttribute("aria-pressed", String(metronome));
+  $("countIn").hidden = !metronome;
+  $("countIn").classList.toggle("on", countIn);
+  $("countIn").setAttribute("aria-pressed", String(countIn));
 }
 displayClick();
 $("metronome").onclick = () => {
@@ -689,17 +719,35 @@ $("metronome").onclick = () => {
   displayPlayback();
   refresh();
 };
+$("countIn").onclick = () => {
+  countIn = !countIn;
+  localStorage.setItem("countIn", countIn ? "on" : "off");
+  displayClick();
+};
+function clickAt(time, accent) {
+  const source = ctx.createBufferSource(),
+    gain = ctx.createGain();
+  source.buffer = clickBuffer;
+  gain.gain.value = accent ? 1 : 0.55;
+  source.connect(gain).connect(playbackBus);
+  clickNodes.add(source);
+  source.onended = () => clickNodes.delete(source);
+  source.start(time);
+}
 function scheduleClicks(from, to, when) {
-  for (const [at, accent] of model.grid.beatsBetween(from, to)) {
-    const source = ctx.createBufferSource(),
-      gain = ctx.createGain();
-    source.buffer = clickBuffer;
-    gain.gain.value = accent ? 1 : 0.55;
-    source.connect(gain).connect(playbackBus);
-    clickNodes.add(source);
-    source.onended = () => clickNodes.delete(source);
-    source.start(when + speed.seconds(at) - speed.seconds(from));
-  }
+  for (const [at, accent] of model.grid.beatsBetween(from, to))
+    clickAt(when + speed.seconds(at) - speed.seconds(from), accent);
+}
+// 始める位置の拍子と速さで数える1小節。小節の途中からなら、数える拍もその位置に合わせる。
+function countBar(from) {
+  const {grid} = model, bar = Math.floor(grid.number(from));
+  const head = grid.at(bar), width = grid.at(bar + 1) - head;
+  const second = speed.seconds(from + 1) - speed.seconds(from);
+  return {
+    seconds: width * second,
+    beats: [...grid.beatsBetween(head, head + width)].map(([at, accent]) =>
+      [((at - from + width) % width) * second, accent]),
+  };
 }
 function playbackInfo() {
   const plan = model.plan;
@@ -779,7 +827,7 @@ function seek(v, manual = true) {
   $("listening").seekInput?.();
   refresh();
 }
-async function start(experiment = null, switching = false, turn = null) {
+async function start(experiment = null, switching = false, turn = null, count = false) {
   const resumePreview = !experiment && !turn && !switching && soundPreview.toSong();
   if (!turn) $("waveform")?.pauseReference?.();
   if (switching) {
@@ -842,7 +890,9 @@ async function start(experiment = null, switching = false, turn = null) {
       node.buffer = buffer;
       let skip = 0;
       if (!when) {
-        anchor = when = ctx.currentTime + 0.03;
+        const lead = count && metronome && countIn ? countBar(origin) : null;
+        const first = ctx.currentTime + 0.03;
+        anchor = when = first + (lead?.seconds ?? 0);
         const next = ctx.createGain();
         next.connect(outputNode());
         if (switching && playbackBus) {
@@ -861,11 +911,12 @@ async function start(experiment = null, switching = false, turn = null) {
           for (const old of [...nodes, ...clickNodes]) old.stop(until);
         }
         playbackBus = next;
-        const songSpeed = speed, first = origin, began = anchor;
+        for (const [at, accent] of lead?.beats ?? []) clickAt(first + at, accent);
+        const songSpeed = speed, head = origin, began = anchor;
         next.song = model;
         next.end = hi;
         next.position = time => {
-          let seconds = songSpeed.seconds(first) + Math.max(0, time - began);
+          let seconds = songSpeed.seconds(head) + Math.max(0, time - began);
           const low = songSpeed.seconds(lo), high = songSpeed.seconds(hi);
           if (repeat && seconds >= high) seconds = low + (seconds - low) % (high - low);
           return Math.min(hi, songSpeed.tick(seconds));
@@ -977,7 +1028,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     else if (sample === voiceSample) notice(e.message);
   }
 }
-click("play", () => (playing && !alternate ? stop() : start()));
+click("play", () => (playing && !alternate ? stop() : start(null, false, null, true)));
 click("stop", () => {
   if (alternate) return stop();
   $("waveform")?.stopReference?.();
@@ -1004,7 +1055,7 @@ function updateSoundingTracks() {
     for (const note of plan.notes)
       if (note.start<=tick && note.start+note.len>tick) active.add(note.track);
     for (const r of plan.regions)
-      if (r.start<=tick && speed.seconds(tick)-speed.seconds(r.start)<r.length/44100) active.add(r.track);
+      if (r.start<=tick && speed.seconds(tick)-speed.seconds(r.start)<Math.round(r.length*(r.stretch??100)/100)/44100) active.add(r.track);
   }
   $("arr").querySelectorAll(".lane").forEach((row,i)=>row.classList.toggle("sounding",active.has(i)));
 }
@@ -1064,6 +1115,7 @@ function mix(t, values) {
   else replace(t.mix, text);
 }
 function select(i, j, keepPosition = false) {
+  AudioLanes.clear();
   noteGroup.clear();
   onlyHere = false;
   ti = i;
@@ -1242,6 +1294,17 @@ function trackLabel(t, numbered = true) {
 function midiPlan(song) {
   return {...song.plan, track_names: song.tracks.map(t => trackLabel(t))};
 }
+function midiExportNames(plan, data) {
+  const {parts} = midiImport.partNames(data);
+  const labels = parts.map(p => trackLabel({name:p.name, voice:voices.indexOf(p.voice), meta:{display_name:p.display}}));
+  const names = plan.track_names;
+  if (names.length === parts.length && names.every((name,i) =>
+    name === labels[i] || (name === "MIDI_" + (i+1) && !labels.includes(name))))
+    return {...plan, track_names:[]};
+  // Only reuse bytes that still spell the complete label, including any suffix.
+  const original = new Map(parts.map((p,i) => [labels[i], p.raw === labels[i] ? data.names[i] : null]));
+  return {...plan, track_name_bytes:names.map(name => original.get(name) ?? null)};
+}
 function xmlTrackLabel(track) {
   return trackLabel(track).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -1265,7 +1328,7 @@ function inspect(selectionOnly = false) {
     inspector.innerHTML = `
 ${
   n
-    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">音符 <strong>${label(n.pitch)}</strong><button id="del">削除</button></div>
+    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">音符 <strong>${(drumTrack(tr) && drumNames.get(n.pitch)) || label(n.pitch)}</strong><button id="del">削除</button></div>
 <div class="noteFields"><label>強さ<input type="number" id="vel" value="${n.vel}"></label>
 <label>ずれ (ms)<input id="noteOffset" type="number" min="-2000" max="2000" value="${n.offsetMs ?? 0}"></label>
 <label>音程 (cent)<input id="noteCents" type="number" min="-1200" max="1200" step="any" value="${n.cents ?? 0}"></label></div></div>`
@@ -1555,87 +1618,85 @@ function changeInitialTempo(keepSpeed) {
     }
   });
 }
-function showPoints() {
-  $("points").replaceChildren();
-  model.plan.meters.forEach(([at, n, d], i) => {
-    const b = document.createElement("button");
-    b.textContent = model.grid.number(at) + " 小節　" + n + "/" + d + " ×";
-    b.onclick = () => {
-      replace(model.meterRows[i], "");
-      showPoints();
-    };
-    $("points").append(b);
-  });
-  for (let t of model.tempoPoints) {
-    let btn = document.createElement("button");
-    btn.textContent =
-      model.grid.number(t.tick).toFixed(2) +
-      " 小節　" +
-      t.unit +
-      " · " +
-      convertBeat(60000000 / t.us, "1/4", t.unit).toFixed(2) +
-      " BPM　" +
-      (t.shape ?? "") +
-      " ×";
-    btn.onclick = () => {
-      replace(t.row, "");
-      showPoints();
-    };
-    $("points").append(btn);
-  }
+function showPoints(note = "") {
+  $("mapNote").textContent = note;
+  const {grid, plan, tempoPoints} = model;
+  const bpm = (us, unit) => +convertBeat(60000000 / us, "1/4", unit).toFixed(2);
+  const bar = tick => +grid.number(tick).toFixed(2);
+  const rows = plan.meters.map(([at, n, d], i) =>
+    ({at, row: model.meterRows[i], text: bar(at) + "小節目から " + n + "/" + d}));
+  tempoPoints.forEach((t, i) => rows.push({at: t.tick, row: t.row, text: t.shape && t.tick
+    ? bar(tempoPoints[i - 1]?.tick ?? 0) + "小節目の頭から" + bar(t.tick) + "小節目の頭まで、" +
+      (t.shape === "curve" ? "なめらかに " : "少しずつ ") + bpm(t.us, t.unit) + " BPM へ"
+    : bar(t.tick) + "小節目から " + bpm(t.us, t.unit) + " BPM"}));
+  $("points").replaceChildren(...rows.sort((a, b) => a.at - b.at).map(({row, text}) => {
+    const line = document.createElement("div"), remove = document.createElement("button");
+    remove.textContent = "この変更を消す";
+    remove.onclick = () => { replace(row, ""); showPoints(); };
+    line.append(text, remove);
+    return line;
+  }));
+}
+// 指定した小節での速さと拍子を欄に出す。
+function fillMap() {
+  const at = model.grid.at(+$("atBar").value);
+  if (!Number.isInteger(at) || at < 0) return;
+  $("newBpm").value = +convertBeat(60000000 / tempoAt(at), "1/4", $("mapUnit").value).toFixed(2);
+  const meter = model.plan.meters.findLast(m => m[0] <= at);
+  $("meterN").value = meter?.[1] ?? model.plan.beats;
+  $("meterD").value = meter?.[2] ?? model.plan.denominator;
+}
+function tempoAt(tick) {
+  const clock = timeline(model.plan);
+  return Math.round((clock.seconds(tick + 1) - clock.seconds(tick)) * 960000000);
 }
 click("tempoMap", () => {
   $("atBar").value = Math.floor(model.grid.number(tick));
   priorUnit = $("mapUnit").value = model.beatUnit;
-  $("newBpm").value = model.displayBpm;
+  fillMap();
   showPoints();
   $("map").showModal();
 });
+$("atBar").onchange = fillMap;
+$("tempoShape").onchange = () => { $("tempoSpan").hidden = !$("tempoShape").value; };
 click("setMeter", () => {
-  let bar = +$("atBar").value;
-  if (!Number.isInteger(bar) || bar < 2)
-    return msg("冒頭の拍子は上部で指定してください");
-  let at = model.grid.at(bar);
-  let i = model.plan.meters.findIndex((m) => m[0] >= at);
-  let text =
-    "meter_at " + at + " " + $("meterN").value + "/" + $("meterD").value;
-  if (i >= 0 && model.plan.meters[i][0] === at)
-    replace(model.meterRows[i], text);
-  else
-    edit((lines) =>
-      lines.splice(i < 0 ? model.tracks[0].row : model.meterRows[i], 0, text),
-    );
-  showPoints();
+  const bar = +$("atBar").value;
+  if (!Number.isInteger(bar) || bar < 1) return showPoints("小節は1以上の整数で入れてください");
+  const value = $("meterN").value + "/" + $("meterD").value;
+  if (bar === 1) {
+    const row = model.lines.findIndex(l => /^\s*meter\s/.test(l));
+    return showPoints(replace(row, "meter " + value) === false ? $("status").textContent : "");
+  }
+  const at = model.grid.at(bar), text = "meter_at " + at + " " + value;
+  const i = model.plan.meters.findIndex((m) => m[0] >= at);
+  const done = i >= 0 && model.plan.meters[i][0] === at
+    ? replace(model.meterRows[i], text)
+    : edit((lines) => lines.splice(i < 0 ? model.tracks[0].row : model.meterRows[i], 0, text));
+  showPoints(done === false ? $("status").textContent : "");
 });
 click("setTempo", () => {
-  let at = model.grid.at(Number($("atBar").value)),
-    bpm = convertBeat(Number($("newBpm").value), $("mapUnit").value, "1/4");
-  if (!Number.isInteger(at) || at < 0 || bpm < 30 || bpm > 300) return;
-  let point = model.tempoPoints.find((t) => t.tick >= at);
-  let text =
-    "tempo_at " +
-    at +
-    " " +
-    Math.round(60000000 / bpm) +
-    ($("tempoShape").value ? " " + $("tempoShape").value : "") +
-    ($("mapUnit").value === "1/4" ? "" : " " + $("mapUnit").value);
-  edit((lines) => {
-    if (at === 0)
-      patch(
-        lines,
-        lines.findIndex((l) => l.trim().startsWith("tempo ")),
-        tempoText($("newBpm").value, $("mapUnit").value),
-      );
-    if (point?.tick === at) patch(lines, point.row, text);
-    else
-      lines.splice(
-        point?.row ??
-          (model.tempoPoints.at(-1)?.row + 1 || model.tracks[0].row),
-        0,
-        text,
-      );
+  const bar = +$("atBar").value, unit = $("mapUnit").value, shape = $("tempoShape").value;
+  const bars = shape ? +$("tempoBars").value : 0, bpm = convertBeat(+$("newBpm").value, unit, "1/4");
+  if (!Number.isInteger(bar) || bar < 1 || !Number.isInteger(bars) || (shape && bars < 1))
+    return showPoints("小節は1以上の整数で入れてください");
+  if (!(bpm >= 30 && bpm <= 300)) return showPoints("速さは四分音符で30から300 BPMまでです");
+  const from = model.grid.at(bar), to = model.grid.at(bar + bars);
+  const line = (at, us, kind, beat) =>
+    ["tempo_at", at, us, kind || null, beat === "1/4" ? null : beat].filter(x => x != null).join(" ");
+  // 間にある変更は、新しい変わり方に置き換える。始めの速さは、今その場所で鳴っている速さのまま。
+  const kept = model.tempoPoints.filter(t => t.tick < from || t.tick > to || (shape && t.tick === from))
+    .map(t => [t.tick, model.lines[t.row]]);
+  if (shape && from > 0 && !kept.some(([at]) => at === from)) kept.push([from, line(from, tempoAt(from), "", "1/4")]);
+  if (shape || from > 0) kept.push([to, line(to, Math.round(60000000 / bpm), shape, unit)]);
+  kept.sort((a, b) => a[0] - b[0]);
+  const done = edit((lines) => {
+    if (!shape && from === 0)
+      patch(lines, lines.findIndex((l) => l.trim().startsWith("tempo ")), tempoText($("newBpm").value, unit));
+    const rows = model.tempoPoints.map(t => t.row).sort((a, b) => b - a), at = rows.at(-1) ?? model.tracks[0].row;
+    for (const row of rows) lines.splice(row, 1);
+    lines.splice(at, 0, ...kept.map(k => k[1]));
   });
-  showPoints();
+  showPoints(done === false ? $("status").textContent : "");
 });
 
 function zoomRows(direction, y) {
@@ -1671,12 +1732,18 @@ function inputLength() {
   const len = Number($("noteLength").value);
   return Number.isSafeInteger(len) && len > 0 ? len : 960;
 }
+// 付点なら付点の名前、それ以外は拍の数で出す。
+function lengthName(len) {
+  const part = 3840 * 1.5 / len;
+  return Number.isInteger(Math.log2(part)) && part <= 32 && part >= 1
+    ? "付点1/" + part : +(len / 960).toFixed(3) + "拍";
+}
 function rememberLength(len) {
   const menu = $("noteLength");
   menu.value = String(len);
   if (!menu.value) {
     menu.querySelector("[data-custom]")?.remove();
-    const option = new Option(len + " tick", len);
+    const option = new Option(lengthName(len), len);
     option.dataset.custom = "";
     menu.add(option);
     menu.value = String(len);
@@ -1997,7 +2064,9 @@ addEventListener("pointerdown", releaseSlider, true);
 function spacePlays(e) {
   if (e.code !== "Space" || shortcutTarget(e) !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
   if (e.target.matches?.("input[type=number],input[type=range]")) return true;
-  return e.target === pressedControl && !e.target.matches("input:not([type=checkbox])");
+  // 窓の中のボタンで閉じると、焦点は開いたボタンへ戻る。押したボタンが見えなくなっていたら、その続きとみなす。
+  const closed = pressedControl && !pressedControl.getClientRects().length;
+  return (closed || e.target === pressedControl) && !e.target.matches?.("input:not([type=checkbox]),textarea,[contenteditable]");
 }
 if (macShortcuts()) {
   $("commands").textContent = shortcutLabel($("commands").textContent);
@@ -2048,7 +2117,8 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
-  if (NoteTools.key(e) ||
+  if (AudioLanes.key(e) ||
+      NoteTools.key(e) ||
       SongTools.key(e) ||
       repeatSelection.key(e) ||
       ((!clipEdit.rangeKey(e) || selectedNotes().length) && (clipEdit.key(e) || editKey(e)))) {

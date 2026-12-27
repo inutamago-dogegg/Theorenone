@@ -244,25 +244,7 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       return s.name+" "+(offset<0?"-":"+")+" "+Math.abs(offset)+"/3840";
     };
   }
-  function audio(r,extra,lines,time,slices) {
-    const frame = tick=>tick===Infinity ? r.length : Math.min(r.length,Math.max(0,
-      Math.round((time.seconds(tick)-time.seconds(r.start))*44100*100/r.stretch)));
-    const row = lines[r.row];
-    lines[r.row]="";
-    for (const [lo,hi,shift] of slices) {
-      const a = frame(lo), b = frame(hi);
-      if (a>=b) continue;
-      const start = Math.max(r.start,lo)+shift;
-      if (!a && b===r.length) {
-        extra.push(row.trim().replace(/^(region\s+\S+\s+)\d+/,(_,prefix)=>prefix+start));
-        continue;
-      }
-      if (r.stretch!==100 || r.shift || a && a<r.fade_in || b<r.length && b>r.length-r.fade_out)
-        stop("音声の伸縮やフェードの途中です。音声全体を選んでください");
-      extra.push(["region",r.id,start,r.offset+(r.reverse?r.length-b:a),b-a,
-        a?0:r.fade_in,b===r.length?r.fade_out:0,+r.reverse,r.clip_gain,r.stretch,r.shift].join(" "));
-    }
-  }
+
   let placed, end;
   let owner, own;
   function track(source,t,slices,extra,fresh) {
@@ -271,7 +253,7 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
     const {lines,bar} = owner;
     if (t.regions) {
       const time = timeline(owner.plan);
-      for (const r of t.regions) audio(r,extra,lines,time,slices);
+      for (const r of t.regions) writeAudioSlices(r,extra,lines,time,slices,stop);
     }
     for (const d of t.designs ?? []) {
       lines[d.row]="";

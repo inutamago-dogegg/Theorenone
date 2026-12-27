@@ -178,6 +178,22 @@ async function screen() {
     await page.click("#feel");
     await page.click("#feel");
     assert.equal(await page.inputValue("#feel_bounce"),"100");
+    // 混在している時は、見えている値と同じ所を押しても、選んだクリップが全部その値になる。
+    const single=await source();
+    await page.click("#add");
+    const clips=page.locator("#arr .clip");
+    await clips.first().click({position:{x:60,y:28}});
+    await clips.last().click({position:{x:60,y:28},modifiers:["Shift"]});
+    assert.equal(await page.textContent("#mixed_bounce"),"混在");
+    await page.press("#feel_bounce","End");
+    assert.deepEqual(await page.evaluate(()=>[model.tracks[0],model.tracks.at(-1)].map(t=>t.places[0].bounce)),[100,100]);
+    assert.equal(await page.textContent("#mixed_bounce"),"");
+    await page.click("#undo");
+    // つまみの塗りも、元に戻した値に合う。
+    assert.equal(await page.evaluate(()=>$("feel_bounce").style.getPropertyValue("--fill")),
+      await page.inputValue("#feel_bounce")+"%");
+    await page.click("#undo");
+    assert.equal(await source(),single);
     await page.evaluate(()=>update(src.replace("use part1","use part1 swing=60 timing=12 seed=7")));
     await page.click("#transform");
     await page.fill("#place_scale","200");

@@ -232,6 +232,7 @@ const NoteTools = (() => {
       '<label>終点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteTo"></label>'+
       '<button id="hearRamp">変更案を聴く</button><button id="applyRamp">強さを変える</button></details>' : "");
     field.closest(".noteEditor").append(panel);
+    if (items.length>1) field.closest(".noteEditor").querySelector("strong").textContent=items.length+"音";
     const hear=$("hearNotes");
     if (tr.vst && tr.vst.freeze!=="-") {
       hear.disabled=true;
@@ -371,7 +372,7 @@ const NoteTools = (() => {
       '<button value="ok">選択</button><button value="cancel">キャンセル</button></form>';
     const list=dialog.querySelector("select"), chosen=new Set(selectedNotes()), notes=gridNotes;
     notes.forEach((n,i)=>{
-      const name=label(n.pitch)+"　"+(Math.floor(n.start/model.bar)+1)+"小節目　"+(n.start%model.bar)+" tick";
+      const name=label(n.pitch)+"　"+(Math.floor(n.start/model.bar)+1)+"小節目　"+ +(n.start%model.bar/960+1).toFixed(3)+"拍目";
       list.add(new Option(name,i,false,chosen.has(n)));
     });
     dialog.onclose=()=>{

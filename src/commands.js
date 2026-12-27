@@ -116,6 +116,8 @@ function commandPalette() {
     if (!actions.some(a=>a.id===id))
       actions.push({id,title:"選んだ小節を半音"+verb,run:()=>msg("小節の目盛りを横に引いて範囲を選んでください")});
   }
+  if (typeof AudioLanes !== "undefined" && AudioLanes.selectedIndex()>=0)
+    actions.push({id:"regionMelody",title:"旋律を音符にする",run:()=>AudioLanes.melody()});
   if (typeof NoteTools !== "undefined") actions.unshift(...NoteTools.commands());
   actions.push({id:"layoutOptions", title:"画面配置を管理", run:() => {
     $("appearance").click();

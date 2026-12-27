@@ -4,7 +4,7 @@
 
 - **画面が開かない**　[MicrosoftのWebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) と、ユーザー用フォルダーに書き込めるかを確認します。Windowsが起動前にVC++の部品不足を知らせた場合は [Microsoftの再頒布可能パッケージ](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) のx64を確認します。
 - **音が出ない**　スピーカーかヘッドホンをつなぎ、Windowsの設定で「システム」→「サウンド」→「出力」を選びます。まず通常の再生を試します。素材が読めなければ、元のアプリで16ビットPCMのWAVにして読み直します。
-- **MP3などに書き出したい**　[FFmpeg公式の入手案内](https://ffmpeg.org/download.html) を参照し、信頼できる ffmpeg.exe をアプリと同じフォルダーに置くか、実行ファイルのフォルダーをPATHに加えます。起動後のPATH変更は実行中のアプリに届かない場合があります。同じフォルダーなら次の書き出しで再確認できます。
+- **MP3などに書き出したい**　まず「区間・ステム」で44.1 kHzか48 kHzとmp3を選びます。FFmpegがなければWindowsの変換器を使います。N版などで変換器がない場合や、全形式 ZIP、ほかのWAV以外の音声形式にはFFmpegが必要です。[FFmpeg公式の入手案内](https://ffmpeg.org/download.html) を参照し、信頼できる ffmpeg.exe をアプリと同じフォルダーに置くか、実行ファイルのフォルダーをPATHに加えます。起動後のPATH変更は実行中のアプリに届かない場合があります。同じフォルダーなら次の書き出しで再確認できます。
 - **VST3、追加のエフェクト、直接出力、ONNX波形分離**　[Python公式](https://www.python.org/downloads/windows/) から3.12と起動用の py を用意します。使うexeのある書き込み可能な配布フォルダーでPowerShellから `./Setup-VST.ps1` を実行します。このとき部品の取得に通信します。VST3本体、機器のドライバー、対応するモデルはそれぞれ提供元から別途用意します。通常の成分分離はモデル不要です。
 - **Codexに頼みたい**　[OpenAIの手順](https://developers.openai.com/codex/cli/) でCodex CLIを入れ、ログインします。依頼文と譜面の送信には通信が必要です。手動編集はオフラインで続けられます。
 
@@ -40,9 +40,9 @@
 |このPCのAI assistant.js:35–59|PC内の指定ポートで応答がないと通信の詳細 → AIの起動と設定を案内。モデルを自動取得しない|手動編集|
 |外部操作 package.json:8、tools/control.mjs:1、main.rs:869、codex.rs:28|Node.jsが必要なのはこのスクリプトなど。通常のCodex実行は直接。Nodeがないとシェル側で停止、文は未確認|exeのコマンドや画面を使う。必要なら[Node.js公式](https://nodejs.org/)から導入|
 
-## FFmpegを使わない読み書きの比較（未実装）
+## FFmpegを使わない読み書きの比較（WindowsのMP3出力のみ実装）
 
-現在の音声入力はWebView2の復号機能次第です。AIFFはドロップ時に音声と判定されれば通りますが、拡張子の一覧にはありません。現在の出力はWAV以外をFFmpegに渡し、ビットレートを指定していません。下表は候補の資料上の能力で、各OSでの動作、配布許諾の適合、特許の有効性は未確認です。
+現在の音声入力はWebView2の復号機能次第です。AIFFはドロップ時に音声と判定されれば通りますが、拡張子の一覧にはありません。FFmpegがあればWAV以外を従来どおりFFmpegに渡し、ビットレートを指定していません。下表は候補の資料上の能力で、各OSでの動作、配布許諾の適合、特許の有効性は未確認です。
 
 |形式・現在の出力|Windows Media Foundation 読み／書き|純Rust 読み／書き|音質の選び方と形式特許|
 |---|---|---|---|
@@ -55,10 +55,16 @@
 
 |候補|Windows・Mac・Linuxの差|部品の許諾と保守|exe増分|
 |---|---|---|---|
-|Media Foundation|Windows専用。MacとLinuxに別経路が要る|OS提供。利用条件の精査、N版などでの有無、更新状況は未確認|未確認|
+|Media Foundation|Windows専用。MacとLinuxに別経路が要る|OS提供。利用条件の精査、N版などでの有無、更新状況は未確認|未計測|
 |純Rust|3 OS共通化候補。各対象でのビルドと入出力は未確認|SymphoniaはMPL-2.0、flacencはApache-2.0。採用版、依存先、保守頻度は未確認|未確認|
 |OS別に実装|MacはCore Audio、LinuxはGStreamerが候補。Windowsは上記。MacとLinuxの6形式それぞれの読み書き、設定、追加部品は未確認|各OSとプラグインごとの許諾・保守は未確認。試験経路が増える|未確認|
 
 資料は [Microsoft形式一覧](https://learn.microsoft.com/windows/win32/medfound/supported-media-formats-in-media-foundation)、[MP3](https://learn.microsoft.com/windows/win32/medfound/mp3-audio-encoder)、[AAC](https://learn.microsoft.com/windows/win32/medfound/aac-encoder)、[Symphonia](https://github.com/pdeljanov/Symphonia)、[flacenc](https://github.com/yotarok/flacenc-rs)。ライブラリの許諾だけで形式の特許を判断できません。
 
-**推奨案**　WindowsでFFmpegがない場合だけ、Media FoundationでMP3出力を試作します。読み込みは現状を維持します。手間は中程度で、利用可能な変換器の確認、PCMの受け渡し、終了時の残り音声の回収、単体とZIPの両方への接続が必要です。採用前にサンプル数、曲頭と末尾の無音、音質、対応周波数、ファイル容量、exe増分、部品のないWindowsでの復帰を比較します。既存のFFmpeg出力と同じ音になる保証はありません。
+### WindowsのMP3書き出し
+
+FFmpegが見つからない場合だけ、WindowsのMedia Foundationに16ビットのステレオPCMを渡します。単独のMP3とゲーム用ZIPの確認用MP3が対象です。読み込みは従来どおりです。題名はファイル名に使い、曲の情報をタグに書き込みません。FFmpegとは音や容量が変わる場合があります。
+
+Sink Writerは出力先の形式選択と終了処理を任せられますが、メモリ上のMP3用の出力先も必要です。今回は同期型MFTを直接使い、終了を伝えた後の出力まで回収し、各フレームと全長を検査します。Windowsに入っている変換器を呼ぶだけで、変換器は配布しません。個別の利用条件と特許の適用は未確認です。exeの増分は未計測です。
+
+Windows 11で、左右の鋭い音を入れたWAVを変換し、Windowsの復号器で戻して測りました。曲頭の無音は44.1／48 kHzとも673サンプル（約15／14ミリ秒）増え、左右の差はありません。全長は971〜1415サンプル（1秒の音で約20〜32ミリ秒）長くなり、終わりは欠けません。変換器は1コマ（1152サンプル）を渡すごとに1コマを返すので、遅れで終わりが切れないように2コマの無音を足しています。20分の曲の変換は、最適化していない組み立てで約17秒でした。復号器が違えば、頭の無音の長さも変わることがあります。ループ位置を正確に保つ場合はWAVを使います。

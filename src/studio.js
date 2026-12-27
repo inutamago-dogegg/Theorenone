@@ -188,23 +188,32 @@ async function decodeNewAudio(bytes) {
     throw Error("音声を読み取れません。ファイルが壊れていないか確認し、元のアプリからWAV（16ビットPCM）で保存してお試しください。");
   }
 }
-async function insertAudioFiles(files) {
-  const target = tr,
-    at = Math.floor(tick),
-    rows = [];
+async function insertAudioFiles(files,drop) {
+  const song=model, target=drop?model.tracks[drop.i]:tr;
+  const at=drop?.at??Math.floor(tick), rows=[];
+  let n=song.tracks.length;
   for (const f of files) {
-    const buf = await decodeNewAudio(await f.arrayBuffer());
-    if (buf.duration > 900) throw Error("素材は15分以内にしてください");
-    const key = await storeAudio(buf);
-    rows.push(
-      await mediaHint(key, buf, f.name),
-      "  region " + key + " " + at + " 0 " + buf.length,
-    );
+    const buf=await decodeNewAudio(await f.arrayBuffer());
+    if (buf.duration>900) throw Error("素材は15分以内にしてください");
+    const key=await storeAudio(buf);
+    AudioLanes.remember(key,buf);
+    const lines=[await mediaHint(key,buf,f.name),"  region "+key+" "+at+" 0 "+buf.length];
+    if (target) rows.push(...lines);
+    else {
+      do n++; while (song.tracks.some(t=>t.name==="Track_"+n));
+      const meta="  // @track-meta "+JSON.stringify({display_name:f.name});
+      rows.push(trackText("Track_"+n).replace("  mix",()=>[meta,...lines,"  mix"].join("\n")));
+    }
   }
-  if (tr !== target)
-    throw Error("変換中にトラックが変わりました。もう一度配置してください");
-  if (!edit((l) => l.splice(target.end, 0, ...rows)))
-    throw Error($("status").textContent);
+  if (song!==model || (!drop && target!==tr))
+    throw Error("変換中に曲やパートが変わりました。もう一度配置してください");
+  if (!edit(l=>l.splice(target?.end??l.length,0,...rows))) throw Error($("status").textContent);
+  if (drop) {
+    const part=model.tracks[target?drop.i:song.tracks.length];
+    select(model.tracks.indexOf(part),0,true);
+    if (files.length===1) AudioLanes.placed(part,part.regions.at(-1));
+    else msg(files.length+" 件の録音を置きました");
+  }
 }
 async function soundBanks() {
   const response = await request("sf2", { catalog: true });
@@ -609,7 +618,7 @@ function soundPanel() {
   insertPanel(target, current, select);
   let available = (tr.regions ?? []).filter((r) => r.id !== tr.vst?.freeze);
   for (let r of available)
-    $("fxSource").add(new Option(r.id.slice(0, 8), r.id));
+    $("fxSource").add(new Option(AudioLanes.name(r), r.id));
   $("fxRegion").disabled = !available.length;
   click("fxRegion", async () => {
     try {
@@ -828,70 +837,95 @@ function soundPanel() {
       notice(e.message);
     }
   });
-  for (let r of tr.regions ?? []) {
-    let div = document.createElement("p");
-    div.textContent = r.id.slice(0, 8) + "　";
-    let controls = [
-      "start",
-      "offset",
-      "length",
-      "fade_in",
-      "fade_out",
-      "reverse",
-      "clip_gain",
-      "stretch",
-      "shift",
-    ].map((k, i) => {
-      let input = document.createElement("input");
-      input.type = "number";
-      input.value = +r[k];
-      input.title = k;
-      input.style.width = "100px";
-      const label = document.createElement("label");
-      label.textContent = [
-        "配置（四分音符＝960目盛）",
-        "開始 (sample)",
-        "長さ (sample)",
-        "フェードイン (sample)",
-        "フェードアウト (sample)",
-        "逆再生 (0/1)",
-        "音量 (%)",
-        "伸縮 (%)",
-        "音程 (半音)",
-      ][i];
-      label.append(input);
-      div.append(label);
-      return input;
-    });
-    for (let title of ["反映", "削除"]) {
-      let btn = document.createElement("button");
-      btn.textContent = title;
-      btn.onclick = () => {
-        replace(
-          r.row,
-          title === "削除"
-            ? ""
-            : regionText({
-                ...r,
-                start: controls[0].value,
-                offset: controls[1].value,
-                length: controls[2].value,
-                fade_in: controls[3].value,
-                fade_out: controls[4].value,
-                reverse: controls[5].value,
-                clip_gain: controls[6].value,
-                stretch: controls[7].value,
-                shift: controls[8].value,
-              }),
-        );
-        soundPanel();
-      };
-      btn.disabled = tr.vst?.freeze === r.id;
-      div.append(btn);
-    }
-    if (tr.vst?.freeze !== r.id) regionTools(div, r, current);
-    $("regions").append(div);
+  const regions=tr.regions??[];
+  if (!regions.length) return;
+  const pick=document.createElement("select"), div=document.createElement("div");
+  pick.setAttribute("aria-label","音声を選ぶ");
+  for (const r of regions) {
+    const pos=model.grid.position(r.start);
+    pick.add(new Option(AudioLanes.name(r)+"　"+pos.bar+"."+pos.beat));
   }
+  pick.selectedIndex=Math.max(0,AudioLanes.selectedIndex());
+  $("regions").append(pick,div);
+  pick.onchange=()=>{
+    div.replaceChildren();
+    const r=regions[pick.selectedIndex];
+    if (tr.vst?.freeze===r.id || tr.returns?.some(x=>x.frozen===r.id)) {
+      div.textContent="トラックのフリーズを解除してください";
+      return;
+    }
+    const details=document.createElement("details");
+    details.innerHTML="<summary>細かく指定</summary>";
+    const draft={...r}, fields={};
+    function field(parent,label,key,value,convert=Number) {
+      const wrap=document.createElement("label"), input=document.createElement("input");
+      input.type=key==="position"?"text":"number";
+      input.step="any";
+      input.style.width="100px";
+      input.value=value;
+      wrap.textContent=label;
+      wrap.append(input);
+      parent.append(wrap);
+      fields[key]=input;
+      input.oninput=()=>{
+        draft[key]=input.value===""?NaN:convert(input.value);
+        sync(key);
+      };
+    }
+    function position() {
+      const pos=model.grid.position(draft.start);
+      return pos.bar+"."+pos.beat;
+    }
+    function sync(key) {
+      if (key==="position") {
+        const [bar,beat]=String(draft.position).split(".").map(Number);
+        const begin=model.grid.at(bar);
+        const unit=3840/(model.plan.meters.findLast(m=>m[0]<=begin)?.[2]??model.plan.denominator);
+        const at=begin+(beat-1)*unit;
+        draft.start=/^[1-9]\d*\.[1-9]\d*$/.test(draft.position) && at<model.grid.at(bar+1)?at:NaN;
+        fields.start.value=draft.start;
+      } else if (key==="start" && draft.start>=0) fields.position.value=position();
+      if (key==="speed") draft.stretch=Math.round(10000/draft.speed);
+      for (const k of ["length","fade_in","fade_out"]) {
+        const rate=k==="length"?4410000/draft.stretch:44100;
+        if (key===k+"Seconds") {
+          draft[k]=Math.round(draft[key]*rate);
+          fields[k].value=draft[k];
+        } else if (key===k || key==="speed") fields[k+"Seconds"].value=draft[k]/rate;
+      }
+    }
+    field(div,"始まり（小節.拍）","position",position(),String);
+    field(div,"長さ（秒）","lengthSeconds",AudioClips.frames(r)/44100);
+    field(div,"フェード（秒） 入り","fade_inSeconds",r.fade_in/44100);
+    field(div,"フェード（秒） 終わり","fade_outSeconds",r.fade_out/44100);
+    field(div,"音量（%）","clip_gain",r.clip_gain);
+    field(div,"速さ（%）","speed",+(10000/r.stretch).toFixed(3));
+    field(div,"高さ（半音）","shift",r.shift);
+    div.append("速さと高さを変えるには FFmpeg が必要です。",details);
+    for (const [key,label] of Object.entries({start:"始まり（四分音符＝960目盛）",offset:"原音の開始（サンプル）",
+      length:"原音の長さ（サンプル）",fade_in:"入り（サンプル）",fade_out:"終わり（サンプル）",reverse:"逆再生（0/1）"}))
+      field(details,label,key,+r[key]);
+    for (const title of ["反映","削除"]) {
+      const button=document.createElement("button");
+      button.textContent=title;
+      button.onclick=()=>{
+        try {
+          current();
+          if (replace(r.row,title==="削除"?"":regionText(draft))) {
+            soundPanel();
+            const next=$("regions").querySelector("select");
+            if (next) {
+              next.selectedIndex=Math.min(pick.selectedIndex,next.length-1);
+              next.onchange();
+            }
+          }
+        } catch(e) { notice(e.message); }
+      };
+      div.append(button);
+    }
+    regionTools(div,r,current);
+  };
+  pick.onchange();
 }
 function renderPanel() {
   const song = model;
@@ -912,7 +946,7 @@ function renderPanel() {
  <h3>何を</h3>
  <select aria-label="書き出す対象" id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
  <h3>形式とサンプルレート</h3>
- <div class="taskRow"><select id="format" aria-label="書き出す形式" title="WAV以外の書き出しにはFFmpegが必要です"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
+ <div class="taskRow"><select id="format" aria-label="書き出す形式" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の形式と全形式 ZIPにはFFmpegが必要です" : "WAV以外の書き出しにはFFmpegが必要です"}"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
  <label><input type="checkbox" id="tail">響きが消えるまで残す（最長10秒、オフで余韻なし）</label>
  <div class="taskRow"><button id="bounce" class="hot">書き出し ↓</button><button id="stopOutput">中止</button></div><div id="exportMessage" role="status"></div>
  <details id="outputOptions"><summary>細かい設定<small></small></summary>
@@ -2081,32 +2115,8 @@ function regionTools(div, r, current) {
       soundPanel();
   });
   action("再生位置で分割", () => {
-    const at = Math.floor(tick),
-      cut = Math.round(((sample(at) - start) * 100) / r.stretch);
-    if (cut <= 0 || cut >= r.length)
-      throw Error("素材の内側に再生位置を移動してください");
-    if (sample(at) - start < r.fade_in || end - sample(at) < r.fade_out)
-      throw Error("フェードの外側で分割してください");
-    const left = {
-      ...r,
-      length: cut,
-      offset: r.offset + (r.reverse ? r.length - cut : 0),
-      fade_out: 0,
-    };
-    const right = {
-      ...r,
-      start: at,
-      length: r.length - cut,
-      offset: r.offset + (r.reverse ? 0 : cut),
-      fade_in: 0,
-    };
-    if (
-      edit((lines) => {
-        patch(lines, r.row, regionText(left));
-        lines.splice(r.row + 1, 0, "  " + regionText(right));
-      })
-    )
-      soundPanel();
+    const parts=AudioClips.change(tm,r,"split",Math.floor(tick));
+    if (edit(lines=>lines.splice(r.row,1,...parts.map(x=>"  "+regionText(x))))) soundPanel();
   });
   action("次とクロスフェード", () => {
     const next = tr.regions

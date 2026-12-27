@@ -27,6 +27,8 @@ use base64::{Engine, engine::general_purpose::URL_SAFE};
 mod codex;
 mod control;
 mod encode;
+#[cfg(windows)]
+mod mp3_windows;
 mod import;
 mod library;
 mod media;
@@ -76,6 +78,8 @@ struct Plan {
     midi_channels: Vec<u8>,
     #[serde(default)]
     track_names: Vec<String>,
+    #[serde(default)]
+    track_name_bytes: Vec<Option<Vec<u8>>>,
     #[serde(default)]
     controls: Option<Vec<ControlEvent>>,
     #[serde(default)]
@@ -193,7 +197,7 @@ impl Plan {
         // Preserve note-off velocities only for unchanged pitch, channel and timing.
         let mut releases = std::collections::HashMap::new();
         let mut controllers: Vec<Vec<(u32, Kind)>> = vec![vec![]; 16];
-        let mut imported_parts = 0;
+        let name_parts = !self.track_names.is_empty();
         if !bytes.is_empty() {
             let original = Smf::parse(&bytes).map_err(|_| "元MIDIの読み込みに失敗しました")?;
             let midly::Timing::Metrical(ppq) = original.header.timing else {
@@ -204,8 +208,8 @@ impl Plan {
                 return Err("PPQ".into());
             }
             for part in original.tracks {
-                // The importer creates one part per note-bearing channel in each track.
-                let mut used = 0u16;
+                let replace_names = name_parts && part.iter().any(|e| matches!(e.kind,
+                    Kind::Midi { message: Msg::NoteOn { vel, .. }, .. } if vel.as_int() != 0));
                 let mut held = std::collections::HashMap::new();
                 let mut ticks = 0u64;
                 for e in part {
@@ -219,7 +223,6 @@ impl Plan {
                         let ch = channel.as_int();
                         match message {
                             Msg::NoteOn { key, vel } if vel.as_int() != 0 => {
-                                used |= 1 << ch;
                                 held.entry((ch, key.as_int()))
                                     .or_insert_with(std::collections::VecDeque::new)
                                     .push_back(tick);
@@ -244,6 +247,7 @@ impl Plan {
                             message: Msg::NoteOn { .. } | Msg::NoteOff { .. },
                             ..
                         } => {}
+                        Kind::Meta(Meta::TrackName(_)) if replace_names => {}
                         Kind::Midi { .. } if self.controls.is_some() => {}
                         Kind::Midi { channel, .. } => {
                             controllers[channel.as_int() as usize].push((tick, e.kind))
@@ -251,13 +255,7 @@ impl Plan {
                         _ => conductor.push((tick, e.kind)),
                     }
                 }
-                imported_parts += used.count_ones() as usize;
             }
-        }
-        // Leave the original metadata path untouched for a straight re-export.
-        let name_parts = self.track_names.len() > imported_parts;
-        if name_parts {
-            conductor.retain(|(_, kind)| !matches!(kind, Kind::Meta(Meta::TrackName(_))));
         }
 
         if let Some(events) = &self.controls {
@@ -396,8 +394,10 @@ impl Plan {
                 ));
             }
             if !events.is_empty() {
-                if name_parts && let Some(name) = self.track_names.get(id as usize) {
-                    events.insert(0, (0, Kind::Meta(Meta::TrackName(name.as_bytes()))));
+                if let Some(name) = self.track_names.get(id as usize) {
+                    let raw = self.track_name_bytes.get(id as usize)
+                        .and_then(Option::as_deref).unwrap_or(name.as_bytes());
+                    events.insert(0, (0, Kind::Meta(Meta::TrackName(raw))));
                 }
                 smf.tracks.push(track(self.end, events))
             }
@@ -414,16 +414,14 @@ impl Plan {
         let input = Smf::parse(&bytes).map_err(|e| e.to_string())?;
         let mut events = vec![];
         let mut end = 0;
-        let mut labels = vec![];
         for (index, part) in input.tracks.into_iter().enumerate() {
             let mut t = 0;
             for event in part {
                 t += event.delta.as_int();
                 end = end.max(t);
                 if index != 0
-                    && let Kind::Meta(Meta::TrackName(name)) = event.kind
+                    && matches!(event.kind, Kind::Meta(Meta::TrackName(_)))
                 {
-                    labels.push(String::from_utf8_lossy(name));
                     continue;
                 }
                 if !matches!(event.kind, Kind::Meta(Meta::EndOfTrack)) {
@@ -431,7 +429,13 @@ impl Plan {
                 }
             }
         }
-        let merged = labels.join(" / ");
+        let used: std::collections::HashSet<usize> =
+            self.notes.iter().map(|n| n.track as usize).collect();
+        let names: Vec<&str> = (self.track_names.iter().enumerate())
+            .filter(|(i, _)| used.contains(i))
+            .map(|(_, name)| name.as_str())
+            .collect();
+        let merged = names.join(" / ");
         if !merged.is_empty() {
             events.insert(0, (0, Kind::Meta(Meta::TrackName(merged.as_bytes()))));
         }
@@ -851,6 +855,7 @@ fn html() -> &'static [u8] {
         embed!("sound-preview", "sound-preview.js");
         embed!("studio", "studio.js");
         embed!("slow-reference", "slow-reference.js");
+        embed!("melody", "melody.js");
         embed!("reference", "reference.js");
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
@@ -889,6 +894,8 @@ fn html() -> &'static [u8] {
         embed!("clip-shape", "clip-shape.js");
         embed!("takes-store", "takes-store.js");
         embed!("earlier-takes", "earlier-takes.js");
+        embed!("audio-clips", "audio-clips.js");
+        embed!("audio-lanes", "audio-lanes.js");
         embed!("song-lanes", "song-lanes.js");
         embed!("song-tools", "song-tools.js");
         embed!("sound-panel", "sound-panel.js");

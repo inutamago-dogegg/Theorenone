@@ -42,8 +42,24 @@ const midiImport = (() => {
       ...controls.map(([t,ch,k,p,v]) => ["midi_event",t,ch+1,k,p,v].join(" ")),
       ...meters.map(([t,n,d]) => "meter_at " + t + " " + n + "/" + d),
       ...data.tempos.map(t => "tempo_at " + t.tick + " " + t.us)];
+    const {parts, changed} = partNames(data);
+    const notices = [...data.notices];
+    parts.forEach(({name,display,voice,ch,info},i) => {
+      const notes = data.tracks[i];
+      const meta = display ? "  // @track-meta " + JSON.stringify({display_name:display}) + "\n" : "";
+      lines.push(trackText(name).replace('"Keys"', '"' + voice + '"')
+        .replace("mix 80 0", "midi_channel " + (ch+1) + "\n  mix " + (info.volume ?? 80) + " " + (info.pan ?? 0))
+        .replace("bars 4", "bars " + localBars + "\n    span " + span + "\n" +
+          notes.map(n => "    " + noteText(n)).join("\n"))
+        .replace("  instrument ", () => meta + "  instrument "));
+    });
+    if (changed || data.changed) notices.push("途中で楽器が替わるパートは最初の音の楽器で鳴らします");
+    return {source:lines.join("\n"), message:[parts.length + "つのパート、" + bars + "小節を読み込みました", ...notices].join("。")};
+  }
+
+  function partNames(data) {
     const channels = Array.from({length:16}, () => ({changes:[]}));
-    for (const [tick,ch,kind,param,value] of controls) {
+    for (const [tick,ch,kind,param,value] of data.controls) {
       const info = channels[ch];
       if (kind === 4) info.changes.push([tick,value]);
       if (tick === 0 && kind === 0) {
@@ -52,9 +68,9 @@ const midiImport = (() => {
       }
     }
     for (const info of channels) info.changes.sort((a,b) => a[0]-b[0]);
-    const used = new Set(), notices = [...data.notices];
+    const used = new Set();
     let changed = false;
-    data.tracks.forEach((notes,i) => {
+    const parts = data.tracks.map((notes,i) => {
       const ch = data.channels[i], info = channels[ch];
       const first = notes.reduce((t,n) => Math.min(t,n.start), Infinity);
       const program = data.firstPrograms[i] ?? info.changes.findLast(([t]) => t <= first)?.[1] ?? 0;
@@ -72,15 +88,9 @@ const midiImport = (() => {
       used.add(name);
       const display = raw && raw !== base && raw.length <= 64
         ? raw + name.slice(base.length) : "";
-      const meta = display ? "  // @track-meta " + JSON.stringify({display_name:display}) + "\n" : "";
-      lines.push(trackText(name).replace('"Keys"', '"' + voice + '"')
-        .replace("mix 80 0", "midi_channel " + (ch+1) + "\n  mix " + (info.volume ?? 80) + " " + (info.pan ?? 0))
-        .replace("bars 4", "bars " + localBars + "\n    span " + span + "\n" +
-          notes.map(n => "    " + noteText(n)).join("\n"))
-        .replace("  instrument ", () => meta + "  instrument "));
+      return {name,display,voice,ch,info,raw};
     });
-    if (changed || data.changed) notices.push("途中で楽器が替わるパートは最初の音の楽器で鳴らします");
-    return {source:lines.join("\n"), message:[used.size + "つのパート、" + bars + "小節を読み込みました", ...notices].join("。")};
+    return {parts, changed};
   }
-  return {build, decode, programs};
+  return {build, decode, programs, partNames};
 })();

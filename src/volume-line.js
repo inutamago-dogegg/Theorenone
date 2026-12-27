@@ -99,7 +99,7 @@ function arrangeFades(song, before, track, copy, extra, allowEdited=false) {
       const at = incoming ? start+size : stop-size;
       const lo = incoming ? start : at, hi = incoming ? at : stop;
       if (places.some(q=>q!==place && q.start<hi && q.stop>lo) ||
-          track.regions?.some(r=>r.start<hi && clock.seconds(r.start)+r.length/44100>clock.seconds(lo)))
+          track.regions?.some(r=>r.start<hi && clock.seconds(r.start)+Math.round(r.length*r.stretch/100)/44100>clock.seconds(lo)))
         throw Error("同じパートの音が重なるため変更しませんでした。別のパートに分けてください");
       const add = volumeFade(manual,place,at,incoming);
       if (!add.length) throw Error("フェードが短すぎます。もう少し長くしてください");
@@ -382,7 +382,7 @@ function volumeLine(el, track, index) {
       if (open && (target!==svg || movedPointer)) paint(points);
       else if (!open) {
         svg.remove();
-        el.style.height = "";
+        el.style.height = el.dataset.audioHeight ?? "";
       }
     }
     function escape(k) {
@@ -503,7 +503,7 @@ function volumeLine(el, track, index) {
         label();
         readout.hidden = false;
         if (!open && !svg.isConnected) {
-          el.style.height = "108px";
+          el.style.height = (parseFloat(el.dataset.audioHeight || "40")+68)+"px";
           el.append(svg);
         }
         paint(preview?.points ?? points);
