@@ -264,7 +264,7 @@ async function recoveryPanel() {
  <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
  <button id="rescue" hidden>読めない自動保存から曲のテキストを取り出す</button>
- <div id="legacyPoints" ${globalThis.theoTakes && !globalThis.theoTakes.failed ? "hidden" : ""}>
+ <div id="legacyPoints">
  <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div></div>`,
   );
   let song = model;
