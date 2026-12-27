@@ -205,6 +205,7 @@ function setupListening() {
   }
   box.moveInput=resetInput;
   box.seekInput=()=>resetInput(snapped(tick));
+  box.inputPosition=()=>position;
   box.followInput=()=>{ position=snapped(tick); paintInput(); };
   function syncInput() {
     const key=JSON.stringify([songIdentity,ti,pi,p.name,selected,...noteGroup,original!==null]);

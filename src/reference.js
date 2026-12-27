@@ -727,6 +727,7 @@ function referencePanel(expanded = true) {
     if (alternate) return stop();
     takeRail.close();
     const savedTick = tick, savedPosition = position();
+    const input = $("listening").inputPosition(), place = [ti,pi].join();
     stopSample();
     stop();
     alternate = {
@@ -735,6 +736,9 @@ function referencePanel(expanded = true) {
         stopSample();
         tick = savedTick;
         relocate(savedPosition);
+        // Listening in turns must not move the place where the next note goes.
+        if (place === [ti,pi].join()) $("listening").moveInput(input);
+        else $("listening").followInput();
       },
       next() {
         this.reference = true;
