@@ -56,6 +56,7 @@ function persist() {
   }
 }
 function update(next, record = true, keepPlaying = false) {
+  if (globalThis.theoTakes?.closing) return false;
   if (showA) {
     msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
     draw();
@@ -212,6 +213,7 @@ $("drumTools").onclick=e=>{
 click("structure", structurePanel);
 
 function setSong(text, name, mixAudio = null, file = null, key = file?.id || crypto.randomUUID()) {
+  if (globalThis.theoTakes?.closing) return;
   if (original !== null)
     return msg("比較案を採用または取り消してから別の曲を開いてください");
   try {
@@ -523,7 +525,7 @@ async function loadSong(id) {
   } catch(e) { msg(e.message); }
 }
 async function saveSong(as, packOptions) {
-  if (saving) return;
+  if (saving || globalThis.theoTakes?.closing) return;
   saving = true;
   const current = activeFile, base = takeRail.active && showA ? parse(src) : model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
   try {

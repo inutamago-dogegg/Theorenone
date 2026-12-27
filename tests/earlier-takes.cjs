@@ -122,9 +122,22 @@ if (require("./app.cjs").standalone(module)) return;
   try {
     const page = await browser.newPage();
     await page.goto(require("./app.cjs").url);
+    await page.waitForSelector("#earlierTakes");
+    const beforeAi = await page.evaluate(() => {
+      update(blank.replace("tempo 120","tempo 103"));
+      const before = src;
+      $("compare").click();
+      update(src.replace("tempo 103","tempo 119"));
+      $("accept").click();
+      return before;
+    });
+    await page.click("#earlierTakes");
+    await page.locator("#takeRows>div>button:first-child").first().click();
+    await page.waitForFunction(s=>takeRail.previous===s,beforeAi);
+    await page.click("#takeRestore");
+    await page.waitForFunction(s=>src===s,beforeAi);
     await page.evaluate(() => {
-      if (document.getElementById("earlierTakes")) throw Error("unexpected button");
-      takeRail.install();
+      takeRail.close();
       update(blank.replace("tempo 120","tempo 110"));
       update(blank.replace("tempo 120","tempo 100"));
       $("undo").click();
