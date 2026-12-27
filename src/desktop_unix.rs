@@ -199,7 +199,7 @@ pub fn conflict(message: &str, details: &str, finish: bool) -> crate::startup::A
     use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
     loop {
         let primary = if finish {
-            "終わらせて開く"
+            "前のTheorenoneを終了して開く"
         } else {
             "もう一度試す"
         };

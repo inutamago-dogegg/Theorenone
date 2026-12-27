@@ -259,7 +259,7 @@ function referencePanel(expanded = true) {
     `
 <div id="referenceDesk">
 <div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" aria-label="保存済みの参考曲"></select><button id="refManage" aria-expanded="false" title="検索と登録解除">管理</button><button id="library" aria-expanded="false">詳細</button></div>
-<div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">類似順</button><button id="deleteRef">登録解除</button></div>
+<div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">似ている順</button><button id="deleteRef">参考曲の登録を解除</button></div>
 <div class="refPlayer">
 <div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで区間選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
@@ -272,11 +272,11 @@ function referencePanel(expanded = true) {
 <div id="metrics" aria-live="polite"></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
 <div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">テンポを適用</button></div>
-<div class="refLine"><button id="refGuess">コード推定</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">進行を追加</button></div>
+<div class="refLine"><button id="refGuess">コード推定</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">コード進行を追加</button></div>
 <div id="guessInfo"></div><details id="refBand"><summary>推定コードを楽器で鳴らす</summary>
 <div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
 <div class="bandVoices"><label>高音<select id="refHigh"></select></label><label>中音<select id="refMid"></select></label><label>低音<select id="refLow"></select></label></div>
-<div class="refLine"><button id="bandPlay" title="楽器で試聴" aria-label="楽器で試聴">▶</button><button id="bandStop" title="停止" aria-label="試聴停止">■</button><button id="bandEdit" class="hot">B案で開く</button><button id="bandSave">別の曲として保存</button></div></details><details id="refFine"><summary>拍の調整・解析設定</summary>
+<div class="refLine"><button id="bandPlay" title="楽器で試聴" aria-label="楽器で試聴">▶</button><button id="bandStop" title="停止" aria-label="試聴停止">■</button><button id="bandEdit" class="hot">変更案として開く</button><button id="bandSave">別の曲として保存</button></div></details><details id="refFine"><summary>拍の調整・解析設定</summary>
 <div class="refLine"><label>拍数 <input type="number" id="refBeats" min="1" max="12" value="4"></label><label>強拍 (0始まり) <input type="number" id="refAccent" min="0" max="11" value="0"></label><label>拍の開始 (秒) <input id="beatOffset" type="number" step="0.001" min="0" value="0"></label></div>
 <div class="refLine"><label>基準 MIDI <input type="number" id="refRoot"></label><select id="analysisMode"><option value="energy">音量変化</option><option value="transient">高域の変化</option></select><button id="resetEstimate">推定値に戻す</button></div><span id="estimates"></span><span id="correction"></span></details></div>
 <div id="balance" class="refPage" hidden><div class="refLine"><button id="compareA">A　参考曲</button><button id="compareB">B　制作中</button><select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select></div><output id="matchInfo"></output></div>
@@ -293,7 +293,7 @@ function referencePanel(expanded = true) {
 <select id="partMethod"><option value="parts">周波数変化 v1</option><option value="persistent">持続音と広帯域打音 v1</option><option value="onnx">ONNX 波形分離</option></select><span id="modelOptions" hidden><input type="file" accept=".onnx" id="partModel"><label><input type="checkbox" id="gpuParts" checked>DirectML優先</label> 信頼できる44.1kHzステレオモデルのみ使用</span><button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
 <div id="partResults" hidden>
 <select id="partChoice"><option>低域・ベース候補</option><option>打音候補</option><option>中央・声の候補</option><option>その他</option></select>
-<button id="soloPart" title="単独試聴" aria-label="単独試聴">▶</button><button id="silencePart" title="停止" aria-label="停止">■</button><button id="savePart">選択成分 WAV</button>
+<button id="soloPart" title="単独試聴" aria-label="単独試聴">▶</button><button id="silencePart" title="停止" aria-label="停止">■</button><button id="savePart">選んだ成分をWAVで書き出す</button>
 <canvas id="partWave" width="600" height="80" style="width:100%"></canvas><div id="partSections"></div>
 <p></p>
 <select id="partNote"></select><div id="partEdit"></div>
@@ -569,6 +569,7 @@ function referencePanel(expanded = true) {
   );
   $("refManage").onclick = () => {
     $("refManager").hidden = !$("refManager").hidden;
+    desk.classList.toggle("managerVisible", !$("refManager").hidden);
     $("refManage").setAttribute(
       "aria-expanded",
       String(!$("refManager").hidden),

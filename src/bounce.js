@@ -43,7 +43,7 @@ function exportAudio(song, options, screen) {
   )
     throw Error("出力形式を確認してください");
   if (tail && b !== full)
-    throw Error("余韻を含める場合は終端を曲末に合わせてください");
+    throw Error("余韻を残すには、終了位置を曲の最後にしてください");
   const job = {
     id: crypto.randomUUID(),
     state: "running",
@@ -56,7 +56,7 @@ function exportAudio(song, options, screen) {
     game &&
     (tail || dry || id !== -1 || formats.length !== 1 || formats[0] !== "wav")
   )
-    throw Error("ゲーム用ZIPは余韻なしの通常WAV専用です");
+    throw Error("ゲーム用ZIPには通常のWAVを選び、余韻をオフにしてください");
   const stems = id === -2 || game ? song.tracks.map((_, i) => i) : [id];
   if (game) stems.unshift(-1);
   const master = game && options.master === true;
@@ -222,7 +222,7 @@ function exportAudio(song, options, screen) {
         used += cut.byteLength;
         if (used > 400000000)
           throw Error(
-            "一括出力が400 MBを超えます。範囲か形式を減らしてください",
+            "合計が400 MBを超えます。区間を短くするか、形式の数を減らしてください",
           );
         zip[name] = new Uint8Array(cut);
         job.files.push(name);
@@ -369,7 +369,7 @@ async function monitorBounce(job, pcm) {
     timer = setInterval(() => {
       if (context !== ctx || context.state !== "running" || job.cancelled) {
         node.stop();
-        finish(job.cancelled ? null : Error("試聴中に再生機器が変わりました"));
+        finish(job.cancelled ? null : Error("再生機器が変わりました。出力先を確認し、もう一度試聴してください"));
       } else {
         job.monitoredSeconds = Math.min(
           buffer.duration,
