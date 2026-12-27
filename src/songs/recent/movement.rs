@@ -3,16 +3,20 @@ use super::*;
 fn reason(issue: MoveIssue, restoring: bool) -> io::Error {
     use MoveIssue::*;
     io::Error::other(match issue {
-        TooBig(_) => "曲が大きすぎてごみ箱へ送れません",
-        Unavailable(_) => "この場所ではごみ箱を使えません",
-        TooLong(_) => "ファイルやフォルダーの名前が長すぎます",
-        Denied(_) => "ほかで使っているか、書き込めません",
+        TooBig(_) => "曲が大きすぎて、ごみ箱へ送れません。一覧から消すだけなら「一覧から外す」を選んでください",
+        Unavailable(_) => {
+            "ここではごみ箱を使えません。一覧だけから消すには「一覧から外す」を選んでください"
+        }
+        TooLong(_) => "名前が長すぎて送れません。ファイルかフォルダーの名前を短くしてください",
+        Denied(_) => {
+            "ほかのソフトが使っているか、書き込めない場所です。曲を開いているソフトを閉じてください"
+        }
         Other(e) if matches!(e.raw_os_error(), Some(32 | 33 | -2147024864 | -2147024863)) => {
-            "ほかで使っているか、書き込めません"
+            "ほかのソフトが使っているか、書き込めない場所です。曲を開いているソフトを閉じてください"
         }
         Occupied => "同じ名前のファイルがあります。名前を変えてから戻してください",
         _ if restoring => "曲を戻せません。パソコンのごみ箱を確認してください",
-        _ => "ごみ箱へ送れませんでした",
+        _ => "ごみ箱へ送れません。曲の場所を確認してください",
     })
 }
 
@@ -103,7 +107,7 @@ pub(super) fn run<B: Bin>(
         } else {
             if meta["active"] == key || meta["shared"] == key {
                 return Err(io::Error::other(
-                    "開いている曲です。別の曲を開いてから送れます",
+                    "開いている曲です。別の曲を開いてから、ごみ箱へ送ってください",
                 ));
             }
             let (_, list) = snapshot(index, &session)?;
@@ -132,7 +136,9 @@ pub(super) fn run<B: Bin>(
         if ticket.is_none()
             && !matches!(path.symlink_metadata(), Err(e) if e.kind() == io::ErrorKind::NotFound)
         {
-            return Err(io::Error::other("ごみ箱への移動を確認できませんでした"));
+            return Err(io::Error::other(
+                "移動できたか分かりません。元の場所とごみ箱を確認してください",
+            ));
         }
         ticket.map(Arc::new)
     };
@@ -180,11 +186,11 @@ pub(super) fn run<B: Bin>(
     } else if ticket.is_some() {
         result = remember(&mut entries, position, path, ticket);
         if update.is_err() {
-            result["message"] = json!("ごみ箱へ送りましたが、一覧を更新できませんでした");
+            result["message"] =
+                json!("ごみ箱へ送りました。一覧が古いままなので、「最近の曲」を開き直してください");
         }
     } else {
-        result["message"] =
-            json!("ごみ箱へ送りました。戻すときは、パソコンのごみ箱から戻してください");
+        result["message"] = json!("移動しました。元に戻すにはパソコンのごみ箱を開いてください");
     }
     Ok(result)
 }
@@ -198,10 +204,10 @@ mod tests {
         let error = || io::Error::other("private");
         for (issue, expected) in [
             (TooBig(error()), "大きすぎ"),
-            (Unavailable(error()), "この場所"),
+            (Unavailable(error()), "ここでは"),
             (TooLong(error()), "長すぎ"),
-            (Denied(error()), "書き込めません"),
-            (Other(error()), "送れませんでした"),
+            (Denied(error()), "書き込めない場所"),
+            (Other(error()), "送れません"),
             (Occupied, "同じ名前"),
         ] {
             let message = reason(issue, false).to_string();

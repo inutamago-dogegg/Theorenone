@@ -334,8 +334,8 @@ function volumeLine(el, track, index) {
   };
   function allowed() {
     if (!EffectLines.writable()) return false;
-    if (mod) msg("周期変調で動いています。エフェクトで周期変調を調整してください");
-    else if (macro) msg("マクロで動いています。マクロで調整してください");
+    if (mod) msg("周期変調で動いています。「エフェクト」で周期変調を調整してください");
+    else if (macro) msg("マクロで動いています。この値は「マクロ」で調整してください");
     else return model.tracks[index] === track;
     return false;
   }

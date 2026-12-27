@@ -55,13 +55,10 @@ pub fn prepare(r: &Region) -> Result<(PathBuf, u32, u32), String> {
             ])
             .arg(&temp)
             .output()
-            .map_err(|_| "FFmpeg を起動できません")?;
+            .map_err(|_| "長さや音程を変えるには rubberband 対応のFFmpegが必要です。https://ffmpeg.org/download.html で入手方法を確認してください。長さ100%、音程±0で原音を使えます。")?;
         if !result.status.success() || hound::WavReader::open(&temp).is_err() {
             let _ = fs::remove_file(temp);
-            return Err(format!(
-                "時間伸縮に失敗しました。原音と FFmpeg の rubberband を確認してください {}",
-                String::from_utf8_lossy(&result.stderr)
-            ));
+            return Err("変換できません。原音、保存先の空き容量、FFmpegの rubberband 対応を確認してください。https://ffmpeg.org/download.html".into());
         }
         if let Err(e) = fs::rename(&temp, &dest) {
             let _ = fs::remove_file(temp);

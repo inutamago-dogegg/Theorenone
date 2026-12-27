@@ -22,7 +22,9 @@ fn replace(path: &Path, bytes: &[u8], expected: Option<&str>) -> io::Result<()> 
         Err(e) => return Err(e),
     };
     if current.as_deref().map(id).as_deref() != expected {
-        return Err(io::Error::other("ほかで変更または削除されました"));
+        return Err(io::Error::other(
+            "保存先の曲が変更または削除されました。「別名で保存」を選んでください",
+        ));
     }
     replace_known(path, bytes, current.as_deref())
 }
@@ -35,8 +37,8 @@ fn replace_known(path: &Path, bytes: &[u8], current: Option<&[u8]>) -> io::Resul
     use theocore::history::Error;
     theocore::history::replace_file(path, current, bytes).map_err(|e| {
         let (kind, text) = match e {
-            Error::Changed(_) => (io::ErrorKind::Other, "ほかで変更または削除されました"),
-            Error::Full(..) => (io::ErrorKind::StorageFull, "ディスクの空きが足りないため、保存できませんでした"),
+            Error::Changed(_) => (io::ErrorKind::Other, "保存先の曲が変更または削除されました。「別名で保存」を選んでください"),
+            Error::Full(..) => (io::ErrorKind::StorageFull, "ディスクの空きが足りず、保存できません。空きを増やしてから、もう一度保存してください"),
             Error::Denied(..) | Error::Busy(..) => (
                 io::ErrorKind::PermissionDenied,
                 "書き込めませんでした。ほかのソフトで開いていないか確かめてください",

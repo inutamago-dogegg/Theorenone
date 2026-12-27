@@ -58,6 +58,7 @@ const soundPicker = (() => {
     let grouped = false;
     return {
       track:tr, clip:p,
+      current() { return soundCatalog.current(this.track); },
       get immediate() { return !this.track.performance?.length && !this.track.regions?.length; },
       write(next) {
         const changed = next !== src;
@@ -122,8 +123,13 @@ const soundPicker = (() => {
         }
         refresh();
       },
+      finish(current) {
+        if (state.ready && pending.key !== current) return state.accept();
+        state.cancel();
+      },
       async accept() {
         if (!state.ready) return;
+        if (target.current?.() === pending.key) return state.cancel();
         committing = true;
         refresh();
         const key = pending.key;
@@ -152,8 +158,8 @@ const soundPicker = (() => {
     if (view.player.busy) return false;
     const old = view;
     view = null;
-    // 選んですぐ閉じても、読み込みを待って、その音にする。
-    if (!keepChoice || !old.target.immediate || old.player.active?.status !== "loading") old.player.cancel();
+    if (keepChoice && !old.target.immediate) old.player.finish(old.target.current());
+    else if (!keepChoice || old.player.active?.status !== "loading") old.player.cancel();
     $("listening").syncPads?.();
     old.observer.disconnect();
     window.removeEventListener("keydown", old.keys, true);
@@ -281,7 +287,7 @@ const soundPicker = (() => {
         const [star, play] = line.children;
         star.textContent = lib.stars.has(row.key) ? "★" : "☆";
         star.setAttribute("aria-pressed", String(lib.stars.has(row.key)));
-        star.setAttribute("aria-label", row.name + "の星");
+        star.setAttribute("aria-label", row.name + (lib.stars.has(row.key) ? "の星を外す" : "に星を付ける"));
         star.onclick = () => { lib.toggle(row.key); filter(); };
         play.firstChild.textContent = row.name + "　" + row.source;
         play.onclick = () => choose(row);
@@ -298,7 +304,7 @@ const soundPicker = (() => {
         fragment.append(done ? "音が見つかりません" : "音を探しています");
         if (query.value) {
           const clear = document.createElement("button");
-          clear.textContent = "探す文字を消す";
+          clear.textContent = "検索の文字を消す";
           clear.onclick = () => { query.value = ""; query.focus(); filter(); };
           fragment.append(clear);
         }

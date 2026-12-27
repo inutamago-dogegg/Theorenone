@@ -198,9 +198,9 @@ function startTakeStore(send = takeTransport()) {
     async list() {
       const ref = identity();
       await tail;
-      return send("list",ref);
+      return retry(()=>send("list",ref));
     },
-    read(id) { return send("read",{...identity(),id}); },
+    read(id) { const ref = identity(); return retry(()=>send("read",{...ref,id})); },
     name(id,name) {
       if (closing) return Promise.reject(Error("Busy"));
       const ref = identity();

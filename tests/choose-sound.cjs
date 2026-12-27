@@ -147,6 +147,16 @@ const {choose,open}=require("./sound-steps.cjs");
     await page.click("#soundClose");
     assert.equal(await score(),before);
     assert.deepEqual(await wav(),original);
+    for (const exit of ["#soundClose","Escape","#soundUndo"]) {
+      await choose(page,"Strings","try");
+      if (exit === "Escape") await press(exit);
+      else await page.click(exit);
+      if (exit === "#soundClose") {
+        await page.waitForFunction(()=>voices[tr.voice]==="Strings");
+        await press("ControlOrMeta+z");
+      } else if (await page.isVisible("#soundClose")) await page.click("#soundClose");
+      assert.equal(await score(),before);
+    }
     await choose(page,"Strings","commit");
     const changed=await wav();
     assert(!changed.equals(original));

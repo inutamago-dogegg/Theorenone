@@ -75,7 +75,11 @@ struct Plan {
     #[serde(default)]
     midi_channels: Vec<u8>,
     #[serde(default)]
+    track_names: Vec<String>,
+    #[serde(default)]
     controls: Option<Vec<ControlEvent>>,
+    #[serde(default)]
+    midi_mix: bool,
     #[serde(default)]
     zones: Vec<sampler::Zone>,
     #[serde(default)]
@@ -189,6 +193,7 @@ impl Plan {
         // Preserve note-off velocities only for unchanged pitch, channel and timing.
         let mut releases = std::collections::HashMap::new();
         let mut controllers: Vec<Vec<(u32, Kind)>> = vec![vec![]; 16];
+        let mut imported_parts = 0;
         if !bytes.is_empty() {
             let original = Smf::parse(&bytes).map_err(|_| "元MIDIの読み込みに失敗しました")?;
             let midly::Timing::Metrical(ppq) = original.header.timing else {
@@ -199,6 +204,8 @@ impl Plan {
                 return Err("PPQ".into());
             }
             for part in original.tracks {
+                // The importer creates one part per note-bearing channel in each track.
+                let mut used = 0u16;
                 let mut held = std::collections::HashMap::new();
                 let mut ticks = 0u64;
                 for e in part {
@@ -212,6 +219,7 @@ impl Plan {
                         let ch = channel.as_int();
                         match message {
                             Msg::NoteOn { key, vel } if vel.as_int() != 0 => {
+                                used |= 1 << ch;
                                 held.entry((ch, key.as_int()))
                                     .or_insert_with(std::collections::VecDeque::new)
                                     .push_back(tick);
@@ -243,7 +251,13 @@ impl Plan {
                         _ => conductor.push((tick, e.kind)),
                     }
                 }
+                imported_parts += used.count_ones() as usize;
             }
+        }
+        // Leave the original metadata path untouched for a straight re-export.
+        let name_parts = self.track_names.len() > imported_parts;
+        if name_parts {
+            conductor.retain(|(_, kind)| !matches!(kind, Kind::Meta(Meta::TrackName(_))));
         }
 
         if let Some(events) = &self.controls {
@@ -279,6 +293,10 @@ impl Plan {
             conductor.retain(|(_, kind)| matches!(kind, Kind::Meta(_)));
             smf.tracks.push(track(self.end, conductor));
             let mut events = vec![];
+            let zone_name = self.track_names.join(" / ");
+            if name_parts {
+                events.push((0, Kind::Meta(Meta::TrackName(zone_name.as_bytes()))));
+            }
             let mut setup = |ch: u8, rpn: u8, value: u8| {
                 for (cc, v) in [(101u8, 0), (100, rpn), (6, value), (101, 127), (100, 127)] {
                     events.push((
@@ -378,6 +396,9 @@ impl Plan {
                 ));
             }
             if !events.is_empty() {
+                if name_parts && let Some(name) = self.track_names.get(id as usize) {
+                    events.insert(0, (0, Kind::Meta(Meta::TrackName(name.as_bytes()))));
+                }
                 smf.tracks.push(track(self.end, events))
             }
         }
@@ -393,15 +414,26 @@ impl Plan {
         let input = Smf::parse(&bytes).map_err(|e| e.to_string())?;
         let mut events = vec![];
         let mut end = 0;
-        for part in input.tracks {
+        let mut labels = vec![];
+        for (index, part) in input.tracks.into_iter().enumerate() {
             let mut t = 0;
             for event in part {
                 t += event.delta.as_int();
                 end = end.max(t);
+                if index != 0
+                    && let Kind::Meta(Meta::TrackName(name)) = event.kind
+                {
+                    labels.push(String::from_utf8_lossy(name));
+                    continue;
+                }
                 if !matches!(event.kind, Kind::Meta(Meta::EndOfTrack)) {
                     events.push((t, event.kind))
                 }
             }
+        }
+        let merged = labels.join(" / ");
+        if !merged.is_empty() {
+            events.insert(0, (0, Kind::Meta(Meta::TrackName(merged.as_bytes()))));
         }
         events.push((end, Kind::Meta(Meta::EndOfTrack)));
         events.sort_by_key(|e| e.0);
@@ -687,6 +719,9 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if let Some(action) = path.strip_prefix("/songs/") {
         return songs::handle(action, data).map_err(|e| e.to_string());
     }
+    if path == "/separate/check-worker" {
+        return library::worker_python().map(|_| Vec::new());
+    }
     if let Some(action) = path.strip_prefix("/separate/") {
         return separate::handle(action, data);
     }
@@ -698,11 +733,14 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
             return Err("SoundFontを識別できません。ファイルを選び直してください".into());
         }
         return std::fs::read(library::root().join(format!("{id}.sf2")))
-            .map_err(|_| "SoundFont が見つかりません".into());
+            .map_err(|_| "SoundFont が見つかりません。音源・素材で元のSF2ファイルを選び直すか、内蔵音源を使ってください。".into());
     }
     if path == "/sf2" {
         return std::panic::catch_unwind(|| soundfont::handle(data))
             .map_err(|_| "SoundFontを読み込めません。別のSF2ファイルを選んでください")?;
+    }
+    if path == "/encode/check" {
+        return encode::check(data);
     }
     if let Some(fmt) = path.strip_prefix("/encode/") {
         return encode::convert(fmt, data);
@@ -839,6 +877,7 @@ fn html() -> &'static [u8] {
         embed!("song-changes", "song-changes.js");
         embed!("restore-bars", "restore-bars.js");
         embed!("fade-bars", "fade-bars.js");
+        embed!("shift-bars", "shift-bars.js");
         embed!("range-edit", "range-edit.js");
         embed!("repeat-bars", "repeat-bars.js");
         embed!("volume-move", "volume-move.js");
@@ -853,6 +892,7 @@ fn html() -> &'static [u8] {
         embed!("song-lanes", "song-lanes.js");
         embed!("song-tools", "song-tools.js");
         embed!("sound-panel", "sound-panel.js");
+        embed!("midi-import", "midi-import.js");
         embed!("app", "app.js");
         embed!("chord-model", "chord-model.js");
         embed!("chord-panel", "chord-panel.js");
@@ -888,13 +928,13 @@ fn main() {
     codex::shutdown();
     if let Err(error) = result {
         let hint = if cfg!(windows) {
-            "Microsoft Edge WebView2 Runtimeを確認してください。"
+            "Microsoft Edge WebView2 Runtimeを https://developer.microsoft.com/microsoft-edge/webview2/ から入れ、ユーザー用フォルダーに書き込めるか確認してください。"
         } else if cfg!(target_os = "linux") {
             "WebKitGTK 4.1を確認してください。"
         } else {
             ""
         };
-        desktop::alert(&format!("画面を開けません。{hint}\n{error}"));
+        desktop::alert(&format!("画面を開けません。{hint}\n\n詳しい内容: {error}"));
         std::process::exit(1);
     }
 }

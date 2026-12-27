@@ -6,7 +6,8 @@ try{
 const p=await b.newPage()
 p.setDefaultTimeout(12000)
 await p.goto(require("./app.cjs").url)
-await p.click("#render");await p.check("#monitorBounce")
+await p.click("#render");await p.click("#outputOptions summary");await p.check("#monitorBounce")
+await p.click("#frameOptions summary");
 await p.fill("#fromFrame","0");await p.fill("#toFrame","44100")
 const start=Date.now()
 let downloads=0;p.on("download",()=>downloads++)

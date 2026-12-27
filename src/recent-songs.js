@@ -172,6 +172,7 @@ function installRecentSongs(box,openDraft) {
   async function render(focus) {
     box.stopPreview();
     const rows = document.createElement("div");
+    rows.setAttribute("aria-busy","true");
     $("recentRows").replaceChildren(rows);
     if (!box.open) box.showModal();
     for (const message of notices.splice(0)) {
@@ -238,7 +239,10 @@ function installRecentSongs(box,openDraft) {
     }
     const list = await files;
     if (!rows.isConnected || !box.open) return;
-    if (!list) return rows.append("保存した曲の一覧を読み込めません");
+    if (!list) {
+      rows.setAttribute("aria-busy","false");
+      return rows.append("保存した曲の一覧を読み込めません");
+    }
     const counts = new Map();
     for (const f of list) if (!f.undo) counts.set(f.name,(counts.get(f.name)||0)+1);
     start = performance.now();
@@ -258,10 +262,10 @@ function installRecentSongs(box,openDraft) {
           try { shared = JSON.parse(localStorage.activeSong || "null")?.id; } catch {}
         }
         if (action === "trash" && f.id === activeFile?.id) {
-          status.textContent = "開いている曲です。別の曲を開いてから送れます";
+          status.textContent = "開いている曲です。別の曲を開いてから、ごみ箱へ送ってください";
           return;
         }
-        status.textContent = action === "trash" ? "送っています…" : "処理中…";
+        status.textContent = action === "trash" ? "ごみ箱へ移動中…" : "処理中…";
         pending.set(f.id,status.textContent);
         try {
           const result = await songRequest(action,{id:f.id,active:activeFile?.id ?? null,shared});
@@ -302,5 +306,6 @@ function installRecentSongs(box,openDraft) {
       if (focus === f.id) row.querySelector(f.missing ? ".recentMore" : ".recentOpen").focus();
     }
     if (!rows.hasChildNodes()) rows.textContent = "最近の曲はありません";
+    rows.setAttribute("aria-busy","false");
   }
 }

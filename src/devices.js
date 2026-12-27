@@ -98,14 +98,14 @@ function devicePanel() {
           releaseKeys();
           keyboardInput.onmidimessage = null;
           keyboardInput = null;
-          msg("MIDI 鍵盤が切断されました。ログで再選択できます");
+          msg("MIDI 鍵盤が切断されました。設定の「音声・MIDI機器」で再選択できます");
         }
         list();
       };
       list();
-      notice("接続中の MIDI 入力　" + (select.options.length - 1) + " 台");
+      notice(select.options.length > 1 ? "接続中の MIDI 入力　" + (select.options.length - 1) + " 台" : "MIDI鍵盤を接続して、もう一度探してください。");
     } catch (e) {
-      notice(e.message);
+      notice(navigator.requestMIDIAccess ? "MIDI鍵盤の接続と使用の許可を確認してください。" : e.message);
     }
   });
   select.onchange = async () => {
@@ -133,9 +133,9 @@ async function checkSpeakers() {
       releaseKeys();
       if (ctx) await ctx.suspend();
       msg(
-        "選択した出力が見つからないため停止しました。ログから再接続してください",
+        "選択した出力が見つからないため停止しました。設定の「音声・MIDI機器」から再接続してください",
       );
-    } else msg("接続機器が変わりました。ログから出力先を変更できます");
+    } else msg("接続機器が変わりました。設定の「音声・MIDI機器」から出力先を変更できます");
     if ($("speaker")) speakerPanel();
   } catch (e) {
     msg(e.message);
@@ -171,7 +171,7 @@ function speakerPanel() {
       select.value = d.deviceId;
       select.onchange();
     } catch (e) {
-      notice(e.message);
+      if (e.name !== "AbortError") notice("スピーカーかヘッドホンを接続し、サウンド設定で出力先を選んでください。");
     }
   };
   if (devices?.enumerateDevices && AudioContext.prototype.setSinkId)
@@ -194,7 +194,7 @@ async function hardwareRequest(path, value, wave) {
   });
   if (!res.ok) throw Error(await res.text());
   const result = await res.json();
-  if (result.status === "error") throw Error(result.error);
+  if (result.status === "error") throw Error(/[ぁ-ヿ]/.test(result.error) ? result.error : "直接出力を開始できません。機器の接続とドライバーを確認してください。初めて使うときは、配布フォルダーの Setup-VST.ps1 を実行してください。通常の再生も試せます。");
   return result;
 }
 function stopHardware() {
@@ -273,7 +273,7 @@ function hardwarePanel() {
         ...list.map((d) => new Option(d.api + " ／ " + d.name)),
       );
       device.onchange();
-      notice(list.length + " 台を検出しました");
+      notice(list.length ? list.length + " 台を検出しました" : "音の出力先が見つかりません。スピーカーかヘッドホンを接続し、サウンド設定で出力先を選んでください。");
     } catch (e) {
       notice(e.message);
     }

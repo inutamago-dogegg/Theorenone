@@ -75,7 +75,7 @@ async function modelOnly() {
   assert(info.mixed("bounce") && !info.mixed("tight") && info.played);
   assert(!api.state(FeelModel.open("",[other],song)).played);
   assert.throws(()=>api.begin([]),e=>api.reason(e)==="クリップを選んでください");
-  assert.throws(()=>api.begin([r,{ti:0,pi:2}]),e=>api.reason(e)==="通常のクリップを選んでください");
+  assert.throws(()=>api.begin([r,{ti:0,pi:2}]),e=>api.reason(e)==="このクリップは変更できません。別のクリップを選んでください");
   api.begin([r]);
   for(let i=0;i<40;i++) api.listen({tight:i});
   const last=api.listen({tight:40});
@@ -195,12 +195,13 @@ async function screen() {
     for(const width of [1366,980]) for(const theme of ["urban","indigo","fire","moon"]) {
       await page.setViewportSize({width,height:800});
       await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
-      assert(await page.evaluate(()=>{
+      // 窓の大きさを変えた後の並べ直しは、次の描画で行われる。
+      await page.waitForFunction(()=>{
         const panel=$("feelPanel"), rect=panel.getBoundingClientRect();
         return panel.scrollWidth<=panel.clientWidth && rect.right<=innerWidth &&
           rect.bottom<=$("roll").getBoundingClientRect().top && $("roll").clientHeight>0 &&
           $("timeline").clientHeight>0 && document.body.scrollHeight<=innerHeight;
-      }),theme+" "+width);
+      },null,{timeout:3000}).catch(()=>assert.fail(theme+" "+width));
     }
   } finally { await browser.close(); }
 }
