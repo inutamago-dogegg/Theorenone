@@ -633,9 +633,10 @@ function soundPanel() {
       notice(e.message);
     }
   });
-  if (typeof soundPicker !== "undefined" && !soundPicker.windows())
-    soundPicker.hidePlugins();
-  else plugin({ action: "list" })
+  if (typeof soundPicker !== "undefined" && !soundPicker.windows()) {
+    // A song made on Windows keeps its controls, so its frozen sound can still be looked after here.
+    if (!model.tracks.some(t => t.vst || t.inserts?.length)) soundPicker.hidePlugins();
+  } else plugin({ action: "list" })
     .then(({ result, blocked = [] }) => {
       for (let name of result)
         select.add(

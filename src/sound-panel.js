@@ -182,7 +182,6 @@ const soundPicker = (() => {
     const button = $("openSoundList");
     button.disabled = showA && !takeRail.active;
     button.onclick = () => open(true);
-    $("sound").textContent = "詳しい設定";
   }
   function hidePlugins() {
     for (const id of ["probe","editorVst","freeze","resumeInstrument","loadControls","vstPoints",
