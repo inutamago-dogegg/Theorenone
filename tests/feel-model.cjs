@@ -182,7 +182,7 @@ function input(kind,stamp,latency,output,tick=480,now=1) {
   const FeelModel=fixed,speed=timeline({bpm:120,tempos:[]});
   const box={},status={},repeatSelection={clear(){}},canEnter=()=>true,playing=true,loop=true,
     anchor=0.5,p={start:0,stop:3840,factor:1},c={bars:1},model={bar:3840},
-    step=()=>240,inputLength=()=>120,playbackBus={position:t=>480+(t-1)*1920},
+    step=()=>240,inputLength=()=>120,playbackBus={position:t=>Math.max(0,480+(t-1)*1920)},
     songIdentity=1,ti=0,pi=0,pitch=60,held=new Map(),liveKeys=new Map(),
     soundPicker={blocked:()=>false},chosenVoice=()=>0,preview=async()=>{},hardware=null,
     pad={dataset:{pitch:60},setPointerCapture(){},setAttribute(){}},pads={querySelector:()=>pad,getClientRects:()=>[1]},
@@ -211,7 +211,9 @@ for(const kind of ["keyboard","pad","key","midi"]) {
   assert.equal(input(kind,1e12,{})[0].played,undefined);
   // 半目盛りより早く聴こえていたら、手前の目盛りへ入る。
   assert.deepEqual([240,48],(({start,played})=>[start,played])(input(kind,900,{})[0]));
-  assert.equal(input(kind,1000,{},null,0,0.49)[0],undefined);
+  // 頭より10ミリ秒早い音は最初の目盛りへ。0.2秒早い音は断る。
+  assert.deepEqual([0,-19],(({start,played})=>[start,played])(input(kind,1000,{},null,0,0.49)[0]));
+  assert.equal(input(kind,1000,{},null,0,0.3)[0],undefined);
 }
 const fixture=require("./long-song.js").toString();
 const source=Function(fixture.slice(fixture.indexOf("const names"),fixture.indexOf("const out"))+"return s")();

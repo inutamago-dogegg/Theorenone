@@ -352,13 +352,15 @@ function setupListening() {
     repeatSelection.clear();
     if(!canEnter()) return;
     if(playing) stepping=false;
-    if(playing && (tick<p.start || anchor==null || ctx.currentTime<anchor)) {
-      status.textContent="まだクリップの手前です。";
+    // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
+    const heard=playing && anchor!=null ? heardTick(eventMs) : null;
+    // 頭の音は少し早く弾きがち。半目盛りか0.08秒までの早さなら、最初の音として受け取る。
+    const early=heard!=null && heard>=p.start-Math.max(step()*p.factor/2,.08/speed.seconds(1));
+    if(playing && (anchor==null || (tick<p.start || ctx.currentTime<anchor) && !early)) {
+      status.textContent=anchor!=null && ctx.currentTime>=anchor ? "まだクリップの手前です。" : "再生が始まると、弾いた音が入ります。";
       return;
     }
     const limit=playing && loop ? SongTools.inputLimit(p,c) : Infinity;
-    // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
-    const heard=playing ? heardTick(eventMs) : null;
     const rounded=playing ? Math.max(0,snapped(heard??tick)) : position;
     const start=rounded>=limit?SongTools.inputHead(p,limit):rounded;
     const written=pitch-(p.transpose??0);

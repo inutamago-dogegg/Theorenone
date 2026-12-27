@@ -450,6 +450,7 @@
       overflow: auto;
     }
     #songVolume button {width:100%;margin:3px 0;white-space:nowrap;line-height:1.4;font-size:13px;}
+    #songVolume output {margin-left:8px;}
     #songMeter {display:grid;flex:none;padding:1px 5px;grid-template-rows:repeat(2,10px);align-content:center;}
     #songMeter meter {height:10px;pointer-events:none;}
     #songVolume button.overload, #songMeter.overload {background:#a71924;color:#fff;border-color:#ff8585;}
@@ -2170,6 +2171,8 @@
       body nav #pos {font-size:17px;padding-inline:4px;}
       /* The notice sits under the clock so it takes no width of its own. */
       #transport #emptyPlayback:not(:empty) {width:0;margin:0 -3px 2px 0;align-self:flex-end;text-indent:4px;font-size:10px;line-height:12px;}
+      #transport #countIn {width:48px;padding-inline:2px;font-size:10px;line-height:12px;white-space:normal;}
+      #transport #countIn:not([hidden]) ~ small {display:none;}
       #transport #emptyPlayback:not(:empty) + #pos {align-self:flex-start;line-height:20px;}
     }
 
@@ -2287,6 +2290,7 @@
     ><button id="home" title="曲の先頭へ">|◀</button><button id="play">▶</button
     ><button id="stop" title="停止">■</button
     ><button id="metronome" title="再生中に拍を鳴らす">メトロノーム</button
+    ><button id="countIn" title="1小節分の拍を鳴らしてから始める" hidden>1小節数えてから</button
     ><button id="loop">区間ループ</button><span id="emptyPlayback" role="status"></span
     ><output id="pos">001.01.000</output
     ><span id="turnStatus" role="status"></span

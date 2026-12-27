@@ -698,7 +698,8 @@ function unlock() {
 
 const clickNodes = new Set();
 let clickBuffer,
-  metronome = localStorage.getItem("metronome") === "on";
+  metronome = localStorage.getItem("metronome") === "on",
+  countIn = localStorage.getItem("countIn") === "on";
 
 function midiEventText([time, ch, kind, param, value]) {
   return ["midi_event", time, ch + 1, kind, param, value].join(" ");
@@ -706,6 +707,9 @@ function midiEventText([time, ch, kind, param, value]) {
 function displayClick() {
   $("metronome").classList.toggle("on", metronome);
   $("metronome").setAttribute("aria-pressed", String(metronome));
+  $("countIn").hidden = !metronome;
+  $("countIn").classList.toggle("on", countIn);
+  $("countIn").setAttribute("aria-pressed", String(countIn));
 }
 displayClick();
 $("metronome").onclick = () => {
@@ -715,17 +719,35 @@ $("metronome").onclick = () => {
   displayPlayback();
   refresh();
 };
+$("countIn").onclick = () => {
+  countIn = !countIn;
+  localStorage.setItem("countIn", countIn ? "on" : "off");
+  displayClick();
+};
+function clickAt(time, accent) {
+  const source = ctx.createBufferSource(),
+    gain = ctx.createGain();
+  source.buffer = clickBuffer;
+  gain.gain.value = accent ? 1 : 0.55;
+  source.connect(gain).connect(playbackBus);
+  clickNodes.add(source);
+  source.onended = () => clickNodes.delete(source);
+  source.start(time);
+}
 function scheduleClicks(from, to, when) {
-  for (const [at, accent] of model.grid.beatsBetween(from, to)) {
-    const source = ctx.createBufferSource(),
-      gain = ctx.createGain();
-    source.buffer = clickBuffer;
-    gain.gain.value = accent ? 1 : 0.55;
-    source.connect(gain).connect(playbackBus);
-    clickNodes.add(source);
-    source.onended = () => clickNodes.delete(source);
-    source.start(when + speed.seconds(at) - speed.seconds(from));
-  }
+  for (const [at, accent] of model.grid.beatsBetween(from, to))
+    clickAt(when + speed.seconds(at) - speed.seconds(from), accent);
+}
+// 始める位置の拍子と速さで数える1小節。小節の途中からなら、数える拍もその位置に合わせる。
+function countBar(from) {
+  const {grid} = model, bar = Math.floor(grid.number(from));
+  const head = grid.at(bar), width = grid.at(bar + 1) - head;
+  const second = speed.seconds(from + 1) - speed.seconds(from);
+  return {
+    seconds: width * second,
+    beats: [...grid.beatsBetween(head, head + width)].map(([at, accent]) =>
+      [((at - from + width) % width) * second, accent]),
+  };
 }
 function playbackInfo() {
   const plan = model.plan;
@@ -805,7 +827,7 @@ function seek(v, manual = true) {
   $("listening").seekInput?.();
   refresh();
 }
-async function start(experiment = null, switching = false, turn = null) {
+async function start(experiment = null, switching = false, turn = null, count = false) {
   const resumePreview = !experiment && !turn && !switching && soundPreview.toSong();
   if (!turn) $("waveform")?.pauseReference?.();
   if (switching) {
@@ -868,7 +890,9 @@ async function start(experiment = null, switching = false, turn = null) {
       node.buffer = buffer;
       let skip = 0;
       if (!when) {
-        anchor = when = ctx.currentTime + 0.03;
+        const lead = count && metronome && countIn ? countBar(origin) : null;
+        const first = ctx.currentTime + 0.03;
+        anchor = when = first + (lead?.seconds ?? 0);
         const next = ctx.createGain();
         next.connect(outputNode());
         if (switching && playbackBus) {
@@ -887,11 +911,12 @@ async function start(experiment = null, switching = false, turn = null) {
           for (const old of [...nodes, ...clickNodes]) old.stop(until);
         }
         playbackBus = next;
-        const songSpeed = speed, first = origin, began = anchor;
+        for (const [at, accent] of lead?.beats ?? []) clickAt(first + at, accent);
+        const songSpeed = speed, head = origin, began = anchor;
         next.song = model;
         next.end = hi;
         next.position = time => {
-          let seconds = songSpeed.seconds(first) + Math.max(0, time - began);
+          let seconds = songSpeed.seconds(head) + Math.max(0, time - began);
           const low = songSpeed.seconds(lo), high = songSpeed.seconds(hi);
           if (repeat && seconds >= high) seconds = low + (seconds - low) % (high - low);
           return Math.min(hi, songSpeed.tick(seconds));
@@ -1003,7 +1028,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     else if (sample === voiceSample) notice(e.message);
   }
 }
-click("play", () => (playing && !alternate ? stop() : start()));
+click("play", () => (playing && !alternate ? stop() : start(null, false, null, true)));
 click("stop", () => {
   if (alternate) return stop();
   $("waveform")?.stopReference?.();
@@ -1999,6 +2024,11 @@ addEventListener("keydown", e => {
   // 数を決めたら、そのまま弾けるように欄から離れる。
   if (e.key === "Enter" && !e.isComposing && e.target.matches?.("input[type=number]") && !e.target.closest("dialog"))
     setTimeout(() => { if (document.activeElement === e.target) e.target.blur(); });
+}, true);
+// 窓の中のボタンで閉じて元のボタンへ焦点が戻った時も、Spaceは再生のままにする。
+addEventListener("close", e => {
+  if (pressedControl && (e.target.contains(pressedControl) || !pressedControl.isConnected))
+    pressedControl = document.activeElement;
 }, true);
 // マウスで始めた操作の続きで焦点が移っても、Spaceは再生のままにする。
 function followPressed(el) {
