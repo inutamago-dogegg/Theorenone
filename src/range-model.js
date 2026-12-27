@@ -1,6 +1,6 @@
 // A fragment points into an immutable score. Keep consecutive edits in bar
 // coordinates so rejoining neighbours restores tails, ramps and source samples.
-function rangeEditor() {
+function rangeEditor(restoreTake) {
   let base, current, currentProject, parts, clipboard;
   function edit(source, op, first, last, at, project) {
     function stop(message) { throw Error(message+"。曲は変更していません"); }
@@ -24,7 +24,7 @@ function rangeEditor() {
       if (first<=at && at<=last) return {source,first,last};
       if (at>last) at-=count;
       next = insertBars(next,at,fragment);
-    } else if (op==="paste") {
+    } else if (op==="paste" || op==="restore" && restoreTake) {
       if (!clipboard) stop("先に小節をコピーしてください");
       if (project!==clipboard.project) stop("別の曲ではパートが違うため貼れません。この曲で小節をコピーしてください");
       size = clipboard.count;
@@ -32,6 +32,10 @@ function rangeEditor() {
       // the clipboard from the score as it sounded at copy/cut time.
       const copied = base===clipboard.base ? clipboard.fragment :
         takeBars([{from:1,size:Infinity,snapshot:clipboard.source}],clipboard.first,clipboard.last);
+      if (op==="restore") {
+        next = removeBars(parts,first,last);
+        copied[0].restore = restoreTake;
+      }
       next = insertBars(next,at,copied);
     } else if (op==="space") {
       if (count>10000) stop("空ける小節数を減らしてください");
@@ -64,8 +68,8 @@ function rangeSources(song,parts,stop) {
   return parts.map(part=>{
     if (!part.snapshot) return {...part,owner:song};
     if (!parsed.has(part.snapshot)) {
-      const copy = parse(part.snapshot);
-      const targets = matchParts(copy,song);
+      const copy = part.restore?.before ?? parse(part.snapshot);
+      const targets = part.restore ? part.restore.match(song,stop) : matchParts(copy,song);
       const missing = copy.tracks.filter((t,i)=>!targets[i]);
       if (missing.length) stop("貼り付け先に「"+missing.map(t=>t.meta?.display_name || t.name).join("」「")+
         "」がありません。パートの名前を戻すか、同じ名前のパートを追加してください");
@@ -80,6 +84,7 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
   const {lines,bar,arrangement} = song;
   const sources = [...new Set([song,...parts.map(p=>p.owner)])];
   const mixed = sources.length>1;
+  const restore = parts.some(p=>p.restore) && restoreLayout(song,parts,stop);
   const inputs = sources.map(owner=>({owner,own:slices.filter(s=>s[3]===owner)}));
   function eachBar(owner,start,end,write) {
     for (const part of parts) {
@@ -198,7 +203,7 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       names.add(name);
       return name;
     }
-    if (sources.some(s=>s.arrangement.sections.length)) {
+    if (!restore?.keepSections && sources.some(s=>s.arrangement.sections.length)) {
       for (const owner of sources) for (const s of owner.arrangement.sections) {
         if (owner===song) lines[s.row]="";
         eachBar(owner,s.at+1,s.at+1+s.bars,(at,size)=>output.push({at,size,name:s.name}));
@@ -299,17 +304,22 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
     }
   }
   function place(p,piece,extra,notes) {
+    if (restore && owner===song && restore.keep(p,notes)) {
+      placed = true;
+      end = Math.max(end,p.stop);
+      return;
+    }
     const original = owner.lines[p.row];
     if (owner===song && !p.implicit) patch(lines,p.row,"");
     for (const [lo,hi,shift] of own) {
-      const a = Math.max(lo,p.start), b = Math.min(hi,p.stop);
+      const a = Math.max(lo,p.start), b = Math.min(hi,restore ? restore.end(p,notes,lo) : p.stop);
       if (a>=b) continue;
       const whole = owner===song && outputBar===bar && a===p.start && b===p.stop && !p.section && !p.implicit &&
         !notes.some(n=>n.start+n.len>hi) && !original.includes("{");
       if (whole) {
         const moved = Math.floor(destinationGrid.number(a+shift))-Math.floor(p.bar);
         extra.push(original.trim().replace(/bar\s+(\d+)/,(_,n)=>"bar "+(+n+moved)));
-      } else extra.push(piece(a,b,shift,hi));
+      } else extra.push(piece(a,b,shift,hi,restore && owner!==song ? restore.name(tracks[0].t,p) : undefined));
       placed = true;
       end = Math.max(end,b+shift);
     }
@@ -324,5 +334,5 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
     const length = destinationGrid.at(at+1)-destinationGrid.at(at);
     extra.push("clip "+name+" {","  bars "+Math.ceil(length/outputBar),"  span "+length,"}","at bar "+at+" use "+name);
   }
-  return {mixed,inputs:trackInputs,controls,completeLanes,score,parameters,track,place,note,finish,sections};
+  return {restore,mixed,inputs:trackInputs,controls,completeLanes,score,parameters,track,place,note,finish,sections};
 }
