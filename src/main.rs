@@ -857,6 +857,8 @@ fn html() -> &'static [u8] {
         embed!("clip-shape", "clip-shape.js");
         embed!("takes-store", "takes-store.js");
         embed!("earlier-takes", "earlier-takes.js");
+        embed!("audio-clips", "audio-clips.js");
+        embed!("audio-lanes", "audio-lanes.js");
         embed!("song-lanes", "song-lanes.js");
         embed!("song-tools", "song-tools.js");
         embed!("sound-panel", "sound-panel.js");

@@ -7,7 +7,7 @@ function createSongLanes() {
     const key = JSON.stringify([t.name,trackLabel(t),t.meta,t.mute,t.solo,
       t.vst?.plugin ?? voices[t.voice],open,trackWidth,barWidth,bar,
       open && [t.combined ?? t.automation,t.clipPoints,t.macroPoints],
-      t.regions,(open || t.regions?.length) && [plan.bpm,plan.tempos]]);
+      t.regions,t.regions?.map(r=>AudioLanes.name(r)),(open || t.regions?.length) && [plan.bpm,plan.tempos]]);
     const clips = t.places.map((q,j) => {
       const d = trackIntent(t,q);
       const overlap = t.places.some((x,k)=>k!==j && x.start<q.stop && x.stop>q.start);
@@ -33,6 +33,7 @@ function createSongLanes() {
     const {plan,bar} = model;
     el.querySelectorAll(".row,svg,.audioBlock").forEach(node=>node.remove());
     el.style.height = "";
+    delete el.dataset.audioHeight;
     el.insertAdjacentHTML("afterbegin",
       '<div class="row"><small>' +
       String(i + 1).padStart(2, "0") +
@@ -76,26 +77,7 @@ function createSongLanes() {
     tag.title = tag.textContent;
     el.querySelector(".spacer").after(tag);
     volumeLine(el,t,i);
-    for (const [k,r] of (t.regions ?? []).entries()) {
-      let m = timeline(plan),
-        block = document.createElement("div");
-      block.className = "audioBlock";
-      block.style.left = trackWidth + (r.start / bar) * barWidth + "px";
-      block.style.width =
-        Math.max(
-          3,
-          ((m.tick(m.seconds(r.start) + r.length / 44100) - r.start) / bar) *
-            barWidth,
-        ) + "px";
-      block.title = "音声素材 " + r.id.slice(0, 8);
-      block.onclick = () => {
-        select(i, 0);
-        seek(model.tracks[i].regions[k].start);
-        soundPage = "2";
-        soundPanel();
-      };
-      el.append(block);
-    }
+    AudioLanes.draw(el,t,i);
   }
   function makeClip(el,i,j,item) {
     const box = document.createElement("div");

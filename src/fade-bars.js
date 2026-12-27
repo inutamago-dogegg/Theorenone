@@ -7,7 +7,7 @@ function fadeBars(source,first,last) {
   for (const track of song.tracks.slice().sort((a,b)=>b.end-a.end)) {
     const clock = timeline(song.plan);
     const sounding = track.places.some(q=>q.start<stop && q.stop>start) ||
-      track.regions?.some(r=>r.start<stop && clock.seconds(r.start)+r.length/44100>clock.seconds(start));
+      track.regions?.some(r=>r.start<stop && clock.seconds(r.start)+Math.round(r.length*r.stretch/100)/44100>clock.seconds(start));
     if (!sounding) continue;
     const points = (track.combined ?? track.automation ?? []).filter(p=>p.lane===0);
     let add;

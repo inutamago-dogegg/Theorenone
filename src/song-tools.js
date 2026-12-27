@@ -353,5 +353,5 @@ const SongTools = (() => {
     return Math.max(0,Math.round((range()[0]-place.start)/place.factor))%limit;
   }
   return {pinned:()=>!!pinned,loop:range,keepLoop,hearing,leadIn:()=>intro,home,jump,toggle,mark,key,commands,join,sectionButton,inputLimit,inputHead,
-    resetZoom:()=>zoom=null,header,layout,edges,drag,order,arrange,transfer,reshape,bounds};
+    resetZoom:()=>zoom=null,header,layout,watch,edges,drag,order,arrange,transfer,reshape,bounds};
 })();

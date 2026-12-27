@@ -100,6 +100,7 @@ function update(next, record = true, keepPlaying = false, committed = null, open
   }
   const volumeOnly = songVolumeOnly(model, parsed);
   tick = mapPosition(model, parsed, tick);
+  AudioLanes.clear();
   model = parsed;
   if (volumeOnly) {
     liveEffects.changed();
@@ -315,6 +316,14 @@ window.addEventListener("drop", async (e) => {
   )
     return msg("プロジェクトは1件ずつ、音声はまとめてドロップできます");
   try {
+    if (e.target.closest?.("#timeline")) {
+      const lane=e.target.closest(".lane");
+      const i=lane?[...$("arr").querySelectorAll(".lane")].indexOf(lane):-1;
+      const x=e.clientX-$("arr").getBoundingClientRect().left-trackWidth;
+      const at=model.grid.at(Math.floor(model.grid.number(Math.max(0,x*model.bar/barWidth))));
+      await insertAudioFiles(files,{i,at});
+      return;
+    }
     if (files.length === 1) {
       const d = document.createElement("dialog");
       d.innerHTML =
@@ -332,9 +341,7 @@ window.addEventListener("drop", async (e) => {
       }
     }
     await insertAudioFiles(files);
-    soundPage = "2";
-    soundPanel();
-    notice(files.length + " 件を現在位置に配置しました");
+    msg(files.length + " 件を現在位置に配置しました");
   } catch (err) {
     msg(err.message);
   }
@@ -1035,7 +1042,7 @@ function updateSoundingTracks() {
     for (const note of plan.notes)
       if (note.start<=tick && note.start+note.len>tick) active.add(note.track);
     for (const r of plan.regions)
-      if (r.start<=tick && speed.seconds(tick)-speed.seconds(r.start)<r.length/44100) active.add(r.track);
+      if (r.start<=tick && speed.seconds(tick)-speed.seconds(r.start)<Math.round(r.length*(r.stretch??100)/100)/44100) active.add(r.track);
   }
   $("arr").querySelectorAll(".lane").forEach((row,i)=>row.classList.toggle("sounding",active.has(i)));
 }
@@ -1095,6 +1102,7 @@ function mix(t, values) {
   else replace(t.mix, text);
 }
 function select(i, j, keepPosition = false) {
+  AudioLanes.clear();
   noteGroup.clear();
   onlyHere = false;
   ti = i;
@@ -2068,7 +2076,8 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
-  if (NoteTools.key(e) ||
+  if (AudioLanes.key(e) ||
+      NoteTools.key(e) ||
       SongTools.key(e) ||
       repeatSelection.key(e) ||
       ((!clipEdit.rangeKey(e) || selectedNotes().length) && (clipEdit.key(e) || editKey(e)))) {

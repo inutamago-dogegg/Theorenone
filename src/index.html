@@ -571,14 +571,12 @@
       }
     }
     .audioBlock {
-      position: absolute;
-      bottom: 1px;
-      height: 12px;
-      background: var(--color);
-      cursor: pointer;
-      border-radius: 3px;
-      opacity: 0.85;
+      position:absolute; height:36px; overflow:hidden; touch-action:none;
+      background:#99cddd; color:#163440; border-radius:3px; cursor:grab;
+      user-select:none; box-shadow:inset 0 0 0 1px #16344066;
     }
+    .audioBlock.chosen { outline:2px solid var(--ink); }
+    #arr .lane:has(.audioBlock.chosen) .clip.active { outline:none; }
     .clip {
       touch-action: none;
     }
@@ -2533,6 +2531,8 @@
   <script src="/clip-menu.js"></script>
   <script src="/takes-store.js"></script>
   <script src="/earlier-takes.js"></script>
+  <script src="/audio-clips.js"></script>
+  <script src="/audio-lanes.js"></script>
   <script src="/song-lanes.js"></script>
   <script src="/song-tools.js"></script>
   <script src="/sound-panel.js"></script>

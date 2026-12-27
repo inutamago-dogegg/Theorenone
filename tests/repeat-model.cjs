@@ -59,7 +59,10 @@ const loop = melody.replace("bar 1 use part1","verse use part1 fill=loop") +
 check(loop,1,9);
 const audio = "region " + "a".repeat(32) + " ";
 check(melody.replace("C4:1/4","C4:5/4"),2,4);
-check(melody.replace("  mix","  "+audio+"3500 0 44100\n  "+audio+"11200 50 44100\n  mix"),2,4);
+const crossing=melody.replace("  mix","  "+audio+"3500 0 44100\n  "+audio+"11200 50 44100\n  mix");
+assert.deepEqual(parse(repeatBars(crossing,2,4)).plan.regions.map(r=>[r.start,r.offset,r.length]),[
+  [3500,0,44100],[11520,7810,36290],[11200,50,7350],[18880,50,7350],[19200,7400,36750]
+]);
 const sustained = blank.replace("bars 4", `bars 4
     at 0/1 D4:7/4(vel=65)
     at 1/1 C3:5/4(vel=80)

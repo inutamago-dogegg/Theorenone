@@ -1,5 +1,7 @@
 # Theorenone
 
+録音を曲の並びに落とし、波形を見ながら頭を切って位置を合わせられます。[音声を並べる](docs/Manual.md#音声を並べる)
+
 好きな曲のどこに惹かれたのかを耳で探り、自分の手で曲にするための作曲アプリです。空の曲からパートを重ね、並べ、整えて、WAVとMIDIで書き出せます。Windows、Mac、Linuxで動きます。
 
 *A music composition app (piano roll, arrangement, mixing) for Windows, macOS and Linux. The interface and documents are in Japanese.*
