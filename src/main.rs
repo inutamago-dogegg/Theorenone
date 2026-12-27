@@ -819,6 +819,7 @@ fn html() -> &'static [u8] {
         embed!("chord-model", "chord-model.js");
         embed!("chord-panel", "chord-panel.js");
         embed!("feel-panel", "feel-panel.js");
+        embed!("note-tools", "note-tools.js");
         embed!("source-tools", "source-tools.js");
         text
     });
