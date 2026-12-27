@@ -15,16 +15,16 @@ fn invalid() -> io::Error {
 static CACHE: Mutex<Option<(Vec<u8>, String)>> = Mutex::new(None);
 
 pub(super) fn split(bytes: &[u8]) -> io::Result<(Value, Option<String>)> {
-    if let Some((suffix, text)) = CACHE.lock().map_err(|_| invalid())?.as_ref() {
-        if let Some(prefix) = bytes.strip_suffix(suffix.as_slice()) {
-            let mut plain = prefix.to_vec();
-            plain.push(b'}');
-            let draft: Value = serde_json::from_slice(&plain)?;
-            if draft.get("controlState").is_some() {
-                return Err(invalid());
-            }
-            return Ok((draft, Some(text.clone())));
+    if let Some((suffix, text)) = CACHE.lock().map_err(|_| invalid())?.as_ref()
+        && let Some(prefix) = bytes.strip_suffix(suffix.as_slice())
+    {
+        let mut plain = prefix.to_vec();
+        plain.push(b'}');
+        let draft: Value = serde_json::from_slice(&plain)?;
+        if draft.get("controlState").is_some() {
+            return Err(invalid());
         }
+        return Ok((draft, Some(text.clone())));
     }
     let mut draft: Value = serde_json::from_slice(bytes)?;
     let recorded = draft
