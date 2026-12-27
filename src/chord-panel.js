@@ -43,6 +43,7 @@ const ChordPanel = (() => {
     });
   }
   function changeRhythm(id) {
+    ChordTap.end();
     if (active || !existing) {
       rhythm=id;
       markRhythm(id);
@@ -123,6 +124,7 @@ const ChordPanel = (() => {
     } finally { opening = false; }
   }
   function listen(choice, changes = {}) {
+    ChordTap.end();
     if (!session || saving) return;
     if (active && !valid(active)) cancel();
     let a;
@@ -242,7 +244,9 @@ const ChordPanel = (() => {
     return s;
   }
   function choose(from,to = from,focus = true) {
+    ChordTap.end();
     cancel();
+    sheet.classList.remove("locked");
     anchorCell = from;
     cursor = to;
     selection = locate(Math.min(from.a,to.a),Math.max(from.b,to.b));
@@ -257,7 +261,13 @@ const ChordPanel = (() => {
       if (tr.voice == null && !tr.vst && !tr.zones?.length) return say("楽器を選んでください");
       session = openRange(selection);
       showChoices();
-    } catch (e) { say(e.message); }
+    } catch (e) {
+      sheet.hidden=false;
+      sheet.classList.add("locked");
+      existing=null;
+      tapButton(e.message);
+      say(e.message);
+    }
   }
   function revealPitches(pitches) {
     const roll = $("roll"), room = roll.clientHeight-25;
@@ -378,6 +388,35 @@ const ChordPanel = (() => {
       if (reset || panel.scrollTop>=start && panel.scrollTop<offset) panel.scrollTop = offset;
     } else if (reset || moved) panel.scrollTop = start;
   }
+  function tapButton(reason) {
+    const button=$("chordTap"), status=ChordTap.state();
+    reason=reason || (showA ? "編集するには B を選択してください" :
+      !session || session.range.pi==null || !ChordTap.state(session) ? "和音がある区間を選んでください" :
+      active ? "試聴を戻してから叩いてください" :
+      hardware ? "演奏を止めてから試してください" : "");
+    button.disabled=!status && !!reason;
+    button.title=status ? "叩くのをやめる" : wording(reason || "1小節数えてから、鍵盤で刻みを付けます");
+    button.setAttribute("aria-pressed",String(!!status));
+    if (status) say(status);
+  }
+  function tapRhythm() {
+    if (ChordTap.state()) return ChordTap.end();
+    if (active || showA || hardware || !session) return;
+    try {
+      const range=session.range;
+      if (range.pi!==pi) select(ti,range.pi,true);
+      soundPicker.cancelInput();
+      FeelPanel.end(false);
+      $("listening").dismiss();
+      if (playing || alternate) stop();
+      $("waveform")?.stopReference?.();
+      if (!session) choose(cell(range.a),cell(range.b-1),false);
+      ChordTap.begin(session,(done,same)=>{
+        if (done && same && anchorCell) choose(anchorCell,cursor,false);
+        else tapButton();
+      });
+    } catch (e) { say(e.message); }
+  }
   function reflect() {
     if (!panel) return;
     const a = active, ready = a && a.ready === a.version;
@@ -387,6 +426,7 @@ const ChordPanel = (() => {
     const choice = a?.choice;
     const status = ready ? "試聴中" : a ? "準備中…" : "";
     say(choice ? choice.name+"　"+choice.tones.join(" ")+"　"+status : "");
+    tapButton();
     const family = $("chordFamily");
     if (!choice) {
       family.replaceChildren();
@@ -443,6 +483,7 @@ const ChordPanel = (() => {
     lastScroll = timeline.scrollTop;
   }
   function toggle(open) {
+    ChordTap.end();
     cancel();
     sheet.hidden = true;
     session = selection = anchorCell = cursor = null;
@@ -469,7 +510,8 @@ const ChordPanel = (() => {
     const track = song.tracks[index], origin = track.places[place]?.start ?? 0;
     const changed = view?.song !== song || view.index !== index || view.place !== place;
     if (view?.identity !== songIdentity) guide = -1;
-    if (changed && !opening && !saving) {
+    if (changed && !opening && !saving && !$("listening").tap?.writing) {
+      ChordTap.end();
       cancel();
       session = selection = anchorCell = cursor = null;
       sheet.hidden = true;
@@ -477,6 +519,7 @@ const ChordPanel = (() => {
     }
     view = {song,index,place,origin,unit,identity:songIdentity};
     entry.hidden = entry.disabled = !available(track);
+    if (entry.disabled) tapButton(drumTrack(track) ? "ドラムでは和音を叩けません" : "音符のあるパートを選んでください");
     if (entry.hidden && !panel.hidden) toggle(false);
     if (panel.hidden) return;
     const grid = $("grid");
@@ -487,6 +530,7 @@ const ChordPanel = (() => {
     drawStrip();
   }
   function back() {
+    if (ChordTap.state()) return ChordTap.end();
     if (active) { cancel(); drawStrip(true); }
     else { toggle(false); followPressed(entry); }
   }
@@ -558,6 +602,20 @@ const ChordPanel = (() => {
       </div>`;
     $("roll").before(panel);
     buttons($("chordFoot"),rhythm,changeRhythm);
+    const tap=document.createElement("button");
+    tap.id="chordTap";
+    tap.textContent="● 叩く";
+    tap.onclick=tapRhythm;
+    $("chordFoot").lastChild.append(tap);
+    window.addEventListener("keydown",e=>{
+      if (e.key==="Escape" && ChordTap.state()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        ChordTap.end();
+      }
+    },true);
+    window.addEventListener("pagehide",ChordTap.end);
+    document.addEventListener("visibilitychange",()=>{ if (document.hidden) ChordTap.end(); });
     // 低い窓でも隠れないよう、確定の隣に置く。
     $("chordFoot").prepend($("chordFoot").lastChild);
     const target=document.createElement("span");
@@ -609,6 +667,8 @@ const ChordPanel = (() => {
       .chordCards {min-width:0}
       .chordRhythm {display:flex;gap:3px;overflow-x:auto;min-width:0}
       #chordFoot .chordRhythm {margin-right:auto}
+      #chordSheet.locked > :not(#chordFoot),#chordSheet.locked #chordFoot > :not(.chordRhythm),
+      #chordSheet.locked [data-rhythm] {display:none}
       #chordRhythmTarget {white-space:nowrap;font-size:12px;margin-right:3px}
       .noteEditor .chordRhythm {margin-top:3px}
       .chordRhythm button {flex:none;white-space:nowrap;font-size:12px;padding:3px}

@@ -46,7 +46,7 @@ function setupListening() {
     expanded = active && notes.length > 0 && original === null;
     toggle.hidden = !notes.length || original !== null;
     toggle.setAttribute("aria-expanded",String(expanded));
-    box.hidden = original !== null;
+    box.hidden = original !== null && !box.tap;
     $("firstSound").hidden = expanded;
     $("listening").classList.toggle("padsVisible", !expanded);
     $("listenHeader").hidden = $("soundExperiment").hidden = !expanded;
@@ -76,6 +76,12 @@ function setupListening() {
   });
   box.dismiss = () => {
     if (expanded) { discard(); show(false); }
+  };
+  box.tapMode=()=>{
+    if (original!==null) {
+      show(false);
+      if (box.tap) box.syncPads();
+    }
   };
   function revealNotes() {
     const roll=$("roll");
@@ -170,7 +176,7 @@ function setupListening() {
     return enabled.checked && playable(releasing);
   }
   function playable(releasing=false) {
-    return (releasing || !alternate?.reference) && !expanded && original===null && !review && !listeningRange &&
+    return (releasing || !alternate?.reference) && !expanded && (box.tap ? !showA : original===null && !review) && !listeningRange &&
       !$("editor").open;
   }
   function paintInput() {
@@ -350,18 +356,20 @@ function setupListening() {
   }
   box.playIn=(pitch,vel,midi=false,typing=false,eventMs)=>{
     repeatSelection.clear();
-    if(!canEnter()) return;
+    const tap=box.tap;
+    if(!tap && !canEnter()) return;
     if(playing) stepping=false;
     // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
     const heard=playing && anchor!=null ? heardTick(eventMs) : null;
     // 頭の音は少し早く弾きがち。半目盛りか0.08秒までの早さなら、最初の音として受け取る。
-    const early=heard!=null && heard>=p.start-Math.max(step()*p.factor/2,.08/speed.seconds(1));
-    if(playing && (anchor==null || (tick<p.start || ctx.currentTime<anchor) && !early)) {
-      status.textContent=anchor!=null && ctx.currentTime>=anchor ? "まだクリップの手前です。" : "再生が始まると、弾いた音が入ります。";
+    const head=tap?.begin??p.start;
+    const early=heard!=null && heard>=head-Math.max(step()*p.factor/2,.08/speed.seconds(1));
+    if(playing && (anchor==null || (tick<head || ctx.currentTime<anchor) && !early)) {
+      if(!tap) status.textContent=anchor!=null && ctx.currentTime>=anchor ? "まだクリップの手前です。" : "再生が始まると、弾いた音が入ります。";
       return;
     }
-    const limit=playing && loop ? SongTools.inputLimit(p,c) : Infinity;
-    const rounded=playing ? Math.max(0,snapped(heard??tick)) : position;
+    const limit=playing && loop && !tap ? SongTools.inputLimit(p,c) : Infinity;
+    const rounded=playing ? Math.max(head-p.start,snapped(heard??tick)) : position;
     const start=rounded>=limit?SongTools.inputHead(p,limit):rounded;
     const written=pitch-(p.transpose??0);
     const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
@@ -372,14 +380,18 @@ function setupListening() {
       if(played) n.played=played;
     }
     n.len=Math.min(n.len,limit-start);
-    if(playing && (midi || typing)) {
-      const remaining=loop ? SongTools.loop()[1]-tick : Infinity;
+    if(playing && (tap || midi || typing)) {
+      const remaining=loop && !tap ? SongTools.loop()[1]-tick : Infinity;
       const at=tick, clip=[songIdentity,ti,pi].join("/"), factor=p.factor, clock=speed, time=ctx.currentTime;
-      return ()=>{
-        if(clip!==[songIdentity,ti,pi].join("/") || !canEnter(true)) return;
+      const duration=()=>{
         const elapsed=clock.tick(clock.seconds(at)+ctx.currentTime-time)-at;
         const held=Math.max(1,Math.round(Math.min(remaining,elapsed)/factor));
-        n.len=elapsed>=remaining && rounded<limit ? limit-start : Math.min(limit-start,held);
+        return elapsed>=remaining && rounded<limit ? limit-start : Math.min(limit-start,held);
+      };
+      if(tap) return tap.press(n,duration,eventMs);
+      return ()=>{
+        if(clip!==[songIdentity,ti,pi].join("/") || !canEnter(true)) return;
+        n.len=duration();
         insert(n);
       };
     }
@@ -407,6 +419,7 @@ function setupListening() {
     document.dispatchEvent(new CustomEvent("chord-held",{detail:[...down].map(k=>k.pitch)}));
   }
   box.playIn = (pitch,...args)=>{
+    if(box.tap) return input(pitch,...args)??(()=>{});
     const key = {pitch};
     down.add(key);
     notifyHeld();
@@ -450,7 +463,7 @@ function setupListening() {
     pad.setAttribute("aria-pressed","true");
     $("grid").querySelectorAll(".pitch")[pitchRow(pitch-gridShift())]?.classList.add("pressed");
     liveKeys.set(code,pending);
-    preview(pitch,96,{key:code,pending},0,chosenVoice());
+    if(!box.tap) preview(pitch,96,{key:code,pending},0,chosenVoice());
     pending.release=box.playIn(pitch,96,false,code.startsWith("Key"),eventMs);
   }
   window.addEventListener("blur",silence);
@@ -534,7 +547,7 @@ function setupListening() {
       pad.onclick=e=>{
         if(e.detail || soundPicker.blocked()) return;
         const eventMs=FeelModel.eventTime(e);
-        preview(pitch,96,null,0,chosenVoice());
+        if(!box.tap) preview(pitch,96,null,0,chosenVoice());
         box.playIn(pitch,96,false,false,eventMs)?.();
       };
       pads.append(pad);
