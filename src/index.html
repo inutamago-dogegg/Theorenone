@@ -2156,8 +2156,8 @@
     #aiRail #scopeOptions > summary {font-weight:600;}
     #aiRail #modelSettings {clear:both;}
     #aiRail #codexInfo:not([hidden]) {display:block; margin:5px 0; letter-spacing:normal; font-weight:400; line-height:1.5;}
-    #codexState:has(#stopCodex) { display:flex; align-items:center; gap:4px; }
-    #codexState:has(#stopCodex) > span { flex:1; min-width:0; line-height:1.3; min-height:2lh; font-size:12px; letter-spacing:normal; font-variant-numeric:tabular-nums; }
+    #codexState.working { display:flex; align-items:center; gap:4px; }
+    #codexState.working > span { flex:1; min-width:0; line-height:1.3; min-height:2lh; font-size:12px; letter-spacing:normal; font-variant-numeric:tabular-nums; }
     #stopCodex { flex:none; white-space:nowrap; }
     #aiRail #execute:disabled {opacity:.55; cursor:wait;}
     #aiRail .ideas {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:5px; margin-bottom:8px; letter-spacing:normal;}

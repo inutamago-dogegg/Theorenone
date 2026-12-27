@@ -212,6 +212,7 @@ function codexStatus() {
     b.id = id; b.textContent = label; b.onclick = fn; host.append(b);
   }
   const job = codexJob;
+  host.classList.toggle("working",!!job);
   if (job) {
     const line = document.createElement("span");
     const stage = document.createElement("span"), elapsed = document.createElement("span");
