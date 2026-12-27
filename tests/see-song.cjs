@@ -41,7 +41,7 @@ async function controls(items) {
     assert(box,String(item));
     for (const b of boxes)
       assert(box.left>=b.right || box.right<=b.left || box.top>=b.bottom || box.bottom<=b.top,
-        "重なり "+item);
+        "重なり "+item+" "+JSON.stringify([box,...boxes]));
     boxes.push(box);
     await item.click({trial:true});
   }
@@ -299,6 +299,8 @@ async function controls(items) {
     async function recent() {
       await Promise.all([page.waitForResponse("**/songs/list"),page.click("#recent")]);
       await draft.waitFor();
+      // 保存した曲の行が後から増えると、窓が動く。並び終わるまで待つ。
+      await page.locator('#recentRows > [aria-busy="false"]').waitFor();
       assert.equal(await rows.count(),2);
       assert.equal(await live.count(),1);
       assert.match(await live.innerText(),/Keys×2/);
