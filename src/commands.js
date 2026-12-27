@@ -96,6 +96,7 @@ function commandPalette() {
         "panel.区間・ステム書き出し":"マーカー JSON ↓ マーカーを保存",
         "panel.音源・素材":"FX エフェクト 音量だけ 選んだ小節だけ",
         fx:"tick 目盛 オートメーション",
+        feel:"ノリ スウィング クオンタイズ はねる 揺らす グルーヴ",
         "panel.配置の変換":"時刻の丸め幅 tick",
         compare:"比較を開始", b:"B 変更後", accept:"Bを採用", cancel:"Bを破棄",
         refMoment:"3秒ループ", hearTrial:"変更後", hearOriginal:"元の音",

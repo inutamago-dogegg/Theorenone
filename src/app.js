@@ -1809,6 +1809,7 @@ function piano(ruler, explicit) {
         (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : label(n.pitch)+"<i></i>") + "</div>",
     )
     .join("");
+  if (typeof FeelPanel !== "undefined") FeelPanel.paint($("noteLayer"),model,{ti,pi},gridNotes,unit);
   g.classList.toggle("emptyClip", !gridNotes.length);
   compareNotes(unit,otherPlace);
   $("listening").sync?.();
