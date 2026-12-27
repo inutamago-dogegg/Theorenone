@@ -1,6 +1,6 @@
 # 作曲支援の実装と検証記録
 
-第5段階 ｜ [要件](Composition-Requirements.md)・[解決策と画面設計](Composition-Design.md)・[使い方](../README.md)
+第5段階 ｜ [要件](Composition-Requirements.md)・[解決策と画面設計](Composition-Design.md)・[使い方](../docs/Manual.md)
 
 ## 確認したこと
 

@@ -94,8 +94,9 @@ const { chromium } = require("playwright");
     assert(await warning.isVisible());
     assert.match(await warning.innerText(), /^音が大きすぎます\n\+\d+\.\d dB$/);
     assert.equal((await warning.boundingBox()).height, normalHeight);
-    assert.deepEqual(await p.evaluate(() => [document.querySelector("#songVolume button"), $("songMeter")]
-      .map(el => getComputedStyle(el).backgroundColor)), ["rgb(167, 25, 36)", "rgb(167, 25, 36)"]);
+    // 色は少しかけて変わるので、変わり終わるのを待つ。
+    await p.waitForFunction(() => [document.querySelector("#songVolume button"), $("songMeter")]
+      .every(el => getComputedStyle(el).backgroundColor === "rgb(167, 25, 36)"));
     await p.waitForFunction(() => $("songVolume").textContent.includes("音が大きすぎます"));
     const ticket = await p.evaluate(() => generation);
     const box = await p.locator("#songVolume input").boundingBox();

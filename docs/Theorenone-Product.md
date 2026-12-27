@@ -18,6 +18,7 @@
 |AIに頼む|文で頼み、聴いて選ぶ|0.3.0で入った。Theocoreの `assist` へ替える|
 |長い曲でもすぐ応える|32パート200小節で、直してから画面に出るまで100ms以内|0.12.0で約100msになった(途中までは約400ms)。弾く、動かす、鳴らすは、最後の通しで確かめる|
 |毎日使う|キー、高い解像度、文言の総点検、導入と更新|最後にまとめて確かめる|
+|Mac|Windowsと同じ操作がMacのキー(Cmd)でできる|できていない。画面試験をMacで一度流すと、Macだけで6本が落ちた(arrange-song、other-parts、row-zoom、recent-songs、see-song、song-tools)。キーと表示の違いを直してから、毎回の試験に入れる|
 |共通基盤|history、store、assist、works、bridge。shelfとkeysは最後|historyは0.14.0で入った。残りは[取り決め](Theocore-Fit.md)まで|
 
 録音(マイク)は、実装要件で対象外と決まっている。
