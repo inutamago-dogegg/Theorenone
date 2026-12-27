@@ -1,4 +1,26 @@
 const panelWindows = new Map();
+function syncMaxTile(grid) {
+  grid.classList.toggle("hasMaxTile", !!grid.querySelector(":scope > .maxTile"));
+}
+// Native close and moving a dialog to another window also change the layout.
+(() => {
+  const dialogs = ["editor","studio"].map(id => document.getElementById(id));
+  function sync() {
+    const here = dialogs.filter(d => document.body.contains(d));
+    const any = selector => here.some(d => d.matches(selector));
+    const flags = document.body.classList;
+    flags.toggle("hasFloating", any(".floating"));
+    flags.toggle("editorOpen", any("#editor[open]"));
+    flags.toggle("studioOpen", any("#studio[open]"));
+    flags.toggle("openDock", any(".docked[open]"));
+    flags.toggle("fixedDock", any(".docked[open]:not(.floating)"));
+    flags.toggle("fixedBoard", any("#studio.board[open]:not(.floating)"));
+    flags.toggle("normalDock", any(".docked[open]:not(.wide,.board,.floating,.detached)"));
+  }
+  const observer = new MutationObserver(sync);
+  for (const d of dialogs) observer.observe(d, {attributeFilter:["open","class"]});
+  sync();
+})();
 function detachedElement(id) {
   for (const { d } of panelWindows.values()) {
     if (d.id === id) return d;
@@ -98,7 +120,7 @@ function renderLog() {
 function diagnostics() {
   panel(
     "コンソール",
-    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">すべての鍵盤を離す</button></p><small>試奏のみ・録音なし</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
+    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">鳴り続ける音を止める</button></p><small>試奏のみ・録音なし</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
   );
   devicePanel();
   hardwarePanel();
@@ -266,7 +288,7 @@ function mixView() {
       "<b>" +
       t.name +
       "</b>" + stripVolumeRows(t.gain) +
-      '<small>定位</small><p><input aria-label="定位" type="range" min="-100" max="100" value="' +
+      '<small>パン</small><p><input aria-label="パン" type="range" min="-100" max="100" value="' +
       t.pan +
       '"><output>' +
       t.pan +
@@ -319,7 +341,7 @@ function mixView() {
 function floatPanel(d, rect) {
   d.classList.toggle("floating", !!rect);
   const button = d.querySelector(".floatToggle");
-  if (button) button.textContent = rect ? "固定" : "浮動";
+  if (button) button.textContent = rect ? "パネルを戻す" : "パネルを切り離す";
   if (!rect) {
     for (const key of ["left", "top", "width", "height"])
       d.style.removeProperty(key);
@@ -352,7 +374,7 @@ function showPanel(d) {
   if (d.id === "studio") {
     let btn = document.createElement("button");
     btn.id = "dualCode";
-    btn.textContent = "＋ ソース";
+    btn.textContent = "＋ 曲のテキスト";
     btn.onclick = () => {
       if ($("editor").open) $("editor").close();
       else openSplit();
@@ -361,7 +383,8 @@ function showPanel(d) {
   }
   const float = document.createElement("button");
   float.className = "floatToggle";
-  float.textContent = "浮動";
+  if (d.id === "studio" || d.id === "editor") float.id = d.id === "studio" ? "floatStudio" : "floatEditor";
+  float.textContent = "パネルを切り離す";
   float.onclick = () => {
     const r = d.getBoundingClientRect();
     d.classList.remove("wide");
@@ -390,7 +413,7 @@ function showPanel(d) {
     ["stack", "上下"],
     ["columns", "左右分割"],
     ["panel", "タブ · 操作"],
-    ["source", "タブ · ソース"],
+    ["source", "タブ · 曲のテキスト"],
   ])
     arrangement.add(new Option(text, id));
   arrangement.value = document.body.dataset.dockMode || "stack";
@@ -491,7 +514,7 @@ function showPanel(d) {
     if (document.body.classList.contains("splitDock")) {
       document.body.classList.remove("splitDock");
       if (d.id === "studio" && $("editor").open) markView("Code");
-      if ($("dualCode")) $("dualCode").textContent = "＋ ソース";
+      if ($("dualCode")) $("dualCode").textContent = "＋ 曲のテキスト";
       saveLayout();
     }
     floatPanel(d, null);
@@ -705,6 +728,7 @@ function revealTile(name) {
   const expanded = d.querySelector(".maxTile");
   if (expanded) {
     expanded.classList.remove("maxTile");
+    syncMaxTile(expanded.parentElement);
     expanded.querySelector(".zoomTile").textContent = "拡大";
   }
   tile.open = true;
@@ -767,6 +791,7 @@ function boardTools(grid, tile, label, contents) {
     e.preventDefault();
     tile.open = true;
     tile.classList.toggle("maxTile");
+    syncMaxTile(grid);
     max.textContent = tile.classList.contains("maxTile") ? "戻す" : "拡大";
     tile.scrollIntoView({ block: "nearest" });
   };
@@ -783,14 +808,17 @@ function syncBoard() {
   if (grid.choice === p) return;
   grid.choice = p;
   const selector = $("boardTrack");
-  selector.replaceChildren();
-  model.tracks.forEach((t, i) =>
-    t.places.forEach((place, j) =>
-      selector.add(
-        new Option(t.name + " · " + place.name + " / " + (j + 1), i + "," + j),
+  if (selector.song !== model) {
+    selector.song = model;
+    selector.replaceChildren();
+    model.tracks.forEach((t, i) =>
+      t.places.forEach((place, j) =>
+        selector.add(
+          new Option(t.name + " · " + place.name + " / " + (j + 1), i + "," + j),
+        ),
       ),
-    ),
-  );
+    );
+  }
   selector.value = ti + "," + pi;
   selector.onchange = () => select(...selector.value.split(",").map(Number));
   queueMicrotask(() => {
@@ -819,6 +847,7 @@ function allPanels() {
   const d = $("studio");
   d.replaceChildren();
   d.classList.remove("reviewWide");
+  d.classList.remove("withPrompt","withReference");
   d.classList.add("board");
   const grid = document.createElement("div");
   grid.className = "boardGrid";
@@ -833,6 +862,7 @@ function allPanels() {
       t.classList.remove("maxTile");
       t.querySelector(".zoomTile").textContent = "拡大";
     }
+    syncMaxTile(grid);
     d.scrollTop = 0;
   };
   const startComparison = document.createElement("button");
@@ -1074,7 +1104,7 @@ function openSplit() {
   }
   $("studio").classList.remove("wide");
   document.body.classList.add("splitDock");
-  $("dualCode").textContent = "− ソース";
+  $("dualCode").textContent = "− 曲のテキスト";
   saveLayout();
 }
 function restoreLayout(layout) {

@@ -149,7 +149,7 @@ tests/approval.cjs では数値指定による配置変更とミックス変更�
 
 ## 0.11.0(音を替えて聴く)
 
-2026-12-27にUbuntu 24.04とChromiumで、一覧の93件とRustの47件が通った(`control` と `exchange` を除く)。`choose-sound` は、白紙から旋律を入れ、音を次々に試し、決め、取り消し、WAVまでを画面だけで通す。0.4.1と比べ、`tests/old-song.theo` は演奏データとWAVが一致した。
+2026-12-27にUbuntu 24.04とChromiumで、一覧の93件とRustの48件が通った(`control` と `exchange` を除く)。`choose-sound` は、白紙から旋律を入れ、音を次々に試し、決め、取り消し、WAVまでを画面だけで通す。0.4.1と比べ、`tests/old-song.theo` は演奏データとWAVが一致した。
 
 32パート、200小節、51,200音の曲(`tests/long-song.js`)で、一つの音を直して画面に出るまでは、0.10.0の途中の393〜455msから、164〜199msになった。
 

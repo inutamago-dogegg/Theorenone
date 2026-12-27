@@ -153,15 +153,26 @@ function controlTarget() {
   return JSON.stringify([ti, pi, tr.name, trackLabel(tr), p.name, p.bar, !!review, showA,
     review && src !== review.expected, selected, [...noteGroup]]);
 }
-function controlPanel() {
+function controlPanel(selectionOnly = false) {
   const host = $("aiContent");
+  // Keep the request and settings mounted when only the placement changes.
+  // A pending request must still lose its old button when its target changes.
+  const simple = !review && original === null && !p.overrides && !c.generated &&
+    selected === -1 && !noteGroup.size;
+  if (selectionOnly === true && simple && host.simpleSong === model &&
+      !["execute","suggest","explain"].some(id => $(id).disabled)) {
+    host.dataset.target = controlTarget();
+    host.syncTarget();
+    return;
+  }
+  host.simpleSong = simple ? model : null;
   if (!!review !== !!host.querySelector(".proposalHeader")) $("aiRail").scrollTop = 0;
   host.dataset.target = controlTarget();
   const settings = ["engine","port","modelName","operation"].map(id => [id, $(id)?.value]);
   const opened = [...host.querySelectorAll("details[open][id]")].map(e => e.id);
   host.innerHTML =
     `
-<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>編集範囲と保護</summary></details><details id="handoff"><summary>ChatGPT 用にコピー</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続中は編集範囲にかかわらず曲全体のソースを読み取れます。切断するとキーは無効になります。</p></details><details><summary>JSON で操作</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`;
+<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>変えてよい範囲と残すもの</summary></details><details id="handoff"><summary>ChatGPT 用にコピー</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続先は編集範囲の外も含め、曲のテキストをすべて読めます。切断するとキーは無効になります。</p></details><details><summary>JSON で操作</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`;
   const level = $("shareLevel"),
     preview = $("contextPreview"),
     copy = $("copyContext");
@@ -213,7 +224,7 @@ function controlPanel() {
   copy.onclick = async () => {
     if (context() !== preview.value) {
       refresh();
-      copy.textContent = "更新済み · コピー";
+      copy.textContent = "最新の内容をコピー";
       return;
     }
     try {
@@ -244,9 +255,20 @@ function controlPanel() {
     $("changes").before(back);
   }
   let lock = document.createElement("button");
-  lock.textContent = manualTracks(protection).includes(tr.name)
-    ? trackLabel(tr) + " の固定を解除"
-    : "このトラックの音符・時間を固定";
+  const syncLock = () => {
+    lock.textContent = manualTracks(protection).includes(tr.name)
+      ? trackLabel(tr) + " の固定を解除"
+      : "このトラックの音符・時間を固定";
+  };
+  syncLock();
+  host.syncTarget = () => {
+    $("requestSelection").syncTarget();
+    $("editScope").syncTarget();
+    syncLock();
+    level.value = "song";
+    refresh();
+    $("result").textContent = "";
+  };
   lock.disabled = original !== null;
   lock.onclick = () => {
     const manual = manualTracks(protection);
@@ -304,6 +326,7 @@ function controlPanel() {
         pre = document.createElement("pre");
       input.type = "checkbox";
       input.checked = review.active[i];
+      item.classList.toggle("uncheckedChange", !input.checked);
       input.disabled = src !== review.expected;
       input.onchange = () => {
         try {
@@ -323,12 +346,11 @@ function controlPanel() {
           review.active = active;
           review.expected = next;
           controlPanel();
-          $("changes")
-            .querySelectorAll("input")
-            .forEach((el, j) => (el.checked = active[j]));
+          // controlPanel rebuilt every checkbox from review.active, including grouped changes.
           persist();
         } catch (e) {
           input.checked = !input.checked;
+          item.classList.toggle("uncheckedChange", !input.checked);
           notice(e.message);
         }
       };
@@ -474,7 +496,7 @@ function scopePanel() {
   select.add(new Option("トラック　" + trackLabel(tr), "track"));
   select.add(new Option("共有クリップ　" + c.name, "clip"));
   select.add(new Option("音量のみ", "gain"));
-  select.add(new Option("定位のみ", "pan"));
+  select.add(new Option("パンのみ", "pan"));
   const picked = selectedNotes();
   if (picked.length && !p.overrides && !c.generated)
     select.add(new Option("選択音符の独立行のみ", "rows"));
@@ -528,11 +550,14 @@ function scopePanel() {
     const start = $("scopeStart"),
       end = $("scopeEnd"),
       field = $("scopeField");
-    start.value = Math.floor(model.grid.number(p.start));
-    end.value = Math.max(
-      +start.value,
-      Math.ceil(model.grid.number(p.stop)) - 1,
-    );
+    select.syncTarget = () => {
+      select.options[1].textContent = "トラック　" + trackLabel(tr);
+      select.options[2].textContent = "共有クリップ　" + c.name;
+      start.value = Math.floor(model.grid.number(p.start));
+      end.value = Math.max(+start.value, Math.ceil(model.grid.number(p.stop)) - 1);
+      field.selectedIndex = 0;
+    };
+    select.syncTarget();
     $("scopeApply").disabled = original !== null;
     click("scopeApply", () => {
       if (

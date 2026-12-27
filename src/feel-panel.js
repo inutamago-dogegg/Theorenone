@@ -147,6 +147,8 @@ const FeelPanel = (() => {
     if (view?.song===a.s.song) render(boxes?.get(key(view.r)) ?? view.base);
   }
   function paint(layer,song,r,notes,unit) {
+    // piano() keeps unchanged notes, so take off the last placement's feel first.
+    for (const old of view?.original ?? []) if (old) Object.assign(old.el.style,old.style);
     if (view && (key(view.r)!==key(r) || view.song!==song)) {
       if (root && !$("feelList").hidden) hide(false,false);
       if (active && !valid(active)) end(false);
@@ -170,8 +172,8 @@ const FeelPanel = (() => {
       if (!original[i] && !b.muted && b.start===n.start && b.len===n.len) return;
       const el=layer.children[i];
       if (!el) return;
-      original[i]??={width:el.style.width,opacity:el.style.opacity,translate:el.style.translate};
-      const old=original[i];
+      original[i]??={el,style:{width:el.style.width,opacity:el.style.opacity,translate:el.style.translate}};
+      const old=original[i].style;
       el.style.translate=b.start===n.start ? old.translate : (b.start-n.start)*unit+"px";
       el.style.width=b.len===n.len && b.start===n.start ? old.width : Math.max(4,b.len*unit)+"px";
       el.style.opacity=b.muted ? ".35" : old.opacity;

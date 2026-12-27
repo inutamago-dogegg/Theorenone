@@ -58,7 +58,7 @@ assert.equal(fields.source.value,"draft");
 ctx.localStorage=new Proxy({},{set(){throw Error("full")}});
 ctx.revert();
 assert.equal(fields.source.value,"draft");
-assert.match(fields.error.textContent,/退避できません/);
+assert.match(fields.error.textContent,/下書きを別に残せません/);
 // Run the edits through the score parser with the same undo path as the editor.
 const song=vm.createContext({assert});
 const scoreRun=code=>vm.runInContext(code,song);

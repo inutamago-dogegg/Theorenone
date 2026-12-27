@@ -10,8 +10,8 @@ const defaultBindings = {
 const actionNames = {
   play: "再生・一時停止",
   metronome: "メトロノーム・拍を鳴らす",
-  undo: "取り消し",
-  redo: "やり直し",
+  undo: "元に戻す",
+  redo: "やり直す",
   saveAs: "別名で保存",
   save: "曲を保存",
   del: "音符を削除",
@@ -46,7 +46,7 @@ function shortcutTarget(e) {
 }
 
 const focusActions = {
-  pan: "定位 ・ 音を左右に振る ・ パン ・ ステレオ位置",
+  pan: "パン ・ 音を左右に振る ・ 定位 ・ ステレオ位置",
   gain: "音量 ・ 音を大きくする ・ 音を小さくする ・ ボリューム",
   openSoundList: "音色を変える ・ 楽器を選ぶ",
   tempo: "速さを変える ・ テンポ ・ BPM",
@@ -63,15 +63,17 @@ function commandPalette() {
     q = $("commandSearch"),
     list = $("commandList");
   const actions = [...document.querySelectorAll("button[id]")]
-    .filter((b) => !b.closest("dialog:not(.docked)") && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
+    .filter((b) => (!b.closest("dialog:not(.docked)") || ["recoverPanels","resetLayout"].includes(b.id)) && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
     .map((b) => ({
       id: b.id,
       title: actionNames[b.id] || b.title || b.textContent,
       run: () => b.click(),
       disabled: b.disabled,
     }));
+  if (!actions.some(action => action.id === "allOff"))
+    actions.push({id:"allOff", title:"鳴り続ける音を止める", run:releaseKeys});
   for (const [key, title] of Object.entries(focusActions))
-    actions.push({ id: "focus." + key, title, run: () => focusControl(key) });
+    actions.push({ id: "focus." + key, title: key === "pan" ? "パン" : title, run: () => focusControl(key) });
   for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
@@ -90,6 +92,21 @@ function commandPalette() {
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
       const alias = ({
+        undo:"取り消し", redo:"やり直し", "focus.pan":focusActions.pan,
+        code:"楽曲ソース ソースを編集 曲のテキスト", "workspace.Code":"楽曲ソース ソースを編集 曲のテキスト",
+        dualCode:"＋ ソース − ソース 楽曲ソース", remove:"配置を削除 消す",
+        resetLayout:"配置を初期化", recoverPanels:"別窓を回収",
+        boardCompare:"今の曲を残して聴き比べる", floatStudio:"浮動 固定", floatEditor:"浮動 固定",
+        steps:"ステップ", repeatBars:"全部のパートの同じ小節を、すぐ後ろに入れる（Ctrl+D）",
+        resync:"再同期を比較", independent:"同期元を解除", soundDetails:"詳しい設定",
+        loadPreset:"プリセット読込", savePreset:"プリセット保存", renderSF:"SF2 レンダー",
+        fxRegion:"処理", indexListen:"素材試聴", chooseSound:"選択音色を適用",
+        deleteSound:"登録削除", readPorts:"端子を取得", setAux:"追加・更新",
+        saveOutput:"設定保存", loadOutput:"設定読込", similar:"類似順", deleteRef:"登録解除",
+        bringHarmony:"進行を追加", bandEdit:"B案で開く", savePart:"選択成分 WAV",
+        suggest:"比較する", copyContext:"更新済み · コピー", stopCodex:"やめる",
+        formatDraft:"字下げを整形", saveDraft:"下書き保存", restoreDraft:"退避した下書きを戻す",
+        splitFiles:"ソースを分割して ZIP 保存", rescue:"破損した自動保存のソースを取り出す",
         play:"無音 音は鳴りません", metronome:"拍のみ 拍だけ鳴る",
         "panel.ライブラリ":"Mono モノラル Tap 拍に合わせて押す",
         "panel.構成と配置":"SECTIONS セクション",
@@ -98,11 +115,11 @@ function commandPalette() {
         fx:"tick 目盛 オートメーション",
         feel:"ノリ スウィング クオンタイズ はねる 揺らす グルーヴ",
         "panel.配置の変換":"時刻の丸め幅 tick",
-        compare:"比較を開始", b:"B 変更後", accept:"Bを採用", cancel:"Bを破棄",
+        compare:"比較を開始 今の曲を残して聴き比べる", b:"B 変更後", accept:"Bを採用", cancel:"Bを破棄",
         refMoment:"3秒ループ", hearTrial:"変更後", hearOriginal:"元の音",
-        revert:"現在の版を再読込", validateDraft:"検証のみ", apply:"検証して反映",
+        revert:"現在の版を再読込 下書きを退避して現在の曲に戻す", validateDraft:"検証のみ", apply:"検証して反映",
         renameSymbol:"参照も改名", extractDef:"共有定義に抽出", retryPlugin:"選択した音源の隔離解除",
-        storeDefinition:"現在の状態を定義して参照",useDefinition:"定義を参照",allOff:"全離鍵",
+        storeDefinition:"現在の状態を定義して参照",useDefinition:"定義を参照",allOff:"全離鍵 すべての鍵盤を離す",
         soundCandidate:"B 候補",soundOriginal:"A 現在"
       })[id] || "";
       if (!reference && !alias.toLowerCase().includes(query) && !(title + " " + id).toLowerCase().includes(query))
@@ -116,7 +133,7 @@ function commandPalette() {
         d.close();
         run();
       };
-      bind.textContent = bindings[id] || "割当";
+      bind.textContent = bindings[id] || "キーを割り当てる";
       bind.onclick = () => {
         bind.textContent = "キーを入力　Esc で取消";
         bind.onkeydown = (e) => {
