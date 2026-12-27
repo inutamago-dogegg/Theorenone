@@ -1,8 +1,8 @@
 const assert = require("node:assert/strict");
 const src = require("node:fs").readFileSync("src/reference.js","utf8");
-const {referenceGrid:grid,referenceBounds:bounds,referenceBar:bar,referenceBeatState:state} =
+const {referenceGrid:grid,referenceBounds:bounds,referenceBar:bar,referenceBeatState:state,harmonyInside:inside,harmonySymbols:split} =
   new Function(src.slice(src.indexOf("function referenceGrid("),src.indexOf("function referencePanel("))+
-    "return {referenceGrid,referenceBounds,referenceBar,referenceBeatState}")();
+    "return {referenceGrid,referenceBounds,referenceBar,referenceBeatState,harmonyInside,harmonySymbols}")();
 const song = {bpm:120,offset:0.1,meter:3,downbeat:1}, beat = grid(song);
 assert.equal(beat.step,22050);
 assert.deepEqual(bounds(5000,47000,90000,beat),[4410,48510]);
@@ -25,6 +25,17 @@ current.begin(next);
 assert(!current.accept(old,song));
 assert.equal(current.song,undefined);
 assert(current.accept(next,song));
+const guess = {a:0,b:1000,from:20,bar:100,symbols:split("F | C | G | Am | F | C | G | Am")};
+const pick = (a,b)=>inside(guess,a,b)?.symbols.join(" ");
+assert.equal(pick(0,1000),"F C G Am F C G Am");
+assert.equal(pick(120,420),"C G Am");
+assert.equal(pick(123,417),"C G Am");
+assert.equal(pick(150,420),"G Am");
+assert.equal(inside(guess,150,420).offset,70);
+assert.equal(pick(130,190),undefined);
+assert.equal(pick(120,1100),undefined);
+assert.equal(inside(undefined,0,100),null);
+assert.deepEqual(split("F C  G"),["F","C","G"]);
 console.log("reference beats OK");
 
 if (process.argv.includes("--model-only")) return;
@@ -56,5 +67,41 @@ if (require("./app.cjs").standalone(module)) return;
     await p.mouse.up();
     await p.waitForFunction(()=>$("metrics").textContent.includes("RMS"));
     assert.deepEqual(await p.evaluate(()=>["refStart","refEnd","refTempo","beatOffset"].map(id=>+$(id).value)),[1.1,4.1,120,0.1]);
+
+    // 曲全体でコードを推定してから一部を選ぶと、和音の欄に小節ごとの推定が出る。
+    await p.evaluate(async()=>{
+      const rate=44100, bars=[[65,69,72],[60,64,67],[67,71,74],[69,72,76]], length=rate*16;
+      const bytes=new ArrayBuffer(44+length*2), v=new DataView(bytes);
+      for (const [at,s] of [[0,"RIFF"],[8,"WAVEfmt "],[36,"data"]]) [...s].forEach((c,i)=>v.setUint8(at+i,c.charCodeAt(0)));
+      for (const [at,n] of [[4,bytes.byteLength-8],[16,16],[24,rate],[28,rate*2],[40,length*2]]) v.setUint32(at,n,true);
+      for (const [at,n] of [[20,1],[22,1],[32,2],[34,16]]) v.setUint16(at,n,true);
+      for (let i=0;i<length;i++) {
+        const t=i/rate, beat=t%.5;
+        const sum=bars[Math.floor(t/2)%4].reduce((s,k)=>s+Math.sin(2*Math.PI*440*2**((k-69)/12)*t),0);
+        v.setInt16(44+i*2,sum*6000*Math.exp(-beat*2),true);
+      }
+      await $("refFile").openAudio(new File([bytes],"chords.wav"));
+    });
+    await p.waitForFunction(()=>$("metrics").textContent.includes("RMS"));
+    await p.evaluate(()=>{ for (const [id,n] of [["refTempo",120],["beatOffset",0],["refBeats",4],["refAccent",0]]) { $(id).value=n; $(id).oninput(); } });
+    await p.click("#bringTempo");
+    assert.equal(await p.inputValue("#tempo"),"120");
+    assert(await p.locator("#refGuess").isVisible());
+    await p.click("#refGuess");
+    await p.waitForFunction(()=>$("refHarmony").value);
+    assert.equal(await p.inputValue("#refHarmony"),"F | C | G | Am | F | C | G | Am");
+    await p.fill("#refHarmony","F | C | G7 | Am | F | C | G | Am");
+    const w = await p.locator("#waveform").boundingBox();
+    await p.mouse.move(w.x+w.width*2/16,w.y+10); await p.mouse.down();
+    await p.mouse.move(w.x+w.width*8/16,w.y+10,{steps:3}); await p.mouse.up();
+    await p.waitForFunction(()=>$("refHarmony").value==="C | G7 | Am");
+    await p.click("#library");
+    await p.click("#chordButton");
+    assert(await p.locator("#emptyGridHint").isHidden());
+    await p.locator("#chordStrip button").first().click();
+    for (const [i,name] of ["C","G7","Am"].entries()) {
+      if (i) await p.keyboard.press("ArrowRight");
+      assert.equal(await p.textContent("#chordRef"),"参考曲の推定　"+name);
+    }
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

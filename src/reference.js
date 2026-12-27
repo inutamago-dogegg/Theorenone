@@ -271,6 +271,18 @@ function referenceBounds(x, y, length, grid, free) {
   return [limit(beat(i)),limit(beat(j))];
 }
 
+// 広い範囲で推定したコードから、選び直した範囲に入る小節だけを取り出す。
+function harmonyInside(guess, a, b) {
+  if (!guess || a < guess.a || b > guess.b) return null;
+  const {from,bar,symbols} = guess, slack = bar/16;
+  const first = Math.max(0, Math.ceil((a-slack-from)/bar));
+  let last = first;
+  while (last < symbols.length && from+(last+1)*bar <= b+slack) last++;
+  return last > first ? {first,last,symbols:symbols.slice(first,last),offset:Math.max(0,Math.round(from+first*bar-a))} : null;
+}
+
+const harmonySymbols = text => text.split(text.includes("|") ? "|" : /\s+/).map(s=>s.trim()).filter(Boolean);
+
 function referenceBar(a, {origin,step,meter,accent}) {
   const first = origin + accent*step, span = step*meter;
   const next = Math.ceil((a-0.5-first)/span);
@@ -738,13 +750,13 @@ function referencePanel(expanded = true) {
     gainNode?.disconnect();
   };
   canvas.stopReference = stopSample;
-  let harmonyRange;
+  let harmonyRange, guessed;
   canvas.readHarmony = () => {
     if (canvas !== $("waveform") || !analysis?.harmony || !buffer) return [];
     try {
       if (range().join("/") !== harmonyRange) return [];
       const text = $("refHarmony").value.trim();
-      return text ? text.split(text.includes("|") ? "|" : /\s+/).map(s=>s.trim()) : [];
+      return harmonySymbols(text);
     } catch { return []; }
   };
   const alternateButton = $("alternate");
@@ -999,6 +1011,8 @@ function referencePanel(expanded = true) {
   ]) {
     $(id).oninput = () => {
       corrections[k] = $(id).value;
+      if (k === "harmony" && guessed && harmonyRange === guessed.a+"/"+guessed.b)
+        Object.assign(guessed, {symbols:harmonySymbols($(id).value),text:$(id).value,corrected:true});
       paintReference();
       showCorrection();
     };
@@ -1402,6 +1416,18 @@ function referencePanel(expanded = true) {
       )
       .join(" ／ ");
     if (saved?.estimated?.harmony) data.harmony = saved.estimated.harmony;
+    if (saved) guessed = null;
+    else {
+      const same = guessed?.a === a && guessed.b === b;
+      const inside = guessed?.grid === JSON.stringify(grid()) && harmonyInside(guessed,a,b);
+      if (inside) {
+        const text = same ? guessed.text : inside.symbols.join(" | ");
+        data.harmony = {...guessed.harmony,text:same ? guessed.harmony.text : text,offset:inside.offset,
+          groups:guessed.harmony.groups.slice(inside.first,inside.last)};
+        if (guessed.corrected) corrections.harmony = text;
+        else delete corrections.harmony;
+      }
+    }
     harmonyRange = [a,b].join("/");
     $("guessInfo").textContent = data.harmony
       ? "原推定 " + data.harmony.text
@@ -1457,6 +1483,7 @@ function referencePanel(expanded = true) {
       $("refLoop").setAttribute("aria-pressed",repeating);
     }
     previousRanges.length=0;
+    guessed = null;
     $("refBack").hidden=true;
     $("momentRange").textContent = "";
     stopSample();
@@ -1757,8 +1784,11 @@ function referencePanel(expanded = true) {
       " ／ 判別が難しい小節 " +
       groups.flatMap((x, i) => (x.margin < 0.04 ? [i + 1] : [])).join("、");
     $("refHarmony").value = corrections.harmony ?? text;
+    const shown = $("refHarmony").value;
+    guessed = {a,b,from:a+offset,bar,grid:JSON.stringify(beat),harmony:analysis.harmony,text:shown,
+      symbols:harmonySymbols(shown),corrected:corrections.harmony != null};
     notice(
-      "曲の拍子に合わせた長・短三和音の推定です。必要に応じて修正してください",
+      "コードは推定です。違う所は、この欄で書き直せます",
     );
   }
   const bankMenu = $("refBank"),
@@ -1920,7 +1950,8 @@ function referencePanel(expanded = true) {
     if (!$("refTempo").value) throw Error("BPMを入力してください");
     $("tempo").value = $("refTempo").value;
     $("tempo").onchange();
-    referencePanel(false);
+    // 続けてコードも推定できるように、開いたままにする。
+    if (+$("tempo").value === +$("refTempo").value) notice("この曲を "+$("refTempo").value+" BPM にしました");
   });
   run("zones", samplerPanel);
   for (let id of ["bringSample", "bringAudio"])
