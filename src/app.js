@@ -1771,8 +1771,8 @@ function piano(ruler, explicit) {
   $("drumTools").hidden=!isDrums;
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
-  $("extendDrums").textContent="1小節目の刻みを最後まで"+(shared?"（共有先も）":"");
-  $("extendDrums").disabled=showA || !gridNotes.some(n=>n.start<model.bar) || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
+  $("extendDrums").textContent=(gridNotes.length ? (beatBar()+1)+"小節目の" : "")+"刻みを全部の小節へ"+(shared?"（共有先も）":"");
+  $("extendDrums").disabled=showA || !gridNotes.length || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);
   let signature = [rowHeight,gridClip.bars, model.bar, unit, p.bar, drumRows, !!externalKit()].join("/");

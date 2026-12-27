@@ -388,12 +388,17 @@ function drumStroke(e,pitch,unit,hit) {
     drumEdit(erase?notes:[],erase?[]:notes);
   };
 }
+// 選んだ音のある小節。選んでいなければ、音のある最初の小節。
+function beatBar() {
+  const notes=selectedNotes();
+  return Math.floor(Math.min(...(notes.length ? notes : gridNotes).map(n=>n.start))/model.bar);
+}
 function extendDrums() {
-  const span=gridClip.span??gridClip.bars*model.bar, add=[];
+  const span=gridClip.span??gridClip.bars*model.bar, add=[], from=beatBar()*model.bar;
   const key=n=>n.pitch+"/"+Math.floor(n.start/step());
   const used=new Set(gridNotes.map(key));
-  for(const n of gridNotes) if(n.start<model.bar)
-    for(let at=n.start+model.bar;at<span;at+=model.bar) {
+  for(const n of gridNotes) if(n.start>=from && n.start<from+model.bar)
+    for(let at=n.start-from;at<span;at+=model.bar) {
       const copy={...n,start:at};
       if(!used.has(key(copy))) add.push(copy);
     }
