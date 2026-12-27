@@ -296,7 +296,7 @@ function setupListening() {
     let bars=c.bars;
     if(end>span) {
       if(tr.places.some(q=>q!==p && q.name===p.name)) {
-        status.textContent="共有中のため伸ばせません。共有を解除してください。";
+        status.textContent="連動コピーのため伸ばせません。「連動を解除」を押してください。";
         return false;
       }
       bars=Math.max(bars,Math.ceil(end/model.bar));

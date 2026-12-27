@@ -63,7 +63,7 @@ const repeatSelection = (() => {
       return msg("参考曲の固定を解除してから小節を編集してください。曲は変更していません");
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください。曲は変更していません");
-    if (showA) return msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
+    if (showA) return msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
     const phase = tick - p.start;
     let next;
     try { next = change(); }

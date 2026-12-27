@@ -2330,8 +2330,8 @@
   <div class="tools">
     <b id="part"></b><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="locate">再生位置へ</button
     ><button id="steps">ステップ入力</button><button id="structure">構成</button
-    ><button id="add">＋ クリップ</button><button id="link">共有コピー</button
-    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">共有を解除</button
+    ><button id="add">＋ クリップ</button><button id="link" title="片方を直すと、もう片方も変わります">連動コピー</button
+    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">連動を解除</button
     ><button id="remove">クリップを削除</button>
     <div class="spacer"></div>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
@@ -2350,7 +2350,7 @@
   <section id="rollArea">
     <div id="rack"></div>
     <aside id="inspect"></aside>
-    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="音を選ぶと、その小節の刻みが元になります。空いているマスにだけ入れ、今ある音は消えません"></button> Shift＋クリックで選択（行の名前なら全部）　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
+    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="音を選ぶと、その小節の刻みを空きマスだけに入れます"></button> Shift＋クリックで選択（行の名前なら全部）　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
   </section>
   <footer>
     <span id="status"></span>

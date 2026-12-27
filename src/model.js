@@ -1286,7 +1286,7 @@ function parse(source) {
         tail = Math.max(tail, n.start + n.len);
         row = n.row;
         emit(n, p);
-        check(tails <= 20000000, "演奏範囲が大きすぎます");
+        check(tails <= 20000000, "演奏できる長さを超えました。区間を短くしてください");
       }
       if (feel) feel.add(p, first, !tr.mute && (!solo || tr.solo), tail);
     }

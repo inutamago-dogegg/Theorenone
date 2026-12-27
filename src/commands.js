@@ -9,6 +9,7 @@ const defaultBindings = {
   commands: "Ctrl+KeyK",
 };
 const actionNames = {
+  link: "連動コピー",
   play: "再生・一時停止",
   metronome: "メトロノーム・拍を鳴らす",
   undo: "元に戻す",
@@ -107,7 +108,7 @@ function commandPalette() {
     .filter((b) => (!b.closest("dialog:not(.docked)") || ["recoverPanels","resetLayout"].includes(b.id)) && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
     .map((b) => ({
       id: b.id,
-      title: actionNames[b.id] || b.title || b.textContent,
+      title: actionNames[b.id] || (b.id === "bridge" ? b.textContent : b.title) || b.textContent,
       run: () => b.click(),
       disabled: b.disabled,
     }));
@@ -119,7 +120,7 @@ function commandPalette() {
   for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
-      title: "パネル " + name,
+      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name),
       run: () => revealTile(name),
     });
   FinishTools.actions(actions);
@@ -137,6 +138,7 @@ function commandPalette() {
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
       const alias = ({
+        link:"共有コピー", unlink:"共有を解除", applyRamp:"適用", feelRoll:"もう一度ふる", bridge:"CLI / MCP を接続",
         undo:"取り消し", redo:"やり直し", 
         code:"楽曲ソース ソースを編集 曲のテキスト", "workspace.Code":"楽曲ソース ソースを編集 曲のテキスト",
         dualCode:"＋ ソース − ソース 楽曲ソース", remove:"配置を削除 消す",

@@ -120,7 +120,7 @@ const SongTools = (() => {
       throw Error("音が変わるため結合できません");
     }
     return {source,index:result.tracks[i].places.findIndex(x=>x.name===key),
-      notice:removed ? "隠していた音を"+removed+"個外しました。Ctrl+Zで戻せます" : ""};
+      notice:removed ? "隠れていた音符を"+removed+"個削除しました。「元に戻す」で戻せます" : ""};
   }
 
   let pinned, identity, zoom, intro=false, dragging, indicator;
@@ -191,7 +191,8 @@ const SongTools = (() => {
     return true;
   }
   function reason(t) {
-    if (showA || alternate || listeningRange) return "聴き比べを終えてから編集してください";
+    if (showA) return "変更前を表示中です。「B 変更案」に切り替えてください";
+    if (alternate || listeningRange) return "聴き比べ中です。聴き比べを終えてから編集してください";
     if (t.vst && t.vst.freeze!=="-") return "トラックのフリーズを解除してください";
     return "";
   }

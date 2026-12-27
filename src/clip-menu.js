@@ -15,7 +15,7 @@ const clipEdit = (() => {
     }
     if (action==="copy") return "";
     if (showA) return "「B 変更案」に切り替えてください";
-    if (alternate || listeningRange) return "聴き比べを終えてから編集してください";
+    if (alternate || listeningRange) return "聴き比べ中です。聴き比べを終えてから編集してください";
     if (target.vst && target.vst.freeze!=="-") return "トラックのフリーズを解除してください";
     if (action==="split" && !(p.start<at && at<p.stop)) return "クリップの途中を選んでください";
     return "";
