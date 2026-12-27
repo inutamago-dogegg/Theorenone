@@ -7,6 +7,29 @@
 - MCP は `npm run --silent mcp` を標準入出力で接続する。ツール名は theorenone_ と操作名を連結したもの。
 - HTTP は 127.0.0.1 のポート17846。POST /control/run に X-Theorenone ヘッダーの値 1 を付け、UTF-8のJSONで token と data を送る。data が操作本体。1回につき1要求、最大16 MB。応答待ちの上限は8秒。HTTPエラーまたは応答JSONの error を検査する。応答がない場合は inspect で現在の版を確認し、二重適用を避ける。
 
+## 返事が切れたとき
+
+`propose`、`unfreeze`、自動反映中の `undo` と `redo` は任意の `request` を受け付ける。全曲を通じて一意な UUID を生成し、初送の `time`（Unix ミリ秒、任意）と元の JSON を手元に残す。番号は英数字と `-_.` の1〜128文字。鍵や曲名を使わない。番号なしの操作は従来どおり。
+
+例えば次の内容を edit.json に入れ、版と番号と時刻を置き換える。
+
+```json
+{"method":"propose","base":"inspectで得たrevision","request":"be33c9e1-9580-4a83-a7ec-f7774d2c1911","time":1798358400000,"changes":[{"line":1,"before":["tempo 120"],"after":["tempo 100"],"purpose":"テンポを聴き比べる"}]}
+```
+
+```sh
+node tools/control.mjs edit.json
+node tools/control.mjs --status be33c9e1-9580-4a83-a7ec-f7774d2c1911 1798358400000
+```
+
+HTTP は同じヘッダーと接続キーで POST `/control/run` に `{token,data,request,time}`、POST `/control/status` に `{token,request,time}` を送る。run は data 内の番号と時刻も読める。MCP の上記4操作でも指定できる。
+
+- `status: "applied"` は受付済み。stamp は受付時の版、result は元の返事。pending が true なら比較案として受け付けたことを示し、後の採否は表さない。同じ番号・内容の再送は比較中も採否の後も元の返事を返す。base を含む内容を変えて番号を再利用すると断る。
+- `not_applied` は照会時点でまだ確定していない。再送するなら元の JSON をそのまま使う。
+- `unknown` は記録がない、古い、読めないなどで判定できない。時刻を省くと未登録番号は判定できないことがある。通信失敗も含め、結果が分からない場合は曲を確認してから判断する。
+
+記録は下書きで共有し、追加時に最長30日・256件・256 KiB の範囲に整理する。旧版で下書きを書き直すと番号が失われることがある。
+
 ## 値を変えずに検証する例
 
 次の例は先頭行が tempo である場合に限り、変更候補を検査する。実際に反映するには validate を propose に置き換える。自動反映中でも preview=True は比較画面で保留する。

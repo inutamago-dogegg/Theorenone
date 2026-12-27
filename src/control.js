@@ -49,7 +49,19 @@ function compileChanges(base, changes, scope = editScope, lock = protection) {
   protect(base, result, lock);
   return { result, count: parsed.plan.notes.length, parsed };
 }
-function operate(data) {
+function commitControl(ticket, score, pending, result) {
+  if (globalThis.theoTakes?.closing || rescueInPlace || showA)
+    throw Error("下書きを確認してください");
+  const version = Math.max(draftVersion, diskVersion) + 1;
+  const draft = { base: diskVersion, version, score, pending };
+  const reply = diskDraft(JSON.stringify({ token, id:ticket, draft, result }), "/control/commit");
+  if (reply === "conflict") throw Error("別の画面で下書きが変わりました");
+  if (reply) return JSON.parse(reply);
+  draftVersion = diskVersion = version;
+  try { mirrorDraft(score, pending, version); } catch { /* Disk is authoritative. */ }
+  return null;
+}
+function operate(data, ticket = null) {
   const { method, base } = data;
   if (method === "inspect")
     return {
@@ -92,7 +104,7 @@ function operate(data) {
   }
   if (original !== null || document.querySelector("dialog[open]:not(.docked)"))
     throw Error("編集または比較中です");
-  if (method === "freeze" || method === "unfreeze") return changeFreeze(data);
+  if (method === "freeze" || method === "unfreeze") return changeFreeze(data, ticket);
   if (method === "undo" || method === "redo") {
     if (!automatic)
       throw Error("承認ありでは画面の履歴ボタンを使用してください");
@@ -100,6 +112,19 @@ function operate(data) {
     if (candidate) {
       protect(src, candidate);
       enforceScope(model, parse(candidate));
+    }
+    if (ticket) {
+      const result = {revision: candidate && candidate !== src ? crypto.randomUUID() : revision};
+      const prior = commitControl(ticket, candidate ?? src, null, result);
+      if (prior) return prior;
+      if (candidate) {
+        const undo = method === "undo";
+        (undo ? future : past).push(src);
+        (undo ? past : future).pop();
+        update(candidate, false, lastDrumEdit?.after === (undo ? src : candidate) &&
+          lastDrumEdit.before === (undo ? candidate : src), result);
+      }
+      return result;
     }
     $(method).click();
     return { revision };
@@ -126,9 +151,7 @@ function operate(data) {
       ]
     : null;
   if (method === "validate") return { valid: true, notes: next.count };
-  if (options || !automatic || data.preview === true) {
-    $("compare").click();
-    review = {
+  const proposal = options || !automatic || data.preview === true ? {
       options,
       prompt: data.prompt,
       target: { track: tr.name, clip: p.name, bar: p.bar },
@@ -138,14 +161,29 @@ function operate(data) {
       protection,
       active: changes.map(() => true),
       expected: next.result,
-    };
-    update(next.result);
+    } : null;
+  return applyControlProposal(next, proposal, ticket);
+}
+function applyControlProposal(next, proposal, ticket) {
+  let committed = null;
+  if (ticket) {
+    const result = { pending: !!proposal,
+      revision: proposal || next.result === src ? revision : crypto.randomUUID() };
+    const pending = proposal && JSON.stringify({base:src, candidate:next.result, review:proposal});
+    const prior = commitControl(ticket, proposal ? src : next.result, pending, result);
+    if (prior) return prior;
+    committed = {parsed:next.parsed, revision:result.revision};
+  }
+  if (proposal) {
+    $("compare").click();
+    review = proposal;
+    update(next.result, true, false, committed);
     msg("AI編集で変更項目を選べます");
     return { pending: true, revision };
   }
   lastAutomatic = { before: src, after: next.result };
   globalThis.theoTakes?.capture("save", "BeforeAi");
-  if (!update(next.result)) throw Error("反映できません");
+  if (!update(next.result, true, false, committed)) throw Error("反映できません");
   msg("外部編集を反映しました。Undo で取り消せます");
   return { revision, pending: false };
 }
@@ -392,7 +430,7 @@ async function poll() {
       if (request && token === key) {
         let result;
         try {
-          result = operate(request.data);
+          result = operate(request.data, request.numbered ? request.id : null);
         } catch (e) {
           result = { error: e.message };
         }
@@ -609,7 +647,7 @@ function scopePanel() {
 }
 
 let freezeJob = null;
-function changeFreeze({ method, track, base, preview }) {
+function changeFreeze({ method, track, base, preview }, ticket = null) {
   if (freezeJob?.state === "running") throw Error("フリーズ処理中です");
   const i = model.tracks.findIndex((t) => t.name === track),
     t = model.tracks[i],
@@ -663,7 +701,7 @@ function changeFreeze({ method, track, base, preview }) {
       changes,
       base,
       preview: preview === true || !mode || epoch !== approvalEpoch,
-    });
+    }, ticket);
   }
   if (method === "unfreeze") {
     if (v.freeze === "-") throw Error("すでに解除されています");

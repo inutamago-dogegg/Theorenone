@@ -946,6 +946,7 @@ fn serve(server: Server, host: &str) {
                                 || path.starts_with("/voice-state")
                                 || path.starts_with("/asset")
                                 || path.starts_with("/encode/")
+                                || path == "/control/commit"
                                 || path == "/plugin")
                                 && (!req.headers().iter().any(|h| {
                                     h.field.equiv("Origin")
@@ -957,6 +958,7 @@ fn serve(server: Server, host: &str) {
                             }
                             let mut data = vec![];
                             let limit = if path.starts_with("/takes/") || path.starts_with("/songs/") || path.starts_with("/separate/start/")
+                                || path == "/control/commit"
                                 || path == "/native/open"
                                 || path == "/sf2"
                             {

@@ -55,7 +55,7 @@ function persist() {
     msg("自動保存できません。ファイルに保存してください");
   }
 }
-function update(next, record = true, keepPlaying = false) {
+function update(next, record = true, keepPlaying = false, committed = null) {
   if (globalThis.theoTakes?.closing) return false;
   if (showA) {
     msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
@@ -64,7 +64,7 @@ function update(next, record = true, keepPlaying = false) {
   }
   let parsed;
   try {
-    parsed = parse(next);
+    parsed = committed?.parsed ?? parse(next);
   } catch (e) {
     msg(e.message);
     draw();
@@ -75,7 +75,7 @@ function update(next, record = true, keepPlaying = false) {
     if (past.length > 100) past.shift();
     future = [];
   }
-  if (original === null && src !== next) revision = crypto.randomUUID();
+  if (original === null && src !== next) revision = committed?.revision ?? crypto.randomUUID();
   if (original === null && src !== next)
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
@@ -105,7 +105,7 @@ function update(next, record = true, keepPlaying = false) {
     keepPlaying = true;
   }
   tick = Math.min(tick, model.plan.end);
-  persist();
+  if (!committed) persist();
   draw();
   if (keepNotes?.length) {
     for (const i of keepNotes) if (gridNotes[i]) noteGroup.add(noteKey(gridNotes[i]));

@@ -2357,6 +2357,7 @@ dependencies = [
  "rustysynth",
  "serde",
  "serde_json",
+ "sha2",
  "tao",
  "theocore",
  "tiny_http",
