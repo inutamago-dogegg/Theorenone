@@ -20,7 +20,7 @@ async function modelOnly() {
   };
   const run = code=>vm.runInNewContext(code,ctx);
   for (const file of ["takes-store","earlier-takes"]) run(fs.readFileSync("src/"+file+".js","utf8"));
-  assert.equal(run("earlierTakesEnabled"),false);
+  assert.equal(run("earlierTakesEnabled"),true);
   const store = ctx.theoTakes = run("startTakeStore(send)");
   const ui = run("earlierTakes");
   assert.deepEqual(await ui.list(),[{time:2},{broken:true},{time:5}]);
@@ -96,33 +96,94 @@ async function modelOnly() {
   assert.equal(another.failed,true);
   assert.match(notices[2],/残せませんでした/);
   await run("importTakePoints(()=>{throw Error('again')})");
+  ctx.navigator={locks:{request:(_,work)=>work()}};
+  ctx.clearTimeout=()=>{};
+  ctx.original="committed";
+  ctx.src="unaccepted";
+  store.capture("save","Other");
+  const ending=store.finishWrites();
+  store.capture("save","Saved");
+  store.edit();
+  auto();
+  timers[0]();
+  await ending;
+  assert.equal(store.closing,true);
+  assert.equal(calls.at(-1).action,"flush");
+  assert.equal(calls.filter(c=>c.text).at(-1).text,"committed");
+  assert.equal(calls.filter(c=>c.text).at(-1).meta.reason,"Other");
   console.log("takes-store model OK");
 }
 if(process.argv.includes("--model-only")) {
   modelOnly().catch(e=>{console.error(e);process.exitCode=1;});
   return;
 }
-// Run against an isolated test profile once the adapter and button are enabled.
-if(require("./app.cjs").standalone(module)) return;
+const runner = require("./app.cjs");
+if (runner.standalone(module)) return;
+const path = require("node:path"), {once} = require("node:events");
+const {setTimeout:wait} = require("node:timers/promises");
 (async()=>{
-  const browser=await require("playwright").chromium.launch();
-  try {
-    const page=await browser.newPage();
-    await page.goto(require("./app.cjs").url);
+  const dir = process.env.THEORENONE_TEST_DIR;
+  const root = path.join(dir,process.platform==="darwin"?"Library/Application Support":"","Theorenone");
+  const file = path.join(dir,"played.theo");
+  fs.mkdirSync(root,{recursive:true});
+  fs.writeFileSync(path.join(root,"recent-songs.json"),JSON.stringify([file]));
+  let app, context;
+  async function start() {
+    app=runner.launch(process.env);
+    for(let i=0;;i++) {
+      const response=await fetch(runner.url+"/health").catch(()=>null);
+      if(response?.headers.get("X-Theorenone-Pid")===String(app.pid)) break;
+      if(i===60 || app.exitCode!==null) throw Error("Test app unavailable");
+      await wait(100);
+    }
+    context=await require("playwright").chromium.launchPersistentContext(path.join(dir,"profile"),
+      {channel:"msedge",args:["--mute-audio"]});
+    const page=context.pages()[0];
+    await page.goto(runner.url);
     await page.waitForSelector("#earlierTakes");
-    const before=await page.evaluate(()=>src);
-    const next=await page.evaluate(()=>{
-      update(src.replace("tempo 120","tempo 85"));
-      return src;
+    return page;
+  }
+  async function close() {
+    await context?.close();
+    context=null;
+    if(app && app.exitCode===null) {
+      const done=once(app,"exit");
+      app.stdin.end();
+      await done;
+    }
+  }
+  try {
+    let page=await start();
+    fs.writeFileSync(file,await page.evaluate(()=>blank));
+    await page.evaluate(async()=>{
+      const [entry]=await songRequest("list",{});
+      const [meta]=await songRequest("open",{id:entry.id});
+      setSong(blank,"played",null,{...meta,title:"played",text:blank,packed:false});
     });
-    assert.notEqual(next,before);
+    await page.locator("#soundPads button").first().click();
+    const played=await page.evaluate(()=>src);
+    assert.notEqual(played,await page.evaluate(()=>blank));
+    await page.keyboard.press("Control+s");
+    await page.waitForFunction(()=>!saving && activeFile.text===src);
+    assert.equal(fs.readFileSync(file,"utf8"),played);
+    const id=await page.evaluate(async()=>(await theoTakes.list())[0].id);
+    const next=await page.evaluate(()=>{update(src.replace("tempo 120","tempo 85"));return src;});
+    assert.notEqual(next,played);
     await page.click("#earlierTakes");
-    await page.click("#takeRows button:first-child");
+    await page.locator("#takeRows>div>button:first-child").first().click();
+    await page.waitForFunction(s=>showA && takeRail.previous===s,played);
+    await page.click("#play");
+    await page.waitForFunction(()=>playing);
+    await page.evaluate(()=>stop());
     assert.equal(await page.evaluate(()=>src),next);
     await page.click("#takeRestore");
-    await page.waitForFunction(s=>src===s,before);
-    assert.equal(await page.evaluate(()=>JSON.parse(diskDraft()).score),before);
+    await page.waitForFunction(s=>src===s,played);
+    assert.equal(await page.evaluate(()=>JSON.parse(diskDraft()).score),played);
     await page.keyboard.press("Control+z");
     assert.equal(await page.evaluate(()=>src),next);
-  } finally {await browser.close();}
+    await close();
+    page=await start();
+    assert.ok(await page.evaluate(async id=>(await theoTakes.list()).some(row=>row.id===id),id));
+    assert.equal(await page.evaluate(id=>theoTakes.read(id),id),played);
+  } finally {await close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
