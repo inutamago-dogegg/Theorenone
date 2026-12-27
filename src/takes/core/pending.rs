@@ -1,6 +1,5 @@
 use super::*;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::AtomicU64;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(PartialEq, Serialize, Deserialize)]
@@ -24,15 +23,15 @@ fn local_dir(dir: &Path) -> io::Result<()> {
 impl Record {
     pub(super) fn keep(dir: &Path, text: &str, reason: hc::Reason) -> io::Result<Self> {
         // Milliseconds match History. Keep finer ordering even on a coarse clock.
-        static LAST: AtomicU64 = AtomicU64::new(0);
+        static LAST: Mutex<u64> = Mutex::new(0);
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default();
-        let next = |n: u64| (now.as_nanos() as u64).max(n + 1);
-        let order = next(
-            LAST.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| Some(next(n)))
-                .unwrap(),
-        );
+        let order = {
+            let mut last = LAST.lock().unwrap();
+            *last = (now.as_nanos() as u64).max(*last + 1);
+            *last
+        };
         let record = Self {
             version: 1,
             text: text.into(),
