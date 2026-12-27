@@ -43,14 +43,14 @@ function takeSession(store, current, listen, apply) {
       pending = null;
       saving = true;
       try {
-        const next = range ? restoreBars(before, selected.text, ...range).source :
-          await store.restore(selected.id, before);
+        const {source: next, notice = ""} = range ? restoreBars(before, selected.text, ...range) :
+          {source: await store.restore(selected.id, before)};
         if (request !== generation) return;
         if (current() !== before) throw Error("曲が変わりました。もう一度選んでください");
         parse(next);
         end();
         apply(next);
-        return true;
+        return {notice};
       } catch (error) {
         if (request === generation) throw error;
       } finally {
@@ -289,12 +289,13 @@ const takeRail = (() => {
     try {
       const result = session.restore(selection);
       paint();
-      if (await result) {
-        msg(selection ? "選んだ小節を戻しました" : "前の形に戻しました");
+      const done = await result;
+      if (done) {
+        msg((selection ? "選んだ小節を戻しました" : "前の形に戻しました")+(done.notice ? "。"+done.notice : ""));
         await reset();
       }
     } catch (error) {
-      if (request === epoch) status.textContent = "曲は変えていません。" + error.message;
+      if (request === epoch) status.textContent = error.message.replace(/。?曲は変更していません$/,"") + "。曲は変えていません";
     }
     if (request === epoch) paint();
   }
