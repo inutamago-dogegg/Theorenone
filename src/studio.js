@@ -4,6 +4,7 @@ function panel(title, body) {
 
 
   const caption = title
+    .replace("配置の変換", "移調・変換")
     .replace("AI 操作・外部連携", "AI編集")
     .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
     .replace(/^和声/, "楽曲設計");
@@ -905,7 +906,7 @@ function renderPanel() {
  <button id="whole">曲全体</button> <button id="before">イントロ</button> <button id="during">選択クリップ</button>
  <p>開始フレーム <input style="width:130px" type="number" id="fromFrame"> 終了（含まず） <input style="width:130px" type="number" id="toFrame"></p>
  <select id="regionSelect"><option>指定範囲</option></select><select id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
- <p><label><input type="checkbox" id="monitorBounce">実時間で試聴して書き出す</label><label><input type="checkbox" id="dry">ミキサー FX・バス処理前</label> <label><input type="checkbox" id="tail">響きが消えるまで残す（最長10秒、オフで余韻なし）</label></p><select id="format" aria-label="書き出す形式" title="WAV以外の書き出しにはFFmpegが必要です"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">書き出し設定を保存</button><button id="loadOutput">書き出し設定を読み込む</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers" title="マーカーをJSON形式で保存">マーカーを保存 ↓</button> <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻はループの後に残します">ゲーム用 ZIP ↓</button>
+ <p><label><input type="checkbox" id="monitorBounce">実時間で試聴して書き出す</label><label><input type="checkbox" id="dry">ミキサーのFXとバスを通す前の音を書き出す</label> <label><input type="checkbox" id="tail">響きが消えるまで残す（最長10秒、オフで余韻なし）</label></p><select id="format" aria-label="書き出す形式" title="WAV以外の書き出しにはFFmpegが必要です"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select> <label><input type="checkbox" id="batch">全形式 ZIP</label> <button id="saveOutput">書き出し設定を保存</button><button id="loadOutput">書き出し設定を読み込む</button><button id="stopOutput">中止</button><button id="bounce" class="hot">書き出し ↓</button> <button id="markers" title="マーカーをJSON形式で保存">マーカーを保存 ↓</button> <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻はループの後に残します">ゲーム用 ZIP ↓</button>
 <p><button id="mpeExport" title="全トラックを1ゾーンに統合。ペダルは音長へ変換。その他の制御値とSysExを除外">MPE 微調律・同時15音まで ↓</button><button id="midi0">MIDI 形式0 ↓</button><button id="musicxml">MusicXML ↓</button>　演奏ノート・拍子・テンポを出力</p><hr><h3>DAWproject 1.0</h3>
 <p>曲全体の演奏ノートとミックス値を保存します。音色と処理結果も残すにはステムを含めます。ミュート・ソロの選択が反映されます。</p>
 <label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button>`,
@@ -2124,10 +2125,8 @@ function transformPanel() {
     '<div id="transforms"></div><button id="hearTransform" aria-pressed="false">聴く</button> ' +
     '<button id="commitTransform" class="hot">適用</button> <button id="clearTransform">元に戻す</button>');
   const root=$("transforms"), fields={};
-  const title=root.closest("details")?.querySelector("summary");
-  if (board && title?.firstChild?.nodeType===3) title.firstChild.textContent="移調・変換";
   for (const [key,name] of Object.entries({
-    transpose:"高さ（半音）", scale:"速さ %", velocity:"強さ %", invert:"上下を逆さにする中心", reverse:"後ろから鳴らす"
+    transpose:"高さ（半音）", scale:"速さ %", velocity:"強さ %", invert:"上下を反転する中心の音", reverse:"後ろから鳴らす"
   })) {
     const pitch=key==="invert";
     const f=fields[key]=document.createElement(pitch ? "select" : "input");
@@ -2156,7 +2155,7 @@ function transformPanel() {
     if (base!==p || model!==song || text!==src) return notice("クリップを選び直してください");
     if (!reset && !Object.values(fields).every(f=>f.reportValidity())) return FeelPanel.end(false);
     const lines=song.lines.slice();
-    if (base.blockEnd!=null || base.section) return notice("通常のクリップを選んでください");
+    if (base.blockEnd!=null || base.section) return notice("このクリップは変更できません。別のクリップを選んでください");
     const originalLine=base.implicit ? "  at bar 1 use "+base.name : lines[base.row];
     // Mask comments at the same character offsets so a commented-out option stays intact.
     let line=originalLine;

@@ -91,7 +91,7 @@ const FinishTools = (() => {
       if (lined) {
         const note = document.createElement("small");
         note.className = "panLined";
-        note.textContent = "線で動いています";
+        note.textContent = "線に沿って値が変わります";
         output.after(note);
         output.disabled = true;
       }
@@ -156,7 +156,7 @@ const FinishTools = (() => {
         finally { busy = false; }
       }
       function failed() {
-        if (valid()) { finish(false); msg("音を切り替えられませんでした"); }
+        if (valid()) { finish(false); msg("音を切り替えられません。もう一度選んでください"); }
       }
       function finish(save) {
         if (drag !== session) return;
@@ -202,7 +202,7 @@ const FinishTools = (() => {
   function sends(strip, i) {
     for (const {bus} of model.tracks[i].aux ?? []) {
       const label = document.createElement("small"), row = document.createElement("p");
-      label.textContent = "送り → Bus " + bus + "（%）";
+      label.textContent = "バス" + bus + "へのセンド量（%）";
       row.innerHTML = '<input type="range" min="0" max="100"><output></output>';
       row.firstChild.setAttribute("aria-label", label.textContent);
       strip.append(label, row);

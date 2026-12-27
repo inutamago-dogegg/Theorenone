@@ -112,7 +112,7 @@ const {chromium} = require("playwright");
       await page.click("#openSoundList");
       await page.waitForSelector('.soundRow [aria-pressed="true"]');
       await field.fill("missing");
-      await page.getByText("探す文字を消す").click();
+      await page.getByText("検索の文字を消す").click();
       assert.equal(await field.inputValue(),"");
       await field.press("ArrowDown");
       await page.evaluate(() => {

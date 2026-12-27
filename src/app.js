@@ -58,7 +58,7 @@ function persist() {
 function update(next, record = true, keepPlaying = false, committed = null) {
   if (globalThis.theoTakes?.closing) return false;
   if (showA) {
-    msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
+    msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
     draw();
     return false;
   }
@@ -1104,10 +1104,9 @@ function select(i, j, keepPosition = false) {
     ]?.();
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start, false);
-  $("timeline").scrollLeft = Math.max(
-    0,
-    (p.start / model.bar) * barWidth - barWidth,
-  );
+  const view = $("timeline"), left = p.start/model.bar*barWidth, right = p.stop/model.bar*barWidth;
+  const room = view.clientWidth-trackWidth;
+  if (left<view.scrollLeft || Math.min(right,left+room)>view.scrollLeft+room) view.scrollLeft = Math.max(0,left-barWidth);
 }
 function trackIntent(track, place) {
   const from = Math.floor(model.grid.number(place.start));
@@ -1237,7 +1236,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   $("unlink").disabled =
     showA || tr.places.filter((x) => x.name === c.name).length < 2;
   $("remove").disabled = showA;
-  $("part").textContent = c.name + ($("unlink").disabled ? "" : " • 共有");
+  $("part").textContent = c.name + ($("unlink").disabled ? "" : " • 連動コピー");
   $("count").textContent =
     tracks.length + " トラック　" + plan.notes.length + " 音";
   let bars = Math.max(12, Math.ceil(plan.end / bar) + 1),
@@ -1305,7 +1304,7 @@ ${["gain", "pan"]
 <input type="number" id="${key}Value" aria-label="${i ? "パン" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
   )
   .join("")}
-<div class="trackActions"><button id="sound">音源</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div></div>
+<div class="trackActions"><button id="sound">音源・素材</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div></div>
 <div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
   } else inspector.querySelector(".noteEditor")?.remove();
   const clipHTML = `<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
@@ -1356,7 +1355,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
       ? "個別の編集を破棄"
       : onlyHere
         ? "この位置のみ編集中"
-        : "この位置だけ編集（" + uses + "か所で共有中）";
+        : "この位置だけ編集（" + uses + "か所で連動中）";
     local.title = "この位置のクリップだけを編集します。個別の編集を破棄すると共有元の音に戻ります。";
     local.onclick = () => {
       if (p.overrides) {
@@ -1812,7 +1811,7 @@ function piano(ruler, explicit) {
   $("drumTools").hidden=!isDrums;
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
-  $("extendDrums").textContent=(gridNotes.length ? (p.bar+beatBar())+"小節目の" : "")+"刻みを全部の小節へ"+(shared?"（共有先も）":"");
+  $("extendDrums").textContent=(gridNotes.length ? (p.bar+beatBar())+"小節目の" : "")+"刻みを全部の小節へ"+(shared?"（連動コピーも）":"");
   $("extendDrums").disabled=showA || !gridNotes.length || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);

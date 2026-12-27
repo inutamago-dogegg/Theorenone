@@ -281,7 +281,7 @@ const soundPicker = (() => {
         const [star, play] = line.children;
         star.textContent = lib.stars.has(row.key) ? "★" : "☆";
         star.setAttribute("aria-pressed", String(lib.stars.has(row.key)));
-        star.setAttribute("aria-label", row.name + "の星");
+        star.setAttribute("aria-label", row.name + (lib.stars.has(row.key) ? "の星を外す" : "に星を付ける"));
         star.onclick = () => { lib.toggle(row.key); filter(); };
         play.firstChild.textContent = row.name + "　" + row.source;
         play.onclick = () => choose(row);
@@ -298,7 +298,7 @@ const soundPicker = (() => {
         fragment.append(done ? "音が見つかりません" : "音を探しています");
         if (query.value) {
           const clear = document.createElement("button");
-          clear.textContent = "探す文字を消す";
+          clear.textContent = "検索の文字を消す";
           clear.onclick = () => { query.value = ""; query.focus(); filter(); };
           fragment.append(clear);
         }
