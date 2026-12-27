@@ -690,7 +690,7 @@ function unlock() {
       });
     } catch {
       if (localStorage.outputId)
-        throw Error("ログから音声出力を再選択してください");
+        throw Error("設定の「音声・MIDI機器」から音声出力を再選択してください");
       ctx = new AudioContext();
     }
   }

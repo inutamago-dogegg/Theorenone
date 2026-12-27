@@ -18,7 +18,7 @@ const actionNames = {
   save: "曲を保存",
   del: "音符を削除",
   commands: "コマンド検索",
-  console: "ログ・音声機器の復旧",
+  console: "ログ",
   fx: "エフェクトとバス",
 };
 function shortcuts() {
@@ -105,7 +105,7 @@ function commandPalette() {
     q = $("commandSearch"),
     list = $("commandList");
   const actions = [...document.querySelectorAll("button[id]")]
-    .filter((b) => (!b.closest("dialog:not(.docked)") || ["recoverPanels","resetLayout"].includes(b.id)) && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
+    .filter((b) => (!b.closest("dialog:not(.docked)") || ["recoverPanels","resetLayout","deviceSettings"].includes(b.id)) && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
     .map((b) => ({
       id: b.id,
       title: actionNames[b.id] || (b.id === "bridge" ? b.textContent : b.title) || b.textContent,
@@ -117,6 +117,11 @@ function commandPalette() {
       actions.push({id,title:"選んだ小節を半音"+verb,run:()=>msg("小節の目盛りを横に引いて範囲を選んでください")});
   }
   if (typeof NoteTools !== "undefined") actions.unshift(...NoteTools.commands());
+  actions.push({id:"layoutOptions", title:"画面配置を管理", run:() => {
+    $("appearance").click();
+    $("layoutOptions").open = true;
+    $("layoutName").focus();
+  }});
   if (!actions.some(action => action.id === "allOff"))
     actions.push({id:"allOff", title:"鳴り続ける音を止める", run:releaseKeys});
   for (const [key, title] of Object.entries(focusActions))
@@ -124,7 +129,7 @@ function commandPalette() {
   for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
-      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name),
+      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name === "コンソール" ? "ログ" : name),
       run: () => revealTile(name),
     });
   FinishTools.actions(actions);
@@ -142,6 +147,7 @@ function commandPalette() {
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
       const alias = ({
+        console:"コンソール ログ・音声機器の復旧", deviceSettings:"音声・MIDI機器 音声機器の復旧",
         link:"共有コピー", unlink:"共有を解除", applyRamp:"適用", feelRoll:"もう一度ふる", bridge:"CLI / MCP を接続",
         undo:"取り消し", redo:"やり直し", 
         code:"楽曲ソース ソースを編集 曲のテキスト", "workspace.Code":"楽曲ソース ソースを編集 曲のテキスト",
