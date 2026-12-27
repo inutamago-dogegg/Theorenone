@@ -180,7 +180,11 @@ async function screen() {
     const plain = await background(choices.first());
     await choices.first().hover();
     assert.equal(await background(choices.first()),plain);
+    // 選んだ和音が画面の外にあれば、見える所まで動く。
+    await page.evaluate(()=>{ $("roll").scrollTop=$("roll").scrollHeight; });
     await choices.nth(1).click(); await ready();
+    assert(await page.evaluate(()=>{ const r=$("roll").getBoundingClientRect();
+      return [...$("chordGhost").children].every(el=>{ const b=el.getBoundingClientRect(); return b.top>=r.top+25 && b.top<r.bottom; }); }));
     assert.equal(cards[1],"C");
     assert.equal(await page.evaluate(()=>Math.min(...[...$("chordGhost").children].map(el=>
       127-Math.round((parseFloat(el.style.top)-25)/rowHeight)))%12),0);

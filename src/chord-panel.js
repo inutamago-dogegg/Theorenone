@@ -90,6 +90,7 @@ const ChordPanel = (() => {
       const result = ChordModel.preview(a.s,pick);
       const plan = liveEffects.plan(result.plan);
       a.result = result;
+      if (ghost) revealPitches(result.pitches);
       drawGhost();
       pending = async () => {
         try {
@@ -197,6 +198,12 @@ const ChordPanel = (() => {
       showChoices();
     } catch (e) { say(e.message); }
   }
+  function revealPitches(pitches) {
+    const roll = $("roll"), room = roll.clientHeight-25;
+    const top = Math.min(...pitches.map(pitchRow))*rowHeight, bottom = (Math.max(...pitches.map(pitchRow))+1)*rowHeight;
+    if (!pitches.length || room <= 0 || (top >= roll.scrollTop && bottom <= roll.scrollTop+room)) return;
+    roll.scrollTop = bottom-top > room ? top : (top+bottom-room)/2;
+  }
   function drawGhost() {
     if (!ghost) return;
     ghost.replaceChildren();
@@ -289,7 +296,9 @@ const ChordPanel = (() => {
       el.onclick = ()=>listen(c);
       return el;
     }));
-    $("chordHelp").textContent = roots.some(c=>c.common.length) || $("chordRef").textContent
+    const {a,b} = session.range;
+    const others = model.plan.notes.some(n=>n.track !== ti && !model.tracks[n.track].mute && n.start < b && n.start+n.len > a);
+    $("chordHelp").textContent = others || $("chordRef").textContent
       ? "押すと、ほかのパートと一緒に聴けます" : "ほかの音がないので、和音だけで聴けます";
     if (choices.some(c=>c.common.length)) $("chordHelp").textContent += "　下線は、今鳴っている音と同じ音";
     $("chordNotice").textContent = wording(notice);

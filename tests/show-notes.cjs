@@ -5,9 +5,12 @@ const box = (top,left=60,right=80,h=19) => ({top,bottom:top+h,left,right});
 const scroll = (...boxes) => noteScroll(view,boxes,20);
 assert.equal(scroll(),null);
 assert.equal(scroll(box(6)), -59);
-assert.equal(scroll(box(7)), null);
+// 一部だけ見えている時は、全部が入るなら要る分だけ動かす。
+assert.equal(scroll(box(7)), -18);
 assert.equal(scroll(box(125)),60);
-assert.equal(scroll(box(124),box(180)),null);
+assert.equal(scroll(box(124),box(180)),75);
+assert.equal(scroll(box(30),box(90)),null);
+assert.equal(scroll(box(30),box(180)),null);
 assert.equal(scroll(box(40,0,54),box(90,300,302)),null);
 assert.equal(scroll(box(40,0,55),box(180)),null);
 assert.equal(scroll(box(40,0,54),box(180)),115);
