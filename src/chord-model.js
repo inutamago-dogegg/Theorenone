@@ -126,6 +126,20 @@ const ChordModel = (() => {
     return 12*sum(c.pcs.map(i=>W[i]))-(c.pcs.length-3)*T+W[c.root]
       -3*T*c.pcs.filter(i=>!scale.includes(i)).length;
   }
+  const triads=all.filter(c=>["","m","dim"].includes(c.kind));
+  function family(s,{root,kind}) {
+    const {H}=sessions.get(s), {scale}=index(s.song);
+    const base=s.choices.find(c=>c.root===root)?.kind ??
+      (["m","m7"].includes(kind)?"m":kind==="dim"?"dim":"");
+    const allowed=k=>{
+      const {pcs}=entry(root,k);
+      return pcs.every(pc=>scale.includes(pc)) || H[k.startsWith("sus")?pcs[1]:pcs.at(-1)]>0;
+    };
+    const seventh=["7","maj7"].find(k=>k===kind || allowed(k));
+    const list=[base,seventh,...["m7","add9","6","sus4","sus2"].filter(k=>k===kind || allowed(k))];
+    if (!list.includes(kind)) list.push(kind);
+    return list.filter(k=>k!=null).map(k=>choice(s,root,k));
+  }
   function rank(s,refs,data) {
     const {song,range:{ti,a,b}}=s, {grid}=song;
     const {parts,scale}=index(song), H=zero(), R=zero();
@@ -153,10 +167,10 @@ const ChordModel = (() => {
     const W=H.map((h,i)=>4*(h+R[i])), T=sum(W);
     Object.assign(data,{H,R,W,T});
     if (!T) return [0,5,3,4,1,2].map(i=>choice(s,scale[i],[1,2,5].includes(i)?"m":""));
-    const sorted=all.map(c=>({c,value:weight(c,W,T,scale)})).sort((x,y)=>y.value-x.value);
+    const sorted=triads.map(c=>({c,value:weight(c,W,T,scale)})).sort((x,y)=>y.value-x.value);
     const seen=new Set(), choices=[];
-    for (const {c} of sorted) if (!seen.has(c.bits)) {
-      seen.add(c.bits);
+    for (const {c} of sorted) if (!seen.has(c.root)) {
+      seen.add(c.root);
       choices.push(choice(s,c.root,c.kind));
       if (choices.length===6) break;
     }
@@ -175,7 +189,8 @@ const ChordModel = (() => {
     const {pcs}=entry(root,kind);
     check((bass==null || valid(bass) && pcs.includes(bass)) &&
       (top==null || Number.isInteger(top) && top>=0 && top<=127) && typeof replace==="boolean");
-    let best, min=Infinity;
+    const preferRoot=bass==null && before.length<2;
+    let best, min=Infinity, rooted=false;
     function visit(v) {
       if (v.length<pcs.length) {
         for (let x=48+pcs[v.length];x<=72;x+=12) visit([...v,x]);
@@ -183,6 +198,11 @@ const ChordModel = (() => {
       }
       v.sort(asc);
       if (bass!=null && mod(v[0])!==bass || top!=null && v.at(-1)!==top) return;
+      if (preferRoot && mod(v[0])===root && !rooted) {
+        rooted=true;
+        min=Infinity;
+      }
+      if (rooted && mod(v[0])!==root) return;
       const value=cost(v,before,after);
       if (value<min || value===min && v.join()<best.join()) { best=v; min=value; }
     }
@@ -323,5 +343,5 @@ const ChordModel = (() => {
     }
     return lines.join("\n");
   }
-  return {open,choice,names,held,preview,write};
+  return {open,choice,names,held,preview,write,family};
 })();

@@ -1,5 +1,59 @@
-//! The adapter will supply one shared History per directory (including deferred writes).
-#![allow(dead_code)]
+mod core;
+use std::{
+    sync::{
+        Once, RwLock, RwLockReadGuard,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
+
+static CLOSING: AtomicBool = AtomicBool::new(false);
+static ACTIVE: RwLock<()> = RwLock::new(());
+
+/// Closing waits only for requests that write a song, its draft, or its record.
+/// A long render or a running assistant must not use up the time to record.
+pub fn admit(
+    path: &str,
+) -> std::result::Result<Option<RwLockReadGuard<'static, ()>>, &'static str> {
+    const LATE: &str = "Theorenoneを終了しています";
+    let writes = path.starts_with("/takes/") || path.starts_with("/songs/");
+    let guard = if writes {
+        Some(ACTIVE.try_read().map_err(|_| LATE)?)
+    } else {
+        None
+    };
+    if CLOSING.load(Ordering::Acquire) {
+        return Err(LATE);
+    }
+    Ok(guard)
+}
+
+fn bounded(limit: Duration, work: impl FnOnce(Instant) -> bool + Send + 'static) -> bool {
+    let deadline = Instant::now() + limit;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work(deadline));
+    });
+    rx.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap_or(false)
+}
+
+pub fn shutdown() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        CLOSING.store(true, Ordering::Release);
+        if !bounded(Duration::from_secs(2), |deadline| {
+            let _exclusive = ACTIVE.write().unwrap();
+            if !core::flush(deadline) {
+                return false;
+            }
+            core::clear();
+            true
+        }) {
+            eprintln!("前の形を残せませんでした");
+        }
+    });
+}
 use crate::{song_number as number, songs};
 use serde_json::{Value, json};
 use std::{fs, io, path::Path};
@@ -69,14 +123,18 @@ trait History: Sized {
     fn prune(&self, offset: i32) -> Result<usize>;
 }
 
-// Replace None with Some(serve::<core::Adapter>) when the Windows build is ready.
 type Handler = fn(&Path, &str, &[u8]) -> std::result::Result<Vec<u8>, String>;
-const BACKEND: Option<Handler> = None;
-pub fn enabled() -> bool {
-    BACKEND.is_some()
-}
+const BACKEND: Handler = serve::<core::Adapter>;
+
 pub fn handle(root: &Path, action: &str, data: &[u8]) -> std::result::Result<Vec<u8>, String> {
-    BACKEND.ok_or("前の形はまだ使えません")?(root, action, data)
+    if action == "flush" {
+        return if bounded(Duration::from_secs(2), core::flush) {
+            Ok(vec![])
+        } else {
+            Err("Busy".into())
+        };
+    }
+    BACKEND(root, action, data)
 }
 fn serve<H: History>(
     root: &Path,
@@ -122,9 +180,6 @@ pub fn saved(
     path: &Path,
     bytes: &[u8],
 ) -> io::Result<()> {
-    if !enabled() {
-        return Ok(());
-    }
     let dir = root.join("history");
     let current = if let Some(key) = source["file"].as_str() {
         let old = songs::known(list, key)?;
