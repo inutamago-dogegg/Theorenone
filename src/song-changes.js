@@ -61,7 +61,9 @@ function compareSongs(a,b) {
       if (start+len>s.grid.at(n+1)) crosses=true;
     }
     for (const n of t.performance??[])
-      put(n.start,[n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0,n.articulation],n.len);
+      put(n.start,[n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0,n.articulation,n.played??0],n.len);
+    for (const p of t.places) if (p.tight!=null || p.bounce || p.scatter || p.feelMap || p.roll!=null || p.division)
+      put(p.start,["feel",p.tight,p.bounce,p.division,p.scatter,p.roll,p.borrow,p.feelMap],0);
     for (const {start,row,...audio} of t.regions??[]) put(start,audio,0);
     for (const [n,list] of events) events.set(n,JSON.stringify(list.sort()));
     return {t,settings,events,ticks:ticks.sort(),crosses};
