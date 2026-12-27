@@ -11,7 +11,8 @@
   "source-tools",
   "control",
   "control-number",
-  "control-bridge", "control-live",
+  "control-bridge",
+  "control-live",
   "freeze",
   "routing",
   "automation",
@@ -86,8 +87,11 @@
   "choose-sound",
   "fast-song",
   "clip-edit",
+  "clip-make",
   "range-model",
   "range-edit",
+  "shift-bars",
+  "shift-bars-ui",
   "fade-bars",
   "text-select",
   "globals",
@@ -126,5 +130,10 @@
   "musicxml",
   "production",
   "midi-import",
-  "perf"
+  "new-pc",
+  "perf",
+  "fast-read",
+  "large-model",
+  "large-http",
+  "large-cli"
 ]

@@ -54,6 +54,8 @@ async function localMix(prompt, current, port, modelName, choices) {
         { role: "user", content: JSON.stringify({ current, prompt, choices }) },
       ],
     }),
+  }).catch(() => {
+    throw Error("このパソコンのAIに接続できません。AIを起動し、ポートとモデル名を確認してください。");
   });
   if (!r.ok)
     throw Error("ローカルモデルの設定を確認してください　HTTP " + r.status);

@@ -357,7 +357,7 @@ function referencePanel(expanded = true) {
 <button id="fixPart">修正</button><button id="restorePart">推定値に戻す</button><button id="partMidi">採譜 MIDI</button><p>選択中の音符に先頭から順に反映 <label><input id="reusePitch" type="checkbox">音高</label><label><input id="reuseTiming" type="checkbox">発音位置</label><label><input id="reuseHold" type="checkbox">音長</label><label><input id="reuseVelocity" type="checkbox">強さ</label><button id="reusePart">選択項目だけ反映</button></p>
 </div></details>
  <div id="memory" class="refPage" hidden>
- <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
+ <div class="panel"><select id="kind"><option value="本人の明言">自分で伝えた好み</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
  <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
  <div id="recommendations"></div><div id="prefs"></div></div></div>`;
   click("library", () => referencePanel(!lane.classList.contains("expanded")));
@@ -1200,7 +1200,7 @@ function referencePanel(expanded = true) {
         input = document.createElement("input");
       input.value = r.text;
       input.size = 35;
-      line.append(r.kind + " ・ " + r.source + "　", input);
+      line.append((r.kind === "本人の明言" ? "自分で伝えた好み" : r.kind) + " ・ " + r.source + "　", input);
       if (r.archived) {
         const listen = document.createElement("button");
         listen.textContent = "記録時の曲を試聴";
@@ -1461,9 +1461,7 @@ function referencePanel(expanded = true) {
     stopSample();
     serial++;
     task?.abort();
-    let audio = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(
-      bytes,
-    );
+    let audio = await decodeNewAudio(bytes);
     if (audio.duration > 900) throw Error("15分を超える素材には未対応です");
     if (version !== loadId || canvas !== $("waveform")) return;
     estimates = ref?.songBeat ? {...ref.estimates} : {};
@@ -2166,6 +2164,13 @@ function setupParts(getAudio, range, run, stopSample, monitor) {
       cache.a !== a ||
       cache.b !== b
     ) {
+      if (method === "onnx") {
+        if (!picker.files[0]) throw Error("分離に使うONNXモデルを選んでください。モデルがない場合は内蔵の分離方法を選べます。");
+        const check = await fetch("/separate/check-worker", { method: "POST" })
+          .catch(() => { throw Error("分離の準備を確認できません。もう一度お試しください。"); });
+        if (ticket !== job || controller.signal.aborted) return;
+        if (!check.ok) throw Error(await check.text());
+      }
       const result = await analyzeClip(
         buffer,
         a,

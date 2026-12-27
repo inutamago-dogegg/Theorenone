@@ -37,7 +37,7 @@ const NoteTools = (() => {
   }
 
   function changes(items,next) {
-    if (showA) return msg("Bに切り替えてから音符を変更してください");
+    if (showA) return msg("変更前を表示中です。「B 変更案」に切り替えてください");
     if (!next) return msg("音域を超える音があるため、移動できません");
     const byNote=new Map(items.map((n,i)=>[n,next[i]]));
     if (items.some((n,i)=>noteText(n)!==noteText(next[i]))) batchNotes(items,n=>byNote.get(n));
@@ -94,7 +94,7 @@ const NoteTools = (() => {
       node.loop=false;
       node.onended=()=>{if(sample===a) silence();};
     } catch {
-      if (sample===a) { silence(); msg("選んだ音を試聴できませんでした"); }
+      if (sample===a) { silence(); msg("選んだ音を鳴らせません。音符を選び直してください"); }
     }
   }
 
@@ -211,7 +211,7 @@ const NoteTools = (() => {
       if (!ok) return;
       if (next && free) {
         const moved=freeMove({...p,clip},model.bar,tm,targets,size);
-        if (moved.size!==items.length) return msg("鳴る範囲の中へ移動してください");
+        if (moved.size!==items.length) return msg("音符が再生範囲を外れます。範囲に収まるように動かしてください");
         next=items.map((x,i)=>({...moved.get(index.get(x)),pitch:next[i].pitch}));
       }
       const result=next?.[items.indexOf(n)]??n;
@@ -230,7 +230,7 @@ const NoteTools = (() => {
       (items.length>1 ? '<details id="noteRamp"><summary>強さを線で変える</summary>'+
       '<label>始点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteFrom"></label>'+
       '<label>終点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteTo"></label>'+
-      '<button id="hearRamp">変更案を聴く</button><button id="applyRamp">適用</button></details>' : "");
+      '<button id="hearRamp">変更案を聴く</button><button id="applyRamp">強さを変える</button></details>' : "");
     field.closest(".noteEditor").append(panel);
     const hear=$("hearNotes");
     if (tr.vst && tr.vst.freeze!=="-") {
@@ -368,7 +368,7 @@ const NoteTools = (() => {
   function choose() {
     const doc=$("grid").ownerDocument, dialog=doc.createElement("dialog");
     dialog.innerHTML='<form method="dialog"><label>音符を選択<br><select multiple size="12"></select></label><br>'+
-      '<button value="ok">選択</button><button value="cancel">取消</button></form>';
+      '<button value="ok">選択</button><button value="cancel">キャンセル</button></form>';
     const list=dialog.querySelector("select"), chosen=new Set(selectedNotes()), notes=gridNotes;
     notes.forEach((n,i)=>{
       const name=label(n.pitch)+"　"+(Math.floor(n.start/model.bar)+1)+"小節目　"+(n.start%model.bar)+" tick";

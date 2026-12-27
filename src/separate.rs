@@ -26,7 +26,7 @@ pub fn handle(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
             return Ok(vec![]);
         }
         if action != "start" || data.len() < 12 || !tasks.is_empty() {
-            return Err("解析が進行中か入力が不正です".into());
+            return Err("解析中か、入力に誤りがあります。解析中なら終了を待ってください。ほかの解析がなければ入力を確認してください".into());
         }
         tasks.insert(id.into(), cancelled.clone());
     }
@@ -44,7 +44,7 @@ fn run(data: &[u8], dest: &std::path::Path, cancelled: &AtomicBool) -> Result<Ve
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|_| "Python解析環境を確認してください")?;
+        .map_err(|_| crate::library::WORKER_HELP)?;
     let mut stdin = child.stdin.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let errors = std::thread::spawn(move || {
@@ -69,9 +69,14 @@ fn run(data: &[u8], dest: &std::path::Path, cancelled: &AtomicBool) -> Result<Ve
         loop {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
                 if !status.success() {
-                    return Err(format!(
-                        "ONNX: {}",
-                        String::from_utf8_lossy(&errors.join().unwrap_or_default())
+                    let detail = errors.join().unwrap_or_default();
+                    let message = String::from_utf8_lossy(&detail);
+                    if message.contains("ImportError") || message.contains("ModuleNotFound") || message.contains("DLL") {
+                        return Err(crate::library::WORKER_HELP.into());
+                    }
+                    return Err(crate::library::own_words(
+                        &message,
+                        "分離できません。44.1 kHzのステレオ音声に対応した単体のONNXモデルを選ぶか、内蔵の分離方法をお試しください。",
                     ));
                 }
                 return fs::read(dest).map_err(|e| e.to_string());
@@ -79,7 +84,7 @@ fn run(data: &[u8], dest: &std::path::Path, cancelled: &AtomicBool) -> Result<Ve
             if cancelled.load(Ordering::Acquire) || start.elapsed() > Duration::from_secs(300) {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("ONNX解析を中止しました".into());
+                return Err("分離を中止しました。区間を短くして試してください".into());
             }
             std::thread::sleep(Duration::from_millis(50));
         }

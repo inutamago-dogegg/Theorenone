@@ -55,7 +55,7 @@ function commitControl(ticket, score, pending, result) {
   const version = Math.max(draftVersion, diskVersion) + 1;
   const draft = { base: diskVersion, version, score, pending };
   const reply = diskDraft(JSON.stringify({ token, id:ticket, draft, result }), "/control/commit");
-  if (reply === "conflict") throw Error("別の画面で下書きが変わりました");
+  if (reply === "conflict") throw Error("別の画面で下書きが変わりました。内容を確認してから反映してください");
   if (reply) return JSON.parse(reply);
   draftVersion = diskVersion = version;
   try { mirrorDraft(score, pending, version); } catch { /* Disk is authoritative. */ }
@@ -329,7 +329,8 @@ function controlPanel(selectionOnly = false) {
     controlLabel();
     showMode();
   });
-  $("bridge").textContent = token ? "切断" : "CLI / MCP を接続";
+  $("bridge").title = token ? "接続キーを無効にします" : "接続キーを発行し、接続先から曲のテキスト全体を読めるようにします";
+  $("bridge").textContent = token ? "切断" : "CLI / MCPで接続";
   $("token").textContent = token ?? "";
   click("bridge", () => {
     if (token) disconnectControl();
@@ -474,7 +475,10 @@ async function poll() {
         token = null;
         msg("別の画面で接続しました");
         // Leave the panel closed if it is closed.
-        if ($("bridge")) $("bridge").textContent = "CLI / MCP を接続";
+        if ($("bridge")) {
+          $("bridge").textContent = "CLI / MCPで接続";
+          $("bridge").title = "接続キーを発行し、接続先から曲のテキスト全体を読めるようにします";
+        }
         if ($("token")) $("token").textContent = "";
         break;
       }

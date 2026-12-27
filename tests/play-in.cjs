@@ -147,7 +147,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await p.evaluate(()=>c.bars),5);
     await p.keyboard.press("Backspace");
     assert.equal(await p.evaluate(()=>c.bars),4);
-    for(const [extra,reason] of [["  at bar 5 use part1",/共有/],
+    for(const [extra,reason] of [["  at bar 5 use part1",/連動コピー/],
       ["  clip next {\n    bars 1\n  }\n  at bar 5 use next",/後ろ/]]) {
       await p.evaluate(extra=>{
         if(!update(blank.slice(0,-1)+extra+"\n}")) throw Error(extra);

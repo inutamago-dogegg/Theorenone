@@ -1,5 +1,13 @@
 const outputFormats = ["wav", "flac", "mp3", "ogg", "aiff", "aac", "m4a"];
 let lastBounce = null;
+async function checkExportTools(formats, master) {
+  const needed = master ? ["mp3"] : formats.filter(f => f !== "wav");
+  if (!needed.length) return;
+  const response = await fetch("/encode/check", {
+    method: "POST", body: needed.join(","),
+  }).catch(() => { throw Error("書き出しの準備を確認できません。もう一度お試しください。"); });
+  if (!response.ok) throw Error(await response.text());
+}
 function exportAudio(song, options, screen) {
   if (lastBounce?.state === "running") throw Error("書き出し中です");
   const {
@@ -67,7 +75,7 @@ function exportAudio(song, options, screen) {
       stems.length * (44 + 4 * (b - a) + (intro ? 44 + 4 * a : 0)) >
       400000000
   )
-    throw Error("ゲーム用ZIPが400 MBを超えます。範囲を減らしてください");
+    throw Error("ゲーム用ZIPが400 MBを超えます。区間を短くしてください");
   const unique = [...new Set(formats)];
   const title = $("title").value || "Untitled";
   job.total = stems.length * unique.length * (intro ? 2 : 1);
@@ -75,6 +83,10 @@ function exportAudio(song, options, screen) {
   lastBounce = job;
   const finishProgress = screen && exportProgress(job);
   async function render() {
+    if (master || unique.some(f => f !== "wav")) {
+      await checkExportTools(unique, master);
+      if (job.cancelled) return;
+    }
     const zip = {};
     let used = 0;
     const intros = [],
@@ -242,7 +254,7 @@ function exportAudio(song, options, screen) {
           const data = zip[file];
           if (data.length === 44 + 4 * longest) continue;
           used += 44 + 4 * longest - data.length;
-          if (used > 400000000) throw Error("ゲーム用ZIPが400 MBを超えます");
+          if (used > 400000000) throw Error("ゲーム用ZIPが400 MBを超えます。区間を短くしてください");
           const padded = new Uint8Array(wavBytes(longest, rate));
           padded.set(data.subarray(44), 44);
           zip[file] = padded;

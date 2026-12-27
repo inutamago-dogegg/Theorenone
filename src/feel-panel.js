@@ -13,9 +13,9 @@ const FeelPanel = (() => {
   }
   function reason(err) {
     return err.code==="EMPTY" ? "クリップを選んでください" :
-      err.code==="LOCKED" ? "通常のクリップを選んでください" :
+      err.code==="LOCKED" ? "このクリップは変更できません。別のクリップを選んでください" :
       err.code==="NO_NOTES" ? "音の入ったクリップを選んでください" :
-      "試聴できませんでした。曲は変えていません。選び直してください";
+      "試聴できません。曲は変わっていません。クリップを選び直してください";
   }
   function valid(a) {
     return active===a && a.s.source===src && a.s.song===model && a.selection===chosen() &&
@@ -194,7 +194,7 @@ const FeelPanel = (() => {
     try {
       if (hardware) error="通常の再生でお試しください";
       else if (!p) error="クリップを選んでください";
-      else if (showA) error="ノリを選ぶと今の曲に戻ります";
+      else if (showA) error="ノリを選ぶと「B 変更案」に切り替わります";
       else info=state(FeelModel.open(src,refs(),model));
     } catch(e) { error=reason(e); }
     $("feelReason").textContent=error;
@@ -218,13 +218,13 @@ const FeelPanel = (() => {
     $("feelHint").textContent=played ? "" : "再生しながら弾いた音がありません";
     const silent=rows.every(r=>!r.values.scatter);
     $("feelRoll").disabled=silent;
-    $("feelRollHint").textContent=silent ? "ばらつきを加えるとふれます" : "";
+    $("feelRollHint").textContent=silent ? "ばらつきを増やすと、散り方を変えられます" : "";
     $("feelTake").textContent=mixed("take") ? "混在" : v.take ? v.take.borrow.replace("/","・")+"（取得時のノリ）" : "なし";
     $("feelTake").title=$("feelTake").textContent;
     const legacy=$("feelOld");
     for (const [k,keys,name] of [
-      ["quantize",["quantize"],"以前の丸め"],["swing",["swing"],"以前のはねる（8分）"],
-      ["groove",["groove","blend"],"取得した型と適用率"],["jitter",["timing","strength","duration","seed"],"以前の揺れと散り方"]
+      ["quantize",["quantize"],"以前の音のそろえ方"],["swing",["swing"],"以前のはねる（8分）"],
+      ["groove",["groove","blend"],"借りたノリとその強さ"],["jitter",["timing","strength","duration","seed"],"以前の揺れと散り方"]
     ]) {
       const group=rows.map(r=>keys.map(x=>r.legacy[x]));
       if (!group.some(g=>g.some(x=>x!=null))) continue;
@@ -380,7 +380,7 @@ const FeelPanel = (() => {
     document.head.append(sheet);
     root.innerHTML=slider("tight","そろえ方","弾いたまま","そろえる",'<span id="feelHint"></span>')+
       slider("bounce","はねる","なし","強く",'<select id="feel_division" aria-label="はねる刻み"><option value="8">8分</option><option value="16">16分</option></select><span id="mixed_division"></span>')+
-      slider("scatter","ばらつき","なし","大きく",'<button id="feelRoll">もう一度ふる</button><span id="feelRollHint"></span>')+
+      slider("scatter","ばらつき","なし","大きく",'<button id="feelRoll">散り方を変える</button><span id="feelRollHint"></span>')+
       '<div><label class="feelHead" for="feelTake">ほかのクリップのノリを借りる</label><button id="feelTake" aria-haspopup="listbox" aria-controls="feelList" aria-expanded="false">なし</button>'+
       '<div id="feelList" role="listbox" aria-label="借りるノリ" tabindex="0" hidden></div></div>'+
       '<div id="feelOld"></div><div role="status" id="feelReason"></div>';

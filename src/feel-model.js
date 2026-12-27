@@ -86,12 +86,12 @@ const FeelModel = (() => {
   const key = r => r.ti+"/"+r.pi;
   function open(source,refs,song=parse(source)) {
     if (!refs?.length) fail("EMPTY","クリップを選んでください");
-    if (song.lines.join("\n")!==source) fail("STALE","曲のテキストが変わりました");
+    if (song.lines.join("\n")!==source) fail("STALE","曲のテキストが変わりました。クリップを選び直してください");
     const unique=new Map();
     for (const r of refs) {
       const p=place(song,r);
       if (p.implicit || p.section || p.blockEnd!=null || p.holds)
-        fail("LOCKED","通常のクリップを選んでください",p.row);
+        fail("LOCKED","このクリップは変更できません。別のクリップを選んでください",p.row);
       unique.set(key(r),r);
     }
     return {source,song,refs:[...unique.values()]};
@@ -107,7 +107,7 @@ const FeelModel = (() => {
   function capture(s,ti,ci) {
     const t=s.song.tracks[ti], c=t?.clips[ci];
     if (!Number.isInteger(ti) || !Number.isInteger(ci) || !c) fail("REF","クリップを選び直してください");
-    if (!c.notes.length) fail("NO_NOTES","音のあるクリップを選んでください",c.row);
+    if (!c.notes.length) fail("NO_NOTES","音の入ったクリップを選んでください",c.row);
     const cells=Array.from({length:Math.max(1,Math.min(96,Math.ceil((c.span??c.bars*s.song.bar)/240)))},()=>[0,0]);
     for (const n of c.notes) {
       const slot=Math.round(n.start/240), cell=cells[slot%cells.length];
@@ -238,7 +238,7 @@ const FeelModel = (() => {
       } else for (let i=0;i<replacement.length;i++) notes[first+i]=replacement[i];
       for (const n of replacement) end=Math.max(end,n.start+n.len);
     }
-    if (end>20000000) fail("VALUE","演奏範囲が大きすぎます");
+    if (end>20000000) fail("VALUE","演奏できる長さを超えました。区間を短くしてください");
     return {plan:{...plan,notes,end},boxes};
   }
   function eventTime(event) {

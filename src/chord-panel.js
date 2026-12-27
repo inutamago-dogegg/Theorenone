@@ -31,7 +31,7 @@ const ChordPanel = (() => {
   function begin() {
     if (hardware) throw Error("演奏を止めてから試してください");
     const range = selection, notices = [];
-    if (showA || alternate) notices.push("比較を終えて今の曲で聴きます");
+    if (showA || alternate) notices.push("聴き比べを終了し、今の曲で和音を試します");
     if (audition || alternate?.reference) notices.push("参考曲を止めて聴きます");
     opening = true;
     try {
@@ -151,7 +151,7 @@ const ChordPanel = (() => {
         const warning = session ? "" : "　"+$("chordStatus").textContent;
         say(label+"に "+a.choice.name+" を置きました"+warning);
       }
-    } catch { cancel(); say("和音を置けませんでした"); }
+    } catch { cancel(); say("和音を置けません。置く場所を選び直してください"); }
     finally { saving = false; }
   }
 
@@ -178,7 +178,7 @@ const ChordPanel = (() => {
         catch { return false; }
       });
     const s = ChordModel.open(src,model,r,refs);
-    if (panel) $("chordRef").textContent = refs.length ? "参考曲の推定　"+refs.map(x=>x.symbol).join(" | ") : "";
+    if (panel) $("chordRef").textContent = refs.length ? "参考曲から推定したコード　"+refs.map(x=>x.symbol).join(" | ") : "";
     return s;
   }
   function choose(from,to = from,focus = true) {
@@ -467,16 +467,16 @@ const ChordPanel = (() => {
       <div id="chordSheet" hidden>
         <div class="chordLine"><span id="chordHelp"></span><span id="chordRef"></span><span id="chordNotice"></span></div>
         <div id="chordBody"><div class="chordCards"><div id="chordChoices"></div>
-          <div id="chordFamily" role="group" aria-label="同じ根の和音"></div></div>
+          <div id="chordFamily" role="group" aria-label="ルート音が同じ和音"></div></div>
           <div class="chordLine">
             <details id="chordMore"><summary>ほかの和音</summary>
-              <label>根の音 <select id="chordRoot"></select></label>
+              <label title="ルート音(和音の名前の音)">ルート音 <select id="chordRoot"></select></label>
               <label>種類 <select id="chordKind"></select></label>
               <button id="chordHear">聴く</button>
             </details>
-            <select id="chordTop" aria-label="積み方"><option value="smooth">滑らかに</option><option value="hold">上の音を残す</option></select>
+            <select id="chordTop" aria-label="積み方"><option value="smooth">前の和音に近く</option><option value="hold">上の音を残す</option></select>
             <label>一番下の音 <select id="chordBass"></select></label>
-            <select id="chordMode" aria-label="今の音"><option value="add">今の音に重ねる</option><option value="replace">置き換える</option></select>
+            <select id="chordMode" aria-label="今の音に重ねるか置き換えるか"><option value="add">今の音に重ねる</option><option value="replace">置き換える</option></select>
             <span id="chordCount"></span>
           </div>
         </div>

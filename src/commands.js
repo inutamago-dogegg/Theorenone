@@ -9,6 +9,7 @@ const defaultBindings = {
   commands: "Ctrl+KeyK",
 };
 const actionNames = {
+  link: "連動コピー",
   play: "再生・一時停止",
   metronome: "メトロノーム・拍を鳴らす",
   undo: "元に戻す",
@@ -107,10 +108,14 @@ function commandPalette() {
     .filter((b) => (!b.closest("dialog:not(.docked)") || ["recoverPanels","resetLayout"].includes(b.id)) && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
     .map((b) => ({
       id: b.id,
-      title: actionNames[b.id] || b.title || b.textContent,
+      title: actionNames[b.id] || (b.id === "bridge" ? b.textContent : b.title) || b.textContent,
       run: () => b.click(),
       disabled: b.disabled,
     }));
+  for (const [id,verb] of [["shiftUp","上げる"],["shiftDown","下げる"]]) {
+    if (!actions.some(a=>a.id===id))
+      actions.push({id,title:"選んだ小節を半音"+verb,run:()=>msg("小節の目盛りを横に引いて範囲を選んでください")});
+  }
   if (typeof NoteTools !== "undefined") actions.unshift(...NoteTools.commands());
   if (!actions.some(action => action.id === "allOff"))
     actions.push({id:"allOff", title:"鳴り続ける音を止める", run:releaseKeys});
@@ -119,7 +124,7 @@ function commandPalette() {
   for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
-      title: "パネル " + name,
+      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name),
       run: () => revealTile(name),
     });
   FinishTools.actions(actions);
@@ -137,12 +142,14 @@ function commandPalette() {
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
       const alias = ({
+        link:"共有コピー", unlink:"共有を解除", applyRamp:"適用", feelRoll:"もう一度ふる", bridge:"CLI / MCP を接続",
         undo:"取り消し", redo:"やり直し", 
         code:"楽曲ソース ソースを編集 曲のテキスト", "workspace.Code":"楽曲ソース ソースを編集 曲のテキスト",
         dualCode:"＋ ソース − ソース 楽曲ソース", remove:"配置を削除 消す",
         resetLayout:"配置を初期化", recoverPanels:"別窓を回収",
         boardCompare:"今の曲を残して聴き比べる", floatStudio:"浮動 固定", floatEditor:"浮動 固定",
         steps:"ステップ", repeatBars:"全部のパートの同じ小節を、すぐ後ろに入れる",
+        shiftUp:"転調 移調 キーを上げる", shiftDown:"転調 移調 キーを下げる",
         resync:"再同期を比較", independent:"同期元を解除", soundDetails:"詳しい設定",
         loadPreset:"プリセット読込", savePreset:"プリセット保存", renderSF:"SF2 レンダー",
         fxRegion:"処理", indexListen:"素材試聴", chooseSound:"選択音色を適用",
@@ -179,7 +186,9 @@ function commandPalette() {
         d.close();
         run();
       };
-      bind.textContent = shortcutLabel(bindings[id] || "キーを割り当てる");
+      bind.textContent = bindings[id]
+        ? shortcutLabel(bindings[id]).replace(/\b(?:Key(?=[A-Z]$)|Digit(?=\d$))/, "")
+        : "キーを割り当てる";
       bind.onclick = () => {
         bind.textContent = "キーを入力　Esc で取消";
         bind.onkeydown = (e) => {

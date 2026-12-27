@@ -101,7 +101,7 @@ if (require("./app.cjs").standalone(module)) return;
     await p.locator("#chordStrip button").first().click();
     for (const [i,name] of ["C","G7","Am"].entries()) {
       if (i) await p.keyboard.press("ArrowRight");
-      assert.equal(await p.textContent("#chordRef"),"参考曲の推定　"+name);
+      assert.equal(await p.textContent("#chordRef"),"参考曲から推定したコード　"+name);
     }
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -217,7 +217,7 @@ const takeRail = (() => {
     field.setAttribute("aria-label", "前の形の名前");
     field.value = row.label.textContent;
     row.pick.replaceWith(field);
-    row.rename.textContent = "決定";
+    row.rename.textContent = "名前を確定";
     function finish() {
       field.replaceWith(row.pick);
       row.rename.textContent = "名前を変える";
@@ -352,7 +352,7 @@ const takeRail = (() => {
         }
       </style>
       <div class="takeHead"><strong>前の形</strong><button id="takeClose">閉じる</button></div>
-      <div id="takeActions" hidden><button id="takeNow">今</button><button id="takeBefore">前</button>
+      <div id="takeActions" hidden><button id="takeNow">今の曲</button><button id="takeBefore">前の形</button>
         <button id="takeRestore">この形に戻す</button><button id="takeBars">この小節だけ戻す</button></div>
       <div role="status" id="takeStatus"></div><div id="takeRows"></div>
       <div id="takeRecovery" hidden></div>`;

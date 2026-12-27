@@ -104,7 +104,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.click('[data-vel="116"]');
     await tap(42,1);
     await p.click('[data-vel="50"]');
-    assert.match(await p.innerText("#extendDrums"),/共有/);
+    assert.match(await p.innerText("#extendDrums"),/連動コピー/);
     await p.click("#extendDrums");
     assert.equal(await p.evaluate(()=>tr.places[1].clip.notes.length),12);
     await p.click("#rowMinus");
