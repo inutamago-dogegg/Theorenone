@@ -245,6 +245,51 @@ async function referenceScore(harmony, beats, bank, picks, stillCurrent) {
   parse(source);
   return source;
 }
+function referenceGrid(song, edits = {}) {
+  const bpm = Number(edits.bpm ?? song?.bpm);
+  const origin = Number(edits.offset ?? song?.offset) * 44100;
+  if (!(bpm >= 20 && bpm <= 500 && origin >= 0 && Number.isFinite(origin))) return null;
+  return { origin, step: 44100 * 60 / bpm,
+    meter: Number(edits.meter ?? song?.meter) || 4,
+    accent: Number(edits.downbeat ?? song?.downbeat) || 0 };
+}
+
+function referenceBounds(x, y, length, grid, free) {
+  const limit = v => Math.max(0, Math.min(length, v));
+  const a = limit(Math.min(x,y)), b = limit(Math.max(x,y));
+  if (free || !grid) return [a,b];
+  const {origin,step} = grid;
+  const index = v => Math.round((v-origin)/step);
+  const beat = i => Math.round(origin+i*step);
+  const i = index(a), j = index(b);
+  if (i === j || limit(beat(i)) === limit(beat(j))) {
+    const start = Math.max(0, beat(i));
+    if (start+step <= length) return [start, Math.round(start+step)];
+    const end = limit(beat(j));
+    return [limit(Math.round(end-step)),end];
+  }
+  return [limit(beat(i)),limit(beat(j))];
+}
+
+function referenceBar(a, {origin,step,meter,accent}) {
+  const first = origin + accent*step, span = step*meter;
+  const next = Math.ceil((a-0.5-first)/span);
+  return {bar: Math.round(span), offset: Math.round(first+next*span)-a};
+}
+
+function referenceBeatState(saved) {
+  let pending;
+  return {
+    song: saved,
+    begin(signal) { pending = signal; },
+    accept(signal, {bpm,offset,meter,downbeat}) {
+      if (signal !== pending || signal.aborted) return false;
+      this.song = {bpm,offset,meter,downbeat};
+      return true;
+    },
+  };
+}
+
 function referencePanel(expanded = true) {
   const lane = $("refLane");
   lane.classList.toggle("expanded", expanded);
@@ -262,7 +307,7 @@ function referencePanel(expanded = true) {
 <div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">似ている順</button><button id="deleteRef">参考曲の登録を解除</button></div>
 <div class="refPlayer">
 <div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
-<div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで区間選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
+<div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで拍に合わせて区間選択・Altで自由に選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
 <button id="listen" title="再生" aria-label="再生" disabled></button><button id="stopRef" title="停止" aria-label="停止"></button><button id="refLoop" title="区間リピート" aria-label="区間リピート" aria-pressed="false"></button><button id="monoRef" title="モノラル" aria-pressed="false">モノラル</button>
@@ -688,6 +733,8 @@ function referencePanel(expanded = true) {
     marks.dispose();
     stopSample();
     task?.abort();
+    wholeTask?.abort();
+    beatObserver.disconnect();
     gainNode?.disconnect();
   };
   canvas.stopReference = stopSample;
@@ -802,12 +849,30 @@ function referencePanel(expanded = true) {
     corrections = {},
     task,
     taps = [];
-  $("abortAnalysis").onclick = () => task?.abort();
+  let rhythm = referenceBeatState(), wholeTask;
+  const grid = () => referenceGrid(rhythm.song, corrections);
+  function showBeat() {
+    const song = rhythm.song;
+    $("refTempo").value = corrections.bpm ?? song?.bpm ?? "";
+    $("beatOffset").value = corrections.offset ?? song?.offset ?? "";
+    $("refBeats").value = corrections.meter ?? song?.meter ?? 4;
+    $("refAccent").value = corrections.downbeat ?? song?.downbeat ?? 0;
+    const metric = $("metrics").querySelector("[data-song-bpm]");
+    if (metric) metric.textContent = song?.bpm ?? "—";
+  }
+  $("abortAnalysis").onclick = () => { task?.abort(); wholeTask?.abort(); };
 
+  const beatObserver = new ResizeObserver(() => {
+    if (canvas === $("waveform")) paintReference();
+  });
+  beatObserver.observe(canvas);
   function paintReference() {
-    if (!analysis) return;
-    const [a, b] = range(),
-      seconds = (b - a) / 44100;
+    if (!buffer) return;
+    let bounds;
+    try { bounds = range(); } catch { return; }
+    const [a,b] = bounds;
+    if (!analysis) return drawRaw(a,b);
+    const seconds = (b - a) / 44100;
     g.clearRect(0, 0, 1100, 160);
     $("refTicks").replaceChildren();
     for (let i = 0; i <= 4; i++) {
@@ -819,18 +884,21 @@ function referencePanel(expanded = true) {
     analysis.envelope.forEach((v, i) =>
       g.fillRect((i * 1100) / 700, 80 - v * 76, 2, Math.max(1, v * 152)),
     );
-    const bpm = +$("refTempo").value,
-      start = +$("beatOffset").value;
-    if (bpm < 20 || bpm > 500 || start < 0 || !Number.isFinite(bpm)) return;
-    const period = 60 / bpm,
-      skip = Math.max(1, Math.ceil(seconds / period / 220));
-    for (let i = 0; i * period + start < seconds; i += skip) {
-      g.fillStyle =
-        (i - Number($("refAccent").value)) % (+$("refBeats").value || 4) === 0
-          ? "#ffffff66"
-          : "#ffffff20";
-      g.fillRect((1100 * (start + i * period)) / seconds, 0, 1, 160);
+    drawBeats(a,b);
+  }
+  function drawBeats(a,b) {
+    const beat = grid();
+    if (!beat) return;
+    const {origin,step,meter,accent} = beat;
+    const width = canvas.getBoundingClientRect().width;
+    if (width*step/(b-a) < 12) return;
+    g.save();
+    g.fillStyle = getComputedStyle(canvas).getPropertyValue("--ink").trim();
+    for (let i=Math.ceil((a-origin)/step); origin+i*step<b; i++) {
+      g.globalAlpha = (i-accent)%meter === 0 ? 0.52 : 0.22;
+      g.fillRect((origin+i*step-a)*canvas.width/(b-a),0,Math.max(1,canvas.width/width),canvas.height);
     }
+    g.restore();
   }
   function setTempo(v) {
     if (v >= 20 && v <= 500) {
@@ -855,14 +923,20 @@ function referencePanel(expanded = true) {
     down = e.clientX;
     canvas.setPointerCapture(e.pointerId);
   };
+  function waveDrag(e) {
+    const rect = canvas.getBoundingClientRect(), [a,b] = range();
+    const frame = x => Math.round(a + clamp((x-rect.left)/rect.width,0,1)*(b-a));
+    const x = frame(down), y = frame(e.clientX);
+    const drag = Math.abs(e.clientX-down)>4 && Math.abs(x-y)>441;
+    return {x,drag,bounds:referenceBounds(x,y,buffer.length,grid(),e.altKey || !drag),
+      pixel:v => (v-a)*rect.width/(b-a)};
+  }
   canvas.onpointermove = (e) => {
     if (down == null) return;
-    const rect = canvas.getBoundingClientRect(),
-      x = clamp(e.clientX, rect.left, rect.right),
-      sel = $("refSelection");
+    const {bounds:[a,b],pixel} = waveDrag(e), sel = $("refSelection");
     sel.hidden = false;
-    sel.style.left = Math.min(down, x) - rect.left + "px";
-    sel.style.width = Math.abs(x - down) + "px";
+    sel.style.left = pixel(a)+"px";
+    sel.style.width = pixel(b)-pixel(a)+"px";
   };
   canvas.onpointercancel = () => {
     down = null;
@@ -871,20 +945,13 @@ function referencePanel(expanded = true) {
   canvas.onpointerup = async (e) => {
     $("refSelection").hidden = true;
     if (down == null || !buffer) return;
-    const rect = canvas.getBoundingClientRect(),
-      [a, b] = range();
-    const frame = (x) =>
-      Math.round(a + clamp((x - rect.left) / rect.width, 0, 1) * (b - a));
-    const x = frame(down),
-      y = frame(e.clientX),
-      drag = Math.abs(e.clientX - down) > 4;
+    const {x,drag,bounds} = waveDrag(e);
     down = null;
-    if (drag && Math.abs(x - y) > 441) {
+    if (drag) {
       rememberRange();
       $("refEnd").dispatchEvent(new Event("change"));
       stopSample();
-      estimates = {};
-      setBounds(Math.min(x, y), Math.max(x, y));
+      setBounds(...bounds);
       idle();
       try {
         await analyze();
@@ -896,7 +963,7 @@ function referencePanel(expanded = true) {
     } else {
       const bpm = +$("refTempo").value;
       $("beatOffset").value = (
-        ((x - a) / 44100) %
+        (x / 44100) %
         (bpm > 0 ? 60 / bpm : Infinity)
       ).toFixed(3);
       $("beatOffset").oninput();
@@ -941,11 +1008,8 @@ function referencePanel(expanded = true) {
     corrections = {};
     showCorrection();
     $("refHarmony").value = analysis.harmony?.text ?? "";
-    $("refTempo").value = analysis.bpm ?? "";
+    showBeat();
     $("refRoot").value = analysis.root ?? "";
-    $("beatOffset").value = analysis.offset;
-    $("refBeats").value = analysis.meter ?? 4;
-    $("refAccent").value = analysis.downbeat ?? 0;
     paintReference();
   };
   $("similar").onclick = () => {
@@ -1229,6 +1293,7 @@ function referencePanel(expanded = true) {
         peak=Math.max(peak,Math.abs(samples[k]));
       g.fillRect(i,80-peak*76,1,Math.max(1,152*peak));
     }
+    drawBeats(a,b);
   }
   function setBounds(a, b) {
     $("momentRange").textContent = "";
@@ -1261,7 +1326,7 @@ function referencePanel(expanded = true) {
     let a = read("refStart"),
       b = read("refEnd");
     if (Math.abs(b - buffer.length) < 23) b = buffer.length;
-    if (a < 0 || b > buffer.length || a >= b)
+    if (!Number.isFinite(a+b) || a < 0 || b > buffer.length || a >= b)
       throw Error("区間の秒数を確認してください");
     return [a, b];
   }
@@ -1282,8 +1347,16 @@ function referencePanel(expanded = true) {
     $("metrics").textContent = "解析中…";
     $("abortAnalysis").hidden = false;
     $("analyze").hidden = true;
-    task?.abort();
+    if (task !== wholeTask) task?.abort();
     task = new AbortController();
+    const whole = a === 0 && b === buffer.length;
+    const version = loadId;
+    const controller = task;
+    if (whole) {
+      wholeTask?.abort();
+      wholeTask = controller;
+      rhythm.begin(controller.signal);
+    }
     let data;
     try {
       data = await analyzeClip(
@@ -1308,10 +1381,15 @@ function referencePanel(expanded = true) {
         $("analyze").hidden = false;
       }
     }
-    if (serial !== job || canvas !== $("waveform")) return;
+    if (version !== loadId || canvas !== $("waveform")) return;
+    if (whole && rhythm.accept(controller.signal,data)) {
+      showBeat();
+      if (serial !== job) paintReference();
+    }
+    if (serial !== job) return;
     analysis = data;
     const method = $("analysisMode").value;
-    estimates[method] = {
+    if (whole) estimates[method] = {
       algorithm: data.algorithm,
       bpm: data.bpm,
       root: data.root,
@@ -1330,33 +1408,25 @@ function referencePanel(expanded = true) {
       : "";
     $("refHarmony").value =
       (saved?.corrections ?? corrections).harmony ?? data.harmony?.text ?? "";
-    if (saved)
-      corrections = saved.corrections ?? { bpm: saved.bpm, root: saved.root };
+    showBeat();
     showCorrection();
-    $("refTempo").value = corrections.bpm ?? data.bpm ?? "";
+
     $("refRoot").value = corrections.root ?? data.root ?? "";
     $("metrics").replaceChildren();
     for (const [k, v] of [
       ["RMS", (20 * Math.log10(data.rms || 1e-6)).toFixed(1) + " dBFS"],
       ["サイド", Math.round(100 * data.width) + "%"],
-      ["推定BPM", data.bpm ?? "—"],
+      ["推定BPM", rhythm.song?.bpm ?? "—"],
       ["基準音", data.root == null ? "—" : label(data.root)],
     ]) {
       const item = document.createElement("span"),
         value = document.createElement("b");
       item.append(k, value);
+      if (k === "推定BPM") value.dataset.songBpm = "";
       value.textContent = v;
       $("metrics").append(item);
     }
-    $("beatOffset").value = corrections.offset ?? data.offset;
-    $("refBeats").value = corrections.meter ?? data.meter ?? 4;
-    $("refAccent").value = corrections.downbeat ?? data.downbeat ?? 0;
-    $("metrics").title =
-      "拍周期 " +
-      (data.meter ?? "—") +
-      " / 拍位置 " +
-      data.offset +
-      "秒 / 基準音の相関 " +
+    $("metrics").title = "基準音の相関 " +
       data.confidence.toFixed(2);
     paintReference();
     if ($("notice")) $("notice").textContent = "";
@@ -1370,9 +1440,18 @@ function referencePanel(expanded = true) {
     );
     if (audio.duration > 900) throw Error("15分を超える素材には未対応です");
     if (version !== loadId || canvas !== $("waveform")) return;
-    estimates = ref?.estimates ?? {};
+    estimates = ref?.songBeat ? {...ref.estimates} : {};
+    $("estimates").textContent = "";
     $("analysisMode").value = ref?.method ?? "energy";
-    corrections = {};
+    wholeTask?.abort();
+    rhythm = referenceBeatState(ref?.songBeat);
+    corrections = {...(ref?.corrections ?? (ref ? {bpm:ref.bpm,root:ref.root} : {}))};
+    // 前の版は、拍の開始を区間の頭から数えていた。
+    if (ref && !ref.songBeat && corrections.offset != null)
+      corrections.offset = +corrections.offset + (ref.a ?? 0)/44100;
+    taps = [];
+    canvas.onpointercancel();
+    showBeat();
     if (previousRanges.length) {
       repeating=previousRanges[0].repeating;
       $("refLoop").setAttribute("aria-pressed",repeating);
@@ -1383,6 +1462,9 @@ function referencePanel(expanded = true) {
     stopSample();
     if (!key || key !== ref?.key) speed.reset();
     marks.close();
+    serial++;
+    task?.abort();
+    analysis = null;
     buffer = audio;
     partMemory.restore(buffer, ref?.parts);
     key = ref?.key;
@@ -1396,6 +1478,16 @@ function referencePanel(expanded = true) {
     $("refHint").hidden = true;
     $("listen").disabled = false;
     idle();
+    if (!rhythm.song && (ref?.a || (ref?.b ?? audio.length) !== audio.length)) {
+      const controller = wholeTask = new AbortController();
+      rhythm.begin(controller.signal);
+      analyzeClip(audio,0,audio.length,controller.signal,undefined,$("analysisMode").value)
+        .then(data => {
+          if (version !== loadId || canvas !== $("waveform") || !rhythm.accept(controller.signal,data)) return;
+          showBeat();
+          paintReference();
+        }, () => {}); // Keep free selection if full analysis fails.
+    }
     await analyze(ref);
   }
 
@@ -1452,9 +1544,8 @@ function referencePanel(expanded = true) {
       lane.paintAlternate();
       analysis = null;
       serial++;
-      task?.abort();
-      estimates = {};
-      $("estimates").textContent = "";
+      if (task !== wholeTask) task?.abort();
+      // The song estimates remain valid across range changes.
       $("abortAnalysis").hidden = true;
       $("analyze").hidden = false;
       $("metrics").textContent = "区間変更 · 未解析";
@@ -1586,6 +1677,7 @@ function referencePanel(expanded = true) {
       bpm: $("refTempo").value,
       root: $("refRoot").value,
       parts: partMemory.snapshot(buffer, a, b),
+      songBeat: rhythm.song,
       corrections: { ...corrections },
       method: $("analysisMode").value,
       estimates,
@@ -1632,10 +1724,9 @@ function referencePanel(expanded = true) {
       accent >= beats
     )
       throw Error("拍数と強拍位置を確認してください");
-    const offset = Math.round(
-      (Number($("beatOffset").value) + (accent * 60) / bpm) * 44100,
-    );
-    const bar = Math.round((44100 * 60 * beats) / bpm);
+    const beat = grid();
+    if (!beat) throw Error("拍の開始を確認してください");
+    const {offset,bar} = referenceBar(a,beat);
     if (
       !Number.isFinite(offset) ||
       offset < 0 ||
