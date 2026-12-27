@@ -165,7 +165,8 @@ const SongTools = (() => {
   function fit() {
     const el=$("timeline"), old=zoom;
     zoom=old?null:[barWidth,el.scrollLeft];
-    barWidth=old?old[0]:Math.max(1,el.clientWidth-trackWidth-2)/(parseFloat($("arr").style.width)-trackWidth)*barWidth;
+    // The board keeps empty bars after the song; fit the song itself.
+    barWidth=old?old[0]:Math.min(400,Math.max(1,el.clientWidth-trackWidth-2)*model.bar/Math.max(model.bar,model.plan.end));
     draw();
     el.scrollLeft=old?old[1]:0;
   }
