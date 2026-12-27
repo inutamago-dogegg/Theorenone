@@ -225,13 +225,13 @@ serde_json::json!({"index":i,"name":name,"nameBytes":raw,"notes":notes})
             let mut last = [None::<usize>; 128];
             for i in 0..notes.len() {
                 let pitch = notes[i].pitch as usize;
-                if notes[i].len == 0 {
-                    if let Some(j) = last[pitch] {
-                        let stop = notes[j].start + notes[j].len;
-                        if stop > notes[i].start {
-                            notes[j].len = (notes[i].start - notes[j].start).max(1);
-                            notes[i].len = stop - notes[i].start;
-                        }
+                if notes[i].len == 0
+                    && let Some(j) = last[pitch]
+                {
+                    let stop = notes[j].start + notes[j].len;
+                    if stop > notes[i].start {
+                        notes[j].len = (notes[i].start - notes[j].start).max(1);
+                        notes[i].len = stop - notes[i].start;
                     }
                 }
                 last[pitch] = Some(i);
