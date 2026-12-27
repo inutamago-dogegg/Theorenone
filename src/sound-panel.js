@@ -166,7 +166,7 @@ const soundPicker = (() => {
     old.root.hidden = true;
     document.body.classList.remove("pickerVisible");
     old.root.replaceChildren();
-    if (restoreFocus) $("openSoundList")?.focus({preventScroll:true});
+    if (restoreFocus && $("openSoundList")) followPressed($("openSoundList"));
   }
   function sync() {
     if (!view || view.player.busy) return;

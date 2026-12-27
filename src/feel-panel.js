@@ -239,6 +239,7 @@ const FeelPanel = (() => {
     }
   }
   function describe(f) {
+    paintFader(f);
     const ends=f.dataset.ends.split("/");
     f.setAttribute("aria-valuetext",+f.value===0 ? ends[0] : +f.value===100 ? ends[1] :
       +f.value<40 ? ends[0]+"寄り" : +f.value>60 ? ends[1]+"寄り" : "中ほど");
@@ -424,7 +425,14 @@ const FeelPanel = (() => {
       };
       f.onkeyup=f.onpointerup=e=>{
         if(gesture?.f===f && gesture.id===e.pointerId &&
-          (e.type==="pointerup" || /^(Arrow|Home|End|Page)/.test(e.key))) end(true);
+          (e.type==="pointerup" || /^(Arrow|Home|End|Page)/.test(e.key))) {
+          // 混在の時に、見えている値と同じ所を押しても、選んだクリップを全部その値にする。
+          if($("mixed_"+k).textContent) {
+            $("mixed_"+k).textContent="";
+            listen({[k]:+f.value});
+          }
+          end(true);
+        }
       };
       f.onblur=f.onlostpointercapture=f.onpointercancel=()=>{ if(gesture?.f===f) end(false); };
     }

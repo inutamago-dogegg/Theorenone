@@ -280,7 +280,7 @@ const ChordPanel = (() => {
     sheet.hidden = false;
     $("chordMode").value = "add";
     $("chordMode").hidden = !count;
-    $("chordMore").open = false;
+    // 開いた「ほかの和音」と選んだ種類は、次の場所でもそのまま使う。
     const roots = Array.from({length:12},(_,i)=>ChordModel.choice(session,i,""));
     $("chordRoot").replaceChildren(...roots.map((c,i)=>new Option(c.tones[0],i)));
     $("chordChoices").replaceChildren(...choices.slice(0,6).map(c=>{
@@ -553,7 +553,7 @@ const ChordPanel = (() => {
     $("chordMore").ontoggle = e=>{
       if (!e.target.open) return;
       $("chordRoot").value = active?.choice.root ?? 0;
-      $("chordKind").value = active?.choice.kind ?? "";
+      if (active) $("chordKind").value = active.choice.kind;
     };
     $("chordHear").onclick = ()=>{
       try { listen(ChordModel.choice(session,+$("chordRoot").value,$("chordKind").value)); }

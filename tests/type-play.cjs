@@ -60,6 +60,15 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert(!await playing());
     await key.press("Space");
     assert.equal(await beat(),off);
+    // 楽器の一覧や設定の窓を閉じた直後のSpaceも再生。開いたボタンをもう一度押さない。
+    for (const [open,panel] of [["#openSoundList","#soundPicker"],["#appearance","#themeSettings"]]) {
+      await page.locator(open).click();
+      await page.locator(panel+" button:visible",{hasText:/閉じる|キャンセル/}).first().click();
+      await key.press("Space");
+      await page.waitForFunction(()=>playing);
+      await key.press("Space");
+      await page.waitForFunction(()=>!playing);
+    }
     await page.click("#tempo");
     await page.fill("#tempo","120");
     await key.press("Enter");

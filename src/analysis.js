@@ -414,14 +414,16 @@ function inspectParts(left, right, persistent, melody = false) {
             break;
           }
         }
-        if (last && last.pitch === pitch && time - last.end <= H)
+        if (last && last.pitch === pitch && time - last.end <= H) {
           last.end = Math.min(time + H, left.length);
-        else {
+          last.power = Math.max(last.power, power);
+        } else {
           last = {
             start: time,
             end: Math.min(time + H, left.length),
             pitch,
             confidence,
+            power,
             vel: Math.min(
               127,
               Math.max(1, Math.round(127 * Math.pow(power / N / N, 0.2))),
@@ -482,6 +484,13 @@ function inspectParts(left, right, persistent, melody = false) {
   }
   const polyphonic = voiced > 0 && competing > voiced / 2;
   const notes = events.filter((n) => n.end - n.start >= 2048);
+  // A quiet take must still be heard in the song. Compare each note's loudest
+  // moment with the take's, and give the strongest the weight of a typed note.
+  const loudest = Math.max(...notes.map((n) => n.power), 1e-12);
+  for (const n of notes) {
+    if (melody) n.vel = Math.max(1, Math.round(96 * Math.pow(n.power / loudest, 0.2)));
+    delete n.power;
+  }
   if (melody) return { parts, notes, polyphonic };
   for (let ch = 0; ch < 2; ch++)
     for (let i = 0; i < left.length; i++)

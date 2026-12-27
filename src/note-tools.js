@@ -203,11 +203,17 @@ const NoteTools = (() => {
         if (free) style.translate="none";
         style.left=54+(free?targets.get(id):result.start)*unit+"px";
         if (resize) style.width=Math.max(4,result.len*unit)+"px";
-        if (!drums) style.top=25+(127-result.pitch)*rowHeight+"px";
+        if (!drums) {
+          style.top=25+(127-result.pitch)*rowHeight+"px";
+          v.element.firstChild.nodeValue=gridLabel(result.pitch);
+        }
         return result;
       });
     },ok=>{
-      for (const v of visuals) v.element.style.cssText=v.style;
+      for (const [i,v] of visuals.entries()) {
+        v.element.style.cssText=v.style;
+        if (!drums) v.element.firstChild.nodeValue=gridLabel(items[i].pitch);
+      }
       if (!ok) return;
       if (next && free) {
         const moved=freeMove({...p,clip},model.bar,tm,targets,size);
@@ -217,7 +223,7 @@ const NoteTools = (() => {
       const result=next?.[items.indexOf(n)]??n;
       if (next) changes(items,next);
       if (resize && src!==before && $("noteLength").value!=="grid") rememberLength(result.len);
-      preview(result.pitch,result.vel,null,result.cents);
+      if (gridLabel(result.pitch)) preview(result.pitch+gridShift(),result.vel,null,result.cents);
     });
   }
 
@@ -232,6 +238,7 @@ const NoteTools = (() => {
       '<label>終点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteTo"></label>'+
       '<button id="hearRamp">変更案を聴く</button><button id="applyRamp">強さを変える</button></details>' : "");
     field.closest(".noteEditor").append(panel);
+    if (items.length>1) field.closest(".noteEditor").querySelector("strong").textContent=items.length+"音";
     const hear=$("hearNotes");
     if (tr.vst && tr.vst.freeze!=="-") {
       hear.disabled=true;
@@ -371,7 +378,7 @@ const NoteTools = (() => {
       '<button value="ok">選択</button><button value="cancel">キャンセル</button></form>';
     const list=dialog.querySelector("select"), chosen=new Set(selectedNotes()), notes=gridNotes;
     notes.forEach((n,i)=>{
-      const name=label(n.pitch)+"　"+(Math.floor(n.start/model.bar)+1)+"小節目　"+(n.start%model.bar)+" tick";
+      const name=gridLabel(n.pitch)+"　"+(Math.floor(n.start/model.bar)+1)+"小節目　"+ +(n.start%model.bar/960+1).toFixed(3)+"拍目";
       list.add(new Option(name,i,false,chosen.has(n)));
     });
     dialog.onclose=()=>{

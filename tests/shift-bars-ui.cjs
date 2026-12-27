@@ -54,5 +54,30 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       assert.equal(await page.evaluate(()=>model.plan.notes[0].pitch),pitch);
     }
     assert.equal(await page.evaluate(()=>src),base);
+    await page.evaluate(()=>{ if (playing) stop(); });
+    for (const linked of [false,true]) {
+      await page.evaluate(linked=>{
+        const song=blank.replace("bars 4","bars 4\n    at 0/1 E4:1/4")
+          .replace("use part1",linked?"use part1\n  at bar 5 use part1":"use part1");
+        const first=linked?5:1;
+        update(shiftBars(shiftBars(song,first,first+4,1).source,first,first+4,1).source);
+        select(0,0);
+        if (linked) select(0,1);
+        $("playIn").checked=true;
+        $("listening").moveInput(960);
+      },linked);
+      const row=page.locator("#grid .pitch").nth(127-(linked?64:66));
+      assert.equal(await row.locator(".key").getAttribute("aria-label"),"F#4");
+      assert.match(await row.getAttribute("class"),/black/);
+      await page.locator('#soundPads [data-pitch="66"]').click();
+      assert.deepEqual(await page.locator("#noteLayer .note").allTextContents(),["F#4","F#4"]);
+      assert.deepEqual(await page.evaluate(()=>gridNotes.map(n=>n.pitch)),linked?[64,64]:[66,66]);
+      if (!linked) {
+        await page.click("#chordButton");
+        await page.locator('#chordStrip button[data-at="0"]').click();
+        await page.waitForSelector("#chordChoices button");
+        await page.keyboard.press("Escape");
+      }
+    }
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
