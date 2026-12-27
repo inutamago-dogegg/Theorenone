@@ -104,13 +104,19 @@ function clipChange(song,track,place,action,at,copy,name) {
   function piece(q,a,b,start) {
     const length = b-a, key = fresh();
     const notes = [];
-    for (const n of placedNotes(q,q.snapshot?.song.bar ?? bar,()=>{}))
+    const feel=typeof FeelModel!=="undefined" ? FeelModel.slice(q) : null;
+    const whole=feel?.whole(a,b,q.snapshot?.song.bar ?? bar,bar,key,cross && q===copy);
+    if (whole) {
+      extra.push(...whole.lines);
+      return position(start,key)+whole.suffix;
+    }
+    for (const n of placedNotes(feel?.score ?? q,q.snapshot?.song.bar ?? bar,()=>{}))
       if (a<=n.start && n.start<b) notes.push({...n,start:n.start-a});
     const automation = cross && q===copy ? [] : ((q.snapshot ?? track).clipPoints ?? [])
       .filter(x=>a<=x.tick && x.tick<b && q.clip.automation?.some(y=>y.row===x.row))
       .map(x=>({...x,tick:x.tick-a}));
     extra.push(...isolatedText({bars:Math.ceil(length/bar),span:length%bar ? length : 0,notes,automation},key));
-    return position(start,key);
+    return position(start,key)+(feel?.suffix ?? "");
   }
   function replacePlace(lines,q,text) {
     if (q.implicit) extra.push("  "+text);

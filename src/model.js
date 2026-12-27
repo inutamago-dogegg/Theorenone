@@ -584,7 +584,7 @@ function parse(source) {
         c.size = row;
       } else {
         m =
-          /^at (\d+)\/3840 ([A-G](?:##|bb|[#b]?))(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)(?:,([+-]\d+(?:\.\d+)?)c)?(?:,offset=([+-]?\d+)ms)?\))?$/.exec(
+          /^at (\d+)\/3840 ([A-G](?:##|bb|[#b]?))(-?\d):(\d+)\/(\d+)(?:\(vel=(\d+)(?:,([+-]\d+(?:\.\d+)?)c)?(?:,offset=([+-]?\d+)ms)?(?:,played=([+-]?\d+))?\))?$/.exec(
             line,
           );
         if (!m) {
@@ -622,6 +622,7 @@ function parse(source) {
           len,
           start: num(m[1], 0, 20000000),
           vel: num(m[6] ?? 96, 1, 127),
+          ...(Number(m[9]) ? { played: num(m[9], -20000000, 20000000) } : {}),
           offsetMs: num(m[8] ?? 0, -2000, 2000),
         });
       }
@@ -671,12 +672,13 @@ function parse(source) {
           continue;
         }
         for (let token of m[3].trim().split(/\s+/).filter(Boolean)) {
+          if (typeof FeelModel !== "undefined" && FeelModel.token(place, token, check)) continue;
           if (/^offset=\d+$/.test(token) && place.offset == null) {
             place.offset = num(token.slice(7), 0, 20000000);
             continue;
           }
           if (
-            /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+(?::-?\d+(?::-?\d+(?:\.\d+)?)?)?)$/.test(
+            /^override=(?:\d+:\d+:\d+|extra\d+)=(?:-|\d+:\d+:\d+:\d+(?::-?\d+(?::-?\d+(?:\.\d+)?(?::[+-]?\d+)?)?)?)$/.test(
               token,
             )
           ) {
@@ -714,23 +716,23 @@ function parse(source) {
           }[k];
           place[k] = num(v, ...range);
         }
+        check(!!place.borrow === !!place.feelMap, "借りたノリの名前と値を両方指定してください");
         t.places.push(place);
       } else if (
         (m =
-          /^at (\w+)(?: ([+-]) (\d+\/\d+))? use (\S+)(?: fill=(loop|stretch|trim|none))?$/.exec(
+          /^at (\w+)(?: ([+-]) (\d+\/\d+))? use (\S+)(?: fill=(loop|stretch|trim|none))?(.*)$/.exec(
             line,
           ))
       ) {
         let offset = m[3]
           ? Math.round(fraction(m[3])) * (m[2] === "-" ? -1 : 1)
           : 0;
-        t.places.push({
-          section: m[1],
-          name: m[4],
-          offset,
-          fill: m[5] ?? "none",
-          row,
-        });
+        const place = { section: m[1], name: m[4], offset, fill: m[5] ?? "none", row };
+        for (const token of m[6].trim().split(/\s+/).filter(Boolean))
+          check(typeof FeelModel !== "undefined" && FeelModel.token(place, token, check),
+            "クリップの設定を確認してください　" + token);
+        check(!!place.borrow === !!place.feelMap, "借りたノリの名前と値を両方指定してください");
+        t.places.push(place);
       } else if ((m = /^range (\S+)\.\.(\S+)$/.exec(line))) {
         t.range = [absolutePitch(m[1]), absolutePitch(m[2])];
         t.rangeRow = row;
@@ -1042,6 +1044,8 @@ function parse(source) {
     end = 0,
     solo = tracks.some((x) => x.solo),
     total = 0;
+  const feel = typeof FeelModel !== "undefined" && FeelModel.index(notes);
+  let tails = 0;
   for (const d of soundDefs.values()) {
     const plugin = pluginDefs.get(d.pluginRef);
     check(plugin, "未定義のプラグイン " + d.pluginRef, d.row);
@@ -1177,16 +1181,21 @@ function parse(source) {
       if (place && typeof clipShape !== "undefined") clipShape.add(place, n);
       (tr.performance ??= []).push(n);
       check(++total <= 100000, "演奏範囲が大きすぎます");
-      end = Math.max(end, n.start + n.len);
-      if (!tr.mute && (!solo || tr.solo))
-        notes.push({
+      if (place?.clip) tails = Math.max(tails, n.start + n.len);
+      else end = Math.max(end, n.start + n.len);
+      if (!tr.mute && (!solo || tr.solo)) {
+        const sound = {
           ...n,
           track,
           voice: tr.voice,
           gain: tr.gain / 100,
           pan: tr.pan / 100,
           frozen: !!tr.vst && tr.vst.freeze !== "-",
-        });
+        };
+        if ("played" in sound) delete sound.played;
+        if (feel && n.offsetMs) FeelModel.link(n, sound);
+        notes.push(sound);
+      }
     };
     if (pattern?.steps) {
       let hits = drumNotes(pattern, bar);
@@ -1251,6 +1260,7 @@ function parse(source) {
           }
         }
       }
+      const first = notes.length;
       if (p.overrides) p.clip = localNotes(p, check);
       placement(p, arrangement.sections, bar, check, grid);
       end = Math.max(end, p.stop);
@@ -1271,11 +1281,14 @@ function parse(source) {
           }
         }
       }
+      let tail = p.stop;
       for (let n of placedNotes(p, bar, check)) {
+        tail = Math.max(tail, n.start + n.len);
         row = n.row;
         emit(n, p);
-        check(end <= 20000000, "演奏範囲が大きすぎます");
+        check(tails <= 20000000, "演奏範囲が大きすぎます");
       }
+      if (feel) feel.add(p, first, !tr.mute && (!solo || tr.solo), tail);
     }
   });
   for (const track of tracks) {
@@ -1320,9 +1333,9 @@ function parse(source) {
       if (kind === 4) programs[ch].push([tick, value]);
     for (const list of programs) list.sort((a, b) => a[0] - b[0]);
     const families = [0, 8, 2, 7, 3, 4, 4, 5, 6, 6, 1, 2, 2, 9, 11, 12];
-    for (const n of notes) {
+    const program = n => {
       const track = tracks[n.track];
-      if (track.programRow == null) continue;
+      if (track.programRow == null) return;
       const list = programs[track.midiChannel ?? n.track % 16];
       let lo = 0,
         hi = list.length;
@@ -1332,13 +1345,27 @@ function parse(source) {
         else hi = mid;
       }
       if (lo) n.voice = families[list[lo - 1][1] >> 3];
-    }
+    };
+    notes.forEach(program);
+    if (feel) feel.program = program;
   }
   for (const n of notes) {
     check(Math.abs(n.cents ?? 0) <= 1200, "微調整は±1200セント以内です");
     if (tuning !== 440 || n.cents)
       n.detune = 1200 * Math.log2(tuning / 440) + (n.cents ?? 0);
   }
+  function adjustOffset(note, tm, interval) {
+    note.scoreStart = note.start;
+    note.scoreLen = note.len;
+    const adjusted = (t) => {
+      const seconds = (t<0 ? t*tm.seconds(1) : tm.seconds(t)) + note.offsetMs/1000;
+      return Math.round(seconds<0 && interval ? seconds/tm.seconds(1) : tm.tick(Math.max(0,seconds)));
+    };
+    const {start,len} = interval ?? note;
+    note.start = adjusted(start);
+    note.len = Math.max(1, adjusted(start+len)-note.start);
+  }
+  if (feel) feel.adjustOffset = adjustOffset;
   if (notes.some((n) => n.offsetMs)) {
     const tm = timeline({ bpm, tempos });
     for (const note of notes) {
@@ -1348,16 +1375,14 @@ function parse(source) {
         Math.abs(note.offsetMs) <= 2500,
         "揺れを含む発音ずれは±2500ms以内です",
       );
-      note.scoreStart = note.start;
-      note.scoreLen = note.len;
-      const adjusted = (t) =>
-        Math.round(tm.tick(Math.max(0, tm.seconds(t) + note.offsetMs / 1000)));
-      note.start = adjusted(note.scoreStart);
-      note.len = Math.max(
-        1,
-        adjusted(note.scoreStart + note.scoreLen) - note.start,
-      );
-      end = Math.max(end, note.start + note.len);
+      adjustOffset(note, tm, feel ? FeelModel.intervals.get(note) : undefined);
+      const place = feel && feel.offsets.get(note);
+      if (place) {
+        const range = feel.ranges.get(place);
+        if (range.active) FeelModel.bound(note, place);
+        range.tail = Math.max(range.tail, note.start + note.len);
+        tails = Math.max(tails, range.tail);
+      } else end = Math.max(end, note.start + note.len);
     }
   }
 
@@ -1381,6 +1406,8 @@ function parse(source) {
         );
       }
     }
+  if (feel) feel.end = end;
+  end = Math.max(end, tails);
   check(end <= 20000000);
   return {
     articulationMaps,
@@ -1498,6 +1525,7 @@ function noteText(n) {
     n.vel +
     (n.cents ? "," + (n.cents > 0 ? "+" : "") + n.cents + "c" : "") +
     (n.offsetMs ? ",offset=" + n.offsetMs + "ms" : "") +
+    (n.played ? ",played=" + n.played : "") +
     ")"
   );
 }
