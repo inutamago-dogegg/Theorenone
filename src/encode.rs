@@ -10,16 +10,39 @@ fn encoder(format: &str) -> Result<&'static str, String> {
     })
 }
 
+fn missing(error: std::io::Error, format: &str, rate: u32, wav: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    #[cfg(windows)]
+    {
+        if error.kind() == std::io::ErrorKind::NotFound && format == "mp3" {
+            return crate::mp3_windows::run(rate, wav);
+        }
+        Err(format!("選んだ形式の書き出しにはFFmpegが必要です。{HELP}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (error, format, rate, wav);
+        Err(format!("WAV以外の書き出しにはFFmpegが必要です。{HELP}"))
+    }
+}
+
 pub fn check(data: &[u8]) -> Result<Vec<u8>, String> {
     if data.len() > 64 {
         return Err("出力形式を確認してください".into());
     }
     let formats = std::str::from_utf8(data).map_err(|_| "出力形式を確認してください")?;
+    let (formats, rate) = match formats {
+        "mp3@44100" | "mp3" => ("mp3", 44100),
+        "mp3@48000" => ("mp3", 48000),
+        "mp3@88200" | "mp3@96000" => return Err("MP3 は48 kHz以下を指定してください".into()),
+        _ => (formats, 44100),
+    };
     let codecs = formats.split(',').map(encoder).collect::<Result<Vec<_>, _>>()?;
-    let list = crate::worker_command(crate::FFMPEG)
+    let list = match crate::worker_command(crate::FFMPEG)
         .args(["-nostdin", "-hide_banner", "-encoders"])
-        .output()
-        .map_err(|_| format!("WAV以外の書き出しにはFFmpegが必要です。{HELP}"))?;
+        .output() {
+        Ok(list) => list,
+        Err(error) => return missing(error, formats, rate, None),
+    };
     let names = String::from_utf8_lossy(&list.stdout);
     for codec in codecs {
         if !list.status.success() || !names.lines().any(|line| line.split_whitespace().nth(1) == Some(codec)) {
@@ -34,7 +57,7 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
         return Err("WAV の形式ではありません".into());
     }
     let codec = encoder(format)?;
-    let mut child = crate::worker_command(crate::FFMPEG)
+    let mut child = match crate::worker_command(crate::FFMPEG)
         .args([
             "-v",
             "error",
@@ -61,8 +84,10 @@ pub fn convert(format: &str, pcm: &[u8]) -> Result<Vec<u8>, String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|_| format!("WAV以外の書き出しにはFFmpegが必要です。{HELP}"))?;
+        .spawn() {
+        Ok(child) => child,
+        Err(error) => return missing(error, format, 0, Some(pcm)),
+    };
     let mut stdin = child.stdin.take().ok_or("FFmpegに音声を渡せません。書き出しをやり直してください")?;
     let output = std::thread::scope(|scope| {
         scope.spawn(move || {

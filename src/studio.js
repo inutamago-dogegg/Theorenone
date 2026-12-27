@@ -946,7 +946,7 @@ function renderPanel() {
  <h3>何を</h3>
  <select aria-label="書き出す対象" id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
  <h3>形式とサンプルレート</h3>
- <div class="taskRow"><select id="format" aria-label="書き出す形式" title="WAV以外の書き出しにはFFmpegが必要です"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
+ <div class="taskRow"><select id="format" aria-label="書き出す形式" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の形式と全形式 ZIPにはFFmpegが必要です" : "WAV以外の書き出しにはFFmpegが必要です"}"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
  <label><input type="checkbox" id="tail">響きが消えるまで残す（最長10秒、オフで余韻なし）</label>
  <div class="taskRow"><button id="bounce" class="hot">書き出し ↓</button><button id="stopOutput">中止</button></div><div id="exportMessage" role="status"></div>
  <details id="outputOptions"><summary>細かい設定<small></small></summary>

@@ -56,7 +56,14 @@ exports.run = async (files, args = []) => {
       const file = path.join(dir, "round.theo");
       fs.writeFileSync(path.join(root,"recent-songs.json"), JSON.stringify([file]));
     }
-    if (!restart && !takes) app = exports.launch(env);
+    if (!restart && !takes) {
+      const server = {...env};
+      if (process.platform === "win32" && env.THEORENONE_TEST_NO_FFMPEG === "1") {
+        for (const key of Object.keys(server)) if (/^path$/i.test(key)) delete server[key];
+        server.PATH = env.SystemRoot + "\\System32";
+      }
+      app = exports.launch(server);
+    }
     let failure;
     app?.on("error", e => failure = e);
     app?.on("exit", () => { failure = Error("Test app stopped"); child?.kill(); });
