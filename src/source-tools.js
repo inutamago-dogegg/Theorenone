@@ -291,6 +291,8 @@ function sourceTools() {
     const draft = source.value;
     timer = setTimeout(() => {
       if (!$("editor").open || source.value !== draft) return;
+      // The song moved on under this draft. Keep saying so.
+      if (draftBase !== src) return;
       try {
         parse(source.value);
         error.textContent =
