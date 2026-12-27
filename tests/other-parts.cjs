@@ -11,7 +11,7 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
       const text = ["tempo 120","meter 4/4","meter_at 3840 3/4",
         part("Lead").replace("at bar 1 use part1","at verse use part1 fill=loop"),
         trackText("Bass").replace("at bar 1 use part1","at bar 3 use part1 scale=200 transpose=2"),
-        part("Kit").replace("Keys","Drums").replace("bar 1","bar 3"),
+        part("Kit").replace("Piano","Drums").replace("bar 1","bar 3"),
         part("Muted").replace("80 0 0 0","80 0 1 0").replace("bar 1","bar 3"),
         "arrangement {\n section verse 10bars\n}"].join("\n");
       parse(text);

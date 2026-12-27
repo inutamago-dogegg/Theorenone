@@ -16,7 +16,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const tap=async(...args)=>p.mouse.click(...await point(...args));
     const notes=()=>p.evaluate(()=>c.notes.map(n=>[n.start,n.pitch,n.len,n.vel]));
     await p.evaluate(()=>{
-      update(blank.replace("Keys","Drums").replace("bars 4","bars 4\n    at 1/1 C2:1/4(vel=70)\n    at 2/1 D#5:1/4"));
+      update(blank.replace("Piano","Drums").replace("bars 4","bars 4\n    at 1/1 C2:1/4(vel=70)\n    at 2/1 D#5:1/4"));
       select(0,0);
     });
     assert.deepEqual(await p.locator(".pitch .key").allTextContents(),["D#5 75","ライド","タム","ハット","手拍子","スネア","キック"]);
@@ -47,7 +47,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.deepEqual((await notes()).filter(n=>n[1]===36).map(n=>n[0]),[3840,0,7680]);
     // 二小節目から叩いた刻みは、その小節を元にして前の小節へも入る。
     await p.evaluate(()=>{
-      update(blank.replace("Keys","Drums"));
+      update(blank.replace("Piano","Drums"));
       select(0,0);
       const hit=(pitch,start)=>({pitch,start,len:240,vel:88});
       drumEdit([],[hit(36,1920),hit(38,3840),hit(42,5760)]);
@@ -78,7 +78,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     for(let i=0;i<4;i++) await p.keyboard.press("ControlOrMeta+z");
     assert.equal((await notes()).length,3);
     await p.evaluate(()=>{
-      update(blank.replace("Keys","Drums").replace("bars 4","bars 1"));
+      update(blank.replace("Piano","Drums").replace("bars 4","bars 1"));
       select(0,0);
       $("loop").click();
       $("play").click();
@@ -94,7 +94,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.evaluate(()=>{
       stop();
       $("loop").click();
-      const kit=name=>trackText(name).replace("Keys","Drums");
+      const kit=name=>trackText(name).replace("Piano","Drums");
       update("tempo 120\nmeter 4/4\n"+kit("Kit").replace("at bar 1 use part1","at bar 1 use part1\n  at bar 5 use part1")+"\n"+kit("Other").replace("bars 4","bars 4\n    D2:1/4"));
       select(0,0);
     });

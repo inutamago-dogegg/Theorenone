@@ -223,7 +223,7 @@ async function referenceScore(harmony, beats, bank, picks, stillCurrent) {
     );
     lines.push(
       "track " + name + " {",
-      '  instrument "Keys"',
+      '  instrument "Piano"',
       "  mix 75 0 0 0",
       "  vst sf2:" + item.bank + ":" + item.program + " " + bank.id + " " + id,
       "  region " +
@@ -2442,7 +2442,7 @@ function setupParts(getAudio, range, run, stopSample, monitor, commitMelody) {
     plan.notes = cache.corrected
       .map((n) => ({
         track: 0,
-        voice: 0,
+        voice: voices.indexOf("Piano"),
         gain: 1,
         pan: 0,
         pitch: n.pitch,
@@ -2584,7 +2584,7 @@ function midiReference(run, stopSample, monitor) {
       beats: data.beats,
       denominator: data.denominator,
       end: data.end,
-      notes: notes.map((n) => ({ ...n, voice: 0, track: 0, gain: 1, pan: 0 })),
+      notes: notes.map((n) => ({ ...n, voice: voices.indexOf("Piano"), track: 0, gain: 1, pan: 0 })),
     };
     const stopAt = Math.min(hi, Math.ceil(tm.tick(tm.seconds(lo) + 30)));
     const audio = await ctx.decodeAudioData(

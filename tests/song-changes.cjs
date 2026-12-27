@@ -25,7 +25,7 @@ assert.deepEqual(expect(old,now,"Bass 2小節目"),[{kind:"音",track:"Bass",fir
 assert.equal(reads,3);
 expect(b,a,"Bass 2小節目");
 expect(blank,blank,"今と同じ");
-expect(blank,song("CDEF","Track_01"),"Keys 1 1〜4小節");
+expect(blank,song("CDEF","Track_01"),"ピアノ 1 1〜4小節");
 expect(a,"?","今の曲を読み取れません");
 expect("?",b,"前の形を読み取れません");
 expect({},now,"曲の情報が足りず比べられません");
@@ -50,7 +50,7 @@ expect(duo,duo.replaceAll("D4","G4"),"全パート 2小節目");
 expect(duo,song("CDEF","Pad")+"\n"+part("Bass","CDEF"),"音は同じ");
 const twins=duo.replaceAll("instrument",'// @track-meta {"display_name":"弦"}\n  instrument');
 expect(twins,twins.replace("D4","G4"),"弦（Bass） 2小節目");
-expect(a,b.replace("Keys","Pad"),"Bass 2小節目、Bass の音色");
+expect(a,b.replace("Piano","Pad"),"Bass 2小節目、Bass の音色");
 for (const [mix,kind] of [["70 0 0 0","音量"],["80 -5 0 0","左右"],["80 0 1 0","ミュート"],["80 0 0 1","ソロ"]])
   expect(duo,duo.replace("80 0 0 0",mix),"Bass の"+kind);
 expect(a,a.replace("mix","fx 20000 1 0 0 0 0\n  mix"),"Bass のエフェクト");
@@ -71,7 +71,7 @@ const many=arr=>arr.map((notes,i)=>i?part("P"+i,notes):song(notes)).join("\n");
 expect(many(["CCCC","CCCC","CCCC","CCCC","CCCC"]),many(["DCCC","DDDD","DDDC","DDCC","DCCC"]),
   "P1 1〜4小節、P2 1〜3小節、P3 1〜2小節、ほか2件");
 
-expect(a,a.replace("Bass","Lead").replace("Keys","Pad"),"Lead の音色");
+expect(a,a.replace("Bass","Lead").replace("Piano","Pad"),"Lead の音色");
 expect(a,b.replace("Bass","Lead"),"Bass を削除、Lead を追加");
 expect(song("CCCCCCCCC"),song("DCDCDCDCD"),"Bass 1、3、5小節、ほか2か所");
 expect(a,a.replace("at 0/1 C4:1/4","at 0/3840 C4:1/4(vel=70)"),"Bass 1小節目");
@@ -88,7 +88,7 @@ const moved=change("move",5,9,1);
 assert.deepEqual(expect(full,moved,"サビを曲の頭へ移動"),
   [{kind:"移動",track:null,first:5,last:8,to:1}]);
 expect(full,moved.replace("サビ","大サビ"),"サビを曲の頭へ移動、小節の名前");
-expect(full,moved.replace("mix 80","mix 70").replace("Keys","Pad"),"サビを曲の頭へ移動、Bass の音色、Bass の音量");
+expect(full,moved.replace("mix 80","mix 70").replace("Piano","Pad"),"サビを曲の頭へ移動、Bass の音色、Bass の音量");
 const removed=change("delete",5,9);
 expect(full,removed,"サビを削除");
 expect(removed,full,"サビを追加");
@@ -106,7 +106,7 @@ expect(similar,rangeEditor()(similar,"move",5,9,1).source,"サビを曲の頭へ
 expect(full,removed.replace("イントロ","A"),"サビを削除、小節の名前");
 expect(full,change("space",2,3).replace("mix 80","mix 75"),"2小節目を追加、Bass の音量");
 expect(a,song("CGEF-"),"Bass 2小節目、曲の長さ");
-expect(named+a,named+b.replace("Keys","Pad"),"Bass 2小節目（サビ）、Bass の音色");
+expect(named+a,named+b.replace("Piano","Pad"),"Bass 2小節目（サビ）、Bass の音色");
 console.log(tests+" checks passed");
 const big=song("C").split("  clip")[0]+Array.from({length:500},(_,i)=>
   "clip c"+i+" {\n bars 1\n at 0/1 C4:1/4\n }\n at bar "+(i+1)+" use c"+i).join("\n")+"\n}";

@@ -1,11 +1,151 @@
 const names = "C C# D D# E F F# G G# A A# B".split(" ");
 const label = (p) => names[p % 12] + (Math.floor(p / 12) - 1);
-const trackText = (name) =>
+const trackText = (name, instrument = "Piano") =>
   "track " +
   name +
-  ' {\n  instrument "Keys"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}';
+  ' {\n  instrument "' + instrument + '"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n  }\n  at bar 1 use part1\n}';
 const blank = "tempo 120\nmeter 4/4\n" + trackText("Track_01");
 const lanes = ["level", "room_send", "echo_send", "saturation", "cutoff", "pan"];
+// Order is shared with playback. GM 0–127, then percussion kits.
+const kitPrograms = [0, 8, 16, 24, 25, 32, 40, 48];
+const recordedVoices = [
+  ["Piano", "ピアノ", "ピアノ・鍵盤"],
+  ["Bright Piano", "ブライトピアノ", "ピアノ・鍵盤"],
+  ["Electric Grand", "エレクトリックグランドピアノ", "ピアノ・鍵盤"],
+  ["Honky Tonk", "ホンキートンクピアノ", "ピアノ・鍵盤"],
+  ["Electric Piano 1", "エレピ1", "ピアノ・鍵盤"],
+  ["Electric Piano 2", "エレピ2", "ピアノ・鍵盤"],
+  ["Harpsichord", "ハープシコード", "ピアノ・鍵盤"],
+  ["Clavinet", "クラビネット", "ピアノ・鍵盤"],
+  ["Celesta", "チェレスタ", "ベル・マレット"],
+  ["Glockenspiel", "グロッケン", "ベル・マレット"],
+  ["Music Box", "オルゴール", "ベル・マレット"],
+  ["Vibraphone", "ビブラフォン", "ベル・マレット"],
+  ["Marimba", "マリンバ", "ベル・マレット"],
+  ["Xylophone", "シロフォン", "ベル・マレット"],
+  ["Tubular Bells", "チューブラーベル", "ベル・マレット"],
+  ["Dulcimer", "ダルシマー", "ベル・マレット"],
+  ["Drawbar Organ", "ドローバーオルガン", "オルガン"],
+  ["Percussive Organ", "パーカッシブオルガン", "オルガン"],
+  ["Rock Organ", "ロックオルガン", "オルガン"],
+  ["Church Organ", "パイプオルガン", "オルガン"],
+  ["Reed Organ", "リードオルガン", "オルガン"],
+  ["Accordion", "アコーディオン", "オルガン"],
+  ["Harmonica", "ハーモニカ", "オルガン"],
+  ["Tango Accordion", "タンゴアコーディオン", "オルガン"],
+  ["Nylon Guitar", "ナイロン弦ギター", "ギター"],
+  ["Steel Guitar", "スチール弦ギター", "ギター"],
+  ["Jazz Guitar", "ジャズギター", "ギター"],
+  ["Clean Guitar", "クリーンギター", "ギター"],
+  ["Muted Guitar", "ミュートギター", "ギター"],
+  ["Overdrive Guitar", "オーバードライブギター", "ギター"],
+  ["Distortion Guitar", "ディストーションギター", "ギター"],
+  ["Guitar Harmonics", "ギターハーモニクス", "ギター"],
+  ["Acoustic Bass", "アコースティックベース", "ベース"],
+  ["Finger Bass", "指弾きベース", "ベース"],
+  ["Pick Bass", "ピック弾きベース", "ベース"],
+  ["Fretless Bass", "フレットレスベース", "ベース"],
+  ["Slap Bass 1", "スラップベース1", "ベース"],
+  ["Slap Bass 2", "スラップベース2", "ベース"],
+  ["Synth Bass 1", "シンセベース1", "ベース"],
+  ["Synth Bass 2", "シンセベース2", "ベース"],
+  ["Violin", "バイオリン", "弦"],
+  ["Viola", "ビオラ", "弦"],
+  ["Cello", "チェロ", "弦"],
+  ["Contrabass", "コントラバス", "弦"],
+  ["Tremolo Strings", "トレモロストリングス", "弦"],
+  ["Pizzicato Strings", "ピチカートストリングス", "弦"],
+  ["Harp", "ハープ", "弦"],
+  ["Timpani", "ティンパニ", "打楽器"],
+  ["String Ensemble 1", "ストリングス1", "弦"],
+  ["String Ensemble 2", "ストリングス2", "弦"],
+  ["Synth Strings 1", "シンセストリングス1", "弦"],
+  ["Synth Strings 2", "シンセストリングス2", "弦"],
+  ["Choir Aahs", "コーラス アー", "合唱"],
+  ["Voice Oohs", "コーラス ウー", "合唱"],
+  ["Synth Voice", "シンセボイス", "合唱"],
+  ["Orchestra Hit", "オーケストラヒット", "効果音"],
+  ["Trumpet", "トランペット", "金管"],
+  ["Trombone", "トロンボーン", "金管"],
+  ["Tuba", "チューバ", "金管"],
+  ["Muted Trumpet", "ミュートトランペット", "金管"],
+  ["French Horn", "フレンチホルン", "金管"],
+  ["Brass Section", "ブラスセクション", "金管"],
+  ["Synth Brass 1", "シンセブラス1", "金管"],
+  ["Synth Brass 2", "シンセブラス2", "金管"],
+  ["Soprano Sax", "ソプラノサックス", "木管"],
+  ["Alto Sax", "アルトサックス", "木管"],
+  ["Tenor Sax", "テナーサックス", "木管"],
+  ["Baritone Sax", "バリトンサックス", "木管"],
+  ["Oboe", "オーボエ", "木管"],
+  ["English Horn", "イングリッシュホルン", "木管"],
+  ["Bassoon", "ファゴット", "木管"],
+  ["Clarinet", "クラリネット", "木管"],
+  ["Piccolo", "ピッコロ", "木管"],
+  ["Solo Flute", "フルート", "木管"],
+  ["Recorder", "リコーダー", "木管"],
+  ["Pan Flute", "パンフルート", "木管"],
+  ["Blown Bottle", "ボトルブロー", "木管"],
+  ["Solo Shakuhachi", "尺八", "木管"],
+  ["Whistle", "口笛", "木管"],
+  ["Ocarina", "オカリナ", "木管"],
+  ["Square Lead", "矩形波リード", "シンセのリード"],
+  ["Saw Lead", "ノコギリ波リード", "シンセのリード"],
+  ["Calliope Lead", "カリオペリード", "シンセのリード"],
+  ["Chiff Lead", "チフリード", "シンセのリード"],
+  ["Charang Lead", "チャランリード", "シンセのリード"],
+  ["Voice Lead", "ボイスリード", "シンセのリード"],
+  ["Fifths Lead", "フィフスリード", "シンセのリード"],
+  ["Bass and Lead", "ベース＆リード", "シンセのリード"],
+  ["New Age Pad", "ファンタジア", "パッド"],
+  ["Warm Pad", "ウォームパッド", "パッド"],
+  ["Polysynth Pad", "ポリシンセパッド", "パッド"],
+  ["Choir Pad", "クワイアパッド", "パッド"],
+  ["Bowed Pad", "ボウドパッド", "パッド"],
+  ["Metallic Pad", "メタリックパッド", "パッド"],
+  ["Halo Pad", "ハローパッド", "パッド"],
+  ["Sweep Pad", "スイープパッド", "パッド"],
+  ["Rain", "雨", "効果音"],
+  ["Soundtrack", "サウンドトラック", "効果音"],
+  ["Crystal", "クリスタル", "効果音"],
+  ["Atmosphere", "アトモスフィア", "効果音"],
+  ["Brightness", "ブライトネス", "効果音"],
+  ["Goblins", "ゴブリン", "効果音"],
+  ["Echoes", "エコー", "効果音"],
+  ["Sci-Fi", "SF", "効果音"],
+  ["Sitar", "シタール", "民族楽器"],
+  ["Banjo", "バンジョー", "民族楽器"],
+  ["Shamisen", "三味線", "民族楽器"],
+  ["Solo Koto", "琴", "民族楽器"],
+  ["Kalimba", "カリンバ", "民族楽器"],
+  ["Bagpipe", "バグパイプ", "民族楽器"],
+  ["Fiddle", "フィドル", "民族楽器"],
+  ["Shanai", "シャナイ", "民族楽器"],
+  ["Tinkle Bell", "ティンクルベル", "打楽器"],
+  ["Agogo", "アゴゴ", "打楽器"],
+  ["Steel Drums", "スチールドラム", "打楽器"],
+  ["Woodblock", "ウッドブロック", "打楽器"],
+  ["Taiko Drum", "和太鼓", "打楽器"],
+  ["Melodic Tom", "メロディックタム", "打楽器"],
+  ["Synth Drum", "シンセドラム", "打楽器"],
+  ["Reverse Cymbal", "リバースシンバル", "打楽器"],
+  ["Fret Noise", "フレットノイズ", "効果音"],
+  ["Breath Noise", "ブレスノイズ", "効果音"],
+  ["Seashore", "波の音", "効果音"],
+  ["Bird Tweet", "鳥のさえずり", "効果音"],
+  ["Telephone Ring", "電話のベル", "効果音"],
+  ["Helicopter", "ヘリコプター", "効果音"],
+  ["Applause", "拍手", "効果音"],
+  ["Gunshot", "銃声", "効果音"],
+  ["Drum Kit", "ドラムキット", "ドラム"],
+  ["Room Kit", "ルームキット", "ドラム"],
+  ["Power Kit", "パワーキット", "ドラム"],
+  ["Electronic Kit", "エレクトロニックキット", "ドラム"],
+  ["808 Kit", "808キット", "ドラム"],
+  ["Jazz Kit", "ジャズキット", "ドラム"],
+  ["Brush Kit", "ブラシキット", "ドラム"],
+  ["Orchestra Kit", "オーケストラキット", "ドラム"],
+].map(([name, label, group], i) => ({voice:13+i, name, label, group}));
 const voices = [
   "Keys",
   "Sine",
@@ -20,7 +160,14 @@ const voices = [
   "Shakuhachi",
   "Taiko",
   "Drums",
+  ...recordedVoices.map(v => v.name),
 ];
+const voiceLabel = voice => recordedVoices[voice - 13]?.label ?? voices[voice];
+const drumVoice = voice => voice === 12 || (voice >= 141 && voice <= 148);
+function gmVoice(program, channel) {
+  return channel === 9 ? 141 + Math.max(0, kitPrograms.indexOf(program)) : 13 + program;
+}
+const oldBlank = blank.replace('"Piano"', '"Keys"');
 // Only the editor owns a cache. Keep private copies of flat, literal data:
 // callers can change lines, places and playback notes after parse returns.
 function literalClipCopy(clip, shift = 0) {
@@ -1463,7 +1610,11 @@ function parse(source) {
         if (list[mid][0] <= n.start) lo = mid + 1;
         else hi = mid;
       }
-      if (lo) n.voice = families[list[lo - 1][1] >> 3];
+      if (lo) {
+        const program = list[lo - 1][1];
+        // Preserve the original family mapping in scores written for the synth.
+        n.voice = track.voice < 13 ? families[program >> 3] : gmVoice(program, track.midiChannel ?? n.track % 16);
+      }
     };
     notes.forEach(program);
     if (feel) feel.program = program;

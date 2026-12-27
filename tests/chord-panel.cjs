@@ -23,7 +23,7 @@ async function modelOnly() {
   const env = {
     model,src:"base",generation:0,ti:0,pi:0,tick:123,loop:true,playing:false,hardware:false,
     alternate:null,listeningRange:null,audition:null,showA:false,ctx:{currentTime:5},
-    $:()=>null,unlock:noop,msg:noop,FeelPanel:{end:noop},soundPicker:{cancelInput:noop},
+    ChordTap:{end:noop,state:()=>""},$:()=>null,unlock:noop,msg:noop,FeelPanel:{end:noop},soundPicker:{cancelInput:noop},
     requestAnimationFrame(fn){ frames.set(++sequence,fn); return sequence; },
     cancelAnimationFrame(id){frames.delete(id);},
     setInterval(fn){watches.add(fn);return fn;},clearInterval(fn){watches.delete(fn);},
@@ -36,13 +36,13 @@ async function modelOnly() {
     update(...args){ updates.push(args); return true; }
   };
   // Only the test gets access to the event handlers. Loading precedes the model.
-  vm.runInNewContext(source.replace("return {bind,paint,cancel};",`
+  vm.runInNewContext(source.replace("return {bind,paint,cancel,selectedRhythm};",`
     globalThis.test = {listen,commit,overlay(el){ghost=el;},init(r){
       selection=r;
       session=openRange(r);
     },get active(){return active;}};
-    return {bind,paint,cancel};`)+"\nglobalThis.panel=ChordPanel",env);
-  assert.deepEqual(Object.keys(env.panel),["bind","paint","cancel"]);
+    return {bind,paint,cancel,selectedRhythm};`)+"\nglobalThis.panel=ChordPanel",env);
+  assert.deepEqual(Object.keys(env.panel),["bind","paint","cancel","selectedRhythm"]);
   env.ChordModel = {
     open:(source,song,range)=>({source,song,range,count:0}),
     preview(s,p){
@@ -392,7 +392,9 @@ async function screen() {
       await settle();
       assert.equal(await choices.count(),6);
       const accept=page.locator("#chordAccept"), back=page.locator("#chordBack");
-      for (const button of [...await choices.all(),accept,back]) assert(await hit(button),width+" before scrolling");
+      const rhythms=page.locator("#chordFoot [data-rhythm]");
+      assert.equal(await rhythms.count(),5);
+      for (const button of [...await choices.all(),...await rhythms.all(),accept,back]) assert(await hit(button),width+" before scrolling");
       for (let i=0;i<6;i++) {
         const button=choices.nth(i);
         assert(await hit(button),width+" choice "+i);
@@ -409,10 +411,69 @@ async function screen() {
         });
       }),width+" preview");
       await back.click(); await empty();
+      const rhythm=id=>page.locator('#chordFoot [data-rhythm="'+id+'"]');
+      const previous=await source();
+      const tap=page.locator("#chordTap");
+      assert(await tap.isEnabled());
+      await tap.click();
+      assert.equal(await tap.getAttribute("aria-pressed"),"true");
+      await page.keyboard.press("Escape");
+      assert.equal(await tap.getAttribute("aria-pressed"),"false");
+      assert.deepEqual(await source(),previous);
+      // 数えの後に二度叩く。高さの違う鍵でも、その場所の和音が入る。
+      const chordNotes=()=>page.evaluate(()=>tr.places[0].clip.notes.map(n=>[n.pitch,n.start,n.len]));
+      const whole=await chordNotes();
+      await tap.click();
+      await page.waitForFunction(()=>playing && anchor!=null && ctx.currentTime>anchor+.3);
+      for (const key of ["a","j"]) {
+        await page.keyboard.down(key);
+        await page.waitForTimeout(150);
+        await page.keyboard.up(key);
+        await page.waitForTimeout(250);
+      }
+      await tap.click();
+      assert.equal(await page.evaluate(()=>playing),false);
+      const tapped=await chordNotes(), first=tapped.filter(n=>n[1]<3840);
+      const old=whole.filter(n=>n[1]<3840).map(n=>n[0]).sort();
+      const starts=[...new Set(first.map(n=>n[1]))];
+      assert.equal(starts.length,2);
+      for (const at of starts) assert.deepEqual(first.filter(n=>n[1]===at).map(n=>n[0]).sort(),old);
+      assert(first.every(n=>n[2]>0 && n[1]+n[2]<=(n[1]===Math.min(...starts) ? Math.max(...starts) : 3840)));
+      assert.deepEqual(tapped.filter(n=>n[1]>=3840),whole.filter(n=>n[1]>=3840));
+      await page.click("#undo");
+      assert.equal((await source())[0],previous[0]);
+      await page.click("#redo");
+      assert.deepEqual(await chordNotes(),tapped);
+      await page.click("#undo");
+      await cell(0).click();
+      await rhythm("eighth").click();
+      assert.equal((await source())[1],previous[1]+1);
+      assert.equal(await page.evaluate(()=>tr.places[0].clip.notes.length),33);
+      const saved=(await source())[0];
+      await page.click("#chordButton");
+      await page.evaluate(text=>{ if (!update(text,false)) throw Error("reopen"); select(1,0); },saved);
+      await page.click("#chordButton");
+      await cell(0).click();
+      assert.equal(await rhythm("eighth").getAttribute("aria-pressed"),"true");
+      await rhythm("hold").click();
+      assert.equal(await page.evaluate(()=>tr.places[0].clip.notes.length),12);
+      await page.keyboard.press("ControlOrMeta+z");
+      await page.keyboard.press("ControlOrMeta+z");
+      assert.deepEqual(await source(),previous);
+      await cell(0).click();
       await choices.first().click(); await ready();
+      await rhythm("quarter").click(); await ready();
+      assert.equal(await page.locator("#chordGhost i").count(),12);
       const history=(await source())[1];
       await accept.click(); await empty();
       assert.equal((await source())[1],history+1);
+      await choices.first().click(); await ready();
+      assert.equal(await rhythm("quarter").getAttribute("aria-pressed"),"true");
+      await page.click("#chordButton");
+      await page.click("#chordButton");
+      await cell(3840).click();
+      await choices.first().click(); await ready();
+      assert.equal(await rhythm("quarter").getAttribute("aria-pressed"),"true");
       await page.click("#chordButton");
       await settle();
       assert.deepEqual(await heights(),closed,width+" restore");

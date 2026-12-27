@@ -478,20 +478,20 @@ function directArrangement(track, place, prompt) {
     if (before[0] !== after[0])
       changes.push({ line: row + 1, before, after, purpose });
   }
+  const aliases = new Map(voices.map(name => [name.toLowerCase(), name]));
+  for (const {label, name} of recordedVoices) aliases.set(label.toLowerCase(), name);
+  aliases.set("ベース", "Finger Bass");
+  aliases.set("ドラム", "Drum Kit");
+  aliases.set("grand piano", "Keys");
   const voice = new RegExp(
-    "音色(?:を|は)?\\s*(" + voices.join("|") + ")",
+    "音色(?:を|は)?\\s*(" + [...aliases.keys()].sort((a,b) => b.length-a.length).join("|") + ")",
     "i",
   ).exec(prompt);
   if (voice) {
     if (track.vst || track.zones?.length)
       throw Error("外部音源・サンプラーの設定を先に確認してください");
-    line(
-      track.instrument,
-      'instrument "' +
-        voices.find((x) => x.toLowerCase() === voice[1].toLowerCase()) +
-        '"',
-      "内蔵音色　" + voice[1],
-    );
+    const name = aliases.get(voice[1].toLowerCase());
+    line(track.instrument, 'instrument "' + name + '"', "内蔵音色　" + voiceLabel(voices.indexOf(name)));
   }
   const pitch = /移調(?:を|は)?\s*([+-]?\d+)/.exec(prompt);
   const velocity = /強さ(?:を|は)?\s*(\d+)%?/.exec(prompt);
@@ -567,7 +567,7 @@ function partChanges(track, place, values) {
       if (key === "instrument") {
         if (track.vst || track.zones?.length)
           throw Error("外部音源の設定を確認してください");
-        change(track.instrument, 'instrument "' + value + '"', "音色 " + value);
+        change(track.instrument, 'instrument "' + value + '"', "音色 " + voiceLabel(voices.indexOf(value)));
       } else change(track[key + "Row"], key + " " + value, key + " " + value);
     } else {
       const bounds = {

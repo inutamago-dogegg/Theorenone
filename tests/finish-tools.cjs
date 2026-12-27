@@ -171,7 +171,7 @@ async function screen() {
     await page.goto(require("./app.cjs").url);
     await page.evaluate(()=>{update(blank);select(0,0)});
     assert.match(await page.innerText("#emptyGridHint"),/A、W、S/);
-    await page.evaluate(()=>{update(blank.replace('"Keys"','"Drums"'));select(0,0)});
+    await page.evaluate(()=>{update(blank.replace('"Piano"','"Drums"'));select(0,0)});
     assert.equal(await page.locator(".key").first().innerText(),"ライド");
     assert.equal(await page.locator("#emptyGridHint").count(),0);
     await page.evaluate(()=>{update(blank);select(0,0)});

@@ -2,7 +2,7 @@ if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const bar = 3840, parts = ["Keys","Bass","Drums"];
+const bar = 3840, parts = ["ピアノ","Bass","Drums"];
 
 async function wav(page) {
   assert.equal(await page.inputValue("#title"),"Untitled");
@@ -17,7 +17,9 @@ async function wav(page) {
   const rate = data.readUInt32LE(24);
   assert(rate > 0);
   assert.equal(data.readUInt32LE(40),data.length-44);
-  assert.equal(data.length-44,8*2*rate*4); // 白紙は120 BPM、4/4
+  // 白紙は120 BPM、4/4。録音した楽器は、曲の終わりの後に余韻が続く。
+  const extra=data.length-44-8*2*rate*4;
+  assert(extra>=0 && extra<=10*rate*4);
   let peak = 0;
   for (let i=44; i<44+.03*rate*4; i+=2) peak = Math.max(peak,Math.abs(data.readInt16LE(i)));
   assert(peak>32,"冒頭30msが無音");
@@ -70,7 +72,7 @@ async function controls(items) {
       has:page.locator(".voiceTag").filter({hasText:new RegExp("^"+voice+"$")})
     });
     async function track(voice) {
-      if (voice!=="Keys") {
+      if (voice!=="ピアノ") {
         await edit("追加 "+voice,()=>page.click("#newtrack"));
         await edit(voice,()=>require("./sound-steps.cjs").choose(page,voice));
       }
@@ -84,7 +86,7 @@ async function controls(items) {
       await lane(voice).locator(".clip").click();
     }
     const press = k=>page.locator("#rest").press(k);
-    await track("Keys");
+    await track("ピアノ");
     let stationary = 0, outside = 0;
     const pitches = [];
     for (const k of "zzaasdxffdgxgdsaxahgd" + "hgfdssdagghhfdsa") {
@@ -133,7 +135,7 @@ async function controls(items) {
     async function halves() {
       return page.evaluate(bar=>{
         if (model.plan.end!==8*bar) throw Error("8小節ではありません");
-        return Object.fromEntries(model.tracks.map((t,i)=>[voices[t.voice],[0,4].map(offset=>
+        return Object.fromEntries(model.tracks.map((t,i)=>[voiceLabel(t.voice),[0,4].map(offset=>
           model.plan.notes.filter(n=>n.track===i && Math.floor(n.start/(4*bar))===offset/4)
             .map(n=>[n.start-offset*bar,n.pitch,n.len,n.vel]).sort((a,b)=>a[0]-b[0] || a[1]-b[1])
         )]));
@@ -226,7 +228,7 @@ async function controls(items) {
         return decodeURIComponent(shape.maskImage).match(/M[\d.]+ [\d.]+h/g);
       }));
     }
-    const melody = await shape("Keys"), bass = await shape("Bass");
+    const melody = await shape("ピアノ"), bass = await shape("Bass");
     for (const paths of [...melody,...bass]) assert(paths?.length);
     assert.notDeepEqual(melody,bass);
     async function layouts(check) {
@@ -293,7 +295,7 @@ async function controls(items) {
     const current = await state();
     assert(current.past.length && current.future.length);
     const rows = page.locator("#recentRows .recentSong").filter({hasText:"下書き"});
-    const draft = rows.filter({hasText:"Keys、Bass、Drums"});
+    const draft = rows.filter({hasText:"ピアノ、Bass、Drums"});
     const live = rows.filter({hasText:"開いています"});
     const listen = draft.locator(".recentListen");
     async function recent() {
@@ -303,8 +305,8 @@ async function controls(items) {
       await page.locator('#recentRows > [aria-busy="false"]').waitFor();
       assert.equal(await rows.count(),2);
       assert.equal(await live.count(),1);
-      assert.match(await live.innerText(),/Keys×2/);
-      assert.match(await draft.innerText(),/名前のない曲\s*下書き[\s\S]*\d{2}:\d{2}[\s\S]*Keys、Bass、Drums\s*8小節/);
+      assert.match(await live.innerText(),/ピアノ×2/);
+      assert.match(await draft.innerText(),/名前のない曲\s*下書き[\s\S]*\d{2}:\d{2}[\s\S]*ピアノ、Bass、Drums\s*8小節/);
     }
     await layouts(async shot=>{
       await recent();

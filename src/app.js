@@ -1,6 +1,16 @@
 const $ = (id) => document.getElementById(id) ?? detachedElement(id),
   click = (id, fn) => ($(id).onclick = fn);
 const msg = logStatus;
+let checkedRecordedSounds = false;
+async function checkRecordedSounds(tracks) {
+  if (checkedRecordedSounds || !tracks.some(t => t.voice >= 13 && !t.vst && !t.zones?.length)) return;
+  checkedRecordedSounds = true;
+  try {
+    const response = await fetch("/sounds", {method:"POST"});
+    if ((await response.json()).recorded === false)
+      msg("録音した楽器の音が見つかりません。近い音で鳴らしています。sounds フォルダが必要です。配布のフォルダをまるごと使ってください。");
+  } catch { /* A connection failure does not establish that sounds are missing. */ }
+}
 let onlyHere = false;
 let src = restoreScore(),
   model = parse(src),
@@ -798,6 +808,7 @@ function displayPlayback() {
 }
 let listeningRange = null, alternate = null;
 function stop(betweenTurns = false, keepPreview = false) {
+  $("listening").tap?.finish();
   if (!keepPreview) soundPreview.cancel();
   $("recentList")?.stopPreview?.();
   const turns = alternate;
@@ -827,8 +838,8 @@ function seek(v, manual = true) {
   $("listening").seekInput?.();
   refresh();
 }
-async function start(experiment = null, switching = false, turn = null, count = false) {
-  const resumePreview = !experiment && !turn && !switching && soundPreview.toSong();
+async function start(experiment = null, switching = false, turn = null, count = false, tap = null) {
+  const resumePreview = !tap && !experiment && !turn && !switching && soundPreview.toSong();
   if (!turn) $("waveform")?.pauseReference?.();
   if (switching) {
     soundPreview.cancel();
@@ -837,6 +848,10 @@ async function start(experiment = null, switching = false, turn = null, count = 
   } else stop(!!turn, !!resumePreview);
   unlock();
   listeningRange = experiment;
+  if (tap) {
+    $("listening").tap = tap;
+    $("listening").tapMode();
+  }
   if (experiment) $("listening").started(experiment.name);
   playing = true;
   if (resumePreview) resumePreview();
@@ -844,10 +859,10 @@ async function start(experiment = null, switching = false, turn = null, count = 
   $("play").textContent = turn ? "▶" : "Ⅱ";
   displayPlayback();
   const ticket = generation,
-    plan = experiment?.plan ?? model.plan,
-    repeat = loop && !turn,
-    [lo,hi] = turn ? [turn.start,turn.stop] : experiment ? [experiment.begin,experiment.end] : SongTools.loop();
-  if (experiment || turn) tick = lo;
+    plan = tap?.plan ?? experiment?.plan ?? model.plan,
+    repeat = loop && !turn && !tap,
+    [lo,hi] = tap ? [tap.begin,tap.end] : turn ? [turn.start,turn.stop] : experiment ? [experiment.begin,experiment.end] : SongTools.loop();
+  if (tap || experiment || turn) tick = lo;
   if (tick >= hi || (tick < lo && !SongTools.leadIn())) tick = lo;
   origin = Math.floor(tick);
   speed = timeline(plan);
@@ -855,7 +870,7 @@ async function start(experiment = null, switching = false, turn = null, count = 
   let cursor = origin,
     when;
   try {
-    if (metronome && !clickBuffer)
+    if ((tap || metronome) && !clickBuffer)
       clickBuffer = await ctx.decodeAudioData(
         await (await fetch("/tick.wav")).arrayBuffer(),
       );
@@ -881,7 +896,7 @@ async function start(experiment = null, switching = false, turn = null, count = 
         if (ticket !== generation) return;
       }
       const to = Math.min(hi, Math.round(speed.tick(speed.seconds(from) + 2)));
-      const live = !experiment && !turn;
+      const live = !experiment && !turn && !tap;
       const sound = live ? liveEffects.plan(pass) : pass;
       const input = sound === pass ? prepared : await liveEffects.prepare(sound);
       const { buffer, peaks, master } = await renderEffectChunk(input, from, to, speed, sound);
@@ -890,7 +905,7 @@ async function start(experiment = null, switching = false, turn = null, count = 
       node.buffer = buffer;
       let skip = 0;
       if (!when) {
-        const lead = count && metronome && countIn ? countBar(origin) : null;
+        const lead = tap || count && metronome && countIn ? countBar(origin) : null;
         const first = ctx.currentTime + 0.03;
         anchor = when = first + (lead?.seconds ?? 0);
         const next = ctx.createGain();
@@ -962,7 +977,7 @@ async function start(experiment = null, switching = false, turn = null, count = 
   }
 }
 async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice, sample = null) {
-  let length = live ? 7680 : 720;
+  let length = live?.length ?? (live ? 7680 : 720);
   unlock();
   try {
     let plan = {
@@ -971,10 +986,10 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
       channels: model.plan.channels.filter((z) => z.track === ti),
       beats: 4,
       end: length,
-      notes: [pitch].flat().map(key => ({
+      notes: [pitch].flat().map((key,i) => ({
           start: 0,
           len: length,
-          detune: 1200 * Math.log2(model.tuning / 440) + cents,
+          detune: 1200 * Math.log2(model.tuning / 440) + (live?.tones?.[i].cents ?? cents),
           pitch: key,
           vel,
           track: ti,
@@ -983,6 +998,12 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
           voice,
       })),
     };
+    if (live?.tones && tr.vst) {
+      plan.tempos = [];
+      plan.regions = [];
+      plan.instruments = model.plan.instruments.map((v,i)=>i===ti?v:null);
+      plan = await renderVoices(safeAudioPlan(plan));
+    }
     if (sample) {
       const { zones = [], vst } = sample.item;
       plan.zones = zones.map(z => ({ ...z, track: ti }));
@@ -1067,7 +1088,8 @@ function clock() {
     // A live edit can extend the score beyond the audio already scheduled.
     const end = playbackBus.end;
     tick = playbackBus.position(ctx.currentTime);
-    if (!alternate && !loop && tick >= end) {
+    if ($("listening").tap && tick >= end) stop();
+    else if (!alternate && !loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
       stop();
     }
@@ -1115,6 +1137,7 @@ function mix(t, values) {
   else replace(t.mix, text);
 }
 function select(i, j, keepPosition = false) {
+  if ($("listening").tap && (i!==ti || j!==pi)) stop();
   AudioLanes.clear();
   noteGroup.clear();
   onlyHere = false;
@@ -1212,6 +1235,7 @@ function compareNotes(unit,otherPlace) {
 }
 
 function draw(selectionOnly = false, geometryOnly = false) {
+  if (!checkedRecordedSounds) checkRecordedSounds(model.tracks);
   if (document.body.classList.contains("mixView")) mixView();
   if (selected === -1 && !noteGroup.size && /^\d+ 音を選択$/.test($("status").textContent))
     $("status").textContent = "";
@@ -1231,7 +1255,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   liveEffects.follow();
   $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
-    tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
+    tr.vst?.plugin ?? voiceLabel(tr.voice), original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
   if ($("aiContent").dataset.target !== controlTarget()) controlPanel(selectionOnly);
   $("tempo").value = model.displayBpm;
   $("beatUnit").value = model.beatUnit;
@@ -1288,7 +1312,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
 function trackLabel(t, numbered = true) {
   if (t.meta?.display_name) return t.meta.display_name;
   if (!/^Track_\d+$/.test(t.name)) return t.name;
-  const instrument = t.vst?.plugin ?? voices[t.voice];
+  const instrument = t.vst?.plugin ?? voiceLabel(t.voice);
   return numbered ? instrument + " " + Number(t.name.slice(6)) : instrument;
 }
 function midiPlan(song) {
@@ -1949,7 +1973,19 @@ function piano(ruler, explicit) {
       return msg(noteGroup.size + " 音を選択");
     }
     if (!isDrums && !gridLabel(pitch,shift)) return;
-    if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch+shift,96,null,0,chosenVoice());
+    if (e.target.closest(".key")) {
+      if (soundPicker.blocked()) return;
+      if (!$("listening").tap) return preview(pitch+shift,96,null,0,chosenVoice());
+      g.setPointerCapture(e.pointerId);
+      const release=$("listening").playIn(pitch+shift,96,false,false,FeelModel.eventTime(e));
+      function lift(event) {
+        if (event.pointerId!==e.pointerId) return;
+        g.removeEventListener("lostpointercapture",lift);
+        release();
+      }
+      g.addEventListener("lostpointercapture",lift);
+      return;
+    }
     if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");

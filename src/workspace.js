@@ -308,7 +308,7 @@ function mixView() {
       .filter(Boolean)
       .join("\n");
     strip.querySelector("p").textContent =
-      t.vst?.plugin ?? (t.zones ? "Sampler" : voices[t.voice]);
+      t.vst?.plugin ?? (t.zones ? "Sampler" : voiceLabel(t.voice));
     strip.querySelectorAll("input").forEach((slider, k) => {
       FinishTools.bind(slider, slider.nextSibling, i, k ? "pan" : "gain");
     });

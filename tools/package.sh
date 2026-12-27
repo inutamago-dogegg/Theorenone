@@ -2,6 +2,10 @@
 # Mac・Linuxの配布版をtarget/に作る。Windowsはpackage.ps1。先にcargo build --release --lockedを済ませる。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+sounds=(target/sounds/FluidR3_GM.sf2 target/sounds/FluidR3_GM-LICENSE.txt)
+for file in "${sounds[@]}"; do
+    [[ -s "$file" ]] || { echo "Run node tools/fetch-sounds.mjs first" >&2; exit 1; }
+done
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 target=$(rustc -vV | sed -n 's/^host: //p')
 stage=$(mktemp -d "$PWD/target/package-XXXXXX")
@@ -9,6 +13,9 @@ trap 'rm -rf "$stage"' EXIT
 
 licenses() {
     mkdir -p "$1"
+    mkdir -p "$1/../sounds"
+    cp "${sounds[@]}" "$1/../sounds/"
+    cp "${sounds[1]}" "$1/"
     cp src/vendor/fflate.LICENSE "$1/"
     cargo metadata --format-version 1 --locked --filter-platform "$target" | python3 -c '
 import json, pathlib, shutil, sys

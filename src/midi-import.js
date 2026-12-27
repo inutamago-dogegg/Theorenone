@@ -1,23 +1,6 @@
-// General MIDI, zero-based, eight programs per row.
+// General MIDI, zero-based.
 const midiImport = (() => {
-  const programs = `
-    Keys Keys Keys Keys Keys Keys Keys Keys
-    Bell Bell Bell Bell Bell Bell Bell Guitar
-    Keys Keys Keys Keys Keys Keys Keys Keys
-    Guitar Guitar Guitar Guitar Guitar Guitar Guitar Guitar
-    Bass Bass Bass Bass Bass Bass Bass Bass
-    Strings Strings Strings Strings Strings Guitar Koto Taiko
-    Strings Strings Strings Strings Pad Pad Pad Brass
-    Brass Brass Brass Brass Brass Brass Brass Brass
-    Flute Flute Flute Flute Flute Flute Flute Flute
-    Flute Flute Flute Flute Flute Shakuhachi Flute Flute
-    Sine Sine Sine Sine Sine Sine Sine Sine
-    Pad Pad Pad Pad Pad Pad Pad Pad
-    Pad Pad Bell Pad Bell Pad Pad Pad
-    Guitar Guitar Koto Koto Bell Flute Strings Flute
-    Bell Bell Bell Taiko Taiko Taiko Taiko Drums
-    Guitar Flute Pad Flute Bell Pad Drums Drums
-  `.trim().split(/\s+/);
+  const programs = voices.slice(13, 141);
 
   function decode(bytes) {
     for (const encoding of ["utf-8", "shift_jis"]) {
@@ -47,7 +30,7 @@ const midiImport = (() => {
     parts.forEach(({name,display,voice,ch,info},i) => {
       const notes = data.tracks[i];
       const meta = display ? "  // @track-meta " + JSON.stringify({display_name:display}) + "\n" : "";
-      lines.push(trackText(name).replace('"Keys"', '"' + voice + '"')
+      lines.push(trackText(name, voice)
         .replace("mix 80 0", "midi_channel " + (ch+1) + "\n  mix " + (info.volume ?? 80) + " " + (info.pan ?? 0))
         .replace("bars 4", "bars " + localBars + "\n    span " + span + "\n" +
           notes.map(n => "    " + noteText(n)).join("\n"))
@@ -74,10 +57,11 @@ const midiImport = (() => {
       const ch = data.channels[i], info = channels[ch];
       const first = notes.reduce((t,n) => Math.min(t,n.start), Infinity);
       const program = data.firstPrograms[i] ?? info.changes.findLast(([t]) => t <= first)?.[1] ?? 0;
-      if (ch !== 9 && info.changes.some(([t,v]) => t > first && v !== program)) changed = true;
-      const voice = ch === 9 ? "Drums" : programs[program];
+      if (info.changes.some(([t,v]) => t > first && v !== program)) changed = true;
+      const index = gmVoice(program, ch);
+      const voice = ch === 9 ? voices[index] : programs[program];
       const raw = decode(data.names[i]);
-      const base = raw.replace(/[^\wぁ-龥ー-]+/gu,"_").replace(/^_+|_+$/g,"") || voice;
+      const base = raw.replace(/[^\wぁ-龥ー-]+/gu,"_").replace(/^_+|_+$/g,"") || voice.replaceAll(" ", "_");
       const suffix = data.split[i] ? "_ch" + (ch + 1) : "";
       let name;
       for (let id = 1; ; id++) {
@@ -86,7 +70,7 @@ const midiImport = (() => {
         if (!used.has(name)) break;
       }
       used.add(name);
-      const display = raw && raw !== base && raw.length <= 64
+      const display = !raw ? voiceLabel(index) + name.slice(base.length) : raw !== base && raw.length <= 64
         ? raw + name.slice(base.length) : "";
       return {name,display,voice,ch,info,raw};
     });

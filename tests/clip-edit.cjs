@@ -95,7 +95,7 @@ const shifted=edit(cut,"paste",bar,save(line));
 assert.ok(curves(shifted).some(x=>x[0]===bar+960 && x[2]===.95));
 assert.equal(places(edit(base,"rename",null,null,0,"旋律"))[0].name,"旋律");
 assert.throws(()=>edit(base,"split",0));
-const target=blank.slice(blank.indexOf("track ")).replace("Track_01","Layer").replace("Keys","Sine")
+const target=blank.slice(blank.indexOf("track ")).replace("Track_01","Layer").replace("Piano","Sine")
   .replace("  mix","  level 480 37 1\n  mix").replace("bars 4","bars 4\n    G3:1/4");
 const melody=text.replace("use part1","use part1 transpose=5 velocity=75 scale=150")
   .replace("bars 4","bars 4\n    level 200 44 1").replace("  mix","  level 900 91 1\n  mix");
@@ -123,7 +123,7 @@ for (const score of [pair.replace("Track_01","Renamed"),"tempo 120\nmeter 4/4\n"
 assert.equal(paste(source,save(base)).notice,"");
 // A new instrument renames the part, but it is still where the clip came from.
 const solo=parse(melody);
-for (const text of [melody.replace("Track_01","Lead").replace("Keys","Sine"),
+for (const text of [melody.replace("Track_01","Lead").replace("Piano","Sine"),
     melody.replace("Track_01","Lead")+"\n"+target]) {
   const song=parse(text), t=song.tracks[0], copy=save(solo);
   assert.equal(clipPasteAt(copy,song,t,false,0,null),copy.stop);
@@ -131,9 +131,9 @@ for (const text of [melody.replace("Track_01","Lead").replace("Keys","Sine"),
   assert.deepEqual(next.tracks[0].places.map(q=>q.start),[0,6*bar]);
   assert.ok(next.tracks[0].automation.some(x=>x.tick===6*bar+900 && x.value===.91));
 }
-const kit=parse(blank.replace("Keys","Drums").replace("Track_01","Kit"));
+const kit=parse(blank.replace("Piano","Drums").replace("Track_01","Kit"));
 assert.throws(()=>paste(kit,saved),/ドラム/);
-assert.throws(()=>paste(source,save(parse(text.replace("Keys","Drums")))),/ドラム/);
+assert.throws(()=>paste(source,save(parse(text.replace("Piano","Drums")))),/ドラム/);
 assert.match(clipPasteReason(saved,source,{...first.track,follow:"verse"}),/自動伴奏/);
 const audioOnly=parse(blank.replace("  mix","  region "+"a".repeat(32)+" 0 50 4410\n  mix"));
 assert.throws(()=>paste(source,save(audioOnly)),/音声素材/);

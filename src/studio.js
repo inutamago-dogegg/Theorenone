@@ -1275,7 +1275,7 @@ function designPanel() {
       btn.onclick = () => choose(from,to);
       cell.append(btn);
       const meta = document.createElement("small");
-      meta.textContent = [voices[track.voice], track.follow, track.apply].filter(Boolean).join(" / ");
+      meta.textContent = [voiceLabel(track.voice), track.follow, track.apply].filter(Boolean).join(" / ");
       cell.append(meta);
       const intent = row.insertCell();
       for (const d of track.designs ?? []) {
@@ -1292,7 +1292,7 @@ function designPanel() {
       if (!intent.childNodes.length) intent.textContent = "未記入";
       const notes = (track.performance ?? []).filter(n => n.start < end && n.start+n.len > begin)
         .sort((a,b) => a.start-b.start);
-      const drum = voices[track.voice] === "Drums" || model.patterns.some(x => x.name === track.apply && x.steps);
+      const drum = drumVoice(track.voice) || model.patterns.some(x => x.name === track.apply && x.steps);
       const lanes = new Map();
       for (const n of notes) {
         const pos = model.grid.position(n.start);

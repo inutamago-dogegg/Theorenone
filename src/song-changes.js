@@ -16,7 +16,7 @@ function compareSongs(a,b) {
   const clean = s => s.replace(/[\r\n]+/g," ");
   const label = t => clean(typeof trackLabel==="function" ? trackLabel(t) :
     t.meta?.display_name || (/^Track_\d+$/.test(t.name) ?
-      (t.vst?.plugin ?? voices[t.voice])+" "+Number(t.name.slice(6)) : t.name));
+      (t.vst?.plugin ?? voiceLabel(t.voice))+" "+Number(t.name.slice(6)) : t.name));
   const bars = s => Math.ceil(s.grid.number(s.plan.end))-1;
   const names = s => [...(s.arrangement.barNames??[])].sort((x,y)=>x.first-y.first);
   const oldNames = names(a), newNames = names(b);

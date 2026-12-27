@@ -5,7 +5,7 @@ if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw '展開した配�
 $dir = New-Item -ItemType Directory -Force -Path $Destination
 $target = Join-Path $dir.FullName 'theorenone.exe'
 if ((Get-Process -Name theorenone -ErrorAction SilentlyContinue | Where-Object Path -eq $target)) { throw 'インストール済みのTheorenoneを閉じて、もう一度実行してください' }
-foreach ($item in 'theorenone.exe','revision.txt','README.md','LICENSE','CHANGELOG.md','docs','requirements.txt','Setup-VST.ps1','licenses','API.md','package.json','package-lock.json','tools','tests','Theorenone-Implementation-Kit') {
+foreach ($item in 'theorenone.exe','revision.txt','README.md','LICENSE','CHANGELOG.md','docs','requirements.txt','Setup-VST.ps1','licenses','sounds','API.md','package.json','package-lock.json','tools','tests','Theorenone-Implementation-Kit') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $item) -Destination $dir.FullName -Recurse -Force
 }
 if (-not $NoShortcut) {

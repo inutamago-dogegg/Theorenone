@@ -26,11 +26,11 @@ const soundPicker = (() => {
       try { storage.setItem(name, JSON.stringify([...keys])); } catch {}
     }
     return {
-      items, stars,
+      items, stars, recent:new Set(order),
       add(batch) {
         for (const row of batch) {
           if (!allowPlugins && row.kind === "vst3") continue;
-          items.set(row.key, {...row, search: fold(row.name + "\n" + row.source)});
+          items.set(row.key, {...row, search: fold([row.name, row.source, row.english].join("\n"))});
         }
       },
       toggle(key) {
@@ -49,7 +49,9 @@ const soundPicker = (() => {
         }
         for (const row of items.values())
           if (!top.has(row.key) && terms.some(term => row.search.includes(term))) result.push(row);
-        return result;
+        // 名前か種類がぴったり合う録音の音を、文字を含むだけの音より前に出す。
+        const near = row => !top.has(row.key) && row.voice >= 13 && [row.name, row.source].some(x => fold(x) === q) ? 1 : 0;
+        return result.sort((a, b) => (top.has(b.key) - top.has(a.key)) || near(b) - near(a));
       }
     };
   }
@@ -176,7 +178,7 @@ const soundPicker = (() => {
   function voice() {
     const row = view?.player.active?.row;
     if (row?.kind === "built-in" && view.player.active.status !== "failed")
-      return voices.indexOf(row.name);
+      return row.voice ?? voices.indexOf(row.name);
     return tr.voice;
   }
   function blocked() {
@@ -220,7 +222,7 @@ const soundPicker = (() => {
     root.innerHTML = `
       <div><strong>楽器</strong><button id="soundDetails">音源・素材を開く</button><button id="soundClose">閉じる</button></div>
       <div><strong id="soundNow"></strong><span id="sampleOption"></span></div>
-      <input id="soundQuery" aria-label="名前で探す" placeholder="音や音源の名前で探す" title="↑↓で試聴、Alt+Enterで星、Enterで決定">
+      <input id="soundQuery" aria-label="名前で探す" placeholder="楽器名・種類・音源で探す" title="↑↓で試聴、Alt+Enterで星、Enterで決定">
       <div id="soundResults"></div>
       <div><button id="soundAccept">この音にする</button><button id="soundUndo">元に戻す</button></div>`;
     root.hidden = false;
@@ -229,8 +231,8 @@ const soundPicker = (() => {
     const accept = $("soundAccept"), undo = $("soundUndo");
     const current = name => now.textContent = "今の音　" + name;
     const font = tr.vst?.plugin?.match(/^sf2:(\d+):(\d+)$/);
-    current(font ? "SoundFont " + font[1] + "/" + font[2] : tr.vst?.plugin ?? voices[tr.voice]);
-    let rows = [], limit = 48, done = false, frame, cursor, marked, leaving = false;
+    current(font ? "SoundFont " + font[1] + "/" + font[2] : tr.vst?.plugin ?? voiceLabel(tr.voice));
+    let rows = [], limit = voices.length + 48, done = false, frame, cursor, marked, leaving = false;
     // Enterで決めたら、そのまま鍵盤で弾けるように入力欄から離れる。
     function leave() {
       leaving = false;
@@ -277,7 +279,7 @@ const soundPicker = (() => {
     function render() {
       const held = document.activeElement, pos = results.scrollTop;
       const fragment = document.createDocumentFragment();
-      let restore;
+      let restore, previousGroup;
       for (const row of rows.slice(0, limit)) {
         const line = document.createElement("div");
         line.className = "soundRow";
@@ -289,16 +291,24 @@ const soundPicker = (() => {
         star.setAttribute("aria-pressed", String(lib.stars.has(row.key)));
         star.setAttribute("aria-label", row.name + (lib.stars.has(row.key) ? "の星を外す" : "に星を付ける"));
         star.onclick = () => { lib.toggle(row.key); filter(); };
-        play.firstChild.textContent = row.name + "　" + row.source;
         play.onclick = () => choose(row);
         if (held?.closest(".soundRow")?.dataset.key === row.key)
           restore = held === held.parentElement.firstChild ? star : play;
+        const group = lib.stars.has(row.key) ? "★" : lib.recent.has(row.key) ? "最近使った音" :
+          row.kind === "built-in" ? (row.voice >= 13 ? row.source : "計算で作った音") : "";
+        if (group && group !== previousGroup) {
+          const heading = document.createElement("strong");
+          heading.textContent = group;
+          fragment.append(heading);
+        }
+        previousGroup = group;
+        play.firstChild.textContent = row.name + (group === row.source ? "" : "　" + row.source);
         fragment.append(line);
       }
       if (rows.length > limit) {
         const more = document.createElement("button");
         more.textContent = "続きを表示";
-        more.onclick = () => { limit += 48; render(); results.children[limit-48].lastChild.focus(); };
+        more.onclick = () => { limit += 48; render(); results.querySelectorAll(".soundRow")[limit-48].lastChild.focus(); };
         fragment.append(more);
       } else if (!rows.length) {
         fragment.append(done ? "音が見つかりません" : "音を探しています");
@@ -326,12 +336,13 @@ const soundPicker = (() => {
       const index = rows.findIndex(row => row.key === cursor);
       limit = Math.max(limit, index + 1);
       render();
-      if (index >= 0) results.children[index].scrollIntoView({block:"nearest"});
+      if (index >= 0) results.querySelectorAll(".soundRow")[index].scrollIntoView({block:"nearest"});
     }
     function schedule() { frame ??= requestAnimationFrame(filter); }
-    query.oninput = () => { limit = 48; results.scrollTop = 0; schedule(); };
+    query.oninput = () => { limit = voices.length + 48; results.scrollTop = 0; schedule(); };
     function choose(row) {
       if (player.busy) return;
+      if (row.kind === "built-in") checkRecordedSounds([row]);
       cursor = row.key;
       if (!target.immediate) leaving = false;
       target.silent = !toggle.checked;
@@ -376,7 +387,7 @@ const soundPicker = (() => {
         if (i >= limit) { limit = i + 48; render(); }
         leaving = false;
         choose(rows[i]);
-        const line = results.children[i];
+        const line = results.querySelectorAll(".soundRow")[i];
         if (e.target !== query || !query.value) line.lastChild.focus({preventScroll:true});
         line.scrollIntoView({block:"nearest"});
       }

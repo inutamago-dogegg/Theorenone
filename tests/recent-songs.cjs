@@ -19,9 +19,9 @@ assert.match(recentTime(new Date(2025,11,31),new Date(2026,0,1)),/昨日.*2025�
 assert.equal(recentSummary(parse(blank)).hasSound,false);
 assert.throws(()=>parse("bad score"));
 assert.equal(recentSummary(parse(old)).hasSound,true);
-const melody = blank.replace("bars 4","bars 4\\n    C4:1/4");
+const melody = oldBlank.replace("bars 4","bars 4\\n    C4:1/4");
 assert.equal(recentSummary(parse(melody)).detail,"Keys　4小節");
-const trio = [melody,trackText("Track_02").replace("Keys","Bass"),trackText("Track_03").replace("Keys","Drums")]
+const trio = [melody,trackText("Track_02").replace("Piano","Bass"),trackText("Track_03").replace("Piano","Drums")]
   .join("\\n").replaceAll("bars 4","bars 16");
 assert.equal(recentSummary(parse(trio)).detail,"Keys、Bass、Drums　16小節");
 assert.equal(recentSummary(parse(trio.replace("Bass","Keys"))).detail,"Keys×2、Drums　16小節");
