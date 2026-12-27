@@ -1,10 +1,13 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const read = path => fs.readFileSync(path,"utf8");
+for (const file of fs.readdirSync("src",{recursive:true})) {
+  if (/\.(js|html|css)$/.test(file)) assert.ok(!read("src/"+file).includes(":has("),file);
+}
 const fixture = require("./long-song.js").toString();
 const source = Function(fixture.slice(fixture.indexOf("const names"),fixture.indexOf("const out"))+"return s")();
 const app = read("src/app.js");
-const extract = name => app.split("function "+name+"(")[1].split("\n}")[0];
+const extract = name => app.split("function "+name+"(")[1].split(/\n}\r?\n/)[0];
 const code = ["clip-shape","language","pattern","functions","model","volume-move","volume-line","song-lanes"]
   .map(name=>read("src/"+name+".js")).join("\n");
 const {parse,build,full} = Function(code+`
@@ -37,7 +40,71 @@ function full(song) {
 }
 return {parse,build,full}
 `)();
-const first=build(parse(source));
+const longSong=parse(source);
+const first=build(longSong);
+// Exercise the actual selection path with counters in place of DOM writes.
+// A missing stub is an error, including any unexpected full lane rebuild.
+const choose=Function("model","rows",`
+let ti,pi,tr,p,c,gridNotes,gridClip,drumRows,selected=-1,playing=false;
+const showA=false, original=null, noteGroup=new Set(), alternate=false;
+let onlyHere=false, partRows, partsFrame, partsRange, partsCenter;
+const showParts=true,showSelectedNotes=()=>{},requestAnimationFrame=()=>1;
+const liveEffects={visible:()=>false}, barWidth=90, seek=at=>{if(at!==p.start)throw Error("seek")};
+const zoom=80,rowHeight=20,step=()=>240,noteKey=n=>n.key??n.row;
+const pitchRow=n=>127-n,label=String,trackPaint=String,drumTrack=()=>false;
+const comparisonPlace=()=>null,externalKit=()=>false,hasSteps=()=>false;
+const noop=()=>{},compareNotes=noop,click=noop,paintFader=noop;
+const transformPanel=noop,metaPanel=noop,fxPanel=noop,renderPanel=noop;
+const soundPicker={sync:noop,attach:noop},trackLabel=t=>t.name;
+const document={createElement:()=>({})};
+let stats;
+function node(kind) {
+  return {classList:{add(){stats[kind]++},remove(){stats[kind]++},toggle:noop},
+    dataset:{},style:{setProperty:noop},querySelectorAll:()=>[],querySelector:()=>null,
+    closest:()=>({after:noop}),append:noop,replaceChildren:noop,setAttribute:noop,remove:noop};
+}
+const nodes={}, $=id=>nodes[id]??=node();
+rows.forEach(row=>{
+  row.el={firstChild:node("rows")};
+  row.clips.forEach(item=>item.box=node("clips"));
+});
+const grid=$("grid");
+grid.querySelector=()=>({set outerHTML(v){stats.ruler++}});
+Object.defineProperty(grid,"innerHTML",{set(v){
+  stats.keys+=(v.match(/class="key"/g)||[]).length;
+  stats.ruler++;
+  nodes.noteLayer={set innerHTML(html){stats.notes+=(html.match(/data-row=/g)||[]).length}};
+}});
+Object.defineProperty($("inspect"),"innerHTML",{set(){stats.inspector++}});
+$("inspect").querySelector=s=>s===".trackFooter"?{insertAdjacentHTML(){stats.fields++}}:null;
+${read("src/song-lanes.js").replace("let rows = [], prefix", "let prefix")}
+const beatBar=()=>0;
+${["trackIntent","quickIntent","piano","select","syncParts"].map(name=>"function "+name+"("+extract(name)+"\n}").join("\n")}
+${app.slice(app.indexOf("function inspect("),app.indexOf("function unique("))}
+function draw(explicit){
+  tr=model.tracks[ti]; p=tr.places[pi];
+  gridClip=c=p.clip; gridNotes=c.notes;
+  songLanes.draw(null,null,null,true);
+  inspect(true);
+  piano(String,explicit);
+}
+return (i,j,live=false)=>{
+  stats={rows:0,clips:0,ruler:0,keys:0,notes:0,inspector:0,fields:0};
+  playing=live;
+  select(i,j);
+  const parts=[...partRows.values()].flat();
+  if (!parts.length || parts.some(n=>n.track===i || n.start<p.start || n.end>p.stop)) throw Error("parts");
+  return [Object.values(stats),$("bar").value,$("phraseIntent").value,$("clipName").textContent];
+};
+`)(longSong,first.rows.map(row=>({clips:row.clips.map(()=>({}))})));
+longSong.tracks[0].designs=[{from:1,to:4,values:["","","memo"]}];
+assert.deepEqual(choose(0,0),[[1,1,1,128,32,1,1],1,"memo","c0"]);
+assert.deepEqual(choose(0,1),[[0,2,1,0,32,0,0],5,"","c1"]);
+assert.deepEqual(choose(0,11),[[0,2,1,0,0,0,0],45,"","c1"]);
+assert.deepEqual(choose(1,11,true),[[2,2,0,0,32,1,1],45,"","c1"]);
+assert.deepEqual(choose(1,11,true)[0],[0,0,0,0,0,0,0]);
+assert.deepEqual(choose(0,0,true),[[2,2,1,0,32,1,1],1,"memo","c0"]);
+console.log("selection counts OK");
 assert.equal(first.count,1600);
 const changed=source.replace("at 0/8 C3","at 0/8 E3");
 const result=build(parse(changed),first.rows);

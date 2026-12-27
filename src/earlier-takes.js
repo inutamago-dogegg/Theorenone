@@ -165,7 +165,7 @@ const takeRail = (() => {
   }
   function broken(row) {
     row.pick.disabled = row.rename.disabled = true;
-    row.detail.textContent = "この時点は読めません";
+    row.detail.textContent = "この時点の曲を読み取れません";
   }
   function changed() {
     if (!open() || typeof songChanges !== "function") return;
@@ -220,7 +220,7 @@ const takeRail = (() => {
     row.rename.textContent = "決定";
     function finish() {
       field.replaceWith(row.pick);
-      row.rename.textContent = "名前";
+      row.rename.textContent = "名前を変える";
       row.rename.onclick = () => editName(row);
       row.rename.disabled = row.pick.disabled;
       row.rename.focus();
@@ -255,7 +255,7 @@ const takeRail = (() => {
   }
   function makeRow(item) {
     const node = document.createElement("div");
-    node.innerHTML = '<button><time></time> <strong></strong><span></span></button><button>名前</button>';
+    node.innerHTML = '<button><time></time> <strong></strong><span></span></button><button>名前を変える</button>';
     const [pick, rename] = node.children;
     const [time, label, detail] = pick.children;
     time.textContent = recentTime(item.time);
@@ -290,7 +290,7 @@ const takeRail = (() => {
       paint();
       schedule();
     } catch {
-      if (request === epoch) status.textContent = "前の形を読み込めませんでした。開き直してください";
+      if (request === epoch) status.textContent = "前の形を読み込めませんでした。「前の形」を閉じて開き直してください";
     }
   }
   async function restore(selection) {
@@ -316,6 +316,7 @@ const takeRail = (() => {
     toggle.setAttribute("aria-controls", "takeRail");
     toggle.setAttribute("aria-expanded", "false");
     $("recent").after(toggle);
+    document.body.classList.add("takesInstalled");
     rail = document.createElement("aside");
     rail.hidden = true;
     rail.id = "takeRail";
@@ -346,8 +347,8 @@ const takeRail = (() => {
           body.withTakes:not(.withDock) #takeRail {bottom:calc(30px + var(--railBottom,116px))}
         }
         @media(max-width:1120px) {
-          body:has(#earlierTakes) header button {padding-inline:4px}
-          body:has(#earlierTakes) header #title {width:10vw;min-width:60px}
+          body:is(.takesInstalled,#earlierTakes) header button {padding-inline:4px}
+          body:is(.takesInstalled,#earlierTakes) header #title {width:10vw;min-width:60px}
         }
       </style>
       <div class="takeHead"><strong>前の形</strong><button id="takeClose">閉じる</button></div>

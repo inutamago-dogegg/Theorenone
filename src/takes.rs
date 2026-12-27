@@ -158,10 +158,12 @@ fn dispatch<H: History>(root: &Path, action: &str, data: &[u8]) -> Result<Vec<u8
         let mut error = None;
         for item in fs::read_dir(dir)? {
             let item = item?;
-            if item.file_type()?.is_dir() && number::valid(&item.file_name().to_string_lossy())
-                && let Err(e) = H::at(&item.path()).prune(offset as i32) {
-                    error = Some(e)
-                }
+            if item.file_type()?.is_dir()
+                && number::valid(&item.file_name().to_string_lossy())
+                && let Err(e) = H::at(&item.path()).prune(offset as i32)
+            {
+                error = Some(e)
+            }
         }
         return error.map_or(Ok(vec![]), Err);
     }

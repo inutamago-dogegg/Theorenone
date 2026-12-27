@@ -36,7 +36,7 @@ function batchNotes(items, transform) {
         n.len <= 0,
     )
   )
-    return msg("選択範囲がクリップまたは音域を超えます");
+    return msg("クリップの長さか音域を超えます。範囲を狭めてください");
   if (drumRows) return drumEdit(items,items.map(next).filter(Boolean));
   if (onlyHere || p.overrides) return writeOverrides(items, next);
   const indices = c.notes
