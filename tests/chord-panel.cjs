@@ -254,6 +254,7 @@ async function screen() {
     await page.keyboard.press("Control+z");
     assert.deepEqual(await source(),before);
     await page.click("#feel");
+    await page.evaluate(()=>{ $("roll").scrollLeft=0; });
     await cell(0).click();
     await choices.first().click(); await ready();
     for (const width of [1366,980]) for (const theme of ["urban","indigo","fire","moon"]) {
@@ -303,7 +304,7 @@ async function screen() {
     await page.keyboard.press("Escape"); await empty();
     await page.click("#chordButton");
     await page.evaluate(()=>{
-      if (!update(blank+Array.from({length:10},(_,i)=>"\\n"+trackText("Lane_"+i)).join(""))) throw Error("lanes");
+      if (!update(blank+Array.from({length:10},(_,i)=>"\n"+trackText("Lane_"+i)).join(""))) throw Error("lanes");
       select(10,0);
       $("timeline").scrollTop=0;
     });
@@ -311,7 +312,10 @@ async function screen() {
     const visible = ()=>page.waitForFunction(()=>{
       const timeline=$("timeline"), row=$("arr").querySelectorAll(".lane")[ti].getBoundingClientRect();
       const top=timeline.getBoundingClientRect().top+timeline.clientTop;
-      return row.top>=top+$("arr").querySelector(".ruler").offsetHeight && row.bottom<=top+timeline.clientHeight+1;
+      const start=top+$("arr").querySelector(".ruler").offsetHeight, bottom=top+timeline.clientHeight;
+      // 一段より低い表示では、名前のある上端がそろう。
+      if (row.height>bottom-start) return Math.abs(row.top-start)<=1;
+      return row.top>=start && row.bottom<=bottom+1;
     });
     await visible();
     await page.setViewportSize({width:980,height:760});
