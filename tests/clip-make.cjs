@@ -1,0 +1,47 @@
+if (require("./app.cjs").standalone(module)) return;
+const {chromium}=require("playwright"), assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    const page=await browser.newPage({viewport:{width:1366,height:800}});
+    await page.goto(require("./app.cjs").url);
+    await page.waitForFunction(()=>typeof model!=="undefined" && model);
+    const spot=(lane,bar)=>page.evaluate(([lane,bar])=>{
+      const r=$("arr").querySelectorAll(".lane")[lane].getBoundingClientRect();
+      return [r.left+trackWidth+(model.grid.at(bar)/model.bar+.5)*barWidth,r.top+r.height/2];
+    },[lane,bar]);
+    const places=lane=>page.evaluate(lane=>model.tracks[lane].places.map(q=>[model.grid.number(q.start),model.grid.number(q.stop)]),lane);
+    const at=async(lane,bar)=>page.mouse.dblclick(...await spot(lane,bar));
+    // 名前を付けた範囲の終わりまで作り、弾いた音がそこへ入る。
+    await page.evaluate(()=>update(barNameChange(src,{first:5,count:2,name:"サビ",action:"bars_name"})));
+    const base=await page.evaluate(()=>src);
+    await at(0,5);
+    assert.deepEqual(await places(0),[[1,5],[5,7]]);
+    assert.deepEqual(await page.evaluate(()=>[ti,pi]),[0,1]);
+    await page.keyboard.press("KeyA");
+    await page.waitForFunction(()=>model.plan.notes.length===1);
+    assert.equal(await page.evaluate(()=>model.plan.notes[0].start),4*3840);
+    // 既にある所では何も変えない。離れた小節からは4小節。
+    const filled=await page.evaluate(()=>src);
+    await at(0,2);
+    assert.equal(await page.evaluate(()=>src),filled);
+    await at(0,8);
+    assert.deepEqual((await places(0)).at(-1),[8,12]);
+    // 間の1小節だけなら、次のクリップの手前まで。
+    await at(0,7);
+    assert.deepEqual((await places(0)).at(-1),[7,8]);
+    for(let i=0;i<4;i++) await page.keyboard.press("Control+z");
+    assert.equal(await page.evaluate(()=>src),base);
+    // 右クリックからも、選んでいないパートへ作れる。
+    await page.click("#newtrack");
+    await page.waitForFunction(()=>model.tracks.length===2);
+    await page.mouse.click(...await spot(0,6),{button:"right"});
+    await page.locator("#clipMenu button",{hasText:"ここにクリップを作る"}).click();
+    assert.deepEqual((await places(0)).at(-1),[6,7]);
+    assert.equal(await page.evaluate(()=>ti),0);
+    // 途中で拍子が変わっても、小節の頭から小節の終わりまで。
+    await page.evaluate(()=>update(blank.replace("meter 4/4","meter 4/4\nmeter_at 19200 3/4")));
+    await at(0,5);
+    assert.deepEqual((await places(0)).at(-1),[5,9]);
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

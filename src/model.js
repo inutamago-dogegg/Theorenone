@@ -1368,7 +1368,7 @@ function parse(source) {
           if (audible) placed.sounds.push({ ...notes[notes.length-1] });
           placed.lastEnd = Math.max(placed.lastEnd, n.start + n.len);
         }
-        check(tails <= 20000000, "演奏範囲が大きすぎます");
+        check(tails <= 20000000, "演奏できる長さを超えました。区間を短くしてください");
       }
       if (placed) {
         placed.tail = tail;

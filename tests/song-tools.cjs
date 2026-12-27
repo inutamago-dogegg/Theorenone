@@ -38,7 +38,7 @@ async function modelOnly() {
     const both=parse(S.reshape(first,0,1,"right",5*b+right).source);
     const job=S.reshape(both,0,0,"join"), joined=parse(job.source);
     const count=[0,b,3*b].filter(t=>t>=left).length;
-    assert.equal(job.notice,count?"隠していた音を"+count+"個外しました。Ctrl+Zで戻せます":"");
+    assert.equal(job.notice,count?"隠れていた音符を"+count+"個削除しました。「元に戻す」で戻せます":"");
     assert.deepEqual(sounds(joined),sounds(both));
     const back=parse(S.reshape(joined,0,0,"right",9*b).source);
     assert.deepEqual(sounds(back),sounds(shared).filter(n=>n.start<left||n.start>=5*b));
@@ -154,7 +154,7 @@ async function screen() {
     await drag('[data-edge="right"]',-w,0);
     const shortened=await read(()=>src);
     await command("次のクリップと結合");
-    assert(await page.getByText("隠していた音を1個外しました。"+(process.platform==="darwin"?"⌘Z":"Ctrl+Z")+"で戻せます").first().isVisible());
+    assert(await page.getByText("隠れていた音符を1個削除しました。「元に戻す」で戻せます").first().isVisible());
     await key("ControlOrMeta+z");
     assert.equal(await read(()=>src),shortened);
     await reset();

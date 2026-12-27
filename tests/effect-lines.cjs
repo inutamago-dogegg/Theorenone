@@ -121,7 +121,7 @@ async function screen() {
     const set=async text=>assert(await page.evaluate(s=>update(s),text));
     const insert=text=>original.replace("at bar",text+"\n  at bar");
     await set(insert("pan 960 -30 2"));
-    assert.equal(await page.locator("#inspect .movingLine").innerText(),"線で動いています");
+    assert.equal(await page.locator("#inspect .movingLine").innerText(),"線に沿って値が変わります");
     assert.match(await row.locator("[data-point]").getAttribute("aria-label"),/左30/);
     await page.evaluate(()=>{ loop=true; seek(0); $("play").click(); });
     await page.waitForFunction(()=>nodes.some(n=>n.effect));

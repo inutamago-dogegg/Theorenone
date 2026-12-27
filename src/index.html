@@ -244,8 +244,20 @@
       border-bottom: 1px solid var(--edge, #929088);
       font: 12px Consolas;
     }
+    /* 横に送った時、小節の番号がトラックの見出しの上へ出ないように覆う。 */
+    #arr .ruler::before {
+      content: "";
+      display: block;
+      position: sticky;
+      left: 0;
+      width: var(--trackSize,275px);
+      height: 100%;
+      background: inherit;
+      z-index: 1;
+    }
     .ruler span {
       position: absolute;
+      top: 0;
       padding: 5px;
       border-left: 1px solid var(--edge, #89867e);
     }
@@ -1323,7 +1335,8 @@
     :root body nav button:hover:not(:disabled) {
       text-decoration: underline;
     }
-    .designDesk { margin: 12px 0; }
+    .designDesk { display: block; margin: 12px 0; border: 0; }
+    .designDesk :is(th,td button) { white-space: nowrap; }
     .designDesk input[type=number] { width: 6em; }
     .designDesk table { width: 100%; border-collapse: collapse; text-align: left; }
     .designDesk :is(th,td) { padding: 6px; vertical-align: top; border-bottom: 1px solid #8886; overflow-wrap: anywhere; }
@@ -2084,6 +2097,10 @@
     body .tools button {padding-inline:4px;}
     #commandList p {display:grid;grid-template-columns:minmax(0,1fr) fit-content(48%);gap:4px;}
     #commandList button {min-width:0;height:auto;white-space:normal;overflow-wrap:anywhere;}
+    #commandList p > button:first-child {text-align:left;}
+    #commandList p {grid-template-columns:minmax(0,1fr) 170px;}
+    .searchLine {display:flex;gap:6px;}
+    .searchLine input {flex:1;min-width:0;}
     #commandList small {grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;}
     @media(max-width:1100px) {
       #workspace button {padding-inline:min(var(--tabPadding,14px),8px);white-space:nowrap;}
@@ -2330,8 +2347,8 @@
   <div class="tools">
     <b id="part"></b><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="locate">再生位置へ</button
     ><button id="steps">ステップ入力</button><button id="structure">構成</button
-    ><button id="add">＋ クリップ</button><button id="link">共有コピー</button
-    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">共有を解除</button
+    ><button id="add">＋ クリップ</button><button id="link" title="片方を直すと、もう片方も変わります">連動コピー</button
+    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">連動を解除</button
     ><button id="remove">クリップを削除</button>
     <div class="spacer"></div>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
@@ -2350,7 +2367,7 @@
   <section id="rollArea">
     <div id="rack"></div>
     <aside id="inspect"></aside>
-    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="音を選ぶと、その小節の刻みが元になります。空いているマスにだけ入れ、今ある音は消えません"></button> Shift＋クリックで選択（行の名前なら全部）　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
+    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="音を選ぶと、その小節の刻みを空きマスだけに入れます"></button> Shift＋クリックで選択（行の名前なら全部）　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
   </section>
   <footer>
     <span id="status"></span>
@@ -2405,10 +2422,7 @@
     </p>
   </dialog>
   <dialog id="themeSettings">
-    <label
-      >タブの余白<input id="tabPadding" type="range" min="4" max="32"
-    /></label>
-    <h3>設定 ／ 外観</h3>
+    <h3>設定</h3>
     <button id="deviceSettings">音声・MIDI 機器の設定</button>
     <label
       >テーマ
@@ -2419,6 +2433,9 @@
         <option value="moon">月白</option>
       </select></label
     >
+    <label
+      >タブの余白 <input id="tabPadding" type="range" min="4" max="32"
+    /></label>
 
     <button id="applyTheme" class="hot">適用</button
     ><button id="cancelTheme">キャンセル</button
@@ -2485,11 +2502,11 @@
   <script src="/exchange.js"></script>
   <dialog id="palette">
     <h3>コマンド検索</h3>
-    <input id="commandSearch" placeholder="操作名・画面名" /><button
+    <div class="searchLine"><input id="commandSearch" placeholder="操作名・画面名" /><button
       id="defaultKeys"
     >
       キーの割り当てを初期設定に戻す</button
-    ><button onclick="this.closest('dialog').close()">閉じる</button>
+    ><button onclick="this.closest('dialog').close()">閉じる</button></div>
     <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
   </dialog>
   <script src="/selection.js"></script>

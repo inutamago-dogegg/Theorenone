@@ -357,7 +357,7 @@ function referencePanel(expanded = true) {
 <button id="fixPart">修正</button><button id="restorePart">推定値に戻す</button><button id="partMidi">採譜 MIDI</button><p>選択中の音符に先頭から順に反映 <label><input id="reusePitch" type="checkbox">音高</label><label><input id="reuseTiming" type="checkbox">発音位置</label><label><input id="reuseHold" type="checkbox">音長</label><label><input id="reuseVelocity" type="checkbox">強さ</label><button id="reusePart">選択項目だけ反映</button></p>
 </div></details>
  <div id="memory" class="refPage" hidden>
- <div class="panel"><select id="kind"><option>本人の明言</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
+ <div class="panel"><select id="kind"><option value="本人の明言">自分で伝えた好み</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
  <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
  <div id="recommendations"></div><div id="prefs"></div></div></div>`;
   click("library", () => referencePanel(!lane.classList.contains("expanded")));
@@ -1200,7 +1200,7 @@ function referencePanel(expanded = true) {
         input = document.createElement("input");
       input.value = r.text;
       input.size = 35;
-      line.append(r.kind + " ・ " + r.source + "　", input);
+      line.append((r.kind === "本人の明言" ? "自分で伝えた好み" : r.kind) + " ・ " + r.source + "　", input);
       if (r.archived) {
         const listen = document.createElement("button");
         listen.textContent = "記録時の曲を試聴";
