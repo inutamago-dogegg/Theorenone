@@ -120,7 +120,7 @@ async function unpack(file, result = {}) {
     throw Error("パッケージを認識できません");
   let offset = 8 + prefix.getUint32(4, true);
   if (offset > 16000008 || offset > file.size)
-    throw Error("ヘッダーが不正です");
+    throw Error("曲のファイル形式を読み取れません。開くファイルを確認してください");
   let meta = JSON.parse(await file.slice(8, offset).text());
   result.options = [!!meta.includeStates, !!meta.includeBanks, !!meta.mix];
   if (![1, 2].includes(meta.format)) throw Error("この版には対応していません");
@@ -128,7 +128,7 @@ async function unpack(file, result = {}) {
     meta.sourceHash != null &&
     meta.sourceHash !== (await contentId(new TextEncoder().encode(meta.source)))
   )
-    throw Error("楽曲ソースが破損しています");
+    throw Error("曲のテキストを読み取れません。別の保存ファイルを選んでください");
   let song = parse(meta.source),
     ids = new Set(dependencies(song));
   if (meta.audio.length !== ids.size) throw Error("素材数が一致しません");
@@ -140,7 +140,7 @@ async function unpack(file, result = {}) {
       item.length < 44 ||
       item.length > 160000000
     )
-      throw Error("素材情報が不正です");
+      throw Error("素材の情報を読み取れません。別の保存ファイルを試してください");
     size += item.length;
   }
   const states = meta.format === 2 ? meta.states : [],
@@ -165,7 +165,7 @@ async function unpack(file, result = {}) {
         item.length > (item.bank ? 350000000 : 160000000) ||
         !item.sha256
       )
-        throw Error("設定情報が不正です");
+        throw Error("保存した設定を読み取れません。別の保存ファイルを試してください");
       size += item.length;
     }
   }
@@ -176,7 +176,7 @@ async function unpack(file, result = {}) {
       meta.mix.length > 160000000 ||
       !meta.mix.sha256
     )
-      throw Error("試聴用音声の情報が不正です");
+      throw Error("試聴用音声の情報を読めません。別の保存ファイルを試してください");
     size += meta.mix.length;
   }
   if (size !== file.size) throw Error("素材の長さが一致しません");
@@ -259,11 +259,11 @@ async function recoveryPanel() {
     `
  <p><button id="pack" class="hot">素材を含めて保存</button> <button id="checkFiles">不足素材を確認</button></p>
  <label>フォルダーから探す <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
- <p>パッケージには配置済み素材の全長とレンダー済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の状態も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
- <details><summary>この曲で未使用の素材と定義</summary><p>素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>分割ソース（.music）</summary><p>project.music を含むフォルダーから、共有の clip・chords・pattern をまとめて読み込みます。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">ソースを分割して ZIP 保存</button></details>
+ <p>パッケージには配置済み素材の全長と作成済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の設定も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
+ <details><summary>この曲で未使用の素材と定義</summary><p>素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>曲のテキストを分ける・まとめる（.music）</summary><p>project.music を含むフォルダーから、共有の clip・chords・pattern をまとめて読み込みます。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">曲のテキストを分けてZIPに保存</button></details>
  <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
- <button id="rescue" hidden>破損した自動保存のソースを取り出す</button>
+ <button id="rescue" hidden>読めない自動保存から曲のテキストを取り出す</button>
  <div id="legacyPoints" ${globalThis.theoTakes && !globalThis.theoTakes.failed ? "hidden" : ""}>
  <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div></div>`,
   );
@@ -612,7 +612,7 @@ function splitMusic(song) {
   }
   files.set("project.music", lines.join("\n"));
   if (mergeMusic(files) !== song.lines.join("\n"))
-    throw Error("再統合時に差分が生じるため分割を中止しました");
+    throw Error("まとめ直すと曲のテキストが変わるため、分割を中止しました。分けずに保存してください");
   return files;
 }
 function splitSelected(song, chosen) {
@@ -676,7 +676,7 @@ function splitSelected(song, chosen) {
   }
   write(root);
   if (mergeMusic(files) !== song.lines.join("\n"))
-    throw Error("再統合後のソースが一致しません");
+    throw Error("まとめ直した曲のテキストが元と違います。分割前のファイルを確認してください");
   return files;
 }
 function modulePanel() {
@@ -753,7 +753,7 @@ function modulePanel() {
           continue;
         bytes += f.size;
         if (bytes > 8000000 || files.size >= 1024)
-          throw Error("ソースは8 MB、1024件までです");
+          throw Error("曲のテキストは8 MB、1024件までです。容量と件数を確認してください");
         const name = f.webkitRelativePath.split("/").slice(1).join("/");
         files.set(name, await f.text());
       }

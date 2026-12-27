@@ -80,7 +80,7 @@ const soundPicker = (() => {
         errors.delete(row.key);
         const fail = reason => {
           attempt.status = "failed";
-          errors.set(row.key, reason || "この音を鳴らせません");
+          errors.set(row.key, reason || "この音を鳴らせません。別の音を選ぶか、元に戻してください");
         };
         try {
           if (row.problem) {
@@ -93,7 +93,7 @@ const soundPicker = (() => {
                 if (session !== next || pending?.key !== key || committing) return;
                 if (status === "cancelled") return state.cancel();
                 pending.status = status;
-                if (status === "failed") errors.set(key, "この音を鳴らせません");
+                if (status === "failed") errors.set(key, "この音を鳴らせません。別の音を選ぶか、元に戻してください");
                 refresh();
               }});
               session = next;
@@ -166,7 +166,7 @@ const soundPicker = (() => {
   function blocked() {
     const active = view?.player.active;
     if (!active || (active.row.kind === "built-in" && active.status !== "failed" && !view.player.busy)) return false;
-    msg(view.player.ready ? "この音にすると弾けます" : "音を選び直すか、元に戻してください");
+    msg(view.player.ready ? "「この音にする」を押すと弾けます" : "音を選び直すか、元に戻してください");
     return true;
   }
   function tryingBuiltin() {
@@ -202,7 +202,7 @@ const soundPicker = (() => {
     stopVoiceSample();
     const root = $("soundPicker"), lib = library(localStorage, windows());
     root.innerHTML = `
-      <div><strong>楽器</strong><button id="soundDetails">詳しい設定</button><button id="soundClose">閉じる</button></div>
+      <div><strong>楽器</strong><button id="soundDetails">音源・素材を開く</button><button id="soundClose">閉じる</button></div>
       <div><strong id="soundNow"></strong><span id="sampleOption"></span></div>
       <input id="soundQuery" aria-label="名前で探す" placeholder="音や音源の名前で探す" title="↑↓で試聴、Alt+Enterで星、Enterで決定">
       <div id="soundResults"></div>

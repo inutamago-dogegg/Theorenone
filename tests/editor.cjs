@@ -18,7 +18,7 @@ const { chromium } = require("playwright"),
       state = () =>
         page.evaluate(() => model.plan.notes.map((n) => [n.start, n.len]));
 
-    const label = "今の曲を残して聴き比べる";
+    const label = "今の曲を残して比較を始める";
     const result = page.locator("#commandList").getByRole("button",{name:label,exact:true});
     async function startComparison(query = label) {
       assert.equal(await page.isVisible("#compare"),false);

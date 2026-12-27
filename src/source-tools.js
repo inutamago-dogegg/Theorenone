@@ -88,7 +88,7 @@ function sourceTools() {
     if (!symbol) return;
     symbol.uses.forEach(([row, name], i) => {
       const option = new Option(name + " · " + (i + 1) + "か所目", row);
-      option.title = "ソースの" + (row + 1) + "行目";
+      option.title = "曲のテキストの" + (row + 1) + "行目";
       links.add(option);
     });
   }
@@ -337,7 +337,7 @@ function followSourceFile() {
         multiple: false,
         types: [
           {
-            description: "楽曲ソース",
+            description: "曲のテキスト",
             accept: { "text/plain": [".theo", ".music", ".txt"] },
           },
         ],
@@ -349,7 +349,7 @@ function followSourceFile() {
         try {
           const file = await handle.getFile();
           if (file.size > 8000000)
-            throw Error("8 MB以下のソースを選択してください");
+            throw Error("曲のテキストは8 MB以下のファイルを選んでください");
           const next = (await file.text()).replaceAll("\r\n", "\n");
           if (session !== watch || !editor.open) return;
           if (

@@ -1,0 +1,45 @@
+const assert = require("node:assert/strict"), fs = require("node:fs"), vm = require("node:vm");
+const read = file => fs.readFileSync(file, "utf8");
+const table = read("docs/Wording.md").split("## 文言だけでは直らないもの")[0];
+const exceptions = new Set(["音源","今","前","決定","探す文字を消す"]);
+let count = 0;
+for (const [,file,old,next] of table.matchAll(/^\|((?:src|tools)\/[^:]+):\d+\|([^|]+)\|([^|]+)\|/gm)) {
+  if (exceptions.has(old) || old.startsWith("1小節目") || (next === "要確認" && old !== "すべての鍵盤を離す")) continue;
+  const label = next.replace("曲の文を編集","曲をテキストで編集").replaceAll("曲の文","曲のテキスト")
+    .replace("配置を削除","クリップを削除").replace("画面の配置を元に戻す","画面の並びを初期状態に戻す")
+    .replace("要確認","鳴り続ける音を止める");
+  assert.ok(read(file).includes(label), file + " " + label);
+  count++;
+}
+assert.equal(count,170);
+
+// Exercise the palette's filtering and click targets without opening a window.
+let clicked;
+const rows = [], search = {focus(){}};
+const fields = {
+  commandSearch:search, commandList:{replaceChildren(){rows.length=0},append(go){rows.push(go)}},
+  palette:{showModal(){},close(){}}, defaultKeys:{textContent:"キーの割り当てを初期設定に戻す"}, workspace:{querySelectorAll:()=>[]},
+  pan:{scrollIntoView(){},focus(){clicked="pan"}}
+};
+const buttons = [...read("src/index.html").matchAll(/<button\s+id="(\w+)"[^>]*>\s*([^<]*)</g)]
+  .map(([,id,textContent])=>({id,textContent,onclick:true,closest:s=>s.startsWith("dialog") && id==="resetLayout",click(){clicked=id}}));
+const document = {querySelectorAll:()=>buttons,createElement:()=>({append(go){this.go=go}})};
+vm.runInNewContext(read("src/commands.js")+"\ncommandPalette()", {$:id=>fields[id],document,localStorage:{},boardCommands:[],releaseKeys(){clicked="allOff"}});
+for (const [term,id,label] of [
+  ["ソース","code","曲をテキストで編集"], ["楽曲ソース","code","曲をテキストで編集"],
+  ["定位","pan","パン"], ["音を左右に振る","pan","パン"],
+  ["取り消し","undo","元に戻す"], ["やり直し","redo","やり直す"],
+  ["消す","remove","クリップを削除"], ["配置を削除","remove","クリップを削除"],
+  ["配置を初期化","resetLayout","画面の並びを初期状態に戻す"],
+  ["すべての鍵盤を離す","allOff","鳴り続ける音を止める"],
+  ["今の曲を残して聴き比べる","compare","今の曲を残して比較を始める"]
+]) {
+  search.value=term;
+  search.oninput();
+  clicked=null;
+  const row=rows.find(r=>r.go.textContent===label);
+  assert.ok(row,term);
+  row.go.onclick();
+  assert.equal(clicked,id);
+}
+console.log("words OK",count);

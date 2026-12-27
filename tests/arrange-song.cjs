@@ -204,7 +204,7 @@ async function wav(page, bars) {
       await page.setViewportSize({width,height:800});
       await clip(six,"Keys",tail.start/bar).click({button:"right",position:{x:(5-tail.start/bar)*w,y:10}});
       await fits(menu);
-      for (const name of ["コピー","切り取り","貼り付け","複製","ここで切る","名前を変える","消す"])
+      for (const name of ["コピー","切り取り","貼り付け","複製","ここで切る","名前を変える","クリップを削除"])
         await accessible(item(name));
       await shot("menu",width);
       if (width === 980) await key("Escape");

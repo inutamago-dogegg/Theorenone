@@ -112,7 +112,7 @@ function recoveryTools(song) {
     notice(
       safeMode === "normal"
         ? "通常再生に戻りました"
-        : "復旧用の代替音で試聴・音声出力します。ソースは保持します",
+        : "試聴と書き出しには代わりの音を使います。曲のテキストは変わりません",
     );
   };
   if (rejectedScore()) {
@@ -122,7 +122,7 @@ function recoveryTools(song) {
       if (rescueInPlace) {
         if (
           confirm(
-            "退避ファイルの保存を確認できましたか？ OK で破損した自動保存を現在の曲で置き換えます。",
+            "OKで壊れた自動保存を今の曲で置き換えます。取り出したファイルは保存できましたか？",
           )
         ) {
           rescueInPlace = false;
@@ -318,7 +318,7 @@ function relinkButton(song, id) {
         })
       ) {
         recoveryPanel();
-        notice("代替音声を指定しました。「取り消し」で元の素材に戻せます");
+        notice("代わりの音声を指定しました。「元に戻す」で元の素材に戻せます");
       }
     } catch (e) {
       notice(e.message);

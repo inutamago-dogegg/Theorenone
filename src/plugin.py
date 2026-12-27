@@ -88,20 +88,20 @@ def catalog():
 def apply_effect(plugin, settings):
     source = params["source"]
     if not re.fullmatch("[a-f0-9]{32}", source):
-        raise ValueError("Invalid asset ID")
+        raise ValueError("素材を識別できません。選び直してください")
     with wave.open(str(root / (source + ".wav")), "rb") as audio:
         if audio.getnchannels() != 2 or audio.getsampwidth() != 2 or audio.getframerate() != 44100:
-            raise ValueError("Expected stereo 16-bit 44.1 kHz PCM")
+            raise ValueError("16ビット、44.1 kHzのステレオPCMを選んでください")
         samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2").reshape(-1,2).T.astype("float32") / 32768
     # Pedalboard removes the reported latency when processing a complete buffer.
     # Flush the delay line with silence, then trim once to the project clock.
     frames = samples.shape[1]
     latency = max(0, int(getattr(plugin, 'reported_latency_samples', 0)))
     if latency > 441000:
-        raise ValueError("Plugin latency exceeds 10 seconds")
+        raise ValueError("プラグインの遅れが10秒を超えます。別のプラグインを選んでください")
     data = plugin.process(np.pad(samples, ((0, 0), (0, latency + 512))), 44100, buffer_size=512)
     if data.shape[1] < frames:
-        raise ValueError("Effect did not return enough samples")
+        raise ValueError("エフェクトの出力が短すぎます。設定を確認してください")
     data = data[:, :frames]
     settings["latency"] = int(getattr(plugin, 'reported_latency_samples', 0))
     settings["frames"] = frames
@@ -114,11 +114,11 @@ def apply_effect(plugin, settings):
 def run_buses(plugin, settings, events=None):
     preset = plugin.preset_data
     if preset[:4] != b'VST3':
-        raise ValueError('VST3 preset required')
+        raise ValueError('VST3プリセットを選んでください')
     table = struct.unpack_from('<Q', preset, 40)[0]
     tag, count = struct.unpack_from('<4sI', preset, table)
     if tag != b'List' or count > 256:
-        raise ValueError('Invalid VST3 preset')
+        raise ValueError('VST3プリセットを読めません。別のものを選んでください')
     module = Path(files[params["plugin"]])
     if module.is_dir():
         module = module / "Contents" / "x86_64-win" / module.name
@@ -127,7 +127,7 @@ def run_buses(plugin, settings, events=None):
         if not value:
             return ""
         if not re.fullmatch("[a-f0-9]{32}", value):
-            raise ValueError("Invalid bus audio")
+            raise ValueError("バスの音声を読めません。出力先を確認してください")
         return str(root / (value + ".wav"))
     for i in range(count):
         name, offset, size = struct.unpack_from('<4sQQ', preset, table+8+20*i)
@@ -142,7 +142,7 @@ def run_buses(plugin, settings, events=None):
             returns = {}
             for index in params.get("returns", []):
                 if not isinstance(index,int) or index<0 or index>=64 or index in returns:
-                    raise ValueError("Invalid return bus")
+                    raise ValueError("リターン先のバスを確認してください")
                 returns[index]=os.urandom(16).hex()
             job["returns"]=[(bus,str(root/(asset_id+".wav"))) for bus,asset_id in returns.items()]
             settings["returns"]=returns
@@ -150,7 +150,7 @@ def run_buses(plugin, settings, events=None):
                 changes=params.get("automation",[])
                 controls=plugin.parameters if changes else {}
                 if len(changes)>4096 or any(k not in controls or not 0<=val<=1 or not 0<=t<=36000 for t,k,val in changes):
-                    raise ValueError("Invalid parameter automation")
+                    raise ValueError("オートメーションの対象と値を確認してください")
                 job.update(changes=sorted((round(t*44100),controls[k].name,val) for t,k,val in changes), events=[(round(t*44100), m[0]&15, m[1], m[2], tuning) for m,t,tuning in events],
                            frames=round(params["duration"]*44100), event_bus=params.get("eventBus", 0))
             proc = subprocess.run([os.environ['THEORENONE_HOST'], '--vst-bus'], input=json.dumps(job).encode(),
@@ -160,7 +160,7 @@ def run_buses(plugin, settings, events=None):
             result = json.loads(proc.stdout.splitlines()[-1])
             settings.update(result)
             return settings
-    raise ValueError("No VST3 component state")
+    raise ValueError("プリセットにVST3の設定がありません。別のものを選んでください")
 
 
 def execute():
@@ -171,7 +171,7 @@ def execute():
         elif params["kind"] == "gain" and -48 <= db <= 18:
             effect = pb.Gain(gain_db=db)
         else:
-            raise ValueError("Unknown processor setting")
+            raise ValueError("対応していない設定です。プラグインの設定を確認してください")
         settings = {}
         apply_effect(effect, settings)
         return settings
@@ -200,27 +200,27 @@ def execute():
         if params.get("file"):
             cid = settings.get("classId")
             if not cid or catalog_info(files[params["plugin"]]).get("cid") != cid:
-                raise ValueError("VST3 class ID mismatch")
+                raise ValueError("VST3の種類が違います。保存時のプラグインを選んでください")
             path = next(p for p, owner in preset_files()
                         if owner == cid and str(p) == params["file"])
             with path.open("rb") as stream:
                 data = stream.read(11000001)
             if len(data) > 11000000 or data[:4] != b"VST3" or data[8:40].upper() != cid.encode():
-                raise ValueError("Invalid sound")
+                raise ValueError("音色を読み取れません。選び直してください")
             plugin.preset_data = data
     if params["action"]=="version":
         return settings
     old = params.get("state", "")
     if old:
         if not re.fullmatch("[a-f0-9]{32}", old):
-            raise ValueError("Invalid state ID")
+            raise ValueError("保存した設定を識別できません。選び直してください")
         previous = json.loads((root / (old + ".json")).read_text(encoding="utf8"))
         if previous["name"] != plugin.name:
-            raise ValueError("Plugin mismatch")
+            raise ValueError("保存時と同じプラグインを選んでください")
         if previous.get("classId") and previous["classId"] != settings.get("classId"):
-            raise ValueError("VST3 class ID mismatch")
+            raise ValueError("VST3の種類が違います。保存時のプラグインを選んでください")
         if not previous.get("classId") and previous.get("manufacturer") and previous["manufacturer"] != settings["manufacturer"]:
-            raise ValueError("VST3 manufacturer mismatch")
+            raise ValueError("メーカーが違います。保存時のプラグインを選んでください")
         plugin.raw_state = (root / (old + ".state")).read_bytes()
     if params["action"] == "buses" or (params["action"] == "insert" and ("input" in params or "output" in params)):
         return run_buses(plugin, settings)
@@ -233,10 +233,10 @@ def execute():
         settings["preset"] = base64.b64encode(plugin.preset_data).decode("ascii")
         return settings
     if params["action"] in ("insert","insert_editor") and plugin.is_instrument:
-        raise ValueError("Select an effect plug-in")
+        raise ValueError("エフェクト用のプラグインを選んでください")
     if params["action"] in ("editor", "effect","insert_editor"):
         if params["action"] == "effect" and plugin.is_instrument:
-            raise ValueError("Select an effect plug-in")
+            raise ValueError("エフェクト用のプラグインを選んでください")
 
         plugin.show_editor()
     (root / (key + ".state")).write_bytes(plugin.raw_state)
@@ -244,13 +244,13 @@ def execute():
         apply_effect(plugin, settings)
     if params["action"] == "render":
         if not plugin.is_instrument:
-            raise ValueError("Select a VST3 instrument")
+            raise ValueError("楽器用のVST3を選んでください")
         duration = float(params["duration"])
         if not 0 < duration <= 900 or len(params["notes"]) > 100000:
-            raise ValueError("Invalid duration or note count")
+            raise ValueError("演奏時間と音符の数を確認してください")
         channel = params.get("channel", 0)
         if type(channel) is not int or not 0 <= channel <= 15:
-            raise ValueError("Invalid MIDI channel")
+            raise ValueError("MIDIチャンネルを確認してください")
         settings["channel"] = channel
         events = []
         tuned = False
@@ -258,13 +258,13 @@ def execute():
             start, end, pitch, vel, *extra = note
             ch = extra[1] if len(extra)>1 else channel
             if not isinstance(ch,int) or not 0<=ch<16:
-                raise ValueError("Invalid note channel")
+                raise ValueError("音符のMIDIチャンネルを確認してください")
             tuning = extra[0] if extra else 0
             if len(extra)>2 or not -2400 <= tuning <= 2400:
-                raise ValueError("Invalid VST3 note tuning")
+                raise ValueError("VST3に送る音符の調律を確認してください")
             tuned |= tuning != 0
             if not (0 <= start < end <= duration and 0 <= pitch <= 127 and 1 <= vel <= 127):
-                raise ValueError("Invalid note")
+                raise ValueError("音符の設定を確認してください")
             events.extend([(bytes([144 | ch, pitch, vel]), start, tuning), (bytes([128 | ch, pitch, 0]), end, tuning)])
         events.sort(key=lambda pair: (pair[1], pair[0][0]))
         changes = params.get("automation", [])
@@ -272,7 +272,7 @@ def execute():
             return run_buses(plugin, settings, events)
         events = [(msg, at) for msg, at, _ in events]
         if len(changes) > 4096:
-            raise ValueError("Too many automation points")
+            raise ValueError("オートメーションの点を減らしてください")
         if not changes:
             data = plugin.process(events, duration=duration, sample_rate=44100, num_channels=2, buffer_size=512)
         else:
@@ -281,7 +281,7 @@ def execute():
             controls = plugin.parameters
             for at, name, level in changes:
                 if name not in controls or not 0 <= level <= 1 or not 0 <= at <= 36000:
-                    raise ValueError("Invalid parameter or value: " + str(name))
+                    raise ValueError("パラメーター名か値を確認してください　" + str(name))
                 frame = round(at * 44100)
                 if frame < frames:
                     boundaries.setdefault(frame, []).append((name, level))
