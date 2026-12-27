@@ -27,7 +27,7 @@ async function modelOnly() {
   assert.equal(calls[0].action,"open");
   auto();
   ctx.original="confirmed";ctx.src="proposal";
-  store.edit();auto();auto();store.capture("save");
+  store.edit();auto();auto();store.capture("save","BeforeAi");
   ctx.original=null;ctx.src="other";ctx.draftKey="two";ctx.songIdentity++;
   store.open();
   await ui.list();
@@ -36,9 +36,14 @@ async function modelOnly() {
   assert.equal(await ui.read("source:1"),"old");
   await ui.name("source:1","bridge");
   assert.equal(calls.at(-1).meta.name,"bridge");
-  busy=true;store.capture("save");store.open();await ui.list();
+  assert.equal(calls.find(c=>c.action==="save").meta.reason,"BeforeAi");
+  store.saved({id:"file"},"saved");await ui.list();
+  assert.equal(calls.at(-2).meta.reason,"Saved");
+  busy=true;store.capture("save","Other");store.open();await ui.list();
   assert.deepEqual(calls.slice(-4).map(c=>c.action),["save","save","open","list"]);
-  fail=true;store.capture("save");store.capture("save");await ui.list();
+  assert.equal(notices.length,0);
+  assert.equal(calls.at(-3).meta.reason,"Other");
+  fail=true;store.capture("save","Other");store.capture("save","Other");await ui.list();
   assert.equal(notices.length,1);
   await assert.rejects(ui.restore("source:1","other","old"),/full/);
   assert.equal(ctx.diskVersion,4);assert.equal(mirrored.length,0);
@@ -49,6 +54,7 @@ async function modelOnly() {
   assert(store.committed("old",null));assert(!store.committed("old",null));
   const edits=[{title:"Song",id:1,time:6,text:"once"},{title:"Untitled",id:2,time:7,text:"skip"},
     {title:"Two",id:3,time:8,text:"skip"},{title:"Unknown",id:4,time:9,text:"skip"}];
+  edits.push({title:"Song",id:5,time:10,text:"backup",backupOnly:true});
   const named=[{title:"Song",name:"name",id:1,time:5,text:"named"}];
   const table = rows=>({getAllKeys:()=>rows.map(r=>r.id),get:id=>rows.find(r=>r.id===id)});
   Object.assign(ctx,{localStorage:{},$:()=>({value:"Untitled"}),songDrafts:()=>[{name:"Two",key:"two"}],
@@ -70,7 +76,25 @@ async function modelOnly() {
   await run("importTakePoints(receive)");
   assert.deepEqual([...imported],[["edits:1",["once",6,undefined]],["named:1",["named",5,"name"]]]);
   assert.equal(ctx.localStorage.takeMigration,"done");
-  assert.equal(edits.length,4);
+  assert.equal(edits.length,5);
+  notices.length=0;
+  let attempts=0;
+  ctx.corrupt=async action=>{
+    if(action==="list")return [];
+    if(action==="save"){attempts++;throw Error("Busy");}
+    return "unreadable";
+  };
+  const another=run("startTakeStore(corrupt)");
+  another.edit();auto();await another.list();
+  assert.equal(notices.length,1);
+  assert.match(notices[0],/続けられます/);
+  assert.equal(another.failed,false);
+  another.open();await another.list();
+  assert.equal(notices.length,2);
+  another.capture("save","Other");await another.list();
+  assert.equal(attempts,3);
+  assert.equal(another.failed,true);
+  assert.match(notices[2],/残せませんでした/);
   await run("importTakePoints(()=>{throw Error('again')})");
   console.log("takes-store model OK");
 }
