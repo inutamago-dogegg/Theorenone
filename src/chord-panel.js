@@ -141,11 +141,15 @@ const ChordPanel = (() => {
       guide = ti;
       session = null;
       if (sheet) {
-        sheet.hidden = true;
         markers();
-        drawStrip(true);
+        const {a:start,b:end} = a.s.range;
+        const length = end-start;
+        const at = end+length <= model.plan.end ? end : start;
+        const label = cell(start).label;
+        choose({...cell(at),a:at},{...cell(at+length-1),b:at+length});
+        const warning = session ? "" : "　"+$("chordStatus").textContent;
+        say(label+"に "+a.choice.name+" を置きました"+warning);
       }
-      say("和音を置きました");
     } catch { cancel(); say("和音を置けませんでした"); }
     finally { saving = false; }
   }
@@ -239,8 +243,8 @@ const ChordPanel = (() => {
     const buttons = cells.map((c,i)=>{
       const el = document.createElement("button");
       const name = held.length && c.a <= tick && tick < c.b ? current : labels[i];
-      el.textContent = name || "＋";
-      el.title = c.label+"　"+el.textContent;
+      el.textContent = name || ((c.b-c.a)*unit >= 5*12+2 ? "和音を選ぶ" : "＋");
+      el.title = c.label+"　"+(name || "和音を選ぶ");
       el.setAttribute("aria-label",el.title+(other ? "　目印　"+(other[i] || "なし") : ""));
       el.setAttribute("aria-pressed",String(!!selection && c.a<selection.b && c.b>selection.a));
       el.dataset.at = c.a;
@@ -281,14 +285,13 @@ const ChordPanel = (() => {
         span.textContent = tone;
         el.append(span," ");
       }
-      const common = document.createElement("small");
-      common.textContent = "重なる音　"+(c.common.join(" ") || "なし");
-      el.append(common);
+      el.setAttribute("aria-label",c.name+"　"+c.tones.join(" ")+"　重なる音　"+(c.common.join(" ") || "なし"));
       el.onclick = ()=>listen(c);
       return el;
     }));
     $("chordHelp").textContent = roots.some(c=>c.common.length) || $("chordRef").textContent
       ? "押すと、ほかのパートと一緒に聴けます" : "ほかの音がないので、和音だけで聴けます";
+    if (choices.some(c=>c.common.length)) $("chordHelp").textContent += "　下線は、今鳴っている音と同じ音";
     $("chordNotice").textContent = wording(notice);
     reflect();
     panel.scrollTop = $("feelPanel").offsetHeight;
@@ -299,13 +302,30 @@ const ChordPanel = (() => {
     $("chordAccept").disabled = !ready;
     const choice = a?.choice;
     const status = ready ? "試聴中" : a ? "準備中…" : "";
-    say(choice && !session.choices.slice(0,6).some(c=>c.root===choice.root && c.kind===choice.kind)
-      ? choice.name+"　"+choice.tones.join(" ")+"　"+status : status);
+    say(choice ? choice.name+"　"+choice.tones.join(" ")+"　"+status : "");
+    const family = $("chordFamily");
+    if (!choice) {
+      family.replaceChildren();
+      delete family.dataset.current;
+    } else if (family.dataset.current !== choice.name) {
+      family.dataset.current = choice.name;
+      const variants = ChordModel.family(session,choice);
+      const key = variants.map(c=>c.name).join(" ");
+      if (!family.children.length || family.dataset.names !== key) {
+        family.dataset.names = key;
+        family.replaceChildren(...variants.map(c=>{
+          const el = document.createElement("button");
+          el.value = c.kind;
+          el.textContent = c.name;
+          el.onclick = ()=>listen(c);
+          return el;
+        }));
+      }
+    }
+    for (const el of family.children) el.setAttribute("aria-pressed",String(el.value===choice.kind));
     [...$("chordChoices").children].forEach((el,i)=>{
       const c = session?.choices[i];
-      const on = !!choice && c?.root === choice.root && c.kind === choice.kind;
-      el.setAttribute("aria-pressed",String(on));
-      el.querySelector("strong").textContent = (c?.name ?? "")+(on && ready ? "　試聴中" : "");
+      el.setAttribute("aria-pressed",String(!!choice && c?.root === choice.root));
     });
     const bass = $("chordBass"), top = $("chordTop");
     bass.disabled = !a;
@@ -323,6 +343,19 @@ const ChordPanel = (() => {
     $("chordCount").textContent = session?.count && $("chordMode").value === "replace"
       ? "この区間の"+session.count+"音を置き換えます" : "";
   }
+  let lastScroll, lastHeight;
+  function revealTrack() {
+    const timeline = $("timeline"), height = timeline.clientHeight;
+    if (height === lastHeight || timeline.scrollTop !== lastScroll) return;
+    lastHeight = height;
+    const row = $("arr").querySelectorAll(".lane")[ti];
+    if (!row) return;
+    const box = row.getBoundingClientRect();
+    const top = timeline.getBoundingClientRect().top + timeline.clientTop;
+    const start = top + ($("arr").querySelector(".ruler")?.offsetHeight ?? 0);
+    timeline.scrollTop += box.top < start ? box.top-start : Math.max(0,box.bottom-top-height);
+    lastScroll = timeline.scrollTop;
+  }
   function toggle(open) {
     cancel();
     sheet.hidden = true;
@@ -337,10 +370,13 @@ const ChordPanel = (() => {
       if (view) $("grid").style.removeProperty("min-width");
       return;
     }
+    lastHeight = null;
+    lastScroll = $("timeline").scrollTop;
     panel.prepend(feel);
     paint(model,ti,pi,zoom/960);
     say("和音を試す場所を選んでください");
     drawStrip(true);
+    revealTrack();
   }
   function paint(song,index,place,unit) {
     if (!entry) return;
@@ -382,7 +418,7 @@ const ChordPanel = (() => {
       const el = list[Math.max(0,Math.min(list.length-1,i+(e.key==="ArrowDown"?1:-1)))];
       el.focus();
       el.click();
-    } else if (e.key === "Enter" && active && (onStrip || e.target.closest("#chordChoices,#chordHear,#chordAccept"))) {
+    } else if (e.key === "Enter" && active && (onStrip || e.target.closest("#chordChoices,#chordFamily,#chordHear,#chordAccept"))) {
       if (!e.repeat) commit();
     } else if (onStrip && ["Enter"," "].includes(e.key)) {
       if (!e.repeat) choose(cell(+e.target.dataset.at));
@@ -418,7 +454,8 @@ const ChordPanel = (() => {
       <div id="chordStatus" role="status"></div>
       <div id="chordSheet" hidden>
         <div class="chordLine"><span id="chordHelp"></span><span id="chordRef"></span><span id="chordNotice"></span></div>
-        <div id="chordBody"><div id="chordChoices"></div>
+        <div id="chordBody"><div class="chordCards"><div id="chordChoices"></div>
+          <div id="chordFamily" role="group" aria-label="同じ根の和音"></div></div>
           <div class="chordLine">
             <details id="chordMore"><summary>ほかの和音</summary>
               <label>根の音 <select id="chordRoot"></select></label>
@@ -448,7 +485,9 @@ const ChordPanel = (() => {
       #chordPanel :is(button,select) {font:inherit;color:var(--ink);background:var(--panel);padding:2px 5px;
         min-width:0;max-width:100%;border:1px solid var(--edge)}
       #chordPanel :is(button,select,summary):focus-visible {outline:2px solid var(--ink);outline-offset:-3px}
-      #chordPanel button:hover,#chordPanel button[aria-pressed=true],#chordButton[aria-expanded=true] {
+      #chordPanel button {transition:none}
+      #chordPanel button:hover:not(:disabled) {border-color:var(--accent)}
+      #chordPanel button[aria-pressed=true],#chordButton[aria-expanded=true] {
         background:var(--accent);color:var(--on)}
       #chordPanel button[aria-pressed=true] {box-shadow:inset 0 0 0 2px currentColor}
       #chordHead,#chordFoot {position:sticky;background:var(--panel);z-index:2}
@@ -460,7 +499,8 @@ const ChordPanel = (() => {
       .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
       .chordLine label {white-space:nowrap}
       #chordGuide,#chordGuideLabel {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-      #chordFocus {margin-left:auto}
+      #chordFocus {margin-left:auto;overflow:hidden;text-overflow:ellipsis}
+      #chordHead label {min-width:0;overflow:hidden}
       #chordStrip {height:28px;position:relative;margin-left:54px;overflow:clip;touch-action:none;user-select:none}
       #chordStrip.guided {height:52px}
       #chordStrip button {position:absolute;bottom:0;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0}
@@ -470,8 +510,10 @@ const ChordPanel = (() => {
       #chordBody {display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:4px;padding:3px}
       #chordChoices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
       #chordChoices button {height:auto;min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere}
-      #chordChoices small {display:block;font:inherit}
-      #chordChoices strong {display:inline-block;min-width:8em}
+      .chordCards {min-width:0}
+      #chordFamily {display:flex;gap:3px;overflow-x:auto}
+      #chordFamily button {flex:none;margin-top:3px;min-height:44px}
+      #chordChoices button > * {color:inherit}
       #chordChoices u {text-underline-offset:2px}
       #chordMore summary {cursor:pointer}
       #chordPanel.narrow #chordBody {grid-template-columns:minmax(0,1fr)}
@@ -540,14 +582,19 @@ const ChordPanel = (() => {
       const desk = $("rollDesk");
       const body = document.body;
       const roll = $("roll");
-      const limit = desk.clientHeight-$("listening").offsetHeight-160-(roll.offsetHeight-roll.clientHeight);
+      // Leave one pixel for rounding between flex layout and integer client heights.
+      const limit = desk.clientHeight-$("listening").offsetHeight-161-(roll.offsetHeight-roll.clientHeight);
       if (limit<170) body.classList.add("chordCompact");
       panel.style.setProperty("--chordLimit",Math.max(0,limit)+"px");
       panel.classList.toggle("narrow",innerWidth<=980 || panel.clientWidth<760);
+      revealTrack();
       drawStrip();
     };
     const observer = new ResizeObserver(resize);
-    for (const id of ["rollDesk","roll","listening"]) observer.observe($(id));
+    for (const id of ["rollDesk","roll","listening","timeline"]) observer.observe($(id));
+    $("timeline").addEventListener("scroll",()=>{
+      if (!panel.hidden && $("timeline").scrollTop !== lastScroll) lastScroll = null;
+    });
     window.addEventListener("resize",()=>{
       document.body.classList.remove("chordCompact");
       resize();
