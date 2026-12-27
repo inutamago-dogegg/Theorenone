@@ -184,7 +184,7 @@ async function screen() {
     await page.evaluate(()=>{ $("roll").scrollTop=$("roll").scrollHeight; });
     await choices.nth(1).click(); await ready();
     assert(await page.evaluate(()=>{ const r=$("roll").getBoundingClientRect();
-      return [...$("chordGhost").children].every(el=>{ const b=el.getBoundingClientRect(); return b.top>=r.top+25 && b.top<r.bottom; }); }));
+      return [...$("chordGhost").children].every(el=>{ const b=el.getBoundingClientRect(); return b.top>=r.top+25 && b.bottom<=r.bottom; }); }));
     assert.equal(cards[1],"C");
     assert.equal(await page.evaluate(()=>Math.min(...[...$("chordGhost").children].map(el=>
       127-Math.round((parseFloat(el.style.top)-25)/rowHeight)))%12),0);
@@ -237,6 +237,23 @@ async function screen() {
     assert.deepEqual(await source(),before);
     await page.keyboard.press("Escape");
     assert(await page.isHidden("#chordPanel"));
+    // マウスで置いた後は、欄を閉じる前も後もSpaceで再生する。
+    await page.click("#chordButton");
+    await cell(0).click();
+    await choices.first().click(); await ready();
+    await page.keyboard.press("Enter"); await empty();
+    for (const close of [false,true]) {
+      if (close) { await page.keyboard.press("Escape"); assert(await page.isHidden("#chordPanel")); }
+      await page.keyboard.press("Space"); await page.waitForFunction(()=>playing);
+      await page.keyboard.press("Space"); await page.waitForFunction(()=>!playing);
+    }
+    // Tabで来た時は、Spaceで今のボタンを押す。
+    await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"chordButton");
+    await page.keyboard.press("Space"); assert(await page.isVisible("#chordPanel"));
+    await page.click("#chordButton");
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await source(),before);
     for (const query of ["和音","コード"]) {
       await page.keyboard.press("Control+k");
       await page.fill("#commandSearch",query);
@@ -309,7 +326,7 @@ async function screen() {
       assert(m.roll>=160,tag+" roll height "+m.roll);
       assert(m.h>80,tag+" panel height "+m.h);
       assert(m.scroll<=m.w,tag+" scrollWidth "+m.scroll+" clientWidth "+m.w);
-      assert.equal(m.columns,width<=980 || m.w<760?2:3,tag+" columns "+m.columns);
+      assert.equal(m.columns,m.w<600?2:3,tag+" columns "+m.columns);
       assert.equal(m.rows,1,tag+" family rows "+m.rows);
     }
     await page.keyboard.press("Escape"); await empty();

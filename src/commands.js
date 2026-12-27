@@ -47,7 +47,7 @@ function shortcutTarget(e) {
 }
 
 const focusActions = {
-  effectLine: "線 ・ 音量の線 ・ パンの線 ・ 残響の線 ・ ディレイの線 ・ ドライブの線 ・ ローパスの線 ・ フェードイン ・ フェードアウト ・ だんだん消える ・ だんだん大きく",
+  effectLine: "音量や効果を線で変える ・ 音量の線 ・ パンの線 ・ 残響の線 ・ ディレイの線 ・ ドライブの線 ・ ローパスの線 ・ フェードイン ・ フェードアウト ・ だんだん消える ・ だんだん大きく",
   pan: "パン ・ 音を左右に振る ・ 定位 ・ ステレオ位置",
   gain: "音量 ・ 音を大きくする ・ 音を小さくする ・ ボリューム",
   openSoundList: "音色を変える ・ 楽器を選ぶ",
@@ -68,7 +68,7 @@ function focusControl(key) {
 const commandSoundHints = {
   "focus.gain":"ほかのパートに対して、このパートを前に出したり奥に引いたりします。",
   "focus.pan":"中央から左右に動かすと、音がその側から聞こえます。",
-  "focus.effectLine":"曲の途中で音の大きさや響きを徐々に変えられます。クリップの上の角を横に引くだけでも、だんだん消せます。",
+  "focus.effectLine":"曲の途中で音の大きさや響きを徐々に変えられます。クリップの上の角を横に引くと、そのクリップをだんだん消せます。曲の終わりの小節を選んで「だんだん消す」を押すと、全部のパートが一緒に消えます。",
   残響:"音が止まった後にも、部屋に響くような余韻が残ります。",
   ディレイ:"少し遅れて同じ音が繰り返し聞こえます。",
   ドライブ:"上げるほど音がひずみ、ざらつきが増します。",
@@ -95,7 +95,7 @@ function commandPalette() {
   if (!actions.some(action => action.id === "allOff"))
     actions.push({id:"allOff", title:"鳴り続ける音を止める", run:releaseKeys});
   for (const [key, title] of Object.entries(focusActions))
-    actions.push({ id: "focus." + key, title: key === "pan" ? "パン" : title, run: () => focusControl(key) });
+    actions.push({ id: "focus." + key, title: title.split(" ・ ")[0], run: () => focusControl(key) });
   for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
@@ -117,7 +117,7 @@ function commandPalette() {
     for (const { title, id, run, disabled } of actions) {
       const reference = query === "reference" && id === "panel.ライブラリ";
       const alias = ({
-        undo:"取り消し", redo:"やり直し", "focus.pan":focusActions.pan,
+        undo:"取り消し", redo:"やり直し", 
         code:"楽曲ソース ソースを編集 曲のテキスト", "workspace.Code":"楽曲ソース ソースを編集 曲のテキスト",
         dualCode:"＋ ソース − ソース 楽曲ソース", remove:"配置を削除 消す",
         resetLayout:"配置を初期化", recoverPanels:"別窓を回収",
@@ -147,7 +147,7 @@ function commandPalette() {
         renameSymbol:"参照も改名", extractDef:"共有定義に抽出", retryPlugin:"選択した音源の隔離解除",
         storeDefinition:"現在の状態を定義して参照",useDefinition:"定義を参照",allOff:"全離鍵 すべての鍵盤を離す",
         soundCandidate:"B 候補",soundOriginal:"A 現在"
-      })[id] || "";
+      })[id] || focusActions[id.replace("focus.","")] || "";
       if (!reference && !alias.toLowerCase().includes(query) && !(title + " " + id).toLowerCase().includes(query))
         continue;
       const row = document.createElement("p"),

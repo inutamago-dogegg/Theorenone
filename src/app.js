@@ -1976,6 +1976,11 @@ addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.isComposing && e.target.matches?.("input[type=number]") && !e.target.closest("dialog"))
     setTimeout(() => { if (document.activeElement === e.target) e.target.blur(); });
 }, true);
+// マウスで始めた操作の続きで焦点が移っても、Spaceは再生のままにする。
+function followPressed(el) {
+  if (pressedControl) pressedControl = el;
+  el.focus({preventScroll:true});
+}
 function spacePlays(e) {
   if (e.code !== "Space" || shortcutTarget(e) !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
   if (e.target.matches?.("input[type=number]")) return true;
