@@ -145,6 +145,7 @@ function operate(data) {
   }
   lastAutomatic = { before: src, after: next.result };
   if (!update(next.result)) throw Error("反映できません");
+  globalThis.theoTakes?.capture("save");
   msg("外部編集を反映しました。Undo で取り消せます");
   return { revision, pending: false };
 }

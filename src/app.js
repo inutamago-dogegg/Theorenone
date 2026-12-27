@@ -75,10 +75,11 @@ function update(next, record = true, keepPlaying = false) {
     future = [];
   }
   if (original === null && src !== next) revision = crypto.randomUUID();
-  if (original === null && src !== next)
+  if (original === null && src !== next && !globalThis.theoTakes)
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
   noteGroup.clear();
+  if (original === null && src !== next) globalThis.theoTakes?.edit();
   src = next;
   takeRail.changed();
   markSong();
@@ -191,6 +192,7 @@ function finish(adopt) {
   showA = false;
   [past, future] = historyA;
   update(chosen);
+  if (adopt) globalThis.theoTakes?.capture("save");
   msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
 }
 click("accept", () => finish(true));
@@ -218,6 +220,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
     return;
   }
   takeRail.endPreview();
+  globalThis.theoTakes?.capture("save");
   const persisted = keepSongDraft();
   clearDraft();
   draftKey = key;
@@ -252,6 +255,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   selected = -1;
   $("title").value = name;
   update(text, false);
+  globalThis.theoTakes?.open();
   takeRail.reset();
   markSong();
   try {
@@ -524,8 +528,11 @@ async function saveSong(as, packOptions) {
   try {
     const packed = !!packOptions || !!current?.packed;
     const options = packOptions ?? current?.options;
-    const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed},
+    const takes = globalThis.theoTakes?.identity();
+    const committed = takes ? (original ?? text) : text;
+    const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed,takes},
       packed ? await pack(base,...(options || [])) : text);
+    if (file && takes) globalThis.theoTakes.saved(file, committed);
     if (!file || identity !== songIdentity) return;
     activeFile = {...file,title,text,packed,options};
     removeSavedDraft(text,file);
@@ -1092,27 +1099,6 @@ function trackIntent(track, place) {
   return track.designs?.find(d => d.from <= to && d.to >= from);
 }
 
-function decorateTrack(el, track, i) {
-  const tag = document.createElement("span");
-  tag.className = "voiceTag";
-  tag.textContent = track.vst?.plugin ?? voices[track.voice];
-  tag.title = tag.textContent;
-  el.querySelector(".spacer").after(tag);
-  el.querySelectorAll(".clip").forEach((clip,j) => {
-    const d = trackIntent(track, track.places[j]);
-    const badge = document.createElement("button");
-    badge.className = d ? "intent" : "intent empty";
-    badge.textContent = d ? d.values.filter(Boolean).join(" · ") : "＋ メモ";
-    badge.title = d ? d.from + "–" + d.to + "小節　" + badge.textContent : "この区間の設計を記録";
-    badge.onpointerdown = e => e.stopPropagation();
-    badge.onclick = () => {
-      select(i,j);
-      $("phraseIntent").focus();
-    };
-    clip.append(badge);
-  });
-}
-
 function quickIntent() {
   const d = trackIntent(tr,p);
   const from = d?.from ?? Math.floor(model.grid.number(p.start));
@@ -1250,180 +1236,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
         '<span style="left:' + (x + i * w) + 'px">' + (first + i) + "</span>",
     ).join("") +
     "</div>";
-  if (selectionOnly === true && arr.querySelector(".lane")) {
-    let rows = arr.querySelectorAll(".lane");
-    arr
-      .querySelectorAll(".active")
-      .forEach((x) => x.classList.remove("active"));
-    rows[ti].firstChild.classList.add("active");
-    rows[ti].querySelectorAll(".clip")[pi].classList.add("active");
-  } else {
-    arr.innerHTML =
-      (plan.meters.length
-        ? model.grid.ruler(bars * bar, barWidth / bar, trackWidth)
-        : ruler(bars, trackWidth, barWidth, 1)) +
-      arrangementLane(model) +
-      tracks
-        .map(
-          (t, i) =>
-            '<div class="lane" style="--color:' +
-            trackPaint(i) +
-            '"><div class="row ' +
-            (ti === i ? "active" : "") +
-            '"><small>' +
-            String(i + 1).padStart(2, "0") +
-            "</small><b>" +
-            t.name +
-            '</b><div class="spacer"></div><button class="' +
-            (t.mute ? "on" : "") +
-            '" aria-label="ミュート" aria-pressed="' +
-            Boolean(t.mute) +
-            '">M</button><button class="' +
-            (t.solo ? "on" : "") +
-            '" aria-label="ソロ" aria-pressed="' +
-            Boolean(t.solo) +
-            '">S</button></div>' +
-            t.places
-              .map(
-                (q, j) =>
-                  '<div class="clip ' +
-                  (ti === i && pi === j ? "active" : "") +
-                  '" style="left:' +
-                  (trackWidth + (q.start / bar) * barWidth) +
-                  "px;width:" +
-                  Math.max(2, ((q.stop - q.start) / bar) * barWidth - 2) +
-                  'px' + clipShape.style(q, barWidth / bar, drumTrack(t)) + '">' +
-                  q.name +
-                  "</div>",
-              )
-              .join("") +
-            "</div>",
-        )
-        .join("") +
-      '<button id="newtrack">＋ トラックを追加</button><div class="head" id="songHead"></div>';
-    arr.querySelectorAll(".lane").forEach((el, i) => {
-      let t = tracks[i],
-        row = el.firstChild;
-      row.querySelector("b").textContent = trackLabel(t);
-      if (t.meta) {
-        const title = row.querySelector("b");
-        title.title = [t.name, t.meta.role, t.meta.memo]
-          .filter(Boolean)
-          .join("\n");
-      }
-      row.onclick = (e) => {
-        if (e.target.closest("button")) return;
-        const same = t.places.findIndex(q => q.start <= p.start && p.start < q.stop);
-        select(i, Math.max(0,same), true);
-      };
-      row
-        .querySelectorAll("button")
-        .forEach(
-          (btn, k) =>
-            (btn.onclick = () =>
-              mix(t, k ? { solo: 1 - t.solo } : { mute: 1 - t.mute })),
-        );
-      el.querySelectorAll(".clip").forEach((box, j) => {
-        let q = t.places[j];
-        clipEdit.decorate(box,t,j);
-        clipShape.label(box,q.name);
-        box.onpointerdown = (e) => {
-          if (e.button !== 0) return;
-          box.setPointerCapture(e.pointerId);
-          const hint = document.createElement("span");
-          hint.className = "clipDrop";
-          hint.style.cssText = "position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;white-space:nowrap";
-          const label = document.createElement("b");
-          label.style.cssText = "background:#222;color:white;padding:2px 5px";
-          hint.append(label);
-          const edges = [...new Set(t.places.filter(x => x !== q).flatMap(x => [x.start, x.stop]))];
-          let drop;
-          box.onpointermove = (ev) => {
-            if (showA) return;
-            const delta = Math.max(
-              1 - Math.floor(q.bar),
-              Math.round((ev.clientX - e.clientX) / barWidth),
-            );
-            const x = ev.clientX - el.getBoundingClientRect().left - trackWidth;
-            const under = x / barWidth * bar;
-            const over = t.places.find(y => y !== q && y.start <= under && under < y.stop);
-            // Anywhere on another clip inserts on its nearer side, so the target is never a thin line.
-            const edge = over
-              ? under < (over.start + over.stop) / 2 ? over.start : over.stop
-              : edges.find(at => Math.abs(at / bar * barWidth - x) <= 6);
-            const dest = delta ? model.grid.at(Math.floor(q.bar) + delta) : q.start;
-            drop = clipDrop(t.places, q, edge, dest);
-            const insert = edge != null;
-            box.style.transform = insert ? "" : "translateX(" + (dest - q.start) / bar * barWidth + "px)";
-            if (!drop.error && !drop.changes.size) return hint.remove();
-            // Keep the line clear of the playhead at the start of the song.
-            hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + (edge === 0 ? 3 : 0) + "px";
-            hint.style.borderLeft = insert ? "3px solid #d34b16" : "";
-            label.textContent = drop.error || ((insert ? "挿入" : "移動") +
-              fixedAutomation(t));
-            el.append(hint);
-            label.style.position = "absolute";
-            label.style.right = hint.getBoundingClientRect().left + label.offsetWidth > $("timeline").getBoundingClientRect().right ? "3px" : "";
-          };
-          const clear = () => {
-            hint.remove();
-            box.style.transform = "";
-            box.onpointermove = box.onpointerup = box.onpointercancel = box.onlostpointercapture = null;
-            cancelClipDrag = null;
-            if (box.hasPointerCapture(e.pointerId)) box.releasePointerCapture(e.pointerId);
-          };
-          cancelClipDrag = box.onpointercancel = box.onlostpointercapture = clear;
-          box.onpointerup = () => {
-            clear();
-            if (drop?.error) return msg(drop.error);
-            if (drop?.changes.size && !editPlacement(t, lines => {
-              for (const [item, text] of drop.changes) {
-                if (item.implicit) lines.splice(item.row, 0, "  " + text);
-                else lines[item.row] = lines[item.row].replace(/\S.*/, text);
-              }
-            })) return;
-            select(i, j);
-          };
-        };
-      });
-      decorateTrack(el,t,i);
-      volumeLine(el, t, i);
-      for (let r of t.regions ?? []) {
-        let m = timeline(plan),
-          block = document.createElement("div");
-        block.className = "audioBlock";
-        block.style.left = trackWidth + (r.start / bar) * barWidth + "px";
-        block.style.width =
-          Math.max(
-            3,
-            ((m.tick(m.seconds(r.start) + r.length / 44100) - r.start) / bar) *
-              barWidth,
-          ) + "px";
-        block.title = "音声素材 " + r.id.slice(0, 8);
-        block.onclick = () => {
-          select(i, 0);
-          seek(r.start);
-          soundPage = "2";
-          soundPanel();
-        };
-        el.append(block);
-      }
-    });
-    click("newtrack", () => {
-      let n = tracks.length + 1;
-      while (tracks.some((x) => x.name === "Track_" + n)) n++;
-      if (update(src + "\n" + trackText("Track_" + n)))
-        select(tracks.length, 0);
-    });
-    arr.firstChild.onclick = (e) =>
-      seek(
-        Math.round(
-          ((e.clientX - arr.getBoundingClientRect().left - trackWidth) / barWidth) *
-            plan.beats,
-        ) *
-          (3840 / plan.denominator),
-      );
-  }
+  songLanes.draw(arr,bars,ruler,selectionOnly === true);
   repeatSelection.draw();
   $("refLane").alignWave?.();
   if (geometryOnly) return;
@@ -1889,8 +1702,12 @@ function syncParts(explicit = false) {
     }
   }
   showSelectedNotes(explicit, center);
-  paintParts();
+  if (!partsFrame) partsFrame = requestAnimationFrame(() => {
+    partsFrame = 0;
+    paintParts();
+  });
 }
+let partsFrame;
 function paintParts() {
   const layer = $("otherNotes"), roll = $("roll");
   if (!layer) return;
@@ -2202,6 +2019,7 @@ referencePanel(false);
 setupListening();
 click("control", () => $("prompt").focus());
 initWorkspace();
+if (earlierTakesEnabled) globalThis.theoTakes = startTakeStore();
 if (rejectedScore() && src === blank)
   msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
 // Restore only against the exact saved base. Never restore an external session.
