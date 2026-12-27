@@ -12,7 +12,7 @@ if (process.argv.includes("--audio-model")) {
       createBufferSource() { return { connect(gain) { return gain; },
         stop(at) { this.end = at; },
         start(at, offset) { this.startTime = [at, offset]; } }; } },
-    prepareInstruments: x => x, safeAudioPlan: x => x, msg: assert.fail,
+    soundPreview: { cancel() {}, follow() {}, failed() {} }, prepareInstruments: x => x, safeAudioPlan: x => x, msg: assert.fail,
   });
   vm.runInContext(fs.readFileSync(require.resolve("../src/song-volume.js"), "utf8"), context);
   vm.runInContext(fs.readFileSync(require.resolve("../src/live-effects.js"), "utf8") +
