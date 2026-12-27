@@ -56,6 +56,7 @@ function persist() {
   }
 }
 function update(next, record = true, keepPlaying = false) {
+  if (globalThis.theoTakes?.closing) return false;
   if (showA) {
     msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
     draw();
@@ -212,6 +213,7 @@ $("drumTools").onclick=e=>{
 click("structure", structurePanel);
 
 function setSong(text, name, mixAudio = null, file = null, key = file?.id || crypto.randomUUID()) {
+  if (globalThis.theoTakes?.closing) return;
   if (original !== null)
     return msg("比較案を採用または取り消してから別の曲を開いてください");
   try {
@@ -523,7 +525,7 @@ async function loadSong(id) {
   } catch(e) { msg(e.message); }
 }
 async function saveSong(as, packOptions) {
-  if (saving) return;
+  if (saving || globalThis.theoTakes?.closing) return;
   saving = true;
   const current = activeFile, base = takeRail.active && showA ? parse(src) : model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
   try {
@@ -533,13 +535,16 @@ async function saveSong(as, packOptions) {
     const committed = takes ? (original ?? text) : text;
     const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed,takes},
       packed ? await pack(base,...(options || [])) : text);
-    if (file && takes) globalThis.theoTakes.saved(file, committed);
-    if (!file || identity !== songIdentity) return;
-    activeFile = {...file,title,text,packed,options};
-    removeSavedDraft(text,file);
-    markSong();
-    if (file.warning) msg("保存しました。"+file.warning,"Warning");
-    else msg("保存しました");
+    if (!file) return;
+    if (identity === songIdentity) {
+      activeFile = {...file,title,text,packed,options};
+      removeSavedDraft(text,file);
+      markSong();
+      if (file.warning) msg("保存しました。"+file.warning,"Warning");
+      else msg("保存しました");
+    }
+    // After the message, so a failed record is added to it and never replaces it.
+    if (takes) globalThis.theoTakes.saved(file, committed);
   } catch(e) {
     if (identity === songIdentity && confirm("保存できません。"+e.message+"\n別名で保存しますか？")) setTimeout(()=>saveSong(true,packOptions));
   } finally { saving = false; }
@@ -1984,6 +1989,7 @@ function piano(ruler, explicit) {
     };
 
   };
+  if (typeof ChordPanel !== "undefined") ChordPanel.paint(model,ti,pi,unit);
 }
 click("commands", commandPalette);
 document.onkeydown = (e) => {

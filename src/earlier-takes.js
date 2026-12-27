@@ -1,4 +1,4 @@
-const earlierTakesEnabled = false;
+const earlierTakesEnabled = true;
 const earlierTakes = {
   async list() { return globalThis.theoTakes?.list() ?? []; },
   async read(id) { return globalThis.theoTakes.read(id); },
