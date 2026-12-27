@@ -170,6 +170,27 @@ async function screen() {
     await cell(0).click();
     assert.equal(await choices.count(),6);
     assert.match(await page.textContent("#chordNotice"),/このクリップだけ変わります/);
+    const labels = ()=>choices.locator("strong").allTextContents();
+    const cards = await labels();
+    assert.equal(new Set(cards.map(n=>n.match(/^[A-G][#b]?/)[0])).size,6);
+    assert.equal(await choices.locator("small").count(),0);
+    assert.match(await choices.first().getAttribute("aria-label"),/重なる音　ミ ソ/);
+    assert.equal((await page.textContent("#chordHelp")).split("下線は、今鳴っている音と同じ音").length,2);
+    const background = el=>el.evaluate(b=>getComputedStyle(b).backgroundColor);
+    const plain = await background(choices.first());
+    await choices.first().hover();
+    assert.equal(await background(choices.first()),plain);
+    await choices.nth(1).click(); await ready();
+    assert.equal(cards[1],"C");
+    assert.equal(await page.evaluate(()=>Math.min(...[...$("chordGhost").children].map(el=>
+      127-Math.round((parseFloat(el.style.top)-25)/rowHeight)))%12),0);
+    const family = page.locator("#chordFamily button");
+    assert.deepEqual(await family.allTextContents(),["C","Cmaj7","Cadd9","C6","Csus4","Csus2"]);
+    await family.nth(1).click(); await ready();
+    assert.equal(await family.nth(1).getAttribute("aria-pressed"),"true");
+    assert.equal(await choices.nth(1).getAttribute("aria-pressed"),"true");
+    assert.notEqual(await background(choices.nth(1)),plain);
+    assert.deepEqual(await labels(),cards);
     await choices.nth(0).click(); await ready();
     await page.keyboard.press("ArrowDown"); await ready();
     assert.equal(await choices.nth(1).getAttribute("aria-pressed"),"true");
@@ -177,6 +198,15 @@ async function screen() {
     await page.keyboard.press("Enter");
     await empty();
     assert.equal((await source())[1],before[1]+1);
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.at),"3840");
+    assert.match(await page.textContent("#chordStatus"),/1小節目に C を置きました/);
+    assert.doesNotMatch(await page.textContent("#chordHelp"),/下線/);
+    assert(await page.isDisabled("#chordAccept"));
+    assert.equal(await choices.count(),6);
+    await page.keyboard.press("ArrowDown"); await ready();
+    await page.keyboard.press("Escape"); await empty();
+    await cell(0).click();
+    assert.equal(await cell(0).getAttribute("aria-pressed"),"true");
     assert(await page.evaluate(()=>tr.places[0].clip.notes.length>3 && tr.places[1].clip.notes.length===1));
     await page.evaluate(()=>select(0,0));
     assert.equal(await page.inputValue("#chordGuide"),"1");
@@ -210,34 +240,94 @@ async function screen() {
       assert(await page.isVisible("#chordPanel"));
       if (query==="和音") await page.click("#chordButton");
     }
+    for (const attr of ["title","aria-label"]) assert.match(await cell(3840).getAttribute(attr),/和音を選ぶ/);
+    assert.equal(await cell(3840).textContent(),"和音を選ぶ");
+    await page.selectOption("#chordUnit",{index:1});
+    assert.equal(await cell(3840).evaluate(el=>el.textContent),await cell(3840).evaluate(el=>parseFloat(el.style.width)<62?"＋":"和音を選ぶ"));
+    await page.selectOption("#chordUnit",{index:0});
     await cell(3840).click();
     assert.match(await page.textContent("#chordNotice"),/この場所にクリップを作ります/);
     await choices.first().click(); await ready();
     await page.click("#chordAccept");
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.at),"7680");
     assert(await page.evaluate(()=>tr.places.some(q=>q.start===3840 && q.stop===7680 && q.clip.notes.length>=3)));
     await page.keyboard.press("Control+z");
     assert.deepEqual(await source(),before);
     await page.click("#feel");
     await cell(0).click();
+    await choices.first().click(); await ready();
     for (const width of [1366,980]) for (const theme of ["urban","indigo","fire","moon"]) {
       await page.setViewportSize({width,height:800});
-      await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+      await page.evaluate(t=>{
+        if (t==="urban") delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme=t;
+      },theme);
       await page.waitForFunction(()=>document.querySelector("#chordPanel").classList.contains("narrow")===
         (innerWidth<=980 || $("chordPanel").clientWidth<760));
-      assert(await page.evaluate(()=>{
-        const root = $("chordPanel"), button = $("chordChoices").firstElementChild;
-        const css = getComputedStyle(button);
-        const light = color=>color.match(/[0-9]+/g).slice(0,3).reduce((v,x,i)=>{
-          const n = x/255;
-          return v+[.2126,.7152,.0722][i]*(n<=.04045?n/12.92:((n+.055)/1.055)**2.4);
-        },.05);
-        const ratio = light(css.color)/light(css.backgroundColor);
-        return Math.max(ratio,1/ratio)>=4.5 && button.offsetHeight>=44 &&
-          root.scrollWidth<=root.clientWidth && root.clientHeight>80 && $("roll").clientHeight>=160 &&
-          getComputedStyle($("chordChoices")).gridTemplateColumns.split(" ").length===
-            (root.classList.contains("narrow")?2:3);
-      }),theme+" "+width);
+      const tag = theme+" "+width;
+      const m = await page.evaluate(()=>{
+        const root = $("chordPanel"), cards = $("chordChoices");
+        const ctx = document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+        function light() {
+          return ctx.getImageData(0,0,1,1).data.slice(0,3).reduce((v,x,i)=>{
+            const n = x/255;
+            return v+[.2126,.7152,.0722][i]*(n<=.04045?n/12.92:((n+.055)/1.055)**2.4);
+          },.05);
+        }
+        function contrast(el) {
+          const layers = ["white"];
+          for (let p=el;p;p=p.parentElement) layers.splice(1,0,getComputedStyle(p).backgroundColor);
+          for (const color of layers) { ctx.fillStyle=color; ctx.fillRect(0,0,1,1); }
+          const bg = light();
+          ctx.fillStyle=getComputedStyle(el).color;
+          ctx.fillRect(0,0,1,1);
+          const ratio=light()/bg;
+          return [el.textContent,Math.max(ratio,1/ratio)];
+        }
+        return {
+          colors:[...root.querySelectorAll("#chordChoices button,#chordChoices button > *,#chordFamily button,#chordStrip button")].map(contrast),
+          heights:[...cards.children].map(b=>b.getBoundingClientRect().height),
+          roll:$("roll").clientHeight,h:root.clientHeight,w:root.clientWidth,scroll:root.scrollWidth,
+          columns:getComputedStyle(cards).gridTemplateColumns.split(" ").length,
+          rows:new Set([...$("chordFamily").children].map(b=>b.offsetTop)).size
+        };
+      });
+      for (const [name,ratio] of m.colors) assert(ratio>=4.5,tag+" contrast "+name+" "+ratio);
+      m.heights.forEach((h,i)=>assert(h>=44,tag+" button "+i+" height "+h));
+      assert(m.roll>=160,tag+" roll height "+m.roll);
+      assert(m.h>80,tag+" panel height "+m.h);
+      assert(m.scroll<=m.w,tag+" scrollWidth "+m.scroll+" clientWidth "+m.w);
+      assert.equal(m.columns,width<=980 || m.w<760?2:3,tag+" columns "+m.columns);
+      assert.equal(m.rows,1,tag+" family rows "+m.rows);
     }
+    await page.keyboard.press("Escape"); await empty();
+    await page.click("#chordButton");
+    await page.evaluate(()=>{
+      if (!update(blank+Array.from({length:10},(_,i)=>"\\n"+trackText("Lane_"+i)).join(""))) throw Error("lanes");
+      select(10,0);
+      $("timeline").scrollTop=0;
+    });
+    await page.click("#chordButton");
+    const visible = ()=>page.waitForFunction(()=>{
+      const timeline=$("timeline"), row=$("arr").querySelectorAll(".lane")[ti].getBoundingClientRect();
+      const top=timeline.getBoundingClientRect().top+timeline.clientTop;
+      return row.top>=top+$("arr").querySelector(".ruler").offsetHeight && row.bottom<=top+timeline.clientHeight+1;
+    });
+    await visible();
+    await page.setViewportSize({width:980,height:760});
+    await visible();
+    await page.evaluate(()=>$("timeline").scrollTop=0);
+    await page.setViewportSize({width:980,height:800});
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal(await page.evaluate(()=>$("timeline").scrollTop),0);
+    await cell(0).click();
+    for (let bar=1;bar<=4;bar++) {
+      await page.keyboard.press("ArrowDown"); await ready();
+      await page.keyboard.press("Enter"); await empty();
+      assert.equal(await page.evaluate(()=>+document.activeElement.dataset.at),Math.min(bar,3)*3840);
+    }
+    await page.keyboard.press("Control+z");
+    assert.equal(await page.evaluate(()=>tr.places[0].clip.notes.length),9);
   } finally { await browser.close(); }
 }
 (async()=>{ await modelOnly(); if(!process.argv.includes("--model-only")) await screen(); })().catch(e=>{console.error(e);process.exitCode=1;});
