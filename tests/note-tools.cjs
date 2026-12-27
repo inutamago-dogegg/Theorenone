@@ -279,6 +279,9 @@ async function screen() {
     await page.click("#resumeInstrument");
     assert.deepEqual(await chosen(),[60,64]);
     assert(await page.locator("#hearNotes").isEnabled());
+    assert.equal(await page.textContent(".noteEditor strong"),"2音");
+    assert.deepEqual(await page.evaluate(()=>[960,2880,720,3000].map(len=>{
+      rememberLength(len); return $("noteLength").selectedOptions[0].text; })),["1/4","付点1/2","付点1/8","3.125拍"]);
     await page.keyboard.press("Escape");
     await load(base);
     const inView=()=>page.evaluate(()=>{ const r=$("roll").getBoundingClientRect(); return selectedNotes().every(n=>{
