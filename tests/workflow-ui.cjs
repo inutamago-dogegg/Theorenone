@@ -20,6 +20,12 @@ const root = require("./app.cjs").url;
     const writes = [];
     let failure = false, files = [], body;
     // Install before navigation. Unknown song requests must never reach native dialogs.
+    // The files below are made up, so their earlier takes cannot be recorded for real.
+    let takesFail = false;
+    await page.route("**/takes/**", route => {
+      if (takesFail) return route.fulfill({status:400,body:"前の形を残せませんでした"});
+      return route.fulfill({status:200,body:route.request().url().endsWith("/list") ? "[]" : ""});
+    });
     await page.route("**/songs/**", async route => {
       const request = route.request(), action = new URL(request.url()).pathname;
       if (action === "/songs/draft") return route.continue();
@@ -93,7 +99,10 @@ const root = require("./app.cjs").url;
     assert.equal(await page.textContent("#dirty"),"");
     assert.equal(await page.getAttribute("#title","title"),"C:/Music/曲.theo");
     assert.equal((await page.locator("#fresh").boundingBox()).x,x);
+    takesFail = true;
     await save();
+    await page.waitForFunction(()=>/^保存しました。.*前の形を残せませんでした/.test($("status").textContent));
+    takesFail = false;
     assert.equal(writes[1].version,"1");
     assert.equal(writes[1].id,"a");
     await save("Control+Shift+s");
