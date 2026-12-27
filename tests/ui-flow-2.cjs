@@ -10,7 +10,8 @@ const assert = require("node:assert/strict");
     page.setDefaultTimeout(5000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
-    await page.goto(require("./app.cjs").url);
+    // 組の最初の試験なので、ブラウザーが温まるまでの分を待つ。
+    await page.goto(require("./app.cjs").url, { timeout: 30000 });
     const score = () => page.evaluate(() => src);
     assert.equal(await page.textContent("#emptyPlayback"), "音は鳴りません");
     const fits = () => page.evaluate(() => {

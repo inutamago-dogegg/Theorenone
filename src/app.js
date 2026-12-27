@@ -1732,12 +1732,18 @@ function inputLength() {
   const len = Number($("noteLength").value);
   return Number.isSafeInteger(len) && len > 0 ? len : 960;
 }
+// 付点なら付点の名前、それ以外は拍の数で出す。
+function lengthName(len) {
+  const part = 3840 * 1.5 / len;
+  return Number.isInteger(Math.log2(part)) && part <= 32 && part >= 1
+    ? "付点1/" + part : +(len / 960).toFixed(3) + "拍";
+}
 function rememberLength(len) {
   const menu = $("noteLength");
   menu.value = String(len);
   if (!menu.value) {
     menu.querySelector("[data-custom]")?.remove();
-    const option = new Option(len + " tick", len);
+    const option = new Option(lengthName(len), len);
     option.dataset.custom = "";
     menu.add(option);
     menu.value = String(len);
