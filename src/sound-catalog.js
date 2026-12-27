@@ -84,7 +84,7 @@ const soundCatalog = (() => {
           if (!windows || effects.has(vst.plugin) || previous?.result?.[vst.plugin]?.effect) continue;
           if (previous?.blocked?.includes(vst.plugin)) problem = isolated;
           else if (previous?.result && !Object.hasOwn(previous.result, vst.plugin)) problem = missing;
-          else if (!enabledStates.has(stateKey(vst))) problem = "詳しい設定で登録した音色を有効にしてください。";
+          else if (!enabledStates.has(stateKey(vst))) problem = "「音源・素材」で登録した音色を有効にしてください。";
         }
         fast.push({key: identity(item), name, voice, vst, zones, problem,
           source: vst ? (font.test(vst.plugin) ? "SoundFont" : vst.plugin) : "登録した音色",
@@ -155,7 +155,7 @@ const soundCatalog = (() => {
         if (latest?.result && (!Object.hasOwn(latest.result, name) || latest.result[name].effect))
           throw Error(missing);
         if (row.vst && !enabledStates.has(stateKey(row.vst)))
-          throw Error("詳しい設定で登録した音色を有効にしてください。");
+          throw Error("「音源・素材」で登録した音色を有効にしてください。");
         const work = plugin({action: "candidate", plugin: name, file, state: row.vst?.state});
         let timer, reply;
         try {

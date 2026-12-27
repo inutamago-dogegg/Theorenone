@@ -33,12 +33,12 @@ def instrument(config):
     import pedalboard as pb
     state=config["state"]
     if not re.fullmatch("[0-9a-f]{32}",state):
-        raise ValueError("Invalid instrument state")
+        raise ValueError("保存した楽器の設定を読めません。設定を選び直してください")
     path=Path(sys.argv[1])/state
     files=available_plugins(pb)
     inst=pb.load_plugin(files[config["plugin"]])
     if not inst.is_instrument or json.loads(path.with_suffix(".json").read_text(encoding="utf8"))["name"]!=inst.name:
-        raise ValueError("Instrument mismatch")
+        raise ValueError("保存時と楽器が違います。元の楽器を選んでください")
     inst.raw_state=path.with_suffix(".state").read_bytes()
     return inst
 
@@ -51,20 +51,20 @@ def perform(config,sd,source):
     rate=config["rate"]
     block=config["block"]
     if rate not in (44100,48000,88200,96000) or block not in (64,128,256,512,1024,2048):
-        raise ValueError("Invalid rate or buffer")
+        raise ValueError("サンプルレートかバッファサイズを確認してください")
     selected=config["device"]
     if selected not in devices(sd):
-        raise ValueError("Device list has changed")
+        raise ValueError("機器の一覧が変わりました。出力先を選び直してください")
     extra=sd.WasapiSettings(exclusive=config.get("exclusive") is True) if selected["api"]=="Windows WASAPI" else None
     midi=queue.Queue(maxsize=1024)
     heartbeat=[time.monotonic()]
     if mode=="wave":
         size=config["bytes"]
         if type(size)!=int or not 44<size<350000000:
-            raise ValueError("Invalid size")
+            raise ValueError("音声データの長さが合いません。出力を再接続してください")
         pcm=wave.open(io.BytesIO(source.read(size)))
         if (pcm.getnchannels(),pcm.getsampwidth(),pcm.getframerate())!=(2,2,rate):
-            raise ValueError("Unexpected format")
+            raise ValueError("音声の形式が合いません。出力設定を確認してください")
     else:
         synth=instrument(config)
     armed=threading.Event()
@@ -102,7 +102,7 @@ def perform(config,sd,source):
                                     buffer_size=block,reset=False)
                 chunk=audio[:,:block].T.clip(-1,1).astype("<f4").tobytes()
                 if len(chunk)!=block*8:
-                    raise ValueError("Instrument returned an incomplete block")
+                    raise ValueError("楽器から音声が最後まで届きません。音源を読み込み直してください")
                 count+=block
             underruns+=int(stream.write(chunk))
             if time.monotonic()-last>0.2:

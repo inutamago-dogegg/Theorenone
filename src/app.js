@@ -35,7 +35,7 @@ $("title").oninput = () => (localStorage.title = $("title").value);
 function persist() {
   if (rescueInPlace) {
     msg(
-      "容量が不足しています。復旧画面で元のソースを退避するまで自動保存を停止します",
+      "容量不足で自動保存を止めました。「プロジェクト」で元の曲のテキストを取り出してください",
     );
     return;
   }
@@ -89,7 +89,7 @@ function update(next, record = true, keepPlaying = false) {
       $("error").textContent = "";
     } else if (next !== draftBase)
       $("error").textContent =
-        "編集中に曲が変わりました。下書きを控えて再読込してください";
+        "編集中に曲が変わりました。下書きをコピーしてから曲を読み込み直してください";
     else $("error").textContent = "";
   }
   const volumeOnly = songVolumeOnly(model, parsed);
@@ -302,7 +302,7 @@ window.addEventListener("drop", async (e) => {
     if (files.length === 1) {
       const d = document.createElement("dialog");
       d.innerHTML =
-        "<h2>音声の使い方</h2><form method='dialog'><button value='place'>現在位置に配置</button> <button value='library'>参考曲を登録</button> <button value='pitch'>MIDI変換</button> <button value='chords'>コード取得</button> <button value='parts'>成分分離</button> <button value='detail'>詳細解析</button> <button value=''>取消</button></form>";
+        "<h2>音声の使い方</h2><form method='dialog'><button value='place'>現在位置に配置</button> <button value='library'>参考曲を登録</button> <button value='pitch'>MIDIに変換</button> <button value='chords'>コードを推定</button> <button value='parts'>成分分離</button> <button value='detail'>詳細解析</button> <button value=''>取消</button></form>";
       document.body.append(d);
       d.showModal();
       await new Promise((resolve) => (d.onclose = resolve));
@@ -369,7 +369,7 @@ async function openProjectFile(f) {
       let text = await importDAW(f);
       setSong(text, name);
       msg(
-        "DAWproject　基本ノート・埋込音声・音量・定位を読込。プラグインやネストした素材は復元されません",
+        "DAWproject　基本ノート・埋込音声・音量・パンを読込。プラグインやネストした素材は復元されません",
       );
       return;
     }
@@ -593,7 +593,7 @@ function keepSource() {
     $("restoreDraft").hidden = false;
     return true;
   } catch {
-    $("error").textContent = "退避できません。下書きはそのままです";
+    $("error").textContent = "下書きを別に残せません。内容はそのままです。閉じる前にコピーしてください";
     return false;
   }
 }
@@ -615,7 +615,7 @@ click("close", () => $("editor").close());
 click("apply", () => {
   try {
     if (src !== draftBase)
-      throw Error("曲が変更されました。下書きを控えて再読込してください");
+      throw Error("曲が変わりました。下書きをコピーしてから曲を読み込み直してください");
     let next = $("source").value;
     parse(next);
     if (update(next)) {
@@ -1265,7 +1265,7 @@ function inspect() {
   inspector.innerHTML = `
 ${
   n
-    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">ノート <strong>${label(n.pitch)}</strong><button id="del">削除</button></div>
+    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">音符 <strong>${label(n.pitch)}</strong><button id="del">削除</button></div>
 <div class="noteFields"><label>強さ<input type="number" id="vel" value="${n.vel}"></label>
 <label>ずれ (ms)<input id="noteOffset" type="number" min="-2000" max="2000" value="${n.offsetMs ?? 0}"></label>
 <label>音程 (cent)<input id="noteCents" type="number" min="-1200" max="1200" step="any" value="${n.cents ?? 0}"></label></div></div>`
@@ -1279,16 +1279,16 @@ ${["gain", "pan"]
     (
       key,
       i,
-    ) => `<div class="fader"><label for="${key}">${i ? "定位" : "音量"}</label>
+    ) => `<div class="fader"><label for="${key}">${i ? "パン" : "音量"}</label>
 <input type="range" id="${key}" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}">
-<input type="number" id="${key}Value" aria-label="${i ? "定位" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
+<input type="number" id="${key}Value" aria-label="${i ? "パン" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
   )
   .join("")}
 <div class="trackActions"><button id="sound">音源</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div></div>
 <div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
 <div class="clipFields"><label>開始小節<input type="number" id="bar" value="${Math.floor(p.bar)}"></label><label>長さ (小節)<input type="number" id="bars" value="${c.bars}"></label></div>
 <div id="clipLinks"></div>
-${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
+${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">作り直した結果と比較</button> <button id="independent">関数とのつながりを切る</button>' : ""}</div>
 <div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
   $("rename").value = trackLabel(tr);
   $("rename").closest(".trackFields").after(Object.assign(document.createElement("div"), {
@@ -1965,6 +1965,11 @@ document.onkeydown = (e) => {
     return;
   }
   let id = shortcutTarget(e);
+  if (id === "allOff") {
+    e.preventDefault();
+    releaseKeys();
+    return;
+  }
   if (id?.startsWith("focus.")) {
     e.preventDefault();
     focusControl(id.slice(6));
@@ -2021,7 +2026,7 @@ click("control", () => $("prompt").focus());
 initWorkspace();
 if (earlierTakesEnabled) globalThis.theoTakes = startTakeStore();
 if (rejectedScore() && src === blank)
-  msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
+  msg("自動保存を読み取れません。「プロジェクト」で元の曲のテキストを取り出せます");
 // Restore only against the exact saved base. Never restore an external session.
 if (localStorage.pendingComparison) {
   try {

@@ -205,7 +205,7 @@ impl Plan {
                     ticks += e.delta.as_int() as u64;
                     let tick = (ticks * 960 + ppq / 2) / ppq;
                     if tick > 20_000_000 {
-                        return Err("MIDI timing".into());
+                        return Err("MIDIの時間指定を確認してください".into());
                     }
                     let tick = tick as u32;
                     if let Kind::Midi { channel, message } = e.kind {
@@ -462,7 +462,7 @@ impl Plan {
         let mut levels = vec![];
         if measure {
             if b - a > 44100 * 5 {
-                return Err("metered range too long".into());
+                return Err("音量を測る区間が長すぎます。区間を短くしてください".into());
             }
             mixer.measure_from = Some(a);
         }
@@ -667,14 +667,14 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     }
     if let Some(id) = path.strip_prefix("/sf2/") {
         if id.len() != 32 || !id.bytes().all(|x| x.is_ascii_hexdigit()) {
-            return Err("SF2 ID".into());
+            return Err("SoundFontを識別できません。ファイルを選び直してください".into());
         }
         return std::fs::read(library::root().join(format!("{id}.sf2")))
             .map_err(|_| "SoundFont が見つかりません".into());
     }
     if path == "/sf2" {
         return std::panic::catch_unwind(|| soundfont::handle(data))
-            .map_err(|_| "SF2 読込でエラーが発生しました")?;
+            .map_err(|_| "SoundFontを読み込めません。別のSF2ファイルを選んでください")?;
     }
     if let Some(fmt) = path.strip_prefix("/encode/") {
         return encode::convert(fmt, data);
@@ -844,7 +844,7 @@ fn main() {
         } else {
             ""
         };
-        desktop::alert(&format!("画面を初期化できません。{hint}\n{error}"));
+        desktop::alert(&format!("画面を開けません。{hint}\n{error}"));
         std::process::exit(1);
     }
 }

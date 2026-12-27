@@ -60,7 +60,7 @@ fn launch(data: &[u8]) -> Result<Output, String> {
     out.child.stdin = Some(
         receiver
             .recv_timeout(Duration::from_secs(20))
-            .map_err(|_| "音声出力の初期化に失敗しました")?,
+            .map_err(|_| "音声出力を開始できません。出力先を確認して再接続してください")?,
     );
     out.status = out
         .events

@@ -147,7 +147,7 @@ function codexStatus() {
       job.stage + "　" + Math.floor((Date.now()-job.start)/1000) + "秒 ";
     job.tick();
     host.append(elapsed);
-    button("やめる","stopCodex",async () => {
+    button("依頼をやめる","stopCodex",async () => {
       job.stopped = true;
       try { await codexPost("cancel"); } catch { notice("停止を確認できませんでした"); }
     });
@@ -155,7 +155,7 @@ function codexStatus() {
   }
   const saved = codexReply();
   if (!saved) return;
-  host.append(saved.conflict ? "変更する行や編集条件が依頼時と異なるため、反映していません。" : "この曲への返事があります。");
+  host.append(saved.conflict ? "依頼後に曲か編集条件が変わりました。案は反映していません。「今の曲で頼み直す」を押してください。" : "この曲への返事があります。");
   for (const idea of saved.ideas) {
     const row = document.createElement("p");
     row.textContent = idea.name + "　" + idea.summary; host.append(row);
@@ -194,7 +194,7 @@ async function askCodex(prompt,action) {
       catch (e) {
         if (attempt) throw Error("invalid");
         input.correction = e instanceof SyntaxError || e instanceof TypeError ? "指定したJSON形式で返してください" :
-          /範囲|許可|固定|保護|波及/.test(e.message) ? "範囲外または保護した内容に影響します" :
+          /範囲|許可|固定|フリーズ|保護|波及/.test(e.message) ? "範囲外または保護した内容に影響します" :
           "行番号、変更前の行、譜面の文法、案名と説明を確認してください";
         job.stage = "条件に合う案をもう一度頼んでいます"; job.tick?.();
       }

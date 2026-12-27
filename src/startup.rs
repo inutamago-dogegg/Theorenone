@@ -31,7 +31,7 @@ fn retry<T, E>(mut attempt: impl FnMut() -> Result<T, E>, mut pause: impl FnMut(
 
 pub fn open(headless: bool) -> Option<(Server, String)> {
     let Some(port) = port(headless, std::env::var("THEORENONE_PORT").ok()) else {
-        eprintln!("Invalid THEORENONE_PORT");
+        eprintln!("THEORENONE_PORTの値を確認してください");
         std::process::exit(1)
     };
     let host = format!("127.0.0.1:{port}");
@@ -65,7 +65,7 @@ pub fn open(headless: bool) -> Option<(Server, String)> {
         }
         let previous = owner.as_ref().and_then(|o| verified(o, port));
         let text = if previous.is_some() {
-            "前のTheorenoneが終わりきっていません。".into()
+            "前のTheorenoneがまだ終了していません。少し待って「もう一度試す」を押してください。".into()
         } else if let Some(o) = &owner {
             format!(
                 "ほかのアプリ『{}』が、Theorenoneの使う場所を使っています。そのアプリを閉じて、もう一度試してください。",

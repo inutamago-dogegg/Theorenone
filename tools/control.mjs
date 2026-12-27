@@ -4,7 +4,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {z} from 'zod'
 const token=process.env.THEORENONE_SESSION
 const port=Number(process.env.THEORENONE_PORT ?? 17846)
-if(!Number.isInteger(port)||port<1||port>65535)throw Error("Invalid THEORENONE_PORT")
+if(!Number.isInteger(port)||port<1||port>65535)throw Error("THEORENONE_PORTには1〜65535の整数を指定してください")
 async function call(data){
  if(!token)throw Error('THEORENONE_SESSION を設定してください')
  const r=await fetch('http://127.0.0.1:'+port+'/control/run',{method:'POST',headers:{'X-Theorenone':'1'},body:JSON.stringify({token,data})})
