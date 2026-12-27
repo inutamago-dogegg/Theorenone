@@ -745,6 +745,7 @@ fn html() -> &'static [u8] {
         embed!("reference", "reference.js");
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
+        embed!("recent-songs", "recent-songs.js");
         embed!("assistant", "assistant.js");
         embed!("codex", "codex.js");
         embed!("review", "review.js");
@@ -756,8 +757,11 @@ fn html() -> &'static [u8] {
         embed!("pattern", "pattern.js");
         embed!("selection", "selection.js");
         embed!("commands", "commands.js");
+        embed!("follow-notes", "follow-notes.js");
         embed!("listening", "listening.js");
         embed!("repeat-notes", "repeat-notes.js");
+        embed!("bar-names", "bar-names.js");
+        embed!("bar-names-ui", "bar-names-ui.js");
         embed!("repeat-changes", "repeat-changes.js");
         embed!("repeat-model", "repeat-model.js");
         embed!("range-model", "range-model.js");
@@ -768,6 +772,7 @@ fn html() -> &'static [u8] {
         embed!("show-notes", "show-notes.js");
         embed!("clip-edit", "clip-edit.js");
         embed!("clip-menu", "clip-menu.js");
+        embed!("clip-shape", "clip-shape.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text

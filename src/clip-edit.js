@@ -28,6 +28,9 @@ function clipPasteAt(copy,song,track,manual,tick,last) {
 // Convert one external operation to a normal reviewable source change.
 function clipProposal(source,request) {
   if (!request || Array.isArray(request)) return request;
+  if (["bars_name","remove_bar_name"].includes(request.action))
+    return scoreProposal(source,barNameChange(source,request),
+      request.action==="bars_name" ? "小節に名前を付ける" : "小節の名前を外す");
   const {action,track,placement,tick,name} = request;
   const purposes = {split:"ここで切る",duplicate:"複製",paste:"貼り付け",delete:"消す",rename:"名前を変える"};
   const base = parse(source), i = base.tracks.findIndex(t=>t.name===track);
@@ -47,14 +50,17 @@ function clipProposal(source,request) {
   const job = clipChange(song,t,target===track ? q : t.places[0],action,at,copy,name);
   const lines = song.lines.slice();
   job.change(lines);
-  const before = source.split("\n"), after = placementScore(job.before,lines,job.copy,null).split("\n");
+  return scoreProposal(source,placementScore(job.before,lines,job.copy,null),job.notice || purposes[action]);
+}
+function scoreProposal(source,result,purpose) {
+  const before = source.split("\n"), after = result.split("\n");
   let first = 0;
   while (first<before.length && before[first]===after[first]) first++;
   while (before.length>first && after.length>first && before.at(-1)===after.at(-1)) {
     before.pop();
     after.pop();
   }
-  return [{line:first+1,before:before.slice(first),after:after.slice(first),purpose:job.notice || purposes[action]}];
+  return [{line:first+1,before:before.slice(first),after:after.slice(first),purpose}];
 }
 
 function duplicatePosition(song,track) {
