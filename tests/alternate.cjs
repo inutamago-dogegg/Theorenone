@@ -79,6 +79,15 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await page.evaluate(()=>playbackBus.position(0)),15360);
     await button.click();
     await stopped();
+    assert.equal(await page.evaluate(()=>$("listening").inputPosition()),0);
+    // 交互に聴いても、次の音が入る所は動かない。
+    await page.evaluate(()=>$("listening").moveInput(960));
+    await button.click();
+    await turn("参考曲"); await turn("自分の曲"); await turn("参考曲");
+    await button.click();
+    await stopped();
+    assert.equal(await page.evaluate(()=>$("listening").inputPosition()),960);
+    await page.evaluate(()=>$("listening").moveInput(0));
     assert.deepEqual(await state(),[changed[0],...base.slice(1)]);
     assert.equal(await button.innerText(),"自分の曲の5〜8小節と交互に聴く");
     await page.setViewportSize({width:980,height:800});
