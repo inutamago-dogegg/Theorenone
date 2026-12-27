@@ -5,6 +5,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 use theocore::history as hc;
+mod pending;
 
 use std::{
     collections::VecDeque,
@@ -13,24 +14,59 @@ use std::{
 };
 
 #[derive(Clone)]
-pub(super) struct Adapter(hc::History, Arc<Mutex<VecDeque<Write>>>);
+pub(super) struct Adapter(hc::History, Arc<Mutex<VecDeque<Write>>>, PathBuf);
 static SESSIONS: LazyLock<Mutex<HashMap<PathBuf, Adapter>>> = LazyLock::new(Default::default);
 
 #[derive(PartialEq)]
 enum Write {
     Open(String, Option<String>),
     Save(String, hc::Reason),
+    Kept(pending::Record),
 }
 
 impl Adapter {
+    // Avoid the core's lock wait and its second, unkeyed deferred Auto when
+    // another writer already owns the file. History still locks every commit.
+    fn occupied(&self) -> bool {
+        let path = self.2.with_extension("").join("lock");
+        if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            return false;
+        }
+        fs::File::options()
+            .read(true)
+            .write(true)
+            .open(path)
+            .is_ok_and(|file| matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock)))
+    }
+
+    fn keep(&self, item: Write) -> Write {
+        let (text, reason) = match &item {
+            Write::Open(text, _) => (text, hc::Reason::Opened),
+            Write::Save(text, reason) => (text, *reason),
+            Write::Kept(_) => return item,
+        };
+        pending::Record::keep(&self.2, text, reason)
+            .map(Write::Kept)
+            .unwrap_or(item)
+    }
+
     fn replay(&self, queue: &mut VecDeque<Write>) -> Result<()> {
         while let Some(item) = queue.front() {
             let result = match item {
                 Write::Open(text, state) => self.0.open(&files(text), state.as_deref()).map(drop),
                 Write::Save(text, why) => self.0.save(&files(text), *why, None).map(drop),
+                Write::Kept(record) => record.publish(self),
             }
             .map_err(error);
             // Only Busy is worth repeating. Anything else would block every later record.
+            if result.is_err()
+                && !matches!(result, Err(Failure::Busy))
+                && matches!(item, Write::Kept(_))
+            {
+                // A disk copy survives even if import failed. Let the current write proceed.
+                queue.pop_front();
+                continue;
+            }
             if !matches!(result, Err(Failure::Busy)) {
                 queue.pop_front();
             }
@@ -45,11 +81,19 @@ impl Adapter {
         retry: impl FnOnce() -> Write,
     ) -> Result<T> {
         let mut queue = self.1.lock().unwrap();
-        let result = self.replay(&mut queue).and_then(|_| work().map_err(error));
+        let result = if self.occupied() {
+            Err(Failure::Busy)
+        } else {
+            self.replay(&mut queue).and_then(|_| work().map_err(error))
+        };
         if matches!(result, Err(Failure::Busy)) {
-            let item = retry();
+            let item = self.keep(retry());
+            let kept = matches!(item, Write::Kept(_));
             if queue.back() != Some(&item) {
                 queue.push_back(item);
+            }
+            if kept {
+                return Err(Failure::Queued);
             }
         }
         result
@@ -67,7 +111,11 @@ fn drain(mut pending: Vec<Adapter>, deadline: Instant) -> bool {
                 return true;
             }
             let mut q = h.1.lock().unwrap();
-            h.replay(&mut q).is_err()
+            if q.is_empty() {
+                return false;
+            }
+            (h.occupied() || h.replay(&mut q).is_err())
+                && q.iter().any(|w| !matches!(w, Write::Kept(_)))
         });
         if !pending.is_empty() {
             std::thread::sleep(Duration::from_millis(10));
@@ -107,11 +155,14 @@ impl History for Adapter {
                 Self(
                     hc::History::new(dir, |_| false, hc::Options::default()),
                     Default::default(),
+                    // A sibling outside the pack inventory, never a valid song number.
+                    dir.with_extension("pending"),
                 )
             })
             .clone() // Arc を共有。以降の I/O 中は表の鍵を持たない。
     }
     fn open(&self, text: &str, state: Option<&str>) -> Result<()> {
+        pending::recover(self);
         self.write(
             || self.0.open(&files(text), state).map(drop),
             || Write::Open(text.into(), state.map(str::to_owned)),
@@ -188,8 +239,10 @@ impl History for Adapter {
         let text = score(&ticket.restored.raw)?;
         let mut q = h.1.lock().unwrap();
         ticket.done().map_err(|e| {
-            q.push_front(Write::Save(text, hc::Reason::Auto));
-            error(e)
+            let item = h.keep(Write::Save(text, hc::Reason::Auto));
+            let kept = matches!(item, Write::Kept(_));
+            q.push_front(item);
+            if kept { Failure::Queued } else { error(e) }
         })
     }
     fn import(&self, text: &str, time: u64, name: Option<String>, key: &str) -> Result<String> {
@@ -346,6 +399,7 @@ mod tests {
         let other = t.history();
         other.open("first", None).unwrap();
         let ticket = h.prepare("latest", None, &id).unwrap();
+        fs::write(&other.2, b"blocked").unwrap();
         assert!(matches!(other.auto("auto"), Err(Failure::Busy)));
         assert!(matches!(
             other.save("confirmed", Reason::BeforeAi),
@@ -366,5 +420,219 @@ mod tests {
         let rows = other.list().unwrap();
         assert_eq!(other.read(&rows[rows.len() - 2].id).unwrap(), "auto");
         assert_eq!(other.read(&rows.last().unwrap().id).unwrap(), "confirmed");
+    }
+
+    fn hold(dir: &Path) -> fs::File {
+        fs::create_dir_all(dir).unwrap();
+        let file = fs::File::create(dir.join("lock")).unwrap();
+        file.try_lock().unwrap();
+        file
+    }
+
+    #[test]
+    fn crash_with_two_locked_songs() {
+        let t = Temp::new();
+        let root = t.0.join("history");
+        let mut songs = Vec::new();
+        for name in ["one", "two"] {
+            let dir = root.join(number::draft(&root, name).unwrap());
+            let lock = hold(&dir);
+            let h = Adapter::at(&dir);
+            for (action, reason, text) in [
+                ("open", "", "start"),
+                ("save", "Saved", "saved"),
+                ("save", "BeforeAi", "before"),
+                ("auto", "", "auto"),
+            ] {
+                let meta = json!({"draftKey":name,"reason":reason});
+                handle(&t.0, action, format!("{meta}\n{name}-{text}").as_bytes()).unwrap();
+            }
+            let times: Vec<_> =
+                h.1.lock()
+                    .unwrap()
+                    .iter()
+                    .map(|w| match w {
+                        Write::Kept(r) => r.time,
+                        _ => panic!("missing copy"),
+                    })
+                    .collect();
+            assert_eq!(times.len(), 4);
+            songs.push((name, dir, lock, times));
+        }
+        t.restart();
+        for (name, dir, lock, times) in songs {
+            drop(lock);
+            let h = Adapter::at(&dir);
+            h.open("current", None).unwrap();
+            let rows = h.0.reader().unwrap().list();
+            assert_eq!(rows.len(), 5);
+            for (i, (text, why)) in [
+                ("start", hc::Reason::Opened),
+                ("saved", hc::Reason::Saved),
+                ("before", hc::Reason::BeforeAi),
+                ("auto", hc::Reason::Auto),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let point = rows[i].point.as_ref().unwrap();
+                assert_eq!((point.time, point.reason), (times[i], why));
+                assert_eq!(h.read(&rows[i].id).unwrap(), format!("{name}-{text}"));
+            }
+            assert_eq!(h.read(&rows[4].id).unwrap(), "current");
+            assert_eq!(fs::read_dir(&h.2).unwrap().count(), 0);
+        }
+    }
+
+    #[test]
+    fn restart_between_publication_index_and_cleanup() {
+        for stage in 0..4 {
+            let t = Temp::new();
+            let h = t.history();
+            let dir = h.2.with_extension("");
+            let lock = hold(&dir);
+            assert!(matches!(h.auto("old"), Err(Failure::Queued)));
+            assert!(drain(
+                vec![h.clone()],
+                Instant::now() + Duration::from_secs(2)
+            ));
+            let path = fs::read_dir(&h.2).unwrap().next().unwrap().unwrap().path();
+            let copy = fs::read(&path).unwrap();
+            drop(lock);
+            if stage > 0 {
+                h.replay(&mut h.1.lock().unwrap()).unwrap();
+                assert!(!path.exists());
+                if stage < 3 {
+                    fs::write(&path, copy).unwrap();
+                }
+                if stage == 1 {
+                    fs::remove_file(dir.join("imports")).unwrap();
+                }
+            }
+            drop(h);
+            t.restart();
+            let h = t.history();
+            h.open("current", None).unwrap();
+            let rows = h.list().unwrap();
+            assert_eq!(rows.len(), 2);
+            assert_eq!(h.read(&rows[0].id).unwrap(), "old");
+            assert!(!path.exists());
+        }
+    }
+
+    #[test]
+    fn two_windows_share_copies() {
+        let t = Temp::new();
+        let a = t.history();
+        t.restart();
+        let b = t.history();
+        let lock = hold(&a.2.with_extension(""));
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            for (h, text) in [(&a, "one"), (&b, "two")] {
+                let start = &barrier;
+                s.spawn(move || {
+                    start.wait();
+                    assert!(matches!(h.auto(text), Err(Failure::Queued)));
+                });
+            }
+        });
+        drop(lock);
+        std::thread::scope(|s| {
+            for h in [&a, &b] {
+                let start = &barrier;
+                s.spawn(move || {
+                    start.wait();
+                    pending::recover(h);
+                });
+            }
+        });
+        for h in [&a, &b] {
+            h.replay(&mut h.1.lock().unwrap()).unwrap();
+        }
+        let mut texts: Vec<_> = a
+            .list()
+            .unwrap()
+            .iter()
+            .map(|e| a.read(&e.id).unwrap())
+            .collect();
+        texts.sort();
+        assert_eq!(texts, ["one", "two"]);
+        assert_eq!(fs::read_dir(&a.2).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn recovery_orders_equal_milliseconds_and_skips_a_busy_history() {
+        let t = Temp::new();
+        let h = t.history();
+        let lock = hold(&h.2.with_extension(""));
+        for (text, time) in [("first", 20), ("second", 20), ("older", 10)] {
+            let mut r = pending::Record::keep(&h.2, text, hc::Reason::Saved).unwrap();
+            r.time = time;
+            fs::write(r.path(&h.2), serde_json::to_vec(&r).unwrap()).unwrap();
+        }
+        pending::recover(&h);
+        assert_eq!(fs::read_dir(&h.2).unwrap().count(), 3);
+        drop(lock);
+        h.open("current", None).unwrap();
+        let texts: Vec<_> = h
+            .list()
+            .unwrap()
+            .iter()
+            .map(|e| h.read(&e.id).unwrap())
+            .collect();
+        assert_eq!(texts, ["older", "first", "second", "current"]);
+    }
+
+    #[test]
+    fn unknown_and_incomplete_copies_survive() {
+        let t = Temp::new();
+        let h = t.history();
+        let keep = |text| {
+            pending::Record::keep(&h.2, text, hc::Reason::Saved)
+                .unwrap()
+                .path(&h.2)
+        };
+        let bad = keep("broken");
+        fs::write(&bad, b"{").unwrap();
+        let future = keep("future");
+        let mut data: Value = serde_json::from_slice(&fs::read(&future).unwrap()).unwrap();
+        data["version"] = json!(2);
+        fs::write(&future, data.to_string()).unwrap();
+        let tmp = future.with_extension("tmp");
+        fs::write(&tmp, b"{").unwrap();
+        let valid = keep("ok");
+        h.open("current", None).unwrap();
+        assert_eq!(h.list().unwrap().len(), 2);
+        assert!(bad.exists() && future.exists() && tmp.exists() && !valid.exists());
+    }
+
+    #[test]
+    fn legacy_history_and_song_index_ignore_pending_sibling() {
+        let t = Temp::new();
+        let root = t.0.join("history");
+        let path = t.0.join("a");
+        fs::write(&path, b"song").unwrap();
+        let id = number::open(&root, &path, b"song").unwrap();
+        let dir = root.join(&id);
+        let h = Adapter::at(&dir);
+        h.open("first", None).unwrap();
+        h.save("second", Reason::Saved).unwrap();
+        assert!(!h.2.exists() && !dir.join("imports").exists());
+        let copy = pending::Record::keep(&h.2, "old", hc::Reason::Auto)
+            .unwrap()
+            .path(&h.2);
+        let old = hc::History::new(&dir, |_| false, hc::Options::default());
+        old.open(&files("current"), None).unwrap();
+        assert_eq!(old.reader().unwrap().list().len(), 3);
+        handle(&t.0, "prune", b"{\"offset\":0}\n").unwrap();
+        old.compact().unwrap();
+        let moved = t.0.join("b");
+        fs::rename(path, &moved).unwrap();
+        assert_eq!(number::open(&root, &moved, b"song").unwrap(), id);
+        let child = number::saved(&root, &id, &t.0.join("c"), b"other").unwrap();
+        assert_eq!(number::originals(&root, &child).unwrap(), [child, id]);
+        assert!(copy.exists());
+        assert_eq!(fs::read_dir(&h.2).unwrap().count(), 1);
     }
 }

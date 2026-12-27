@@ -62,6 +62,7 @@ type Result<T> = std::result::Result<T, Failure>;
 #[derive(Debug)]
 enum Failure {
     Busy,
+    Queued,
     Changed,
     Broken,
     Failed,
@@ -141,15 +142,17 @@ fn serve<H: History>(
     action: &str,
     data: &[u8],
 ) -> std::result::Result<Vec<u8>, String> {
-    dispatch::<H>(root, action, data).map_err(|e| {
-        match e {
-            Failure::Busy => "Busy",
+    match dispatch::<H>(root, action, data) {
+        Ok(data) => Ok(data),
+        Err(Failure::Queued) if matches!(action, "open" | "auto" | "save") => Ok(vec![]),
+        Err(e) => Err(match e {
+            Failure::Busy | Failure::Queued => "Busy",
             Failure::Changed => "別の画面で下書きが変わりました",
             Failure::Broken => "この時点は読めません",
             Failure::Failed => "前の形を残せませんでした",
         }
-        .to_string()
-    })
+        .to_string()),
+    }
 }
 fn field<'a>(m: &'a Value, key: &str) -> Result<&'a str> {
     m[key]
@@ -360,8 +363,9 @@ fn restore<H: History>(
             saved
         }
     };
+    let warning = result.is_err() && !matches!(result, Err(Failure::Queued));
     Ok(serde_json::to_vec(
-        &json!({"version":version,"warning":result.is_err(),"after":result.ok()}),
+        &json!({"version":version,"warning":warning,"after":result.ok()}),
     )?)
 }
 
