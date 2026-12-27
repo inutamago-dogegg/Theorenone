@@ -87,6 +87,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       window.send=(pitch,vel=90)=>input.onmidimessage({data:[144,pitch,vel]});
     });
     await p.click("#console");
+    await p.click("#showDevices");
     await p.click("#scanKeyboard");
     await p.selectOption("#keyboardInput","fake");
     await p.evaluate(()=>{ $("studio").close(); seek(0); rememberLength(480); send(60); send(64); send(60,0); });

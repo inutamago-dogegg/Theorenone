@@ -354,7 +354,7 @@ function referencePanel(expanded = true) {
 <canvas id="partWave" width="600" height="80" style="width:100%"></canvas><div id="partSections"></div>
 <p></p>
 <select id="partNote"></select><div id="partEdit"></div>
-<button id="fixPart">修正</button><button id="restorePart">推定値に戻す</button><button id="partMidi">採譜 MIDI</button><p>選択中の音符に先頭から順に反映 <label><input id="reusePitch" type="checkbox">音高</label><label><input id="reuseTiming" type="checkbox">発音位置</label><label><input id="reuseHold" type="checkbox">音長</label><label><input id="reuseVelocity" type="checkbox">強さ</label><button id="reusePart">選択項目だけ反映</button></p>
+<button id="fixPart">修正</button><button id="restorePart">推定値に戻す</button><button id="partSong">曲に入れる</button><button id="partMidi">採譜 MIDI</button><p>選択中の音符に先頭から順に反映 <label><input id="reusePitch" type="checkbox">音高</label><label><input id="reuseTiming" type="checkbox">発音位置</label><label><input id="reuseHold" type="checkbox">音長</label><label><input id="reuseVelocity" type="checkbox">強さ</label><button id="reusePart">選択項目だけ反映</button></p>
 </div></details>
  <div id="memory" class="refPage" hidden>
  <div class="panel"><select id="kind"><option value="本人の明言">自分で伝えた好み</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
@@ -1457,11 +1457,11 @@ function referencePanel(expanded = true) {
     paintReference();
     if ($("notice")) $("notice").textContent = "";
   }
-  async function load(bytes, name, ref, version = ++loadId) {
+  async function load(bytes, name, ref, version = ++loadId, decoded) {
     stopSample();
     serial++;
     task?.abort();
-    let audio = await decodeNewAudio(bytes);
+    let audio = decoded ?? await decodeNewAudio(bytes);
     if (audio.duration > 900) throw Error("15分を超える素材には未対応です");
     if (version !== loadId || canvas !== $("waveform")) return;
     estimates = ref?.songBeat ? {...ref.estimates} : {};
@@ -1513,10 +1513,86 @@ function referencePanel(expanded = true) {
           paintReference();
         }, () => {}); // Keep free selection if full analysis fails.
     }
+    if (decoded) {
+      drawRaw(...range());
+      $("metrics").textContent = "";
+      return;
+    }
     await analyze(ref);
   }
 
-  const partMemory = setupParts(() => buffer, range, run, stopSample, monitor);
+  function commitMelody(score, suffix) {
+    stopSample();
+    if (!update(score.text)) return;
+    select(score.index,model.tracks[score.index].places.findIndex(q => q.name === score.name));
+    notice(score.message+suffix);
+  }
+  const partMemory = setupParts(() => buffer, range, run, stopSample, monitor, commitMelody);
+  $("refFile").insertMelody = async (file,target,at,region) => {
+    if (showA) return msg("編集できる曲に切り替えてください");
+    const before = model, identity = songIdentity, version = ++loadId, size = step();
+    const controller = new AbortController(), signal = controller.signal;
+    const progress = document.createElement("dialog");
+    progress.innerHTML = '<p role="status"></p><progress max="3"></progress> <button>中止</button>';
+    document.body.append(progress);
+    const report = (value,text) => {
+      progress.querySelector("progress").value = value;
+      progress.querySelector("p").textContent = text;
+    };
+    const cancel = () => { controller.abort(); progress.remove(); };
+    progress.oncancel = progress.querySelector("button").onclick = cancel;
+    const current = () => {
+      if (signal.aborted) return false;
+      if (before !== model || identity !== songIdentity || showA || version !== loadId || !canvas.isConnected)
+        throw Error("曲か参考曲が変わりました。もう一度お試しください");
+      return true;
+    };
+    let suffix = "";
+    try {
+      report(0,"録音を読み込んでいます");
+      progress.showModal();
+      let audio;
+      if (region) {
+        let bytes;
+        try { bytes=await request("asset/"+region.id,{}); }
+        catch { throw Error("帯の音声素材が見つかりません"); }
+        audio=melodyRange(await decodeNewAudio(bytes),region);
+      } else audio=await decodeNewAudio(await file.arrayBuffer());
+      if (!current()) return;
+      if (audio.duration > 900) throw Error("15分以内の録音を選んでください");
+      const end = region ? audio.length : melodyEnd(audio.length);
+      const frames = region ? AudioClips.frames(region) : audio.length;
+      if (frames > melodyEnd(frames)) suffix = "（先頭60秒のみ）";
+      report(1,"旋律を聴き取っています"+suffix);
+      const result = await analyzeClip(audio,0,end,signal,null,"melody");
+      if (!current()) return;
+      if (region) {
+        const score=melodyScore(before,target,at,size,result.notes,null,result.polyphonic,region);
+        return commitMelody(score,suffix+"。録音を消すには帯を選んで Delete");
+      }
+      report(2,"拍を調べています"+suffix);
+      const beat = await analyzeClip(audio,0,end,signal);
+      if (!current()) return;
+      const score = melodyScore(before,target,at,size,result.notes,beat.bpm,result.polyphonic);
+      parse(score.text);
+      report(3,"参考曲に残しています"+suffix);
+      const id = await storeAudio(audio);
+      if (!current()) return;
+      const {bpm,offset,meter,downbeat} = beat;
+      await load(null,file.name,{key:id,songBeat:{bpm,offset,meter,downbeat},a:0,b:end},version,audio);
+      if (!current()) return;
+      analysis = beat;
+      $("refRoot").value = beat.root ?? "";
+      $("refHarmony").value = "";
+      paintReference();
+      if (!await saveRange(true)) throw Error("参考曲を保存できません。保存先を確認してください");
+      if (current()) commitMelody(score,suffix);
+    } catch (error) {
+      if (!signal.aborted) notice(error.message+suffix+"。曲には入れていません");
+    } finally {
+      progress.remove();
+    }
+  };
   midiReference(run, stopSample, monitor);
   $("refFile").openAudio = async (f, action) => {
     if (alternate) stop();
@@ -1997,7 +2073,7 @@ function referencePanel(expanded = true) {
     });
 }
 
-function setupParts(getAudio, range, run, stopSample, monitor) {
+function setupParts(getAudio, range, run, stopSample, monitor, commitMelody) {
   let controller,
     cache,
     pcm,
@@ -2150,7 +2226,7 @@ function setupParts(getAudio, range, run, stopSample, monitor) {
     const method = $("partMethod").value;
     const [a, b] = range(),
       buffer = getAudio(),
-      end = Math.min(b, a + 60 * 44100);
+      end = a + melodyEnd(b-a);
     reset();
     const ticket = job;
     status.textContent = "周波数と発音位置を解析中…";
@@ -2337,6 +2413,17 @@ function setupParts(getAudio, range, run, stopSample, monitor) {
       stopSample();
       finishPanelEdit();
       msg(items.length + " 音の選択項目を反映しました");
+    }
+  });
+  run("partSong", () => {
+    active();
+    const suffix = cache.b-cache.a > 60*44100 ? "（選んだ区間の先頭60秒のみ）" : "";
+    try {
+      const score = melodyScore(model,tr,tick,step(),cache.corrected,+$("refTempo").value,
+        cache.polyphonic && !cache.corrected.some((n,i) => n !== cache.notes[i]));
+      commitMelody(score,suffix);
+    } catch (error) {
+      notice(error.message+suffix+"。曲には入れていません");
     }
   });
   run("partMidi", async () => {

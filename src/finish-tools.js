@@ -13,6 +13,23 @@ const FinishTools = (() => {
     return [place.start, place.stop];
   }
 
+  function exportClock(song, rate) {
+    const {grid, plan} = song, tm = timeline(plan);
+    const frame = tick => Math.floor(tm.seconds(tick) * rate + 1e-6);
+    const last = Math.floor(grid.number(plan.end - 1));
+    function barFrame(bar, end) {
+      if (!Number.isInteger(bar) || bar < 1 || bar > last) return null;
+      return frame(Math.min(plan.end, grid.at(bar + Number(end))));
+    }
+    function frameBar(value, end) {
+      if (!Number.isInteger(value) || value < 0 || value > frame(plan.end)) return null;
+      const tick = Math.round(tm.tick(value / rate));
+      const bar = Math.floor(grid.number(tick)) - Number(end);
+      return barFrame(bar, end) === value ? bar : null;
+    }
+    return {frame, barFrame, frameBar, last};
+  }
+
   function hint() {
     if (drag && drag.song !== model) drag.cancel();
     // 打楽器は、下の鍵盤に名前とキーが出ている。重ねると、置くマスが隠れる。
@@ -276,5 +293,5 @@ const FinishTools = (() => {
         parameters:v.parameters?.filter(p => p.tick == null || p.tick < end) })),
     };
   }
-  return { bind, sends, hint, locked, resets, actions, clear, preview, move, bounds, cut };
+  return { bind, sends, hint, locked, resets, actions, clear, preview, move, bounds, cut, exportClock };
 })();

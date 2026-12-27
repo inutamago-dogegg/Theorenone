@@ -257,15 +257,23 @@ async function recoveryPanel() {
   panel(
     "プロジェクト・復旧",
     `
- <p><button id="pack" class="hot">素材を含めて保存</button> <button id="checkFiles">不足素材を確認</button></p>
- <label>フォルダーから探す <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
- <p>パッケージには配置済み素材の全長と作成済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。<label><input id="packStates" type="checkbox">再配布できるVST3の設定も含める</label><label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label> 設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p>
+ <section class="taskPane"><h3>保存</h3>
+ <button id="pack" class="hot">素材を含めて保存</button>
+ <p>パッケージには配置済み素材の全長と作成済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。</p>
+ <label><input id="packStates" type="checkbox">再配布できるVST3の設定も含める</label>
+ <label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label>
+ <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label>
+ <p>設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p><div id="includedMix"></div>
  <details><summary>この曲で未使用の素材と定義</summary><p>素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>曲のテキストを分ける・まとめる（.music）</summary><p>project.music を含むフォルダーから、共有の clip・chords・pattern をまとめて読み込みます。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">曲のテキストを分けてZIPに保存</button></details>
- <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
+ </section><section class="taskPane"><h3>見つからない素材を探す</h3>
+ <button id="checkFiles">不足素材を確認</button>
+ <label>フォルダーから探す <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
+ <p id="fileReport"></p></section>
+ <section class="taskPane"><h3>前の状態へ戻す</h3>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
  <button id="rescue" hidden>読めない自動保存から曲のテキストを取り出す</button>
  <div id="legacyPoints">
- <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div></div>`,
+ <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h4>復旧点　・　直近60件</h4><div id="backups"></div></div></section>`,
   );
   let song = model;
   if (packageAudio) {

@@ -67,9 +67,21 @@ const AudioLanes = (() => {
   function selectedIndex() {
     return focus?.song===model && focus.i===ti ? focus.k : -1;
   }
+  function melody(part=tr,r=part.regions?.[selectedIndex()]) {
+    if (r && model.tracks.includes(part) && part.regions.includes(r))
+      return $("refFile").insertMelody(null,part,r.start,r);
+  }
+  function placed(part,r) {
+    msg("録音を置きました。歌や単音は右クリックでも音符にできます ");
+    const button=document.createElement("button");
+    button.textContent="旋律を音符にする";
+    button.onclick=()=>melody(part,r);
+    $("status").append(button);
+  }
   function run(op,at=Math.floor(tick)) {
     const k=selectedIndex(), r=tr.regions?.[k];
     if (!r) return;
+    if (op==="melody") return melody();
     if (tr.vst?.freeze===r.id || tr.returns?.some(x=>x.frozen===r.id))
       return msg("トラックのフリーズを解除してください");
     if (op==="details") {
@@ -100,7 +112,7 @@ const AudioLanes = (() => {
     e.stopPropagation();
     menu=document.createElement("div");
     menu.style.cssText="position:fixed;z-index:10000;padding:4px;background:var(--panel);border:1px solid var(--edge)";
-    for (const [op,label] of Object.entries({details:"音声を調整",split:"再生位置で分割　Ctrl+E",duplicate:"複製　Ctrl+D",delete:"クリップを削除　Delete"})) {
+    for (const [op,label] of Object.entries({details:"音声を調整",melody:"旋律を音符にする",split:"再生位置で分割　Ctrl+E",duplicate:"複製　Ctrl+D",delete:"クリップを削除　Delete"})) {
       const b=document.createElement("button");
       b.style.cssText="display:block;text-align:left;width:100%";
       b.textContent=shortcutLabel(label);
@@ -181,5 +193,5 @@ const AudioLanes = (() => {
     const line=el.querySelector("svg");
     if (line) line.style.bottom=ends.length*40+"px";
   }
-  return {draw,remember,clear,key,selectedIndex,name};
+  return {melody,placed,draw,remember,clear,key,selectedIndex,name};
 })();

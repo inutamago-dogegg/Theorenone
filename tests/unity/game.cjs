@@ -15,6 +15,8 @@ const {chromium}=require('playwright'),path=require('node:path'),fs=require("nod
  await p.waitForFunction(()=>model.tracks.length===16)
  await p.click('#render')
  await p.selectOption('#exportRate','48000')
+ await p.click("#frameOptions summary");
+ await p.click("#gameOptions summary");
  await p.fill('#fromFrame','96000')
  await p.fill('#toFrame','576000')
  await p.check('#gameIntro')

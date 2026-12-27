@@ -27,7 +27,7 @@ function freeze(value) {
   Object.freeze(value);
   for (const child of value instanceof Map ? value.values() : Object.values(value)) freeze(child);
 }
-let cache = {}, source = base(), history = [], valid = 0, reused = 0;
+let cache = {}, source = base(), history = [], valid = 0, reused = 0, shifted = 0;
 const trace = [];
 const start = performance.now();
 // Change dependencies that are actually used, alongside an unchanged track.
@@ -35,16 +35,17 @@ const dependent = [
   "tempo 120", "meter 4/4", "tempo_at 3840 500000", "meter_at 3840 3/4",
   "chords prog { C | G | }", "pattern beat {", "steps 4", "kick x...", "}",
   "fn value(x: Pitch) -> Pitch {", "return x", "}",
-  "clip shared {", "bars 4", "at 0/3840 D4:240/3840", "}",
+  "clip shared {", "bars 4", "level 0 80 1 // point", "at 0/3840 D4:240/3840", "}",
   trackText("Plain").replace("bars 4","bars 4\n    at 0/3840 C4:240/3840(vel=80,offset=+5ms)")
     .replace("bar 1","bar 3"),
   trackText("Generated").replace(/clip part1 [^}]*}/,"clip part1 = value(C4)"),
   trackText("Beat").replace("mix 80","apply beat\n  mix 80"),
   trackText("Harmony").replace("mix 80","follow prog\n  mix 80"),
-  "track A {","at bar 1 use shared","}","track B {","at bar 1 use shared","}",
+  "track A {",'  // @track-meta {"memo":"test"}',"at bar 1 use shared","}","track B {","at bar 1 use shared","}",
 ].join("\n");
 const session = {};
-for (const [from,to] of [["",""],["return x","return E4"],["kick x...","kick xx.."],
+for (const [from,to] of [["",""],["bars 4","bars 4\nat 480/3840 E4:240/3840"],["",""],
+    ["return x","return E4"],["kick x...","kick xx.."],
     ["C | G","F | G"],["500000","650000"],["3/4","2/4"],["D4:","F4:"],
     ["mix 80 0 0 0\n  clip part1 =","mix 80 0 0 1\n  clip part1 ="]]) {
   const input = dependent.replace(from,to);
@@ -55,7 +56,7 @@ for (const [from,to] of [["",""],["return x","return E4"],["kick x...","kick xx.
   freeze(session.last);
 }
 for (let i=0;i<5100;i++) {
-  const op = pick(18), before = source;
+  const op = pick(25), before = source;
   const notes = [...source.matchAll(/    at \d+\/3840 .+?(?=\r?$)/gm)];
   const chosen = notes[pick(notes.length || 1)];
   const change = s => source.slice(0,chosen.index)+s+source.slice(chosen.index+chosen[0].length);
@@ -63,7 +64,7 @@ for (let i=0;i<5100;i++) {
   switch (op) {
     case 0: source=source.replace("bars 4","bars 4"+newline+note()); break;
     case 1: if (chosen) source=change(note()); break;
-    case 2: if (chosen) source=change("").replace(/    bars 4\r?\n\r?\n/,"    bars 4"+newline); break;
+    case 2: case 18: if (chosen) source=source.slice(0,chosen.index)+source.slice(chosen.index+chosen[0].length+newline.length); break;
     case 3: source="// offset"+newline+source; break;
     case 4: source=source.replace(/^\/\/ offset\r?\n/,""); break;
     case 5: source=source.replaceAll(/part1|other/g,x=>x==="part1"?"other":"part1"); break;
@@ -75,7 +76,7 @@ for (let i=0;i<5100;i++) {
     case 11: source=source.replace(/return \d+/,"return "+pick(8)); break;
     case 12: source=source.replace("bars 4","bars bad"); break;
     case 13: source=history.pop() ?? source; break;
-    case 14: source=base().replace("One","Lane"+i); cache={}; history=[]; break;
+    case 14: source=base().replace("One","Lane"+i); history=[]; break;
     case 15: source=source.replace(/\r?\n/g,newline==="\n"?"\r\n":"\n"); break;
     case 16: {
       const clip = source.match(/  clip \w+ \{\r?\n[^}]+\}/)?.[0];
@@ -83,6 +84,13 @@ for (let i=0;i<5100;i++) {
       break;
     }
     case 17: source=source.replace("track Two","track "+(pick(2)?"One":"Three")); break;
+    case 19: source=source.replace("bars 4",["bars 4",...Array.from({length:16},note)].join(newline)); break;
+    case 20: if (!source.includes("clip extra ")) source=source.replace("  at bar",
+      ["  clip extra {","    bars 4",note(),"  }","  at bar"].join(newline)); break;
+    case 21: source=source.replace(/  clip extra \{[^}]*\}\r?\n/,""); break;
+    case 22: source=source.replaceAll("bars 4",()=> "bars 4"+newline+note()); break;
+    case 23: source=source.replace(/(    at [^\r\n]+)\r?\n(    at [^\r\n]+)/,"$2"+newline+"$1"); break;
+    case 24: source=source.replace("bars 4","bars 4"+newline+note()); break;
   }
   if (source===before) {
     i--;
@@ -98,7 +106,9 @@ for (let i=0;i<5100;i++) {
     if (actual.error) { source=history.pop() ?? before; continue; }
     valid++;
     freeze(cache.last);
-    if ([...cache.last.tracks.values()].some(t=>old?.tracks.get(t.row)===t)) reused++;
+    const delta = actual.lines.length - old?.lines.length;
+    if ([...cache.last.tracks].some(([r,t])=>old?.tracks.get(r)===t)) reused++;
+    if (delta && [...cache.last.tracks].some(([r,t])=>old.tracks.get(r-delta)===t)) shifted++;
     // Mutating a consumer's copy must not affect the next read.
     actual.lines[0]="bad";
     actual.tracks[0].places[0].bar=99;
@@ -109,5 +119,5 @@ for (let i=0;i<5100;i++) {
     throw e;
   }
 }
-console.log({seed,valid,reused,ms:performance.now()-start});
-assert.ok(valid>3500 && valid<5100 && reused>500);
+console.log({seed,valid,reused,shifted,ms:performance.now()-start});
+assert.ok(valid>3500 && valid<5100 && reused>500 && shifted>500);
