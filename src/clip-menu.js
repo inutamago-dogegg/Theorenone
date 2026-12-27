@@ -3,7 +3,7 @@ const clipEdit = (() => {
   const arr = document.getElementById("arr");
   const commands = [
     ["copy","コピー","Ctrl+C"],["cut","切り取り","Ctrl+X"],
-    ["paste","貼り付け","Ctrl+V"],["duplicate","複製","Ctrl+D"],
+    ["paste","貼り付け","Ctrl+V"],["duplicate","複製",""],
     ["split","ここで切る","Ctrl+E"],["rename","名前を変える","F2"],["delete","クリップを削除","Delete"]
   ];
   function reason(action,at,target=tr) {
