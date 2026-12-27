@@ -206,7 +206,8 @@ $("drumTools").onclick=e=>{
   if(!vel) return;
   const notes=selectedNotes();
   if(!notes.length) return msg("Shiftを押しながら打音を選んでください");
-  drumEdit(notes,notes.map(n=>({...n,vel})));
+  const changed=notes.map(n=>({...n,vel}));
+  drumEdit(notes,changed,changed);
 };
 click("structure", structurePanel);
 
@@ -1795,8 +1796,8 @@ function piano(ruler, explicit) {
   $("drumTools").hidden=!isDrums;
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
-  $("extendDrums").textContent="1小節目の刻みを最後まで"+(shared?"（共有先も）":"");
-  $("extendDrums").disabled=showA || !gridNotes.some(n=>n.start<model.bar) || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
+  $("extendDrums").textContent=(gridNotes.length ? (p.bar+beatBar())+"小節目の" : "")+"刻みを全部の小節へ"+(shared?"（共有先も）":"");
+  $("extendDrums").disabled=showA || !gridNotes.length || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);
   const signature = [rowHeight, drumRows, !!externalKit()].join("/");
@@ -1811,7 +1812,7 @@ function piano(ruler, explicit) {
         (_, i) =>
           '<div class="pitch ' +
           (!isDrums && label(127 - i).includes("#") ? "black" : "") +
-          '"><div class="key">' +
+          '"><div class="key" title="Shift＋クリックで、この高さの音をまとめて選ぶ">' +
           (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i)%12 ? "" : label(127-i)) +
           "</div></div>",
       ).join("") +
@@ -1866,13 +1867,26 @@ function piano(ruler, explicit) {
         p.start +
           Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
       );
+    if (e.target.closest(".key") && e.shiftKey) {
+      if (showA) return;
+      const row=gridNotes.filter(n=>n.pitch===pitch);
+      if (!row.length) return msg("この高さの音はありません");
+      const chosen=new Set(selectedNotes()), drop=row.every(n=>chosen.has(n));
+      for (const n of row) drop ? chosen.delete(n) : chosen.add(n);
+      noteGroup.clear();
+      for (const n of chosen) noteGroup.add(noteKey(n));
+      selected=[...noteGroup].at(-1) ?? -1;
+      draw();
+      return msg(noteGroup.size + " 音を選択");
+    }
     if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch,96,null,0,chosenVoice());
     if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
-      if(hit && (e.shiftKey || e.ctrlKey || e.button===2)) {
+      if(hit && e.button===0 && (e.shiftKey || e.ctrlKey)) return toggleNote(hit);
+      if(hit && e.button===2) {
         noteGroup.clear();
         selected=noteKey(hit);
         draw();
