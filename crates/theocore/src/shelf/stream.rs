@@ -200,5 +200,9 @@ pub(super) fn copy(
         #[cfg(test)]
         tests::interrupt(to, "info");
         if alone { watch.call() } else { Ok(()) }
-    })
+    })?;
+    if !clip {
+        stage::keep_local(to);
+    }
+    Ok(())
 }

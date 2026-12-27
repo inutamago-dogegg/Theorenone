@@ -520,3 +520,19 @@ fn progress_and_cancel() {
     .unwrap();
     assert_eq!(ends, [(0, 0)]);
 }
+#[test]
+fn git_does_not_pick_up_the_shelf() {
+    let t = Temp::new("git");
+    let s = t.shelf();
+    s.snapshot(&t.refs(), ID, item(), None).unwrap();
+    let ignore = s.dir.join(".gitignore");
+    assert_eq!(fs::read_to_string(&ignore).unwrap(), "*\n");
+    let listing = s.list().unwrap();
+    assert_eq!((listing.items.len(), listing.unreadable.len()), (1, 0));
+    // 作品の側には足さない。持ち主が直した書き方も変えない。
+    fs::write(&ignore, "").unwrap();
+    s.copy(&t.refs(), ID, B).unwrap_err();
+    s.snapshot(&t.refs(), B, item(), None).unwrap();
+    assert_eq!(fs::read_to_string(&ignore).unwrap(), "");
+    assert!(!t.refs().join(".gitignore").exists());
+}

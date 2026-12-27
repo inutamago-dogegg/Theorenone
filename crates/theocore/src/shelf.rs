@@ -503,7 +503,9 @@ impl Shelf {
             #[cfg(test)]
             tests::interrupt(&self.dir, "snapshot");
             watch.call()
-        })
+        })?;
+        stage::keep_local(&self.dir);
+        Ok(())
     }
     /// 作品の資料を棚へ写す。
     pub fn add(&self, root: &Path, id: &str, new: &str, origin: Option<&Origin>) -> Result<()> {

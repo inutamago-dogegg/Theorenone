@@ -58,6 +58,13 @@ pub(super) fn publish(
     crate::sync::directory(root).at(root)?;
     Ok(())
 }
+/// 棚をGitのフォルダの中に置いた人が、ためた物を気づかずに公開しないようにする。
+/// 直した人の書き方は変えない。書けなくても、ためた物には関わらない。
+pub(super) fn keep_local(root: &Path) {
+    if let Ok(mut f) = fs::File::create_new(root.join(".gitignore")) {
+        let _ = f.write_all(b"*\n");
+    }
+}
 pub(super) fn record(temp: &Path, clip: bool, data: &[u8]) -> Result<()> {
     let path = temp.join(names(clip));
     let mut f = fs::File::create_new(&path).at(&path)?;
