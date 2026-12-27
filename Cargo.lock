@@ -2282,6 +2282,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "theocore"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "theorenone"
 version = "0.13.0"
 dependencies = [
@@ -2295,6 +2305,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tao",
+ "theocore",
  "tiny_http",
  "uuid",
  "vst3",
