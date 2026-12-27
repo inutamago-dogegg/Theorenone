@@ -10,7 +10,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     p.on("pageerror",e=>errors.push(e.message));
     await p.goto(require("./app.cjs").url);
     const score=await p.evaluate(async()=>{
-      const part=name=>trackText(name).replace("Keys","Drums").replace("mix 80","apply beat\n  mix 80")
+      const part=name=>trackText(name).replace("Piano","Drums").replace("mix 80","apply beat\n  mix 80")
         .replace("bars 4","bars 2\n    at 120/3840 D2:1/8(vel=73,offset=-12ms)")
         .replace("at bar 1 use part1","clip tail {\n    bars 1\n  }\n  at bar 1 use part1\n  at bar 3 use part1\n  at verse use tail fill=loop\n  at bar 10 use tail transpose=2 velocity=80");
       const text=["tempo 120","meter 4/4",part("Kit"),part("Second"),

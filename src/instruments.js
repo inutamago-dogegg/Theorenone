@@ -938,8 +938,9 @@ function bindVoiceSample(menu, pick, before = menu) {
     if (!toggle.checked || playing || palettePlaying || menu.selectedIndex < 0) return;
     const item = pick();
     if (!item) return;
+    checkRecordedSounds([item]);
     voiceSample = { item };
-    preview(voices[item.voice] === "Drums" ? 38 : 60, 96, null, 0, item.voice, voiceSample);
+    preview(drumVoice(item.voice) ? 38 : 60, 96, null, 0, item.voice, voiceSample);
   });
 }
 function applyComparison(lines, target, factor, amount, place) {
@@ -996,14 +997,14 @@ function voicePalette(target, current, index) {
     zones: target.zones,
   };
   const choices = () => [
-    ...voices.map((name, voice) => ({ name, voice })),
+    ...voices.map((_, voice) => ({ name:voiceLabel(voice), voice })),
     ...library,
   ];
   function refreshChoices() {
     selected.replaceChildren();
     choices().forEach(({ name, vst }, i) => {
       const label = name + (vst ? " · " + vst.plugin : "");
-      if (label.toLowerCase().includes(search.value.toLowerCase()))
+      if ((label + (i < voices.length ? " " + voices[i] + " " + (recordedVoices[i-13]?.group ?? "") : "")).toLowerCase().includes(search.value.toLowerCase()))
         selected.add(new Option(label, i));
     });
   }
@@ -1282,7 +1283,7 @@ function soundIndex(current, plugins) {
         visible.push(item);
       }
     }
-    [...voices.map((name, voice) => ({ name, voice })), ...getList("voiceLibrary")].forEach(
+    [...voices.map((_, voice) => ({ name:voiceLabel(voice), voice })), ...getList("voiceLibrary")].forEach(
       (sound, voice) =>
         add({
           voice,

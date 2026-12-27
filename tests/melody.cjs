@@ -61,7 +61,7 @@ const placed = melodyScore(changing,changing.tracks[0],0,240,
 const plan = parse(placed.text).plan;
 assert.equal(plan.bpm,120);
 assert.deepEqual(plan.notes.filter(n=>n.track===1).map(n=>[n.start,n.len]),[[0,1440],[1440,960]]);
-const drums = parse(blank.replace("Keys","Drums"));
+const drums = parse(blank.replace("Piano","Drums"));
 assert.equal(melodyScore(drums,drums.tracks[0],0,240,gap,null).index,1);
 let seed=42;
 for (const pcm of [new Float32Array(rate),Float32Array.from({length:rate},()=> (seed=seed*16807%2147483647)/2147483647-.5),

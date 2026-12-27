@@ -148,7 +148,7 @@ const {chromium} = require("playwright");
     await midiPage.setInputFiles("#file",{name:"parts.mid",mimeType:"audio/midi",buffer});
     await midiPage.waitForFunction(()=>$("status").textContent.includes("2つのパート、1小節"));
     assert.deepEqual(await midiPage.evaluate(()=>model.tracks.map(t=>[t.name,voices[t.voice],t.clips[0].span])),
-      [["弦_ch1","Strings",3840],["弦_ch10","Drums",3840]]);
+      [["弦_ch1","Violin",3840],["弦_ch10","Drum Kit",3840]]);
     const [wav] = await Promise.all([midiPage.waitForEvent("download"),midiPage.click("#wav")]);
     assert(require("node:fs").readFileSync(await wav.path()).subarray(44).some(v=>v));
     await midiPage.close();
@@ -159,7 +159,7 @@ const {chromium} = require("playwright");
     await page.click("#openSoundList");
     await page.fill("#soundQuery","ベース");
     await page.press("#soundQuery","Enter");
-    await page.waitForFunction(()=>voices[tr.voice]==="Bass" && document.activeElement===document.body);
+    await page.waitForFunction(()=>voices[tr.voice]==="Acoustic Bass" && document.activeElement===document.body);
     await page.keyboard.press("KeyA");
     await page.waitForFunction(()=>c.notes.length===1);
     assert.notEqual(await page.inputValue("#soundQuery"),"ベースa");

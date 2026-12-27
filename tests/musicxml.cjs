@@ -10,10 +10,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  await songs.open(p,short);
  const check=await p.evaluate(async()=>{
    for(const drum of [true,false]){
-     const sample=parse(blank.replace("Keys",drum?"Drums":"Keys").replace("bars 4","bars 4\n F##4(+15c)"));
+     const sample=parse(blank.replace("Piano",drum?"Drums":"Keys").replace("bars 4","bars 4\n F##4(+15c)"));
      const data=writeMusicXML(sample), restored=parse(await readMusicXML(new Blob([data])));
-     if(restored.plan.notes[0].pitch!==67||(drum?voices[restored.tracks[0].voice]!=="Drums":restored.plan.notes[0].cents!==15))throw Error("XML pitch or percussion");
+     if(restored.plan.notes[0].pitch!==67||(drum?voices[restored.tracks[0].voice]!=="Drum Kit":restored.plan.notes[0].cents!==15))throw Error("XML pitch or percussion");
    }
+   const piano=writeMusicXML(parse(blank.replace("bars 4","bars 4\n C4")));
+   const programmed=piano.replace("</score-part>",'<midi-instrument id="P1-I1"><midi-program>34</midi-program></midi-instrument></score-part>');
+   for(const [data,voice] of [[piano,13],[programmed,46]])
+     if(parse(await readMusicXML(new Blob([data]))).tracks[0].voice!==voice)throw Error("XML program");
    let xml=writeMusicXML(model),next=parse(await readMusicXML(new Blob([xml])))
    const signature=n=>[n.start,n.len,n.vel,n.pitch,n.track].join("/")
    const notes=s=>s.plan.notes.map(signature).sort()

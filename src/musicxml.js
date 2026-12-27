@@ -4,7 +4,7 @@ function writeMusicXML(song) {
   let xml =
     '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="4.0"><part-list>';
   const drums = tracks.map((t) =>
-    voices[t.voice] === "Drums" ? new Set() : null,
+    drumVoice(t.voice) ? new Set() : null,
   );
   for (const n of plan.notes) drums[n.track]?.add(n.pitch);
   const drumId = (i, key) => "P" + (i + 1) + "-I" + key;
@@ -303,7 +303,10 @@ async function readMusicXML(file) {
           : Math.max(high, start + (beats * 3840) / den);
     }
     end = Math.max(end, Math.round(at));
-    parts.push({ name, notes, drum: percussion && !pitched });
+    const program = Number(info && get(info, "midi-program"));
+    const instrument = percussion && !pitched ? "Drum Kit" :
+      Number.isInteger(program) && program >= 1 && program <= 128 ? voices[12 + program] : "Piano";
+    parts.push({ name, notes, instrument });
   }
   if (!end || !parts.length) throw Error("小節がありません");
   const [beats, den] = meters.get(0) ?? [4, 4],
@@ -317,15 +320,11 @@ async function readMusicXML(file) {
   for (const [tick, us] of [...tempo].sort((a, b) => a[0] - b[0]))
     lines.push("tempo_at " + tick + " " + us);
   const used = new Set();
-  for (let { name, notes, drum } of parts) {
+  for (let { name, notes, instrument } of parts) {
     while (used.has(name)) name += "_";
     used.add(name);
     lines.push(
-      trackText(name)
-        .replace(
-          'instrument "Keys"',
-          drum ? 'instrument "Drums"' : 'instrument "Keys"',
-        )
+      trackText(name, instrument)
         .replace(
           "bars 4",
           ["bars " + bars, "span " + end, ...notes.map(noteText)].join(

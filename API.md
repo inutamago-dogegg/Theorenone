@@ -1,5 +1,16 @@
 # ローカル操作API
 
+## 楽器の指定
+
+曲の文と AI・CLI では英語名を使う。例は `instrument "Piano"`（ピアノ）、`instrument "Finger Bass"`（指弾きベース）、`instrument "Drum Kit"`（ドラムキット）。一覧は [model.js の recordedVoices と voices](src/model.js) を参照。画面の検索には日本語名・英語名・種類を使える。
+
+- Note の `voice` は 0〜12 が従来の Keys、Sine、Pad、Bass、Strings、Brass、Flute、Guitar、Bell、Koto、Shakuhachi、Taiko、Drums の順。`Grand Piano` は Keys の別名。
+- 13〜140 は FluidR3 GM のプログラム番号（0〜127）に13を足した値。MusicXML の midi-program は1始まりなので12を足す。
+- 141〜148 はドラムセット。MIDI チャンネル10のプログラム 0、8、16、24、25、32、40、48 の順で、該当しなければ141。
+- 画面は `POST /sounds` の `recorded` が false なら代替音の使用を知らせる。曲の英語名と番号は保持する。
+
+## 接続
+
 アプリのAI画面で外部接続を開始し、セッション値を呼び出し元だけの環境変数 THEORENONE_SESSION に設定する。接続中は曲のソースと元MIDI情報が取得できる。認証値をソース、共有ログ、プロジェクトに保存しない。
 
 - Python 3 は標準ライブラリのみで使える。リポジトリ直下から `python tools/theorenone.py` で現在の版を取得する。JSONファイルを引数に指定して任意の操作を1件送れる。

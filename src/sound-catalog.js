@@ -64,12 +64,16 @@ const soundCatalog = (() => {
         const {key, name, source, kind, problem} = item;
         if (listing.has(key)) continue;
         listing.set(key, item);
-        batch.push({key, name, source, kind, ...(problem && {problem})});
+        batch.push({key, name, source, kind, ...(kind === "built-in" && {voice:item.voice, english:voices[item.voice]}), ...(problem && {problem})});
       }
       if (batch.length) onBatch(batch);
     }
-    const fast = voices.map((name, voice) => ({
-      key: identity({voice}), name, voice, source: "内蔵", kind: "built-in",
+    const groups = ["ピアノ・鍵盤","ベル・マレット","オルガン","ギター","ベース","弦","合唱",
+      "金管","木管","シンセのリード","パッド","民族楽器","打楽器","効果音","ドラム"];
+    const order = [...groups].flatMap(group => recordedVoices.filter(v => v.group === group).map(v => v.voice));
+    const fast = [...order, ...voices.slice(0,13).keys()].map(voice => ({
+      key: identity({voice}), name:voiceLabel(voice), voice,
+      source: recordedVoices[voice-13]?.group ?? "内蔵", kind: "built-in",
     }));
     let saved;
     try { saved = getList("voiceLibrary"); } catch {}

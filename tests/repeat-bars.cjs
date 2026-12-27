@@ -9,8 +9,8 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await page.goto(require("./app.cjs").url);
     const source = await page.evaluate(() => {
       const part = name => trackText(name).replace("bars 4","bars 4\n    C4:1/4");
-      update(["tempo 120","meter 4/4",part("Lead"),part("Bass").replace("Keys","Bass"),
-        part("Kit").replace("Keys","Drums")].join("\n"));
+      update(["tempo 120","meter 4/4",part("Lead"),part("Bass").replace("Piano","Bass"),
+        part("Kit").replace("Piano","Drums")].join("\n"));
       select(0,0);
       return src;
     });

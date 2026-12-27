@@ -106,7 +106,7 @@ async function browser() {
     const page = await b.newPage();
     await page.route("**/*", route => route.fulfill({contentType: "text/html", body: "<main></main>"}));
     await page.goto("https://fixture.invalid/");
-    await page.addScriptTag({content: 'const voices=["Keys"], zoneText=z=>JSON.stringify(z), getList=()=>[], soundBanks=async()=>[], fetch=async()=>({ok:true,json:async()=>({result:{}})})'});
+    await page.addScriptTag({content: 'const voices=["Keys"], recordedVoices=[], voiceLabel=i=>voices[i], zoneText=z=>JSON.stringify(z), getList=()=>[], soundBanks=async()=>[], fetch=async()=>({ok:true,json:async()=>({result:{}})})'});
     await page.addScriptTag({content: source});
     await page.evaluate(() => soundCatalog.list(batch => {
       for (const row of batch) document.querySelector("main").append(row.name);

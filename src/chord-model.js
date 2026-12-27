@@ -90,7 +90,7 @@ const ChordModel = (() => {
     let total=0;
     for (const n of song.plan.notes) {
       parts[n.track].push(n);
-      if (!drums[n.track] && n.voice!==12) durations[mod(n.pitch)]+=n.len;
+      if (!drums[n.track] && !drumVoice(n.voice)) durations[mod(n.pitch)]+=n.len;
     }
     for (const part of parts) {
       offsets.push(total);
@@ -154,7 +154,7 @@ const ChordModel = (() => {
     const beats=[...grid.beatsBetween(grid.at(first),b),[b,false]];
     for (let i=0;i<parts.length;i++) if (i!==ti && !drumPart(song,song.tracks[i])) {
       for (const n of parts[i](a,b)) {
-        if (n.voice===12) continue;
+        if (drumVoice(n.voice)) continue;
         const left=Math.max(a,n.start), right=Math.min(b,n.start+n.len);
         let ticks=right-left;
         for (let j=0;j<beats.length-1 && beats[j][0]<right;j++)
@@ -267,9 +267,13 @@ const ChordModel = (() => {
 
   function edit(s,pick) {
     const data=sessions.get(s), {p,t,original,items,start,stop,bar,bars}=data;
-    const {a,b}=s.range, pitches=voice(data,pick);
+    const {a,b}=s.range, pitches=pick.indices?[]:voice(data,pick);
     const additions=[], removed=[], keep=new Map();
-    if (pick.replace) for (const n of items) {
+    const changed=pick.indices?pick.indices.map(i=>data.local[i]):pick.replace?items:[];
+    if (pick.indices) {
+      for (const n of pick.notes) additions.push({...n,start:n.start-start});
+    }
+    for (const n of changed) {
       const left=n.start+start, right=left+n.len;
       removed.push({...n,start:left});
       keep.set(n,left<a?{...n,len:a-left}:null);
@@ -280,7 +284,10 @@ const ChordModel = (() => {
         else keep.set(n,tail);
       }
     }
-    for (const pitch of pitches) additions.push({start:a-start,len:b-a,pitch,vel:88,offsetMs:0});
+    if (!pick.indices && pick.rhythm) {
+      for (const n of ChordRhythm.notes(a,b,pitches,s.song.grid,pick.rhythm))
+        additions.push({...n,start:n.start-start,vel:88,offsetMs:0});
+    } else for (const pitch of pitches) additions.push({start:a-start,len:b-a,pitch,vel:88,offsetMs:0});
     if (!p) {
       let serial=1;
       while (s.song.tracks.some(track=>track.clips.some(c=>c.name==="chord"+serial))) serial++;
@@ -288,7 +295,6 @@ const ChordModel = (() => {
       const clip={name,bars,span,notes:additions};
       return {pitches,removed,place:{name,bar,start,stop,clip,factor:1}};
     }
-    const changed=pick.replace?items:[];
     const completeRow=row=>!/\/\*|\*\//.test(s.song.lines[row].replace(/\/\/.*|\/\*.*?\*\//g,""));
     if (!data.shared && !p.overrides && (original.generated?completeRow(original.row):changed.every(n=>{
       const sequence=original.sequences[n.row];
@@ -305,14 +311,14 @@ const ChordModel = (() => {
       return {pitches,removed,place:{...p,clip},edits,additions};
     }
     // Only take the encoded overrides. Reprinting the entire line would erase comments.
-    const line=overrideText(pick.replace?items:[],n=>keep.get(n),additions,{...p,bar:1});
+    const line=overrideText(changed,n=>keep.get(n),additions,{...p,bar:1});
     const overrides=line.split(" ").filter(x=>x.startsWith("override=")).map(x=>x.slice(9));
     const place={...p,overrides,clip:original,row:p.implicit?t.end:p.row};
-    return {pitches,removed,place};
+    return {pitches,removed,place,additions};
   }
   function preview(s,pick) {
     const {song,range:{ti}}=s, {p,t,first,audible}=sessions.get(s);
-    const {place,pitches,removed}=edit(s,pick);
+    const {place,pitches,removed,additions=place.clip.notes}=edit(s,pick);
     if (place.overrides) place.clip=localNotes(place,check);
     const plan=song.plan, part=[];
     let end=Math.max(plan.end,place.stop), tm;
@@ -342,7 +348,8 @@ const ChordModel = (() => {
     const last=first+(audible && p?p.clip.notes.length:0);
     const notes=plan.notes.slice(0,first).concat(part,plan.notes.slice(last));
     check(notes.length<=100000 && end<=20000000);
-    return {plan:{...plan,notes,end},pitches,removed};
+    const ghost=additions.filter(n=>n.start+place.start<s.range.b).map(n=>({...n,start:n.start+place.start}));
+    return {plan:{...plan,notes,end},pitches,removed,ghost};
   }
   function write(s,pick,source) {
     if (source!==s.source) fail("STALE");
@@ -391,7 +398,37 @@ const ChordModel = (() => {
       const tail=lines[p.row].slice(last);
       lines[p.row]=line.slice(0,line.length-tail.length)+extra+tail;
     }
-    return lines.join("\n");
+    const next=lines.join("\n");
+    if (!pick.indices) return next;
+    // Both direct writes and local overrides append the replacement notes last.
+    const first=p.clip.notes.length-pick.indices.length;
+    return {source:next,indices:additions.map((_,i)=>first+i)};
   }
-  return {open,choice,names,held,preview,write,family};
+  function rhythmEdit(s,indices,minimum) {
+    const {local,start}=sessions.get(s), {a,b}=s.range;
+    const input=indices.map(i=>{
+      const n=local[i], left=Math.max(a,start+n.start);
+      return {...n,start:left,len:Math.min(b,start+n.start+n.len)-left};
+    });
+    const analysis=ChordRhythm.analyze(input,s.song.grid,minimum);
+    return {notice:s.notice,current:analysis.current,apply(rhythm) {
+      if (rhythm===analysis.current) return {source:s.source,indices};
+      const notes=analysis.apply(rhythm);
+      return write(s,{indices,notes},s.source);
+    }};
+  }
+  function existing(s) {
+    const {local,start}=sessions.get(s), {a,b}=s.range;
+    const indices=local.flatMap((n,i)=>n.start+start<b && n.start+start+n.len>a?[i]:[]);
+    if (new Set(indices.map(i=>local[i].pitch)).size<2) return null;
+    return rhythmEdit(s,indices,a);
+  }
+  function selection(source,song,ti,pi,indices) {
+    const p=song.tracks[ti].places[pi], notes=indices.map(i=>p.clip.notes[i]);
+    const a=p.start+Math.min(...notes.map(n=>n.start));
+    const b=p.start+Math.max(...notes.map(n=>n.start+n.len));
+    const s=open(source,song,{ti,pi,a,b});
+    return rhythmEdit(s,indices,p.start);
+  }
+  return {open,choice,names,held,preview,write,family,selection,existing};
 })();

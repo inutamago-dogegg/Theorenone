@@ -71,7 +71,7 @@ vm.runInContext("("+async function check(){
   assert.equal(requestDraft,"静かに");
   assert.doesNotMatch(body,/private/);
   assert.deepEqual(JSON.parse(body.split("\n").at(-1)),{
-    request:"静かに",scope:editScope,protected:manual,selection:{track:tr.name,clip:c.name,bar:1},score
+    request:"静かに",scope:editScope,protected:manual,selection:{track:tr.name,clip:c.name,bar:1},instruments:voices.join("|"),score
   });
   for (const secret of [token,"C:\\private-song.theo"]) {
     body = null;

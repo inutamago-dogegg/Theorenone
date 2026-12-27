@@ -4,7 +4,7 @@ function modelOnly() {
   const ctx = vm.createContext({assert,crypto});
   for (const file of ["language","pattern","functions","model","volume-move","volume-line"])
     vm.runInContext(fs.readFileSync("src/"+file+".js","utf8"),ctx);
-  const old = vm.runInContext(`[blank,blank.replace("bars 4","bars 4\\n    C4:1/1\\n    room_send 120 30 2")
+  const old = vm.runInContext(`[oldBlank,oldBlank.replace("bars 4","bars 4\\n    C4:1/1\\n    room_send 120 30 2")
     .replace("mix 80 0","mix 80 -37").replace("at bar","level 0 92 7\\n  cutoff 300 500 1\\n  at bar")]
     .map(source=>{const song=parse(source);return {source:song.lines.join("\\n"),plan:song.plan}})`,ctx);
   const fixture = "tests/effect-lines-before.json";
@@ -67,7 +67,7 @@ async function screen() {
     page.on("pageerror",e=>errors.push(e.message));
     await page.goto(require("./app.cjs").url);
     const original=await page.evaluate(()=>{
-      if (!update(blank.replace("Keys","Sine").replace("bars 4","bars 1\n    C4:1/1")
+      if (!update(blank.replace("Piano","Sine").replace("bars 4","bars 1\n    C4:1/1")
         .replace("mix 80 0","mix 80 -30").replace("at bar","fx 10000 12 35 20 0 0\n  at bar"))) throw Error("song");
       seek(960);
       return src;

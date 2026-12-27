@@ -21,6 +21,7 @@ mod desktop;
 #[path = "desktop_unix.rs"]
 mod desktop;
 mod performance;
+mod recorded;
 mod separate;
 mod soundfont;
 use base64::{Engine, engine::general_purpose::URL_SAFE};
@@ -139,6 +140,7 @@ impl Plan {
                     && n.len > 0
                     && n.len <= 20_000_000
                     && n.vel <= 127
+                    && n.voice <= 148
                     && n.pitch <= 127
                     && n.detune.abs() <= 2000.
                     && n.pan.abs() <= 1.
@@ -485,6 +487,15 @@ impl Plan {
         measure: bool,
         strip: bool,
     ) -> Result<Vec<u8>, String> {
+        let sounds = if self.notes.iter().any(|n| n.voice >= 13) {
+            recorded::bank()
+        } else {
+            None
+        };
+        self.render_bank(from, to, measure, strip, sounds)
+    }
+    fn render_bank(&self, from: u32, to: u32, measure: bool, strip: bool,
+                   sounds: Option<&recorded::Bank>) -> Result<Vec<u8>, String> {
         const RATE: u32 = 44100;
         let points = self.tempo_clock();
         let sample = |t: u32| (Self::elapsed(&points, t) * RATE as u128 / 960000000) as usize;
@@ -518,7 +529,7 @@ impl Plan {
             }
             mixer.measure_from = Some(a);
         }
-        let pre = if self.channels.is_empty() {
+        let pre = if self.channels.is_empty() && sounds.is_none() {
             a
         } else {
             a.saturating_sub(88200)
@@ -558,6 +569,7 @@ impl Plan {
                     omega,
                     n,
                     bank.trigger(n),
+                    None::<recorded::Voice>,
                 )
             })
             .collect();
@@ -566,7 +578,7 @@ impl Plan {
             .map(|_| std::collections::VecDeque::new())
             .collect();
         for idx in 0..notes.len() {
-            let (start, end, _, note, ref mut voice) = notes[idx];
+            let (start, end, _, note, ref mut voice, _) = notes[idx];
             let Some(voice) = voice else { continue };
             voice.gate = end - start;
             let limit = voice.polyphony();
@@ -582,8 +594,19 @@ impl Plan {
             }
             queue.push_back(idx);
         }
+        let recorded_gain = sounds.map_or(1., |bank| bank.gain);
+        if let Some(bank) = sounds {
+            let mut next = std::collections::HashMap::new();
+            for (start, end, _, n, sample, recorded) in notes.iter_mut().rev() {
+                if sample.is_none() && n.voice >= 13 && *start < b {
+                    *recorded = bank.voice(n, *end - *start);
+                    *end = recorded.as_mut().map_or(*start, |v| v.limit(*start, n.track, &mut next));
+                }
+            }
+        }
         let mut queue = notes.into_iter().peekable();
         let mut work = 0;
+        let mut synthesis = 0;
         for base in (pre..b).step_by(2048) {
             let stop = b.min(base + 2048);
             let mut buf = [[0f32; 2]; 2048];
@@ -591,9 +614,24 @@ impl Plan {
                 active.push(queue.next().unwrap())
             }
             active.retain(|n| n.1 > base);
-            for &(start, end, w, n, ref voice) in &active {
+            if let Some(bank) = sounds {
+                let mut pending: Vec<_> = active.iter_mut().filter_map(|n| n.5.as_mut())
+                    .filter(|v| v.pending()).collect();
+                if !pending.is_empty() {
+                    bank.prepare(&mut pending, &mut synthesis)?;
+                    for n in &mut active {
+                        if let Some(v) = &n.5 { n.1 = n.1.min(v.end(n.0)); }
+                    }
+                }
+            }
+            for &(start, end, w, n, ref voice, ref recorded) in &active {
                 let (bus, line) = mixer.panned_channel(n.track);
-                let gain = n.gain * n.vel as f32 / 127. * 0.21;
+                let gain = if recorded.is_some() {
+                    n.gain * recorded_gain
+                } else {
+                    n.gain * n.vel as f32 / 127. * 0.21
+                };
+                let timbre = recorded::fallback(n.voice);
 
                 let channel = self
                     .midi_channels
@@ -634,6 +672,10 @@ impl Plan {
                     let l = gain * state.gain * (1. - pan).sqrt();
                     let r = gain * state.gain * (1. + pan).sqrt();
                     let position = state.position(i) - origin;
+                    if let Some(v) = recorded {
+                        v.mix(&mut bus[i - base], i, position, [l, r]);
+                        continue;
+                    }
                     if let Some(voice) = voice {
                         let pair = voice.sample(i - start, end - 1 - i, position);
                         bus[i - base][0] += l * pair[0] * 4.;
@@ -642,14 +684,14 @@ impl Plan {
                     }
                     let x = position * w;
                     let t = (i - start) as f32 / RATE as f32;
-                    let wave = match n.voice {
+                    let wave = match timbre {
                         1 => x.sin() as f32,
                         2 => {
                             ((x.sin() + 0.32 * (3. * x).sin() + 0.16 * (5. * x).sin()) as f32)
                                 * (t * 6.).min(1.)
                         }
                         4..=12 => synth::sample(
-                            n.voice,
+                            timbre,
                             n.pitch,
                             i - start,
                             if i == start || cc.len() == 1 {
@@ -712,6 +754,9 @@ impl Plan {
 mod songs;
 mod takes;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    if path == "/sounds" {
+        return Ok(recorded::status(recorded::bank()));
+    }
     let _active = takes::admit(path)?;
     if let Some(action) = path.strip_prefix("/takes/") {
         let root = library::root();
@@ -901,7 +946,9 @@ fn html() -> &'static [u8] {
         embed!("sound-panel", "sound-panel.js");
         embed!("midi-import", "midi-import.js");
         embed!("app", "app.js");
+        embed!("chord-rhythm", "chord-rhythm.js");
         embed!("chord-model", "chord-model.js");
+        embed!("chord-tap", "chord-tap.js");
         embed!("chord-panel", "chord-panel.js");
         embed!("feel-panel", "feel-panel.js");
         embed!("note-tools", "note-tools.js");
@@ -924,6 +971,7 @@ fn main() {
     unsafe { std::env::remove_var("THEORENONE_SESSION") };
     let headless = std::env::args().any(|s| s == "--headless");
     let Some((server, address)) = startup::open(headless) else { return };
+    std::thread::spawn(recorded::bank);
     let host = address.as_str();
     if headless {
         startup::watch_parent();
@@ -965,6 +1013,10 @@ fn serve(server: Server, host: &str) {
                         continue;
                     }
                     let path = req.url().to_owned();
+                    if path == "/sounds" && req.method() != &tiny_http::Method::Post {
+                        let _ = req.respond(Response::empty(405));
+                        continue;
+                    }
                     if (path.starts_with("/codex/")
                         || path.starts_with("/control/")
                         || path.starts_with("/takes/")

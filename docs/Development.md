@@ -20,13 +20,13 @@ cargo run --release --locked
 - 機能を足したときや操作が変わったときは真ん中を上げる(0.1.1 → 0.2.0)
 - 1.0.0は、正式版と呼べるとどぐえぐさんが認めたときに付ける
 
-MacとLinuxの窓は `src/desktop_unix.rs`、Windowsの窓は `src/desktop.rs` です。MacとLinuxでは、VST3、Windowsの直接出力、波形分離はまだ使えません。素材と保存領域はMacが `~/Library/Application Support/Theorenone`、Linuxが `~/.local/share/Theorenone` です。Linuxでのビルドには `libwebkit2gtk-4.1-dev` が必要です。`cargo build --release --locked` の後、`tools/package.sh` で手元でも作れます。
+MacとLinuxの窓は `src/desktop_unix.rs`、Windowsの窓は `src/desktop.rs` です。MacとLinuxでは、VST3、Windowsの直接出力、波形分離はまだ使えません。素材と保存領域はMacが `~/Library/Application Support/Theorenone`、Linuxが `~/.local/share/Theorenone` です。Linuxでのビルドには `libwebkit2gtk-4.1-dev` が必要です。`cargo build --release --locked` と `node tools/fetch-sounds.mjs` の後、`tools/package.sh` で手元でも作れます。
 
 ### Windows
 
 通常の更新は同じreleaseフォルダーに上書きします。配布が必要な場合のみ tools/package.ps1 を実行してください。target/Theorenone-win-x64.zip の1ファイルを更新し、版番号は中のrevision.txtに記録します。
 
-リポジトリで `./tools/package.ps1` を実行すると target に x64 版 ZIP ができます。展開後に theorenone.exe を直接起動できます。ユーザー別インストールは展開先の Install.ps1、任意の VST3 ワーカーは使用するフォルダの Setup-VST.ps1 を実行してください。外部プラグイン、音声素材、FFmpeg は同梱していません。CLI と MCP は展開したフォルダで Node.js の `npm ci` を実行すると利用できます。開発用のテストコードはリポジトリにあります。
+リポジトリで `./tools/package.ps1` を実行すると target に x64 版 ZIP ができます。展開後に theorenone.exe を直接起動できます。ユーザー別インストールは展開先の Install.ps1、任意の VST3 ワーカーは使用するフォルダの Setup-VST.ps1 を実行してください。外部プラグインと FFmpeg は同梱していません。録音した楽器の音（FluidR3 GM、148 MB）はリポジトリに入れず、先に `node tools/fetch-sounds.mjs` で target/sounds に取ります。配布元と中身の sha256 を照合し、合わなければ止まります。手元の実行で使うときは、環境変数 `THEORENONE_SOUNDS` に target/sounds の場所を入れるか、フォルダを exe の横に置きます。ないときは近い合成音で鳴ります。Node.js は 24 が要ります。CLI と MCP は展開したフォルダで Node.js の `npm ci` を実行すると利用できます。開発用のテストコードはリポジトリにあります。
 
 ## 追加機能のセットアップ
 

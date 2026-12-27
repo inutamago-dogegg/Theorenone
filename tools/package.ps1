@@ -4,6 +4,12 @@ $root = Split-Path -Parent $PSScriptRoot
 $stageRoot = $null
 Push-Location $root
 try {
+    $sounds = 'target/sounds/FluidR3_GM.sf2','target/sounds/FluidR3_GM-LICENSE.txt'
+    foreach ($sound in $sounds) {
+        if (!(Test-Path -LiteralPath $sound -PathType Leaf) -or !(Get-Item -LiteralPath $sound).Length) {
+            throw 'Run node tools/fetch-sounds.mjs first'
+        }
+    }
     if (-not $SkipBuild) {
         cargo build --locked --release
         if ($LASTEXITCODE) { throw 'Release build failed' }
@@ -23,6 +29,9 @@ try {
     }
     $licenses = Join-Path $folder 'licenses'
     New-Item -ItemType Directory -Path $licenses -Force | Out-Null
+    $soundDir = New-Item -ItemType Directory -Path (Join-Path $folder 'sounds')
+    Copy-Item -LiteralPath $sounds -Destination $soundDir.FullName
+    Copy-Item -LiteralPath $sounds[1] -Destination $licenses
     Copy-Item -LiteralPath 'src/vendor/fflate.LICENSE' -Destination $licenses -Force
     $graph = cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json
     if ($LASTEXITCODE) { throw 'Could not enumerate dependencies' }

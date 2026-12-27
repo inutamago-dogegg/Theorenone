@@ -257,7 +257,7 @@ function stepScore() {
   return stepTrackScore(model,tr);
 }
 function drumPart(song,t) {
-  return voices[t.voice] === "Drums" || !!t.drumGrid ||
+  return drumVoice(t.voice) || !!t.drumGrid ||
     song.patterns.some(x => x.name === t.apply && x.steps);
 }
 // Changing the instrument renames a part. Its own slot still identifies it, but
@@ -283,7 +283,7 @@ function stepTrackScore(model,tr) {
       for(const n of hits) notes.push({...n,start:at+n.start});
     return notes;
   };
-  patch(lines,tr.applyRow,voices[tr.voice]==="Drums"?"":"// drum grid");
+  patch(lines,tr.applyRow,drumVoice(tr.voice)?"":"// drum grid");
   const written=new Set(), extra=[];
   for(const [i,q] of tr.places.entries()) {
     const clip=tr.clips.find(x=>x.name===q.name), span=clip.span??clip.bars*bar;

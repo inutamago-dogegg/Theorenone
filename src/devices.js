@@ -51,7 +51,7 @@ function midiMessage(event) {
   const eventMs = FeelModel.eventTime(event);
   const pending = {};
   liveKeys.set(key, pending);
-  preview(pitch, velocity, { key, pending }, 0, chosenVoice()).catch((e) => msg(e.message));
+  if (!$("listening").tap) preview(pitch, velocity, { key, pending }, 0, chosenVoice()).catch((e) => msg(e.message));
   pending.release = $("listening").playIn?.(pitch, velocity, true, false, eventMs);
 }
 async function selectKeyboard(id) {

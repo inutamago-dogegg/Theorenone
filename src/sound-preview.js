@@ -140,7 +140,7 @@ const soundPreview = (() => {
             const plan = liveEffects.plan(parse(replaceSound(song, target, assignment(item))).plan);
             const example = sample;
             const part = live && !example ? plan : solo(plan,index,from,to);
-            if (example) part.notes = [{track:index, start:0, len:480, pitch:voices[item.voice] === "Drums" ? 38 : 60,
+            if (example) part.notes = [{track:index, start:0, len:480, pitch:drumVoice(item.voice) ? 38 : 60,
               vel:96, voice:item.voice, gain:1, pan:0, detune:0}];
             let input = safeAudioPlan(part);
             if (item.vst && !silent) {

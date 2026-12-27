@@ -157,7 +157,7 @@ assert.throws(()=>retry(melody,"paste",1,2,1),/Bass/);
 // Another instrument renames the part, so an unmatched name falls back to its place.
 const low=parse(retry(duo.replace("Bass","Low"),"paste",1,2,1).source);
 assert.deepEqual(low.tracks.map(t=>t.performance.find(n=>n.start===0)?.pitch),[62,45]);
-assert.throws(()=>retry(duo.replace("track Bass","track Kit").replace(/Keys(?![\s\S]*Keys)/,"Drums"),"paste",1,2,1),/Bass/);
+assert.throws(()=>retry(duo.replace("track Bass","track Kit").replace(/Piano(?![\s\S]*Piano)/,"Drums"),"paste",1,2,1),/Bass/);
 assert.throws(()=>retry(swapped.replace("track Bass","track Low"),"paste",1,2,1),/Bass/);
 assert.throws(()=>retry(blank.replace("Track_01","New"),"paste",1,2,1),/Track_01.*Bass/);
 assert.equal(retry(swapped,"paste",1,2,1).source.includes("track Bass"),true);

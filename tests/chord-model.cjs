@@ -138,7 +138,7 @@ roundtrip(follow);
 assert.throws(()=>open(follow,{...r,ti:1}),{code:"LOCKED"});
 for (const keys of ["scale=80","transpose=1","reverse=1","invert=60"])
   assert.throws(()=>open(single.replace("use part1","use part1 "+keys)),{code:"LOCKED"});
-for (const src of [melody(phrase).replace('instrument "Keys"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n    at','instrument "Drums"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n    at'),
+for (const src of [melody(phrase).replace('instrument "Piano"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n    at','instrument "Drums"\n  mix 80 0 0 0\n  clip part1 {\n    bars 4\n    at'),
   melody(phrase).replaceAll("mix 80 0 0 0","mix 80 0 1 0"),melody(phrase).replace("mix 80 0 0 0","mix 80 0 0 1"),single])
   assert.equal(C.sessions.get(open(src)).T,0);
 let seed=178;
