@@ -86,6 +86,7 @@ function commandPalette() {
       id: "workspace." + option.dataset.view,
       run: () => workspace(option.dataset.view),
     });
+  SongTools.commands(actions);
   function drawList() {
     list.replaceChildren();
     const bindings = shortcuts(), query = q.value.toLowerCase();
@@ -97,7 +98,7 @@ function commandPalette() {
         dualCode:"＋ ソース − ソース 楽曲ソース", remove:"配置を削除 消す",
         resetLayout:"配置を初期化", recoverPanels:"別窓を回収",
         boardCompare:"今の曲を残して聴き比べる", floatStudio:"浮動 固定", floatEditor:"浮動 固定",
-        steps:"ステップ", repeatBars:"全部のパートの同じ小節を、すぐ後ろに入れる（Ctrl+D）",
+        steps:"ステップ", repeatBars:"全部のパートの同じ小節を、すぐ後ろに入れる",
         resync:"再同期を比較", independent:"同期元を解除", soundDetails:"詳しい設定",
         loadPreset:"プリセット読込", savePreset:"プリセット保存", renderSF:"SF2 レンダー",
         fxRegion:"処理", indexListen:"素材試聴", chooseSound:"選択音色を適用",

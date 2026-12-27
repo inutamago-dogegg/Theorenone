@@ -106,6 +106,7 @@ function barNamesUI(arr,group,get,choose,x,commit) {
           }
         };
         row.append(b);
+        SongTools.sectionButton(b,n,x);
       }
       row.append(create("div","position:sticky;left:0;height:100%;background:var(--panel);width:"+trackWidth+"px"));
     }
