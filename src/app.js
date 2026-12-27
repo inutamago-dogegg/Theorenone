@@ -79,6 +79,10 @@ function update(next, record = true, keepPlaying = false) {
   if (original === null && src !== next)
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
+  const resumed=parsed.tracks[ti];
+  const keepNotes=tr?.vst && tr.vst.freeze!=="-" && resumed?.name===tr.name &&
+    resumed.vst?.freeze==="-" && resumed.vst.plugin===tr.vst.plugin &&
+    resumed.places[pi]?.name===p?.name && selectedNotes().map(n=>gridNotes.indexOf(n));
   noteGroup.clear();
   if (original === null && src !== next) globalThis.theoTakes?.edit();
   src = next;
@@ -103,6 +107,11 @@ function update(next, record = true, keepPlaying = false) {
   tick = Math.min(tick, model.plan.end);
   persist();
   draw();
+  if (keepNotes?.length) {
+    for (const i of keepNotes) if (gridNotes[i]) noteGroup.add(noteKey(gridNotes[i]));
+    selected=[...noteGroup].at(-1)??-1;
+    draw(true);
+  }
   $("designRows")?.refreshDesign?.();
   if (!keepPlaying && !undoInput) refresh();
   else playbackBus?.wake?.();
@@ -1893,6 +1902,10 @@ function piano(ruler, explicit) {
       const hit=el && gridNotes[+el.dataset.hit];
       if(e.button===0 && e.shiftKey) return NoteTools.marquee(e,g,()=>hit && toggleNote(hit));
       if(hit && e.button===0 && e.ctrlKey) return toggleNote(hit);
+      if(hit && e.button===0 && e.altKey) {
+        selectForDrag(hit);
+        return NoteTools.drag(e,el,hit,unit,s,max,true);
+      }
       if(hit && e.button===2) {
         noteGroup.clear();
         selected=noteKey(hit);
@@ -1932,18 +1945,21 @@ function piano(ruler, explicit) {
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
     if (e.shiftKey || e.ctrlKey) return toggleNote(n);
-    // Pointer selection and dragging mutate the markup outside piano().
-    layer.renderedNotes = null;
-    if (!noteGroup.has(noteKey(n))) {
-      noteGroup.clear();
-      g.querySelectorAll(".sel").forEach((x) => x.classList.remove("sel"));
-    }
-    selected = n.key ?? n.row;
-    $("listening").sync?.();
-    el.classList.add("sel");
-    inspect();
-    if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
+    selectForDrag(n);
     NoteTools.drag(e,el,n,unit,s,max);
+    function selectForDrag(n) {
+      // Pointer selection and dragging mutate the markup outside piano().
+      layer.renderedNotes = null;
+      if (!noteGroup.has(noteKey(n))) {
+        noteGroup.clear();
+        g.querySelectorAll(".sel").forEach((x) => x.classList.remove("sel"));
+      }
+      selected = noteKey(n);
+      $("listening").sync?.();
+      el.classList.add("sel");
+      inspect();
+      if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
+    }
   };
   if (typeof ChordPanel !== "undefined") ChordPanel.paint(model,ti,pi,unit);
 }

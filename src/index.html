@@ -2082,8 +2082,9 @@
     body nav #tempoMap {background:transparent;border-color:#47616e;}
     body .tools {gap:2px;}
     body .tools button {padding-inline:4px;}
-    #commandList p {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;}
-    #commandList button:first-child {height:auto;white-space:normal;overflow-wrap:anywhere;}
+    #commandList p {display:grid;grid-template-columns:minmax(0,1fr) fit-content(48%);gap:4px;}
+    #commandList button {min-width:0;height:auto;white-space:normal;overflow-wrap:anywhere;}
+    #commandList small {grid-column:1/-1;white-space:normal;overflow-wrap:anywhere;}
     @media(max-width:1100px) {
       #workspace button {padding-inline:min(var(--tabPadding,14px),8px);white-space:nowrap;}
       body .tools {padding-inline:4px;gap:1px;}

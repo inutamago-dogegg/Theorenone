@@ -2,8 +2,8 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const read=name=>fs.readFileSync("src/"+name+".js","utf8");
 const files=["feel-model","language","pattern","functions","model","volume-move","volume-line","bar-names","note-tools"];
-const {parse,blank,noteText,timeline,NoteTools:T,FeelModel:F}=Function(files.map(read).join("\n")+
-  "\nreturn {parse,blank,noteText,timeline,NoteTools,FeelModel}")();
+const {parse,blank,noteText,timeline,placedNotes,NoteTools:T,FeelModel:F}=Function(files.map(read).join("\n")+
+  "\nreturn {parse,blank,noteText,timeline,placedNotes,NoteTools,FeelModel}")();
 const fixture=(tight,scale)=>"tempo_at 960 850000\n"+blank.replace("bars 4",
   "bars 4\n    at 480/3840 C4:1/8(vel=65,offset=-14ms,played=48)"+
   "\n    at 960/3840 E4:1/8(vel=85,played=-40)\n    at 1440/3840 G4:1/8(vel=105)").
@@ -36,6 +36,36 @@ async function modelOnly() {
     assert.equal(el.onpointerup,null);
     assert.equal(writes.length,action==="commit"?1:0);
     assert.deepEqual(handlers,{});
+  }
+  for(const dx of [-24,-900,24,null]) {
+    const beat=parse(blank.replace("Keys","Drums").replace("bars 4",
+      "bars 4\n    at 1/8 C2:1/16\n    at 1/4 F#2:1/16"));
+    const events={}, writes=[], heard=[];
+    const run=Function("model","timeline","placedNotes","FeelModel","noteText","events","writes","heard",
+      read("note-tools")+`
+      const p=model.tracks[0].places[0],gridClip=p.clip,gridNotes=gridClip.notes;
+      let cancelNoteDrag,onlyHere=false,showA=false,src="";
+      const win={addEventListener(k,f){events[k]=f},removeEventListener(k){delete events[k]}};
+      const children=gridNotes.map(n=>({style:{left:n.start+54+"px",top:"30px"},isConnected:true,
+        querySelector:()=>null,ownerDocument:{defaultView:win},setPointerCapture(){},hasPointerCapture:()=>false}));
+      const $=()=>({children}),selectedNotes=()=>gridNotes,preview=p=>heard.push(p);
+      function batchNotes(items,fn){writes.push(items.map(fn))}
+      const el=children[0];
+      NoteTools.drag({target:el,altKey:true,clientX:0,clientY:0},el,gridNotes[0],1,240,15360,true);
+      return children;`);
+    const [hit,second]=run(beat,timeline,placedNotes,F,noteText,events,writes,heard);
+    hit.onpointermove({clientX:dx??24,clientY:100});
+    assert.equal(second.style.top,"30px");
+    assert.equal(heard.length,0);
+    if(dx===null) events.keydown({key:"Escape",preventDefault(){},stopPropagation(){}});
+    hit.onpointerup?.({});
+    assert.deepEqual(heard,dx===null?[]:[36]);
+    assert.equal(writes.length,dx===null?0:1);
+    if(dx!==null) {
+      const ms=Math.round(Math.sign(dx)*timeline(beat.plan).seconds(24)*1000);
+      assert.deepEqual(writes[0].map(n=>[n.pitch,n.start,n.offsetMs]),dx===-900?
+        [[36,0,0],[42,480,0]]:[[36,480,ms],[42,960,ms]]);
+    }
   }
   const song=parse(fixture(50,150)), clip=song.tracks[0].places[0].clip, notes=clip.notes;
   assert.deepEqual(T.ramp(notes,110,60).map(n=>n.vel),[110,85,60]);
@@ -220,10 +250,36 @@ async function screen() {
     assert.equal(await source(),high);
     await load(blank.replace("Keys","Drums").replace("bars 4","bars 4\n    at 1/4 C2:1/16"));
     await page.selectOption('#snap','1/16');
+    const hit=page.locator("#noteLayer [data-hit]").first();
+    await hit.scrollIntoViewIfNeeded();
+    const box=await hit.boundingBox(), beforeHit=await source();
+    const from=[box.x+6,box.y+5], to=[box.x+2,box.y+22];
+    await drag(from,to,"Alt",true);
+    assert.equal(await source(),beforeHit);
+    await drag(from,to,"Alt");
+    assert(await page.evaluate(()=>gridNotes[0].offsetMs<0 && gridNotes[0].pitch===36));
+    await page.keyboard.press("Control+z");
+    assert.equal(await source(),beforeHit);
     await drag(await point(720,38),await point(1080,36),"Shift");
     assert.deepEqual(await chosen(),[36]);
     await drag(await point(40,42),await point(520,42));
     assert.equal(await page.evaluate(()=>gridNotes.filter(n=>n.pitch===42).length),3);
+    await load(base);
+    await page.evaluate(async()=>{
+      const key=await storeAudio(new AudioBuffer({numberOfChannels:2,length:44100,sampleRate:44100}));
+      edit(lines=>lines.splice(tr.end,0,"  region "+key+" 0 0 44100","  vst placeholder.vst3 "+"1".repeat(32)+" "+key));
+      toggleNote(gridNotes[0]);
+      toggleNote(gridNotes[1]);
+    });
+    assert(await page.locator("#hearNotes").isDisabled());
+    assert.match(await page.locator("#hearNotes").getAttribute("title"),/フリーズ/);
+    assert(await page.locator(".noteEditor small").filter({hasText:"フリーズ"}).isVisible());
+    await page.getByRole("button",{name:"フリーズの解除へ"}).click();
+    assert(await page.evaluate(()=>tr.vst.freeze!=="-" && document.activeElement===$("resumeInstrument")));
+    await page.click("#resumeInstrument");
+    assert.deepEqual(await chosen(),[60,64]);
+    assert(await page.locator("#hearNotes").isEnabled());
+    await page.keyboard.press("Escape");
     await page.setViewportSize({width:980,height:800});
     assert(await page.evaluate(()=>["snap","noteLength","rowPlus"].every(id=>{
       const b=$(id).getBoundingClientRect(),r=$("snap").closest(".tools").getBoundingClientRect();
