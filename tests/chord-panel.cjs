@@ -260,7 +260,8 @@ async function screen() {
     await page.keyboard.press("Control+z");
     assert.deepEqual(await source(),before);
     await page.click("#feel");
-    await page.evaluate(()=>{ $("roll").scrollLeft=0; });
+    // 二回目の取り消しでクリップが一つ減り、選択は3小節目へ移っている。
+    await page.evaluate(()=>{ select(ti,0); $("roll").scrollLeft=0; });
     await cell(0).click();
     await choices.first().click(); await ready();
     for (const width of [1366,980]) for (const theme of ["urban","indigo","fire","moon"]) {
