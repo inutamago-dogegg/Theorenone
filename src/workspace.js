@@ -120,7 +120,7 @@ function renderLog() {
 function diagnostics() {
   panel(
     "コンソール",
-    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <button id="allOff">鳴り続ける音を止める</button></p><small>弾いた音は、「鳴らした音を入れる」を選んでいる間、曲に入ります</small><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
+    '<p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label><input type="checkbox" id="keyboardPlayIn">鳴らした音を入れる</label> <small id="keyboardMode" aria-live="polite"></small> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details><div id="routingIssues"></div><details id="layoutOptions"></details><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div>',
   );
   devicePanel();
   hardwarePanel();
@@ -277,6 +277,9 @@ function diagnostics() {
 function stripVolumeRows(value, prefix = "") {
   return `<p></p><div class="stripMeters"><meter aria-label="${prefix}左ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter><meter aria-label="${prefix}右ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter></div><small>音量</small><p><input aria-label="${prefix}音量" type="range" min="0" max="150" value="${value}"><output>${value}</output></p>`;
 }
+function selectMixerPart(i) {
+  if (ti !== i) select(i, 0, true);
+}
 function mixView() {
   let rack = $("rack");
   const lanes = SongTools.order(model);
@@ -312,9 +315,7 @@ function mixView() {
       [
         "FX",
         () => {
-          ti = i;
-          pi = 0;
-          draw();
+          selectMixerPart(i);
           fxPanel();
         },
         !!(t.fx || t.tone),
@@ -322,9 +323,7 @@ function mixView() {
       [
         "音源",
         () => {
-          ti = i;
-          pi = 0;
-          draw();
+          selectMixerPart(i);
           soundPanel();
         },
         !!t.vst,

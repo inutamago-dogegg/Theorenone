@@ -71,6 +71,12 @@ async function selectKeyboard(id) {
 }
 function devicePanel() {
   const select = $("keyboardInput");
+  const entry = $("keyboardPlayIn");
+  entry.onchange = () => {
+    $("playIn").checked = entry.checked;
+    $("playIn").onchange();
+  };
+  $("listening").paintInput();
   function list() {
     if ($("keyboardInput") !== select) return;
     select.replaceChildren(new Option("入力なし", ""));
