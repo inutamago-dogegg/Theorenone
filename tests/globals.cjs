@@ -1,7 +1,8 @@
 // Every script shares one page, so a second function of the same name silently replaces the first.
 const fs = require("node:fs"), assert = require("node:assert/strict");
 const html = fs.readFileSync("src/index.html", "utf8");
-const files = [...html.matchAll(/<script src="\/([\w-]+\.js)"/g)].map(m => m[1]);
+const files = [...html.matchAll(/<script src="\/([\w-]+\.js)"/g)].map(m => m[1])
+  .filter(file => fs.existsSync("src/" + file)); // fflate comes from node_modules
 assert(files.length > 20);
 const owner = new Map(), twice = [];
 for (const file of files) {
