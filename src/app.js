@@ -1972,7 +1972,7 @@ addEventListener("pointerdown", e => {
   pressedControl = e.target.closest?.("button,select,input,[role=tab]") ?? null;
 }, true);
 addEventListener("keydown", e => {
-  if (e.key === "Tab") pressedControl = null;
+  if (e.key === "Tab" || (e.target.type === "range" && /^(Arrow|Page|Home|End)/.test(e.key))) pressedControl = null;
   // 数を決めたら、そのまま弾けるように欄から離れる。
   if (e.key === "Enter" && !e.isComposing && e.target.matches?.("input[type=number]") && !e.target.closest("dialog"))
     setTimeout(() => { if (document.activeElement === e.target) e.target.blur(); });
@@ -1982,10 +1982,24 @@ function followPressed(el) {
   if (pressedControl) pressedControl = el;
   el.focus({preventScroll:true});
 }
+// 矢印キーで値を変えると、画面が描き直されてつまみが入れ替わる。同じつまみに焦点を戻し、押し続けられるようにする。
+addEventListener("change", e => {
+  const slider = e.target;
+  if (slider.type !== "range" || slider === pressedControl || document.activeElement !== slider) return;
+  const label = slider.getAttribute("aria-label");
+  const alike = () => slider.id ? [$(slider.id)].filter(Boolean) :
+    [...document.querySelectorAll("input[type=range]")].filter(el => !el.id && el.getAttribute("aria-label") === label);
+  const at = alike().indexOf(slider);
+  const restore = () => {
+    if (!slider.isConnected && document.activeElement === document.body) alike()[at]?.focus({preventScroll:true});
+  };
+  setTimeout(restore);
+  setTimeout(restore, 80);
+}, true);
 function spacePlays(e) {
   if (e.code !== "Space" || shortcutTarget(e) !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
-  if (e.target.matches?.("input[type=number]")) return true;
-  return e.target === pressedControl && !e.target.matches("input:not([type=range],[type=checkbox])");
+  if (e.target.matches?.("input[type=number],input[type=range]")) return true;
+  return e.target === pressedControl && !e.target.matches("input:not([type=checkbox])");
 }
 if (macShortcuts()) {
   $("commands").textContent = shortcutLabel($("commands").textContent);
@@ -2027,7 +2041,7 @@ document.onkeydown = (e) => {
   }
   if (
     document.querySelector("dialog[open]:not(.docked)") ||
-    /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)
+    (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !(e.target.type === "range" && primaryModifier(e)))
   )
     return;
   if (e.target.closest?.("button,[role=tab]") && ["Space","Enter"].includes(e.code)) return;

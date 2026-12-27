@@ -102,6 +102,25 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await key.up("a");
     await page.click("#stop");
     assert(await page.evaluate(()=>c.notes.some(n=>n.pitch===36 && n.len>1 && n.len<960)));
+
+    // つまみは、矢印キーを続けて押せて、そのまま再生と取り消しもできる。
+    await page.locator("#workspace [data-view=Mix]").click();
+    for (const at of [0,1]) {
+      const slider=()=>page.locator("#rack .strip input[type=range]").nth(at);
+      await slider().focus();
+      const first=+await slider().inputValue();
+      for (let i=1;i<=3;i++) {
+        await key.press("ArrowLeft");
+        await page.waitForFunction(([n,v])=>document.activeElement===document.querySelectorAll("#rack .strip input[type=range]")[n] &&
+          +document.activeElement.value===v,[at,first-i]);
+      }
+      await key.press("Space");
+      await page.waitForFunction(()=>playing);
+      await key.press("Space");
+      await page.waitForFunction(()=>!playing);
+      await key.press("Control+z");
+      assert.equal(+await slider().inputValue(),first-2);
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
