@@ -9,7 +9,8 @@ Theoシリーズの各ツールが共通で使うRustの部品です。使う部
 | `history` | 作品の時点を残し、比べて戻す。別案を持つ | Theorenoneで使用 |
 | `bridge` | 開いている作品を、CLIとMCPから同じ操作で読み書きする | 部品だけ |
 | `shelf` | 資料と構造のクリップを、ツールをまたいで使える棚に置く。棚は使う人のパソコンの中だけにあり、どこへも送らない | 部品だけ |
-| `assist` | AIへの依頼の途中経過、中止、届いた返事の保存 | Codexを起動する部分は作っている途中 |
+| `assist` | AIへの事前接続、依頼の途中経過、中止、届いた返事の保存 | 部品だけ。本物のCodexではWindowsだけで確かめた |
+| `keys` | 操作を名前で探すための一覧と、ツールをまたいで使えるキー設定 | 部品だけ |
 | `fault` | 保存の途中で落とす試験の仕組み。製品には入れない | 試験用 |
 
 Rust 2024 edition。Linux、Windows、Macで試験しています。電源が切れた時の動きは試していません。
@@ -25,6 +26,7 @@ theocore = { path = "crates/theocore", features = ["store", "works"] }
 ## 試験
 
 ```
+node --test crates/theocore/js/keys.test.mjs
 cargo test -p theocore --all-features
 cargo clippy -p theocore --all-features --all-targets -- -D warnings
 ```

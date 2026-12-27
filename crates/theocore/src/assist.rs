@@ -1,9 +1,11 @@
 //! 作品ごとの依頼と、届いた返事の受け渡し。
+pub mod codex;
+pub use codex::{Codex, Settings, find};
 mod kept;
 #[cfg(test)]
 mod tests;
 mod words;
-pub use kept::{End, Kept, KeptError, reopen};
+pub use kept::{End, Kept, KeptError, forget, reopen};
 pub use words::{Words, cancelled_words, not_kept_words};
 
 use serde_json::Value;
@@ -100,8 +102,14 @@ pub enum Failure {
 }
 
 /// 一回の依頼で届く知らせ。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum Event {
+    /// 道具を外せず停止した時の、確認済みの名前だけを渡す。
+    Blocked {
+        method: String,
+        item: Option<String>,
+        names: Vec<String>,
+    },
     State(State),
     Delta(String),
     Reply(String),
@@ -113,6 +121,23 @@ pub enum Event {
     Failed(Failure),
 }
 
+impl fmt::Debug for Event {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Failed(e) => f.debug_tuple("Failed").field(e).finish(),
+            Self::Usage(n) => f.debug_tuple("Usage").field(n).finish(),
+            Self::State(State::Opening(_)) => f.write_str("Opening"),
+            Self::State(s) => s.fmt(f),
+            Self::Delta(_) => f.write_str("Delta"),
+            Self::Reply(_) => f.write_str("Reply"),
+            Self::Conversation(_) => f.write_str("Conversation"),
+            Self::Blocked { .. } => f.write_str("Blocked"),
+            Self::Finished => f.write_str("Finished"),
+            Self::Cancelled => f.write_str("Cancelled"),
+            Self::NotKept => f.write_str("NotKept"),
+        }
+    }
+}
 impl Event {
     fn terminal(&self) -> bool {
         matches!(self, Self::Finished | Self::Cancelled | Self::Failed(_))
@@ -168,6 +193,9 @@ impl Link {
                 || name.split(':').next().unwrap_or_default().to_owned(),
                 |(ip, _)| format!("{ip}]"),
             );
+            if let Some((end, _)) = host.char_indices().nth(55) {
+                host.truncate(end)
+            }
         }
         if !event.terminal() && event != Event::NotKept && !self.cancelled() {
             let _ = self.tx.send(event);
