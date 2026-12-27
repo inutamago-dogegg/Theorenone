@@ -336,7 +336,7 @@ mod tests {
         assert_eq!(data["notices"].as_array().unwrap().len(), 3);
         // The kept original must still open when the song is written out again.
         let mut plan: crate::Plan = serde_json::from_value(serde_json::json!({
-            "bpm": 300, "end": 1920, "notes": [], "original": data["original"],
+            "bpm": 300, "beats": 7, "end": 1920, "notes": [], "original": data["original"],
         }))
         .unwrap();
         assert!(plan.midi().is_ok());
