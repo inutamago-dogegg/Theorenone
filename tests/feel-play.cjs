@@ -17,11 +17,10 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.evaluate(async()=>{
       const grid=step();
       const target=(Math.ceil(tick/grid)+1)*grid;
+      // 時計が粗く進む機器でも、目盛りを過ぎてから叩く。
+      const late=()=>playbackBus.position(ctx.currentTime)-target;
       await new Promise(resolve=>{
-        function frame() {
-          if (tick<target) requestAnimationFrame(frame);
-          else setTimeout(resolve,Math.min(40,grid/8));
-        }
+        const frame=()=>late()<Math.min(40,grid/8) ? setTimeout(frame,1) : resolve();
         frame();
       });
       $("soundPads").querySelector("button").dispatchEvent(new MouseEvent("click",{detail:0}));
@@ -34,7 +33,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       return [n.start%step(),n.played,model.plan,plain.plan];
     });
     assert.equal(result[0],0);
-    assert(result[1]>0);
+    assert(result[1]>0,"played "+result[1]);
     assert.deepEqual(result[2],result[3]);
     // 音が0.1秒遅れて聴こえる機器では、聴こえた拍に合わせて叩いた音が、次の目盛りへずれない。
     await page.evaluate(()=>setSong(blank,"late"));

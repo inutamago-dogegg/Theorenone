@@ -235,8 +235,10 @@ async function controls(items) {
         for (const theme of ["urban","indigo","fire","moon"]) {
           await page.click("#appearance");
           const choice = page.locator("#themeChoice");
-          await choice.press("Home");
-          for (const value of await choice.locator("option").evaluateAll(opts=>opts.map(o=>o.value))) {
+          // Macの選択欄は、矢印キーでOSの一覧が開き、外から操れない。
+          if (process.platform==="darwin") await choice.selectOption(theme);
+          else await choice.press("Home");
+          if (process.platform!=="darwin") for (const value of await choice.locator("option").evaluateAll(opts=>opts.map(o=>o.value))) {
             if (value===theme) break;
             await choice.press("ArrowDown");
           }

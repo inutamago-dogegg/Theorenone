@@ -4,3 +4,12 @@
 /__pycache__/
 /node_modules/
 __pycache__/
+
+# 使う人の曲と素材は、このリポジトリに入れない
+*.theo
+!/tests/*.theo
+*.theopack
+/*.wav
+/*.mp3
+/*.flac
+/*.mid
