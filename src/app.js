@@ -754,7 +754,8 @@ function displayPlayback() {
   }
 }
 let listeningRange = null, alternate = null;
-function stop(betweenTurns = false) {
+function stop(betweenTurns = false, keepPreview = false) {
+  if (!keepPreview) soundPreview.cancel();
   $("recentList")?.stopPreview?.();
   if (alternate && betweenTurns !== true) alternate.cancel();
   if (playing && !listeningRange) $("listening").followInput?.();
@@ -783,15 +784,18 @@ function seek(v, manual = true) {
   refresh();
 }
 async function start(experiment = null, switching = false, turn = null) {
+  const resumePreview = !experiment && !turn && !switching && soundPreview.toSong();
   if (!turn) $("waveform")?.pauseReference?.();
   if (switching) {
+    soundPreview.cancel();
     generation++;
     $("listening").stopped?.();
-  } else stop(!!turn);
+  } else stop(!!turn, !!resumePreview);
   unlock();
   listeningRange = experiment;
   if (experiment) $("listening").started(experiment.name);
   playing = true;
+  if (resumePreview) resumePreview();
   $("play").classList.toggle("on", !turn);
   $("play").textContent = turn ? "▶" : "Ⅱ";
   displayPlayback();
