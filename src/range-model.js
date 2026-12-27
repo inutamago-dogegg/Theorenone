@@ -84,7 +84,7 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
   const {lines,bar,arrangement} = song;
   const sources = [...new Set([song,...parts.map(p=>p.owner)])];
   const mixed = sources.length>1;
-  const restore = parts.some(p=>p.restore) && restoreLayout(song,parts,stop);
+  const restore = parts.some(p=>p.restore) && restoreGrid(song,parts,stop);
   const inputs = sources.map(owner=>({owner,own:slices.filter(s=>s[3]===owner)}));
   function eachBar(owner,start,end,write) {
     for (const part of parts) {
