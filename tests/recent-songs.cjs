@@ -109,7 +109,7 @@ if (require("./app.cjs").standalone(module)) return;
     await p.route("**/songs/list",route=>route.fulfill({json:[]}));
     await p.click("#recent");
     const rows=p.locator(".recentSong");
-    await rows.first().waitFor();
+    await rows.nth(1).waitFor();
     assert.equal(await rows.count(),2);
     assert.match(await rows.last().innerText(),/読み込めません/);
     for(const width of [980,1366]) for(const theme of ["","moon","fire","indigo"]) {
