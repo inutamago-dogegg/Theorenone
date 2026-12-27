@@ -1,4 +1,3 @@
-if (require("./app.cjs").standalone(module)) return;
 const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");
 const read=name=>fs.readFileSync("src/"+name+".js","utf8").replace(/\r/g,"");
 const app=read("app"), slice=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j)};

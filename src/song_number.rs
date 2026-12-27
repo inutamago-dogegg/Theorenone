@@ -1,11 +1,11 @@
-#![allow(dead_code)] // 曲を開く・保存する処理につないだら外す。
+
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
     collections::HashSet,
     fs,
-    io::{self, ErrorKind, Write},
+    io::{self, ErrorKind},
     path::{Component, Path, PathBuf},
 };
 use uuid::Uuid;
@@ -121,9 +121,8 @@ fn update_index(
     fs::create_dir_all(root)?;
     let _lock = lock(root)?;
     let path = root.join("songs.json");
-    // 鍵を持っている間だけ書く。前に途中で止まった分は上書きしてよい。
-    let tmp = root.join("songs.json.tmp");
-    let result = (|| {
+    let _ = fs::remove_file(root.join("songs.json.tmp"));
+    {
         let old = read(&path)?;
         let mut index: Index = match &old {
             Some(bytes) => serde_json::from_slice(bytes)?,
@@ -150,20 +149,10 @@ fn update_index(
             }
         }
         let id = change(&mut index)?;
-        let mut file = fs::File::create(&tmp)?;
-        file.write_all(&serde_json::to_vec(&index)?)?;
-        file.sync_all()?;
-        drop(file);
-        if read(&path)? != old {
-            return Err(io::Error::other("曲の控えがほかで変更されました"));
-        }
-        fs::rename(&tmp, &path)?;
+        theocore::history::replace_file(&path, old.as_deref(), &serde_json::to_vec(&index)?)
+            .map_err(io::Error::other)?;
         Ok(id)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
     }
-    result
 }
 
 pub fn draft(root: &Path, key: &str) -> io::Result<String> {

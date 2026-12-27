@@ -1,0 +1,61 @@
+use super::*;
+use std::time::{Duration, Instant};
+
+const LIMIT: Duration = Duration::from_millis(600);
+static PREPARED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+fn busy(path: &Path) -> Error {
+    Error::Busy(path.into(), std::io::ErrorKind::WouldBlock.into())
+}
+
+impl History {
+    pub(crate) fn check_busy(&self) -> Result<()> {
+        if PREPARED.lock().unwrap().is_empty() {
+            return Ok(());
+        }
+        let dir = &self.0.dir;
+        if local(dir)?.is_some() {
+            let path = dir.canonicalize().at(dir)?;
+            if PREPARED.lock().unwrap().contains(&path) {
+                return Err(busy(dir));
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) struct Reservation(PathBuf);
+
+impl Reservation {
+    pub(super) fn new(dir: &Path) -> Result<Self> {
+        check_dir(dir)?;
+        let path = dir.canonicalize().at(dir)?;
+        if !PREPARED.lock().unwrap().insert(path.clone()) {
+            return Err(busy(dir));
+        }
+        Ok(Self(path))
+    }
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        PREPARED.lock().unwrap().remove(&self.0);
+    }
+}
+
+pub(super) fn acquire(file: File, path: &Path) -> Result<File> {
+    let start = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(fs::TryLockError::Error(e)) => return Err(e).at(path),
+            Err(fs::TryLockError::WouldBlock) => {
+                let left = LIMIT.saturating_sub(start.elapsed());
+                if left.is_zero() {
+                    return Err(busy(path));
+                }
+                std::thread::sleep(left.min(Duration::from_millis(10)));
+            }
+        }
+    }
+}
