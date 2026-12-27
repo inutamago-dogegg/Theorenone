@@ -93,11 +93,12 @@ for(const [name,old] of [["full",null],["reuse",first.rows]]){
     "median",[0,1].map(i=>times.map(t=>t[i]).sort((a,b)=>a-b)[1]));
 }
 if(process.argv.includes("--model-only")) return;
+if(require("./app.cjs").standalone(module)) return;
 // In the existing browser harness pass a loaded page. For each revision use three
 // fresh pages and await require("./long-song.js")(page). Compare medians of both
 // columns. Repeat with 3 tracks x 2 placements, record a Performance trace with
 // CSS selector stats (body:has), layout, paint and frame gaps during live input.
-module.exports=async page=>{
+const compare=async page=>{
   await page.evaluate(({small,steps,seed,fn})=>{
     const change=Function("return ("+fn+")")();
     if(!setSong(small,"fast")) throw Error("fixture");
@@ -121,3 +122,15 @@ module.exports=async page=>{
     }
   },{small,steps,seed,fn:editSong.toString()});
 };
+(async()=>{
+  const browser=await require("playwright").chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    const page=await browser.newPage({viewport:{width:1366,height:800}});
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(require("./app.cjs").url);
+    await compare(page);
+    assert.deepEqual(errors,[]);
+    console.log("fast-song OK");
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});
