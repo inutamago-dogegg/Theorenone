@@ -27,6 +27,7 @@ impl From<serde_json::Error> for Failure {
     }
 }
 struct Entry {
+    stamp: Option<String>,
     id: String,
     time: Option<u64>,
     label: Option<String>,
@@ -39,9 +40,11 @@ struct Prepared<T> {
     score: String,
     state: String,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Reason {
-    Save,
+    Saved,
+    BeforeAi,
+    Other,
     BeforeRestore,
     Restored,
 }
@@ -49,6 +52,7 @@ trait History: Sized {
     type Ticket;
     fn at(dir: &Path) -> Self;
     fn open(&self, score: &str, state: Option<&str>) -> Result<()>;
+    fn take_warning(&self) -> bool;
     fn auto(&self, score: &str) -> Result<String>;
     fn save(&self, score: &str, reason: Reason) -> Result<String>;
     fn list(&self) -> Result<Vec<Entry>>;
@@ -154,10 +158,12 @@ fn dispatch<H: History>(root: &Path, action: &str, data: &[u8]) -> Result<Vec<u8
         let mut error = None;
         for item in fs::read_dir(dir)? {
             let item = item?;
-            if item.file_type()?.is_dir() && number::valid(&item.file_name().to_string_lossy())
-                && let Err(e) = H::at(&item.path()).prune(offset as i32) {
-                    error = Some(e)
-                }
+            if item.file_type()?.is_dir()
+                && number::valid(&item.file_name().to_string_lossy())
+                && let Err(e) = H::at(&item.path()).prune(offset as i32)
+            {
+                error = Some(e)
+            }
         }
         return error.map_or(Ok(vec![]), Err);
     }
@@ -173,6 +179,7 @@ fn dispatch<H: History>(root: &Path, action: &str, data: &[u8]) -> Result<Vec<u8
             .map(str::to_owned)
     };
     match action {
+        "warning" => {}
         "open" => {
             let draft: Value =
                 serde_json::from_slice(&songs::draft(&root.join("draft.json"), b"")?)?;
@@ -182,7 +189,13 @@ fn dispatch<H: History>(root: &Path, action: &str, data: &[u8]) -> Result<Vec<u8
             h.auto(score)?;
         }
         "save" => {
-            h.save(score, Reason::Save)?;
+            let reason = match field(&m, "reason")? {
+                "Saved" => Reason::Saved,
+                "BeforeAi" => Reason::BeforeAi,
+                "Other" => Reason::Other,
+                _ => return Err(Failure::Broken),
+            };
+            h.save(score, reason)?;
         }
         "import" => {
             h.import(
@@ -197,7 +210,7 @@ fn dispatch<H: History>(root: &Path, action: &str, data: &[u8]) -> Result<Vec<u8
             for source in number::originals(&dir, &owner)? {
                 for item in H::at(&dir.join(&source)).list()?.into_iter().rev() {
                     rows.push(json!({"id":format!("{source}:{}",item.id),"time":item.time,
-                        "broken":item.time.is_none(),"label":item.label.unwrap_or_default()}));
+                        "stamp":item.stamp,"broken":item.time.is_none(),"label":item.label.unwrap_or_default()}));
                 }
             }
             return Ok(serde_json::to_vec(&rows)?);
@@ -215,6 +228,9 @@ fn dispatch<H: History>(root: &Path, action: &str, data: &[u8]) -> Result<Vec<u8
             }
         }
         _ => return Err(Failure::Broken),
+    }
+    if matches!(action, "open" | "auto" | "save" | "warning") && h.take_warning() {
+        return Ok(b"unreadable".to_vec());
     }
     Ok(vec![])
 }
@@ -276,7 +292,18 @@ fn restore<H: History>(
     // From here the draft is committed even if publication has to wait for open.
     let result = match prepared {
         Some(p) => H::done(p.ticket).map(|()| p.after),
-        None => h.save(target, Reason::Restored),
+        None => {
+            // Only retry the record. The draft has already been replaced.
+            let mut saved = h.save(target, Reason::Restored);
+            for _ in 0..2 {
+                if !matches!(saved, Err(Failure::Busy)) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                saved = h.save(target, Reason::Restored);
+            }
+            saved
+        }
     };
     Ok(serde_json::to_vec(
         &json!({"version":version,"warning":result.is_err(),"after":result.ok()}),
@@ -312,12 +339,16 @@ mod tests {
             Self(dir.into())
         }
         fn open(&self, score: &str, _: Option<&str>) -> Result<()> {
-            self.save(score, Reason::Save).map(drop)
+            self.save(score, Reason::Other).map(drop)
+        }
+        fn take_warning(&self) -> bool {
+            fs::remove_file(self.0.join("warning")).is_ok()
         }
         fn auto(&self, score: &str) -> Result<String> {
-            self.save(score, Reason::Save)
+            self.save(score, Reason::Other)
         }
-        fn save(&self, score: &str, _: Reason) -> Result<String> {
+        fn save(&self, score: &str, reason: Reason) -> Result<String> {
+            fs::write(self.0.join("reason"), format!("{reason:?}"))?;
             if self.0.join("busy").exists() {
                 return Err(Failure::Busy);
             }
@@ -329,6 +360,7 @@ mod tests {
                 .into_iter()
                 .enumerate()
                 .map(|(i, time)| Entry {
+                    stamp: time.map(|_| "mark".into()),
                     id: i.to_string(),
                     time,
                     label: None,
@@ -370,7 +402,7 @@ mod tests {
             Ok(())
         }
         fn import(&self, score: &str, _: u64, _: Option<String>, _: &str) -> Result<String> {
-            self.save(score, Reason::Save)
+            self.save(score, Reason::Other)
         }
         fn prune(&self, _: i32) -> Result<usize> {
             fs::write(self.0.join("pruned"), b"")?;
@@ -378,6 +410,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn reasons_and_warning_are_independent() {
+        let t = Temp::new();
+        let mut m = json!({"draftKey":"x"});
+        let dir = t.0.join("history").join(resolve(&t.0, &m).unwrap());
+        Fake::at(&dir);
+        fs::write(dir.join("warning"), b"").unwrap();
+        assert_eq!(t.run("open", m.clone(), "a").unwrap(), b"unreadable");
+        assert!(t.run("save", m.clone(), "a").is_err());
+        for reason in ["Saved", "BeforeAi", "Other"] {
+            m["reason"] = json!(reason);
+            assert!(t.run("save", m.clone(), "a").unwrap().is_empty());
+            assert_eq!(fs::read_to_string(dir.join("reason")).unwrap(), reason);
+        }
+        m["reason"] = json!("unknown");
+        assert!(t.run("save", m, "b").is_err());
+        assert_eq!(fs::read_to_string(dir.join("last")).unwrap(), "a");
+    }
     #[test]
     fn draft_survives_restart_and_first_save() {
         let t = Temp::new();
@@ -404,6 +454,17 @@ mod tests {
             json!({"draftKey":"x","id":format!("{id}:1"),"base":0,"version":1,"length":"今".len()});
         let busy = h.0.join("busy");
         fs::write(&busy, b"").unwrap();
+        let mut partial = m.clone();
+        partial["partial"] = json!(true);
+        assert!(matches!(
+            t.run("restore", partial, "今抜粋"),
+            Err(Failure::Busy)
+        ));
+        assert_eq!(
+            fs::read_to_string(h.0.join("reason")).unwrap(),
+            "BeforeRestore"
+        );
+        assert!(!t.0.join("draft.json").exists());
         assert!(matches!(
             t.run("restore", m.clone(), "今以前"),
             Err(Failure::Busy)
@@ -437,6 +498,8 @@ mod tests {
         let rows: Value = serde_json::from_slice(&t.run("list", m.clone(), "").unwrap()).unwrap();
         assert_eq!(rows[0]["id"], format!("{second}:2"));
         assert_eq!(rows[1]["broken"], true);
+        assert_eq!(rows[0]["stamp"], "mark");
+        assert!(rows[1]["stamp"].is_null());
         assert_eq!(rows[3]["id"], format!("{first}:2"));
         t.run("name", m.clone(), "").unwrap();
         assert!(dir.join(&first).join("name").exists());
