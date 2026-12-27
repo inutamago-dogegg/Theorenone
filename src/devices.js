@@ -103,9 +103,9 @@ function devicePanel() {
         list();
       };
       list();
-      notice("接続中の MIDI 入力　" + (select.options.length - 1) + " 台");
+      notice(select.options.length > 1 ? "接続中の MIDI 入力　" + (select.options.length - 1) + " 台" : "MIDI鍵盤を接続して、もう一度探してください。");
     } catch (e) {
-      notice(e.message);
+      notice(navigator.requestMIDIAccess ? "MIDI鍵盤の接続と使用の許可を確認してください。" : e.message);
     }
   });
   select.onchange = async () => {
@@ -171,7 +171,7 @@ function speakerPanel() {
       select.value = d.deviceId;
       select.onchange();
     } catch (e) {
-      notice(e.message);
+      if (e.name !== "AbortError") notice("スピーカーかヘッドホンを接続し、サウンド設定で出力先を選んでください。");
     }
   };
   if (devices?.enumerateDevices && AudioContext.prototype.setSinkId)
@@ -194,7 +194,7 @@ async function hardwareRequest(path, value, wave) {
   });
   if (!res.ok) throw Error(await res.text());
   const result = await res.json();
-  if (result.status === "error") throw Error(result.error);
+  if (result.status === "error") throw Error(/[ぁ-ヿ]/.test(result.error) ? result.error : "直接出力を開始できません。機器の接続とドライバーを確認してください。初めて使うときは、配布フォルダーの Setup-VST.ps1 を実行してください。通常の再生も試せます。");
   return result;
 }
 function stopHardware() {
@@ -273,7 +273,7 @@ function hardwarePanel() {
         ...list.map((d) => new Option(d.api + " ／ " + d.name)),
       );
       device.onchange();
-      notice(list.length + " 台を検出しました");
+      notice(list.length ? list.length + " 台を検出しました" : "音の出力先が見つかりません。スピーカーかヘッドホンを接続し、サウンド設定で出力先を選んでください。");
     } catch (e) {
       notice(e.message);
     }

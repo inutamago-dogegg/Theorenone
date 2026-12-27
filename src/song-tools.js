@@ -131,6 +131,9 @@ const SongTools = (() => {
   function hearing(q) {
     return loop && pinned && pinned[0]<q.stop && pinned[1]>q.start ? pinned : [q.start,q.stop];
   }
+  function keepLoop(bounds) {
+    if (bounds && !pinned && (bounds[0]!==p.start || bounds[1]!==p.stop)) pinned=bounds;
+  }
   function toggle() {
     const bars=repeatSelection.range();
     pinned=loop && bars ? bars.map(n=>model.grid.at(n)) : null;
@@ -154,7 +157,7 @@ const SongTools = (() => {
     if (!pinned) return indicator?.remove();
     indicator??=document.createElement("div");
     indicator.id="loopRange";
-    indicator.style.cssText="position:absolute;bottom:0;height:4px;pointer-events:none;background:#e77823;z-index:5;left:"+
+    indicator.style.cssText="position:absolute;top:20px;height:4px;pointer-events:none;background:#e77823;z-index:5;left:"+
       (trackWidth+pinned[0]*barWidth/model.bar)+"px;width:"+(pinned[1]-pinned[0])*barWidth/model.bar+"px";
     $("arr").querySelector(".ruler").append(indicator);
   }
@@ -349,6 +352,6 @@ const SongTools = (() => {
   function inputHead(place,limit) {
     return Math.max(0,Math.round((range()[0]-place.start)/place.factor))%limit;
   }
-  return {pinned:()=>!!pinned,loop:range,hearing,leadIn:()=>intro,home,jump,toggle,mark,key,commands,join,sectionButton,inputLimit,inputHead,
+  return {pinned:()=>!!pinned,loop:range,keepLoop,hearing,leadIn:()=>intro,home,jump,toggle,mark,key,commands,join,sectionButton,inputLimit,inputHead,
     resetZoom:()=>zoom=null,header,layout,edges,drag,order,arrange,transfer,reshape,bounds};
 })();

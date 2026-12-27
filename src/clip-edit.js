@@ -74,7 +74,7 @@ function pasteParameter(source,id,param,start,stop,offset,initial,event) {
       event(p.tick-offset,p.value,isMoveEdge(source.song.lines[p.row],p) ? null : "");
 }
 
-function clipChange(song,track,place,action,at,copy,name) {
+function clipChange(song,track,place,action,at,copy,name,keepTranspose=false) {
   const {bar,grid} = song;
   const cross = action==="paste" && !samePart(copy,song,track);
   if (cross) {
@@ -106,13 +106,15 @@ function clipChange(song,track,place,action,at,copy,name) {
       extra.push(...whole.lines);
       return position(start,key)+whole.suffix;
     }
-    for (const n of placedNotes(feel?.score ?? q,q.snapshot?.song.bar ?? bar,()=>{}))
+    const score = feel?.score ?? q;
+    const transpose = keepTranspose && q.transpose && q.invert==null ? q.transpose : 0;
+    for (const n of placedNotes(transpose ? {...score,transpose:0} : score,q.snapshot?.song.bar ?? bar,()=>{}))
       if (a<=n.start && n.start<b) notes.push({...n,start:n.start-a});
     const automation = cross && q===copy ? [] : ((q.snapshot ?? track).clipPoints ?? [])
       .filter(x=>a<=x.tick && x.tick<b && q.clip.automation?.some(y=>y.row===x.row))
       .map(x=>({...x,tick:x.tick-a}));
     extra.push(...isolatedText({bars:Math.ceil(length/bar),span:length%bar ? length : 0,notes,automation},key));
-    return position(start,key)+(feel?.suffix ?? "");
+    return position(start,key)+(feel?.suffix ?? "")+(transpose ? " transpose="+transpose : "");
   }
   function replacePlace(lines,q,text) {
     if (q.implicit) extra.push("  "+text);

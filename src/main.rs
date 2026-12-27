@@ -687,6 +687,9 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if let Some(action) = path.strip_prefix("/songs/") {
         return songs::handle(action, data).map_err(|e| e.to_string());
     }
+    if path == "/separate/check-worker" {
+        return library::worker_python().map(|_| Vec::new());
+    }
     if let Some(action) = path.strip_prefix("/separate/") {
         return separate::handle(action, data);
     }
@@ -698,11 +701,14 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
             return Err("SoundFontを識別できません。ファイルを選び直してください".into());
         }
         return std::fs::read(library::root().join(format!("{id}.sf2")))
-            .map_err(|_| "SoundFont が見つかりません".into());
+            .map_err(|_| "SoundFont が見つかりません。音源・素材で元のSF2ファイルを選び直すか、内蔵音源を使ってください。".into());
     }
     if path == "/sf2" {
         return std::panic::catch_unwind(|| soundfont::handle(data))
             .map_err(|_| "SoundFontを読み込めません。別のSF2ファイルを選んでください")?;
+    }
+    if path == "/encode/check" {
+        return encode::check(data);
     }
     if let Some(fmt) = path.strip_prefix("/encode/") {
         return encode::convert(fmt, data);
@@ -839,6 +845,7 @@ fn html() -> &'static [u8] {
         embed!("song-changes", "song-changes.js");
         embed!("restore-bars", "restore-bars.js");
         embed!("fade-bars", "fade-bars.js");
+        embed!("shift-bars", "shift-bars.js");
         embed!("range-edit", "range-edit.js");
         embed!("repeat-bars", "repeat-bars.js");
         embed!("volume-move", "volume-move.js");
@@ -888,13 +895,13 @@ fn main() {
     codex::shutdown();
     if let Err(error) = result {
         let hint = if cfg!(windows) {
-            "Microsoft Edge WebView2 Runtimeを確認してください。"
+            "Microsoft Edge WebView2 Runtimeを https://developer.microsoft.com/microsoft-edge/webview2/ から入れ、ユーザー用フォルダーに書き込めるか確認してください。"
         } else if cfg!(target_os = "linux") {
             "WebKitGTK 4.1を確認してください。"
         } else {
             ""
         };
-        desktop::alert(&format!("画面を開けません。{hint}\n{error}"));
+        desktop::alert(&format!("画面を開けません。{hint}\n\n詳しい内容: {error}"));
         std::process::exit(1);
     }
 }
