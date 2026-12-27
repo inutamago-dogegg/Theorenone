@@ -124,6 +124,8 @@ assert.deepEqual(await run(numbered),first)
 assert.equal((await run({method:"inspect"})).comparing,false)
 const status=await fetch(require("./app.cjs").url+"/control/status",{method:"POST",headers:{"X-Theorenone":"1"},body:JSON.stringify({token,request,time})})
 assert.deepEqual(await status.json(),{status:"applied",stamp:first.revision,result:first})
+await p.evaluate(()=>disconnectControl())
+await assert.rejects(run({method:"inspect"}),/接続キー/)
 console.log('control OK')
 }finally{await browser.close()}
 })()
