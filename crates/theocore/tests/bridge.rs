@@ -382,6 +382,29 @@ fn stop_idle_listener() {
     drop(Owner::acquire(&w.path, Duration::ZERO).unwrap());
 }
 
+/// 起動の途中の子が錠を写し持っていても、閉じた側はすぐに明け渡す。
+#[cfg(unix)]
+#[test]
+fn release_while_starting_children() {
+    let w = Work::new(false);
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let failed = std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    let _ = Command::new("true").status();
+                }
+            });
+        }
+        let failed = (0..300)
+            .filter(|_| Owner::acquire(&w.path, Duration::ZERO).is_err())
+            .count();
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        failed
+    });
+    assert_eq!(failed, 0);
+}
+
 #[cfg(unix)]
 fn cpu() -> Duration {
     unsafe extern "C" {
