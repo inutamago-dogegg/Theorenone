@@ -57,10 +57,11 @@ const noop=()=>{},compareNotes=noop,click=noop,paintFader=noop;
 const transformPanel=noop,metaPanel=noop,fxPanel=noop,renderPanel=noop;
 const soundPicker={sync:noop,attach:noop},trackLabel=t=>t.name;
 const document={createElement:()=>({})};
+${read("src/finish-tools.js")}
 let stats;
 function node(kind) {
   return {classList:{add(){stats[kind]++},remove(){stats[kind]++},toggle:noop},
-    dataset:{},style:{setProperty:noop},querySelectorAll:()=>[],querySelector:()=>null,
+    dataset:{},parentElement:{querySelector:()=>null},style:{setProperty:noop},querySelectorAll:()=>[],querySelector:()=>null,
     closest:()=>({after:noop}),append:noop,replaceChildren:noop,setAttribute:noop,remove:noop};
 }
 const nodes={}, $=id=>nodes[id]??=node();
