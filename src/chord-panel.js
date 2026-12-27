@@ -1,4 +1,63 @@
 const ChordPanel = (() => {
+  let rhythm="hold", existing;
+  function buttons(parent,current,press) {
+    const row=document.createElement("div");
+    row.className="chordRhythm";
+    row.setAttribute("role","group");
+    row.setAttribute("aria-label","和音の刻み");
+    for (const [id,{name}] of Object.entries(ChordRhythm.patterns)) {
+      const button=document.createElement("button");
+      button.textContent=name;
+      button.dataset.rhythm=id;
+      button.setAttribute("aria-pressed",String(id===current));
+      button.onclick=()=>press(id);
+      row.append(button);
+    }
+    parent.append(row);
+  }
+  function markRhythm(id) {
+    for (const button of panel.querySelectorAll("[data-rhythm]"))
+      button.setAttribute("aria-pressed",String(button.dataset.rhythm===id));
+  }
+  function selectedRhythm(parent,items) {
+    if (showA || items.length<2 || drumPart(model,tr)) return;
+    const chosen=new Set(items);
+    const indices=gridNotes.flatMap((n,i)=>chosen.has(n)?[i]:[]);
+    let base;
+    const source=src;
+    try { base=ChordModel.selection(src,model,ti,pi,indices); }
+    catch { return; }
+    parent.append("和音の刻み");
+    buttons(parent,base.current,id=>{
+      try {
+        if (showA || source!==src) return;
+        const next=base.apply(id);
+        if (next.source===src) return;
+        if (!update(next.source,true,true)) return;
+        noteGroup.clear();
+        for (const i of next.indices) noteGroup.add(noteKey(gridNotes[i]));
+        selected=[...noteGroup].at(-1);
+        draw(true);
+        if (base.notice) msg(base.notice);
+      } catch (e) { msg(e.code?e.message:"和音を置けません。置く場所を選び直してください"); }
+    });
+  }
+  function changeRhythm(id) {
+    if (active || !existing) {
+      rhythm=id;
+      markRhythm(id);
+      if (active) listen(active.choice);
+      return;
+    }
+    if (showA || saving || session?.source!==src || session.song!==model) return;
+    const from=anchorCell, to=cursor;
+    saving=true;
+    try {
+      const next=existing.apply(id);
+      if (next.source!==src && update(next.source,true,false)) choose(from,to);
+    } catch (e) { say(e.code?e.message:stale); }
+    finally { saving=false; }
+  }
   let view, panel, entry, strip, sheet, ghost, selection, session, active, frame, pending, busy;
   let guide = -1, held = [], beat = false, anchorCell, cursor, opening, saving;
   const chosen = () => ti + "/" + pi;
@@ -73,7 +132,7 @@ const ChordPanel = (() => {
     const same = old && old.root === choice.root && old.kind === choice.kind;
     a.choice = choice;
     const retained = a.s.previousTop ?? a.heard?.result.pitches.at(-1);
-    a.pick = {root:choice.root,kind:choice.kind,top:old?.top == null ? null : retained,bass:same ? old.bass : null,
+    a.pick = {rhythm,root:choice.root,kind:choice.kind,top:old?.top == null ? null : retained,bass:same ? old.bass : null,
       replace:old?.replace ?? ($("chordMode")?.value === "replace" && !!session.count),...changes};
     a.version++;
     pending = null;
@@ -111,6 +170,7 @@ const ChordPanel = (() => {
     } catch (e) {
       if (!current()) return;
       if (e.code === "VOICE" && a.heard) {
+        rhythm=a.heard.pick.rhythm;
         Object.assign(a,a.heard,{ready:version});
         drawGhost();
         reflect();
@@ -222,7 +282,7 @@ const ChordPanel = (() => {
       ghost.append(el);
     }
     for (const n of active.result.removed) box(n.start,n.start+n.len,n.pitch,true);
-    for (const pitch of active.result.pitches) box(a,b,pitch,false);
+    for (const n of active.result.ghost) box(n.start,n.start+n.len,n.pitch,false);
   }
   function markers() {
     const menu = $("chordGuide");
@@ -277,6 +337,7 @@ const ChordPanel = (() => {
 
   function showChoices() {
     const {choices,count,notice} = session;
+    existing=count && !showA ? ChordModel.existing(session) : null;
     sheet.hidden = false;
     $("chordMode").value = "add";
     $("chordMode").hidden = !count;
@@ -320,6 +381,8 @@ const ChordPanel = (() => {
   function reflect() {
     if (!panel) return;
     const a = active, ready = a && a.ready === a.version;
+    markRhythm(!a && existing ? existing.current : rhythm);
+    $("chordRhythmTarget").textContent=!a && existing ? "今の和音" : "";
     $("chordAccept").disabled = !ready;
     const choice = a?.choice;
     const status = ready ? "試聴中" : a ? "準備中…" : "";
@@ -431,7 +494,7 @@ const ChordPanel = (() => {
     if (e.isComposing || primaryModifier(e) || e.altKey || e.metaKey || e.target.closest("select,input,textarea")) return;
     const onStrip = strip.contains(e.target);
     if (e.key === "Escape") back();
-    else if (e.key === " " && !active && spacePlays(e)) return;
+    else if (e.key === " " && !active && !e.target.closest(".chordRhythm") && spacePlays(e)) return;
     else if (onStrip && ["ArrowLeft","ArrowRight"].includes(e.key)) {
       const here = cell(+e.target.dataset.at);
       const next = cell(e.key === "ArrowLeft" ? here.a-1 : here.b);
@@ -494,6 +557,12 @@ const ChordPanel = (() => {
         <div id="chordFoot"><button id="chordAccept" disabled>この和音にする</button><button id="chordBack">戻す</button></div>
       </div>`;
     $("roll").before(panel);
+    buttons($("chordFoot"),rhythm,changeRhythm);
+    // 低い窓でも隠れないよう、確定の隣に置く。
+    $("chordFoot").prepend($("chordFoot").lastChild);
+    const target=document.createElement("span");
+    target.id="chordRhythmTarget";
+    $("chordFoot").prepend(target);
     strip = $("chordStrip");
     sheet = $("chordSheet");
     const style = document.createElement("style");
@@ -518,8 +587,8 @@ const ChordPanel = (() => {
       #chordHead {top:0}
       #chordHead .chordLine {flex-wrap:nowrap}
       #chordFocus {white-space:nowrap}
-      #chordFoot {bottom:0;padding:3px;text-align:right;border-top:1px solid var(--edge)}
-      #chordFoot button {margin-inline:3px}
+      #chordFoot {bottom:0;padding:3px;display:flex;align-items:center;border-top:1px solid var(--edge)}
+      #chordFoot > button {margin-inline:3px;flex:none}
       .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
       .chordLine label {white-space:nowrap}
       #chordGuide,#chordGuideLabel {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -538,6 +607,13 @@ const ChordPanel = (() => {
       #chordChoices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
       #chordChoices button {height:auto;min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere}
       .chordCards {min-width:0}
+      .chordRhythm {display:flex;gap:3px;overflow-x:auto;min-width:0}
+      #chordFoot .chordRhythm {margin-right:auto}
+      #chordRhythmTarget {white-space:nowrap;font-size:12px;margin-right:3px}
+      .noteEditor .chordRhythm {margin-top:3px}
+      .chordRhythm button {flex:none;white-space:nowrap;font-size:12px;padding:3px}
+      .noteEditor .chordRhythm {flex-wrap:wrap}
+      .noteEditor .chordRhythm button[aria-pressed=true] {background:var(--accent);color:var(--on)}
       #chordFamily {display:flex;gap:3px;overflow-x:auto}
       #chordFamily button {flex:none;margin-top:3px;min-height:44px}
       #chordChoices button > * {color:inherit}
@@ -667,6 +743,6 @@ const ChordPanel = (() => {
     },true);
     paint(model,ti,pi,zoom/960);
   }
-  return {bind,paint,cancel};
+  return {bind,paint,cancel,selectedRhythm};
 })();
 if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded",ChordPanel.bind);

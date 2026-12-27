@@ -36,13 +36,13 @@ async function modelOnly() {
     update(...args){ updates.push(args); return true; }
   };
   // Only the test gets access to the event handlers. Loading precedes the model.
-  vm.runInNewContext(source.replace("return {bind,paint,cancel};",`
+  vm.runInNewContext(source.replace("return {bind,paint,cancel,selectedRhythm};",`
     globalThis.test = {listen,commit,overlay(el){ghost=el;},init(r){
       selection=r;
       session=openRange(r);
     },get active(){return active;}};
-    return {bind,paint,cancel};`)+"\nglobalThis.panel=ChordPanel",env);
-  assert.deepEqual(Object.keys(env.panel),["bind","paint","cancel"]);
+    return {bind,paint,cancel,selectedRhythm};`)+"\nglobalThis.panel=ChordPanel",env);
+  assert.deepEqual(Object.keys(env.panel),["bind","paint","cancel","selectedRhythm"]);
   env.ChordModel = {
     open:(source,song,range)=>({source,song,range,count:0}),
     preview(s,p){
@@ -392,7 +392,9 @@ async function screen() {
       await settle();
       assert.equal(await choices.count(),6);
       const accept=page.locator("#chordAccept"), back=page.locator("#chordBack");
-      for (const button of [...await choices.all(),accept,back]) assert(await hit(button),width+" before scrolling");
+      const rhythms=page.locator("#chordFoot [data-rhythm]");
+      assert.equal(await rhythms.count(),5);
+      for (const button of [...await choices.all(),...await rhythms.all(),accept,back]) assert(await hit(button),width+" before scrolling");
       for (let i=0;i<6;i++) {
         const button=choices.nth(i);
         assert(await hit(button),width+" choice "+i);
@@ -409,10 +411,36 @@ async function screen() {
         });
       }),width+" preview");
       await back.click(); await empty();
+      const rhythm=id=>page.locator('#chordFoot [data-rhythm="'+id+'"]');
+      const previous=await source();
+      await rhythm("eighth").click();
+      assert.equal((await source())[1],previous[1]+1);
+      assert.equal(await page.evaluate(()=>tr.places[0].clip.notes.length),33);
+      const saved=(await source())[0];
+      await page.click("#chordButton");
+      await page.evaluate(text=>{ if (!update(text,false)) throw Error("reopen"); select(1,0); },saved);
+      await page.click("#chordButton");
+      await cell(0).click();
+      assert.equal(await rhythm("eighth").getAttribute("aria-pressed"),"true");
+      await rhythm("hold").click();
+      assert.equal(await page.evaluate(()=>tr.places[0].clip.notes.length),12);
+      await page.keyboard.press("ControlOrMeta+z");
+      await page.keyboard.press("ControlOrMeta+z");
+      assert.deepEqual(await source(),previous);
+      await cell(0).click();
       await choices.first().click(); await ready();
+      await rhythm("quarter").click(); await ready();
+      assert.equal(await page.locator("#chordGhost i").count(),12);
       const history=(await source())[1];
       await accept.click(); await empty();
       assert.equal((await source())[1],history+1);
+      await choices.first().click(); await ready();
+      assert.equal(await rhythm("quarter").getAttribute("aria-pressed"),"true");
+      await page.click("#chordButton");
+      await page.click("#chordButton");
+      await cell(3840).click();
+      await choices.first().click(); await ready();
+      assert.equal(await rhythm("quarter").getAttribute("aria-pressed"),"true");
       await page.click("#chordButton");
       await settle();
       assert.deepEqual(await heights(),closed,width+" restore");

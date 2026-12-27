@@ -238,6 +238,7 @@ const NoteTools = (() => {
       '<label>終点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteTo"></label>'+
       '<button id="hearRamp">変更案を聴く</button><button id="applyRamp">強さを変える</button></details>' : "");
     field.closest(".noteEditor").append(panel);
+    ChordPanel.selectedRhythm(panel,items);
     if (items.length>1) field.closest(".noteEditor").querySelector("strong").textContent=items.length+"音";
     const hear=$("hearNotes");
     if (tr.vst && tr.vst.freeze!=="-") {
