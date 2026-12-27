@@ -425,12 +425,14 @@ function checkTrack(modelA, modelB, name, whole) {
       p.invert,
       p.velocity,
       p.quantize,
+      p.tight,p.bounce,p.division,p.scatter,p.roll,p.borrow,p.feelMap,
       p.clip.notes.map((n) => [
         n.start,
         n.pitch,
         n.len,
         n.vel,
         n.offsetMs ?? 0,
+        n.cents ?? 0,n.played ?? 0,
       ]),
     ]);
     return JSON.stringify([
