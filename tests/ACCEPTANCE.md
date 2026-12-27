@@ -9,7 +9,7 @@
 |R03 和声|language.js、pattern.js、studio.js|model で度数・進行・ボイシング。和音記号、度数、実音の表示を切り替える。共有配置からの差分は overrides で確認|
 |R04 素材|reference.js、analysis.js、import.rs、studio.js|fixtures、comparison、regions、time。原音の選択範囲と手修正を保持。基準音、拍と小節ごとの長短三和音の候補を推定し、parts で低域・打音・中央成分・残差への分離、単音推定、修正、MIDI 書き出しを確認。成分は楽器ごとに完全に分離されない|
 |R05 好みの検証|reference.js、assistant.js|preferences、approval。本人が記録した理由と比較用の条件を使う。自動で因果を特定するものではない|
-|R06 音源|library.rs、plugin.py、soundfont.rs、instruments.js、synth.rs|palette、studio、instruments、Rust の音色試験。内蔵13種、サンプラー、VST3のレンダーと再利用。soundfont で既存演奏から作った単一サンプルのSF2を読み込みレンダー。市販バンク・Musio多出力・実際のMIDI鍵盤の遅延は実機確認外。Vital連続処理はメモリー出力で検証|
+|R06 音源|library.rs、plugin.py、soundfont.rs、instruments.js、synth.rs|palette、studio、instruments、Rust の音色試験。内蔵13種、サンプラー、VST3のレンダーと再利用。soundfont で生成WAVから作った単一サンプルのSF2を読み込みレンダー。市販バンク・Musio多出力・実際のMIDI鍵盤の遅延は実機確認外。生成材料でのVital連続処理は未確認|
 |R07 個人データ|reference.js|preferences。ローカルに残したミックス値の検索・比較・削除。別端末への自動同期なし|
 |R08 提案|control.js、review.js|review、control。グループの採否、区間移動、比較、再検査。意味上の依存はグループ指定とパースによる検証に依存|
 |R09 編集経路|control.rs、control.js、assistant.js、tools/control.mjs|control、approval。外部ファイルは1件の差分。外部セッションに自己承認機能なし。ローカルモデル接続ではミックス、配置、既存の伴奏パターンと進行、内蔵音色を候補にする|
@@ -127,6 +127,10 @@ R12 の追加確認は [参考曲の検索](VALIDATION.md#参考曲の検索) �
 |U10|テーマ設定の切替と保存|themes、contrast|
 |U11|reference.js の比較と好みの記録。作曲支援の有用性は利用者判断|preferences、comparison|
 |U12|index.html の操作部と review.js のグループ比較・部分採用|themes、review、approval|
+
+## 試験の材料
+
+各試験が一時フォルダに規則で並べたMIDIと、拍、旋律、和音を合成したステレオWAVを作る。own-songs-model では生成時の表を使って発音と離鍵の時刻、操作、和音、拍と基準音を照合する。作り方は [検証条件](VALIDATION.md#試験ごとに作る曲) を参照。新しい材料による画面試験と外部音源は未確認。
 
 ## 毎日の作曲
 

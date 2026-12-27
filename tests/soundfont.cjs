@@ -1,13 +1,12 @@
 if (require("./app.cjs").standalone(module)) return;
+const songs=require('./own-songs.cjs'), {short,wave}=songs.create();
 const {chromium}=require("playwright"),assert=require("node:assert/strict"),path=require("node:path"),fs=require("node:fs")
-const dir=path.join(process.env.THEORENONE_FIXTURES)
 const bytes=(...items)=>Buffer.concat(items.map(x=>Buffer.isBuffer(x)?x:Buffer.from(x)))
 function word(...values){const b=Buffer.alloc(2*values.length);values.forEach((v,i)=>b.writeUInt16LE(v,i*2));return b}
 const dword=x=>word(x&65535,x>>>16)
 function chunk(name,...items){const payload=bytes(...items);return bytes(name,dword(payload.length),payload,Buffer.alloc(payload.length%2))}
 const name=text=>{const b=Buffer.alloc(20);b.write(text);return b}
-// Wrap one existing mono channel from the CC0 performance in a minimal sample bank.
-const source=fs.readFileSync(path.join(dir,"roundtrip.wav"))
+const source=fs.readFileSync(wave.file)
 const sample=Buffer.alloc(44100*2)
 for(let i=0;i<44100;i++)sample.writeInt16LE(source.readInt16LE(44+4*(i+44100*8)),i*2)
 const bag=bytes(word(0,0,1,0)),end=Buffer.alloc(4)
@@ -21,8 +20,7 @@ const b=await chromium.launch({channel:"msedge",args:["--mute-audio"]})
 try{
 const p=await b.newPage()
 await p.goto(require("./app.cjs").url)
-await p.setInputFiles("#file",path.join(dir,"roundtrip.theo"))
-await p.waitForFunction(()=>model.plan.notes.length===2076)
+await songs.open(p,short);
 await p.click("#sound")
 await p.getByText("SoundFont 2",{exact:true}).click()
 await p.setInputFiles("#fontFile",{name:"fixture.sf2",mimeType:"application/octet-stream",buffer:bank})

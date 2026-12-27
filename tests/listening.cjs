@@ -1,4 +1,5 @@
 if (require("./app.cjs").standalone(module)) return;
+const songs=require('./own-songs.cjs'), {wave}=songs.create();
 const {chromium} = require("playwright"), assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({channel:"msedge", args:["--mute-audio"]});
@@ -16,6 +17,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     const resized = {};
     async function drag(name,amount) {
       const el=p.locator('[data-size="'+name+'"]');
+      await el.scrollIntoViewIfNeeded();
       const rect = await el.boundingBox();
       assert(rect, name);
       const before=Number(await el.getAttribute("aria-valuenow"));
@@ -106,7 +108,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await p.selectOption("#listenMix","omit");
     assert.match(await p.innerText("#listenStatus"),/鳴る音がありません/);
     await p.evaluate(()=>{analyzeClip=async()=>{throw Error("解析失敗テスト")};});
-    await p.setInputFiles("#refFile",require("node:path").join(process.env.THEORENONE_FIXTURES,"layers.wav"));
+    await p.setInputFiles("#refFile",wave.file);
     await p.waitForFunction(()=>$("metrics").textContent.includes("原音のみ"));
     await p.click("#listen");
     await p.waitForFunction(()=>!!audition);

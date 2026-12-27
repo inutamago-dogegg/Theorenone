@@ -198,7 +198,7 @@ async function screen() {
     });
     assert.deepEqual(audio,[true,true,true,true]);
     // MP3はFFmpegがある環境だけで書き出せる。
-    const formats=require("node:child_process").spawnSync("ffmpeg",["-version"]).status===0 ? ["wav","mp3"] : ["wav"];
+    const formats=require("./own-songs.cjs").ffmpeg("MP3") ? ["wav","mp3"] : ["wav"];
     for (const stem of [-1,0]) {
       const download=page.waitForEvent("download");
       await page.evaluate(([stem,formats])=>exportAudio(model,{stem,formats}),[stem,formats]);

@@ -26,31 +26,21 @@
 
 **editor も修正後に同日の Edge で合格。** 修正前の試験では、手動比較中に共有を解除した2回目の音符を右端から3px内側でつかみ、右へ40pxドラッグすると、開始位置と長さが期待値 `[15360, 720]` に対して `[15840, 240]` となった。差分記号で音名が折り返しても右端のつまみがずれないよう、縦位置を音符の上端に固定した。再試験で1回目の `[0, 240]` の維持、比較の復旧、採用、Undo・Redo、再読込、構文エラーからの復帰、再生、書き出し、MIDI 再読込、トラック追加まで確認した。
 
-## 実曲データ
+## 試験ごとに作る曲
 
-いずれも古いパブリックドメイン作品で、下記の各ファイルページで配布データ自体の CC0 1.0 表示を確認した。検証ファイルはリポジトリに含めない。
+以前の素材での実測値は削除した。画面操作、書き出し、外部機器は新しい材料では未確認。
 
-|素材|保存名|SHA-256|
-|---|---|---|
-|[Beethoven, Bagatelles Op. 126、Michael Bednarek による MIDI](https://commons.wikimedia.org/wiki/File:Ludwig_van_Beethoven_-_Bagatelles_Op._126.mid)|Beethoven-Op126.mid|0B739DC72B18BC1B1B4E6725F4612718529A5C43C04ED1800F1955BBB56B002E|
-|[Chopin, Nocturne Op. 55 No. 2、Xuan He 演奏、Musopen](https://commons.wikimedia.org/wiki/File:Chopin_-_Nocturne-op-55-no-2.ogg)|Chopin-Op55-2.ogg|677344DC8AF8C4A6BEA0ACD2B59CDA290776A06BD7DDE92DD7DC2E149CA5C8B6|
+各試験は tests/own-songs.cjs で一時フォルダを作り、終了時に片付ける。入力ファイルの準備や実行順の指定は不要。
 
-上記を専用フォルダに置き、その絶対パスを THEORENONE_FIXTURES に指定する。retime.py で Op126-timing.mid を用意してから実行する。一括試験内で生成した roundtrip.* はその試験内だけで共有する。
-
-```powershell
-.venv/Scripts/python.exe tests/retime.py
-node tests/run.cjs fixtures midi-controls midi-reference
-```
-
-- 全曲の7,520音の読み込みを確認。原曲の先頭約285秒から、実時間を変えずにテンポと tick を変換して3点のテンポイベントを持つ試験データを作る。全音符の発音と離鍵時刻を変換前と比較する。
-- 2,076音の区間を画面から MIDI に出力し、.theo を保存、開き直して WAV に出力。960 PPQ に正規化した16,435イベントの時刻と内容、テンポ列が一致。トラックの分け方、同時刻の順序、離鍵強度、終端メタは比較外。WAV は285.127914秒で差は1サンプル未満。
-- ショパンの録音全体を読み込み、8〜14秒を解析し登録。推定精度そのものの保証はない。
+- 全曲は480 PPQ、短い版は720 PPQ。2パートの音高と強さを拍番号から計算し、同時発音、ペダル、表情を記録する。短い版では途中の速さと拍数を逆の比率で変え、発音・離鍵の実時間を保つ。
+- node tests/own-songs-model.cjs はMIDIのイベントを960 PPQに換算し、生成時の表と照合する。src/model.js の時計で全音の時刻をマイクロ秒単位で比べる。44.1 kHzのステレオWAVは三和音、旋律、拍の打音を合成し、src/analysis.js の速さ、拍の頭、拍子、基準音、各小節の和音を生成条件と比べる。
+- fixtures はアプリで両方を読み、短い版を保存して開き直す。MIDIはテンポ、拍子、操作、離鍵強度を含むイベントを照合し、WAVの長さの差は1標本未満とする。参考音声は8〜14秒の選択、推定の修正と登録、曲への反映を検査する。
 
 ## 交換先
 
 Unity 6000.3.19f1 の専用プロジェクトで tests/unity/export.cjs の2本の無音ステムを取り込んだ。範囲は [113, 44213) で、どちらもステレオ、44,100 Hz、44,100フレーム。TheorenoneCheck.cs で同じ DSP 時刻への予約まで確認した。実機の音切れやループ境界の聴感は未検証。
 
-追加試験では tests/unity/game.cjs で layers.theo の先頭12秒を48 kHzに変換し、96,000フレームのイントロと480,000フレームのループに分けた。Unity 6000.3.19f1 の専用プロジェクトで tests/unity/GameCheck.cs を実行。16組を取り込み、ループ区間で信号のあるレイヤーは14本。分割後のミックスを連結して同じ12秒の一括出力と比較したところ、PCMの最大絶対差は0。32個のAudioSourceをイントロ開始とループ開始の2時刻に予約し、検査後に破棄した。スピーカーからの出音、継ぎ目の自然さ、連続再生のドリフトは対象外。
+tests/unity/game.cjs は自分で16トラックを作り、48 kHzのイントロとループを出力する。GameCheck.cs で連結したPCMと一括出力の差、再生予約を調べる。以前の実測値は削除。新しい材料では未確認。
 
 再実行時は空の試験用フォルダを game.cjs の引数に渡し、出力した game.zip の内容と reference.wav を検証専用Unityプロジェクトの Assets/GameLayers に置く。GameCheck.cs を Assets/Editor に置き、バッチモードで GameCheck.Verify を実行するとプロジェクト直下に game-result.txt ができる。
 
@@ -70,46 +60,46 @@ Unity 操作時に参照したスキル文書は using-unity/SKILL.md、referenc
 |tests/functions.cjs|関数の同期解除、Undo、再同期案の破棄、独立化|
 |tests/recovery.cjs|破損した自動保存の救出、名前付き復旧点、素材差し替えと取消|
 |tests/devices.cjs|模擬 MIDI 入力で接続、離鍵、切断、曲を変更しないこと。実機は未検証|
-|tests/musicxml.cjs|実曲抜粋2,076音の往復、テンポと曲末、AAC・M4A出力|
-|tests/instruments.cjs|Vital で上記抜粋の冒頭を処理。未有効化時の停止、同一入力の再利用、変更後の再処理、非ゼロの PCM を確認|
+|tests/musicxml.cjs|生成した短い版の往復、テンポと曲末、AAC・M4A出力|
+|tests/instruments.cjs|Vital で短い版の冒頭を処理。未有効化時の停止、同一入力の再利用、変更後の再処理、非ゼロの PCM を確認|
 
 初回レンダーの負荷は音源に依存する。外部音源の自動更新は再生前の処理であり、鍵盤のVST3試奏には別途Windows直接出力を使う。MIDI 形式0・1の拍子イベント往復は Rust の単体試験に含めた。
 
 
 ## 制作規模の試験
 
-tests/production.cjs は roundtrip.theo の既存演奏を音高ごとに16トラックへ分配し、拍子を6/8に設定して4バスへ送る。全2,076音の開始時刻・音価・音高・強さが一致した。保存して開き直した後の WAV は285.127914秒で、元の WAV との16bit PCM値の差は最大1。D16-A の制作規模と再現性の試験であり、オリジナル楽曲の完成や主観評価は含まない。
+tests/production.cjs は短い版を音高ごとに16トラックに分け、6/8拍子、4バスにする。全音の開始、音価、音高、強さとテンポ数、曲末を照合し、保存後に開き直してWAVとMIDIを出力する。以前の実測値は削除。新しい材料では未確認。
 
 tests/approval.cjs では数値指定による配置変更とミックス変更を個別に取り消し、模擬応答を待つ間に承認を有効化して提案が保留されることを確認した。tests/review.cjs では8小節の挿入前後で名前付きセクションへの追従を確認した。
 
 
 ## 直接出力・ピーク・ステム
 
-- tests/native_output.py --vital は実機への出力をメモリーに置き換える。検証曲の先頭44,100フレームの転送が一致。Vitalは同じMIDIの最初の発音イベントを使い、512フレームを100ブロック連続で処理した。実際のASIO機器は検出されず、WASAPIのステレオ出力は5件検出した。機器の占有試験とMIDI入力の実測遅延は含めない。
+- tests/native_output.py --vital は実機への出力をメモリーに置き換える。生成WAVの先頭1秒の転送と、生成した最初の音での連続処理を検査する。以前の実測値は削除。未確認。
 - tests/meters.cjs は検証曲を消音したブラウザーで再生し、メーターの変動と停止を検査。Rust側でハードパンとメーター付き音声のバイト一致も確認する。
 - tests/rates.cjs は44.1、48、88.2、96 kHzで曲頭107フレームのイントロと1秒の区間をZIPに書き出し、ミックスとレイヤーの長さ、MIDIヘッダー、ループ情報を検査する。無音データでの長さ確認であり、聴感は対象外。
 - tests/instruments.cjs はVitalのvolumeを480ティックで0にし、切り替え前に信号があり、切り替え後の測定区間が無音であることを検査する。
 
 ## Insert latency
 
-`node tests/latency.cjs` runs the Pedalboard gain and 5 ms lookahead limiter on fixture audio. 188461 stereo frames retained, unity peak error 1 PCM unit, +18 dB into a -30 dBFS limit peaked at 1036. Pedalboard compensates reported latency. Incorrect third-party reports and external VST3 effects remain unverified.
+latency.cjs は Pedalboard のゲインとリミッターの処理前後で長さ、ピーク、標本の差を比べる。以前の実測値は削除。未確認。
 
 ## 確認条件の補足
 
-- timbre.cjs は Op126-timing.mid の既存の演奏情報を保ったまま内蔵 Drums に差し替え、timbre.theo を再読込して timbre.mid を出力する。roundtrip.mid と timbre.mid の SHA-256 はともに D944683DAD666D50DC5596D887F6E212863C94EB381BE892A7E1CF1C88205591。既存の打楽器演奏や Sonar の音源マッピングは別の検証が必要。
+- timbre.cjs は短い版を内蔵 Drums に替えて保存し、再読込後も MIDI が同じことを検査する。以前の実測値は削除。未確認。
 - automation.cjs は同じクリップを2回配置し、曲に固定した点を残して音量・残響の2レーンを同時編集する。latency.cjs はマスター直送とバス経由の減衰量、50% の追加センド、リターンのミュートを測定する。
 - popout.cjs、dock-modes.cjs、layout.cjs、themes.cjs で別窓回収、下書き保持、タブ、左右と上下、拡大表示、テーマの適用と破棄、別ページへの反映を検査する。モニターの物理切断や全色の視認性を保証する試験は含まない。
 
 ## 詳細仕様の再照合後の試験
 
-- cdcc9e5 で tools/test.ps1 -Fixtures -Plugins の58スイートが完走した。後続の変更は対象別に再試験した。definitions と separation を追加した現在の一覧は60件。全60件を同じコミットで一括実行した記録とは区別する。
+- 以前の素材を含む一括試験の実測値は削除。
 - definitions では同じ定義を2トラックから参照し、音色を画面から登録。パッケージを開いたときの状態IDの更新、メーカー・クラスIDの保持、トラックとクリップの入れ子の分割と再統合も確認した。
 - sound-index では破損ファイルを含むフォルダーを登録し、正常な素材の解析、参考区間との特徴差の表示、タグ検索、再読込時のキャッシュ利用、挿入列の保存と再利用を確認した。
 - ONNX Runtime DirectML 1.24.4 でCPUおよびDirectMLのセッションを作成し、左右で異なる位置のインパルスを含む10,001フレームを誤差1e-6未満で復元した。中止要求後の次の解析と、画面でのモデル選択も試験した。Identityモデルを使った入出力試験のため、学習済みモデルの分離精度や全演算のGPU実行を示すものではない。
 - VST3の試験用プラグインで、同時取得した2出力の一方が無音、他方が513フレーム目の左右逆極性の信号であることを確認した。実製品の多出力パッチによる聴感判定は含めない。
-- 遅延試験は比較元・処理後ともサステインペダル適用後の音長を使用する。左右計376,922サンプル、無加工相当の処理との差は16bit整数で最大1。途中再生での制御値、ベンド幅、キー圧、全消音はRust単体試験でも検査した。
+- 遅延試験は比較元・処理後ともサステインペダル適用後の音長を使用する。以前の実測値は削除。途中再生での制御値、ベンド幅、キー圧、全消音はRust単体試験でも検査した。
 - MPEの独立ベンドと16音目の拒否、離鍵強度の継承と編集後の非継承、Type 2シーケンス分離はRust単体試験で検査した。MPE対応の外部機器での発音は未確認。
-- 離鍵強度を含む再検査で、テンポ3件、MIDIイベント16,435件が一致し、欠落・追加とも0件だった。
+- 離鍵強度を含む以前の実測値は削除。
 
 ## Mac・Linux版の窓
 

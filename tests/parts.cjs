@@ -1,4 +1,5 @@
 if (require("./app.cjs").standalone(module)) return;
+const songs=require('./own-songs.cjs'), {short,wave}=songs.create();
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
   path = require("node:path");
@@ -12,14 +13,7 @@ const { chromium } = require("playwright"),
     p.setDefaultTimeout(30000);
     p.on("pageerror", (err) => console.log(err.message));
     await p.goto(require("./app.cjs").url);
-    await p.setInputFiles(
-      "#file",
-      path.join(
-        process.env.THEORENONE_FIXTURES,
-        "roundtrip.theo",
-      ),
-    );
-    await p.waitForFunction(() => model.plan.notes.length === 2076);
+    await songs.open(p,short);
     await p.evaluate(() => {
       selected = noteKey(c.notes[0]);
       draw();
@@ -27,10 +21,7 @@ const { chromium } = require("playwright"),
     await p.click("#library");
     await p.setInputFiles(
       "#refFile",
-      path.join(
-        process.env.THEORENONE_FIXTURES,
-        "Chopin-Op55-2.ogg",
-      ),
+      wave.file,
     );
     await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));
     await p.fill("#refStart", "8");
@@ -42,7 +33,7 @@ const { chromium } = require("playwright"),
     const before = await p.evaluate(() => src);
     await p.selectOption("#partChoice", { index: 2 });
     await p.click("#soloPart");
-    assert.equal(await p.evaluate(() => audition.buffer.length), 88200);
+    assert.equal(await p.evaluate(() => audition.buffer.length), 2*wave.rate);
     await p.click("#silencePart");
     await p.locator("#partEdit input").last().fill("63");
     await p.click("#fixPart");

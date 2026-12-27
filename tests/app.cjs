@@ -51,15 +51,7 @@ exports.run = async (files, args = []) => {
   });
   const results = [];
   try {
-    const validation = path.join(root, "validation");
-    fs.mkdirSync(validation, {recursive:true});
-    if (env.THEORENONE_FIXTURES) {
-      const source = fs.realpathSync(env.THEORENONE_FIXTURES);
-      if (source.toLowerCase().split(path.sep).includes("theorenone")) throw Error("Use a separate fixture directory");
-      for (const entry of fs.readdirSync(source, {withFileTypes:true}))
-        if (entry.isFile()) fs.copyFileSync(path.join(source, entry.name), path.join(validation, entry.name));
-    }
-    env.THEORENONE_FIXTURES = validation;
+    fs.mkdirSync(root, {recursive:true});
     if (files.some(f => path.basename(f) === "save-server.cjs")) {
       const file = path.join(dir, "round.theo");
       fs.writeFileSync(path.join(root,"recent-songs.json"), JSON.stringify([file]));

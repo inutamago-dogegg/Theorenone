@@ -1,4 +1,5 @@
 if (require("./app.cjs").standalone(module)) return;
+const songs=require('./own-songs.cjs'), {short}=songs.create();
 const { chromium } = require("playwright"),
   path = require("node:path"),
   assert = require("node:assert/strict");
@@ -16,12 +17,11 @@ const { chromium } = require("playwright"),
     await p.click("#midiSource summary");
     await p.setInputFiles(
       "#refMidi",
-      path.join(
-        process.env.THEORENONE_FIXTURES,
-        "Op126-timing.mid",
-      ),
+      short.file,
     );
     await p.waitForFunction(() => $("refMidiTrack").options.length > 0);
+    assert.equal(await p.locator("#refMidiTrack option").count(),2);
+    assert.equal(+await p.inputValue("#refMidiEnd"),short.end);
     await p.fill("#refMidiEnd", "15360");
     await p.click("#listenMidi");
     await p.waitForFunction(() => !!audition);
@@ -29,7 +29,9 @@ const { chromium } = require("playwright"),
     await p.click("#stopMidi");
     await p.check("#refMidiSeconds");
     await p.click("#copyMidi");
-    assert(await p.evaluate(() => c.notes.length > 0 && c.notes.length < 2076));
+    const expected=short.notes.filter(([start,,ch])=>ch===0 && start<15360);
+    assert(expected.length>0 && expected.length<short.notes.length);
+    assert.deepEqual(await p.evaluate(()=>c.notes.map(n=>[n.pitch,n.vel])),expected.map(n=>n.slice(3,5)));
     await p.click("#undo");
     assert.equal(await p.evaluate(() => src), original);
     console.log("MIDI range audition, transfer and undo OK");
