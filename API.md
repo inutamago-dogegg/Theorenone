@@ -88,4 +88,4 @@ propose の標準入力例は次のとおり。版と変更行は inspect に合
 
     {"base":"版","request":"edit-1","input":{"changes":[{"line":1,"before":["旧行"],"after":["新行"],"purpose":"冒頭を調整"}]}}
 
-共通 IPC は入出力とも 4 MiB まで。変更は一件ずつ送り、propose、unfreeze、undo、redo だけが再照会できる。既存の HTTP、Node、Python の形式はそのまま使える。
+入出力とも約16 MBまで。画面が8秒以内に受け取れば、最長30秒待つ。変更は一件ずつ送り、propose、unfreeze、undo、redo だけが再照会できる。既存の HTTP、Node、Python の形式はそのまま使える。

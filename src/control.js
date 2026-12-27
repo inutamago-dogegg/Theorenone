@@ -464,7 +464,7 @@ async function poll() {
           result = { error: e.message };
         }
         if (result !== undefined) {
-          if (request.limited && new Blob([JSON.stringify(result)]).size > 4 * 1024 * 1024)
+          if (request.limited && new Blob([JSON.stringify(result)]).size > 15_900_000)
             result = {error:"依頼が大きすぎます。対象を絞ってください"};
           await send("reply", { id: request.id, result });
         }

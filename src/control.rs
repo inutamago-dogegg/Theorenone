@@ -8,7 +8,7 @@ use crate::songs::Numbered;
 mod adapter;
 pub use adapter::cli;
 use std::time::Instant;
-use theocore::bridge::LIMIT;
+use adapter::LIMIT;
 
 pub fn respond(req:tiny_http::Request,path:String,data:Vec<u8>){
     use std::sync::atomic::{AtomicBool,Ordering};
@@ -61,6 +61,8 @@ fn deliver(path:&str,body:&[u8],limited:bool)->Result<Vec<u8>,String>{
         "/control/start" => {
             let Some(r)=lock.as_mut().filter(|r|r.token==token && r.id==input["id"] && r.claimed && !r.started && Instant::now()<r.end) else{return Ok(b"false".to_vec())};
             r.started=true;
+            // Large songs take longer to check and write. The caller waits as long.
+            r.end=Instant::now()+Duration::from_secs(22);
             Ok(b"true".to_vec())
         }
         "/control/poll" => {
@@ -91,7 +93,7 @@ fn deliver(path:&str,body:&[u8],limited:bool)->Result<Vec<u8>,String>{
                 .filter(|r| r.token == token && r.id == input["id"])
             {
                 let result=input["result"].take();
-                let _=r.reply.try_send(if r.limited && result.to_string().len()>LIMIT{json!({"error":adapter::LARGE})}else{result});
+                let _=r.reply.try_send(if r.limited && result.to_string().len()>LIMIT-100_000{json!({"error":adapter::LARGE})}else{result});
             }
             Ok(b"null".to_vec())
         }
@@ -142,7 +144,13 @@ fn deliver(path:&str,body:&[u8],limited:bool)->Result<Vec<u8>,String>{
                 reply: tx,
             });
             drop(lock);
-            let result=rx.recv_timeout(end.saturating_duration_since(Instant::now()));
+            let mut result=rx.recv_timeout(end.saturating_duration_since(Instant::now()));
+            if result==Err(mpsc::RecvTimeoutError::Timeout) {
+                let more=PENDING.lock().map_err(|_|"busy")?.as_ref().filter(|r|r.id==id && r.started).map(|r|r.end);
+                if let Some(end)=more{
+                    result=rx.recv_timeout(end.saturating_duration_since(Instant::now()));
+                }
+            }
             let mut slot=PENDING.lock().map_err(|_|"busy")?;
             let started=if slot.as_ref().is_some_and(|r|r.id==id){
                 slot.take().unwrap().started

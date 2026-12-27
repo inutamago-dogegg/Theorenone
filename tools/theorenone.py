@@ -11,7 +11,7 @@ def call(method, **arguments):
     if not token:
         raise RuntimeError("THEORENONE_SESSION を設定してください")
     message = {"token": token, "data": {"method": method, **arguments}}
-    connection = http.client.HTTPConnection("127.0.0.1", int(os.environ.get("THEORENONE_PORT", "17846")), timeout=12)
+    connection = http.client.HTTPConnection("127.0.0.1", int(os.environ.get("THEORENONE_PORT", "17846")), timeout=35)
     try:
         connection.request("POST", "/control/run", json.dumps(message, ensure_ascii=False).encode(),
                            {"Content-Type": "application/json", "X-Theorenone": "1"})

@@ -10,6 +10,8 @@ use theocore::{
     state::{Confirmation, RequestStatus},
 };
 
+// The same size as the HTTP path, so a song that fits one fits the other.
+pub(super) const LIMIT: usize = 16_000_000;
 const DENIED: &str = "接続キーを確認してください";
 pub(super) const LARGE: &str = "依頼が大きすぎます。対象を絞ってください";
 static SESSION: Mutex<Option<String>> = Mutex::new(None);
@@ -158,6 +160,7 @@ impl Editor {
 impl Tool for Editor {
     const APP_ONLY: bool = true;
     const LOCKED: bool = true;
+    const LIMIT: usize = LIMIT;
     type Draft = (String, Option<Call>);
     fn key() -> Option<String> {
         HTTP_KEY
@@ -273,7 +276,8 @@ fn operations() -> Vec<Operation> {
             kind,
             destructive: false,
             undoable: matches!(name, "propose" | "freeze" | "unfreeze" | "undo" | "redo"),
-            timeout: Some(Duration::from_secs(8)),
+            // The screen gets 8 seconds to start and 30 in all. Leave room for its answer.
+            timeout: Some(Duration::from_secs(32)),
             input: json!({"type":"object","properties":properties,"required":required}),
         });
     };
@@ -487,7 +491,7 @@ mod tests {
     use super::*;
     #[test]
     fn limits_and_inputs() {
-        assert_eq!(Editor::LIMIT, 4 * 1024 * 1024);
+        assert_eq!(<Editor as Tool>::LIMIT, 16_000_000);
         assert_eq!(
             Editor::message(&Error::Invalid {
                 field: "length".into()
@@ -550,6 +554,28 @@ mod tests {
         let key = uuid::Uuid::new_v4().to_string();
         SESSION.lock().unwrap().replace(key.clone());
         let input = json!({"token":key,"data":{"method":"inspect"}}).to_string();
+        // Work the screen has started may take longer than the time it had to start.
+        std::thread::scope(|scope| {
+            let slow = scope.spawn(|| handle("/control/run", input.as_bytes()));
+            let until = std::time::Instant::now() + Duration::from_secs(2);
+            while PENDING.lock().unwrap().is_none() {
+                assert!(std::time::Instant::now() < until);
+                std::thread::yield_now()
+            }
+            let id = {
+                let mut slot = PENDING.lock().unwrap();
+                let r = slot.as_mut().unwrap();
+                r.claimed = true;
+                r.id.clone()
+            };
+            let start = json!({"token":key,"id":id}).to_string();
+            assert_eq!(handle("/control/start", start.as_bytes()).unwrap(), b"true");
+            let left = PENDING.lock().unwrap().as_ref().unwrap().end - std::time::Instant::now();
+            assert!(left > Duration::from_secs(20));
+            let reply = json!({"token":key,"id":id,"result":{"ok":true}}).to_string();
+            handle("/control/reply", reply.as_bytes()).unwrap();
+            assert_eq!(slow.join().unwrap().unwrap(), br#"{"ok":true}"#);
+        });
         std::thread::scope(|scope| {
             let first = scope.spawn(|| handle("/control/run", input.as_bytes()));
             let until = std::time::Instant::now() + Duration::from_secs(2);
