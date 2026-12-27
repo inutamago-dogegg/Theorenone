@@ -1031,7 +1031,7 @@ fn pan_line_replaces_track_before_cc_and_survives_seeking() {
     let full = plan.wav(0, 3840).unwrap();
     assert_ne!(fixed, full);
     assert_eq!(&full[44 + 44100 * 4..], &plan.wav(1920, 3840).unwrap()[44..]);
-    assert!(full[44 + 66150 * 4..].chunks_exact(4).all(|f| f[..2] == [0, 0]));
+    assert!(full[44 + 66150 * 4..].as_chunks::<4>().0.iter().all(|f| f[..2] == [0, 0]));
 }
 
 #[test]

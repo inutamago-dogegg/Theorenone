@@ -36,7 +36,7 @@ const NoteTools = (() => {
   }
 
   function changes(items,next) {
-    if (showA || original!==null) return msg("比較を終えてから音符を変更してください");
+    if (showA) return msg("Bに切り替えてから音符を変更してください");
     if (!next) return msg("音域を超える音があるため、移動できません");
     const byNote=new Map(items.map((n,i)=>[n,next[i]]));
     if (items.some((n,i)=>noteText(n)!==noteText(next[i]))) batchNotes(items,n=>byNote.get(n));
@@ -100,7 +100,7 @@ const NoteTools = (() => {
   function capture(e,el,move,end) {
     cancelNoteDrag?.();
     const song=model, place=p, win=el.ownerDocument.defaultView, here=onlyHere;
-    const current=()=>song===model && place===p && here===onlyHere && !showA && original===null && el.isConnected;
+    const current=()=>song===model && place===p && here===onlyHere && !showA && el.isConnected;
     function finish(commit) {
       clearInterval(watch);
       win.removeEventListener("blur",cancel);
@@ -230,7 +230,7 @@ const NoteTools = (() => {
     field.closest(".noteEditor").append(panel);
     const hear=$("hearNotes");
     hear.onclick=()=>sample?.button===hear?silence():listen(items,items,hear);
-    const locked=showA || original!==null;
+    const locked=showA;
     for (const id of ["vel","noteOffset","noteCents","del"]) $(id).disabled=locked;
     if (locked) { panel.querySelector("details")?.remove(); return; }
     field.min=1;

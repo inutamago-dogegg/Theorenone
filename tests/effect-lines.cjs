@@ -178,10 +178,11 @@ async function screen() {
     }
     await set(insert("room_send 960 50 0"));
     await page.evaluate(()=>$("compare").click());
+    // Aは残した形、Bは編集できる形。
     for (const id of ["a","b"]) {
       await page.evaluate(id=>$(id).click(),id);
       await row.locator("[data-point]").press("Delete");
-      assert.equal(await score(),insert("room_send 960 50 0"));
+      assert.equal(await score(),id==="a" ? insert("room_send 960 50 0") : original);
     }
     await page.evaluate(()=>$("cancel").click());
     await set(original.replace(/  fx .*\n/,"").replace("at bar","pan 0 -100 1\n  pan 1920 100 1\n  at bar"));

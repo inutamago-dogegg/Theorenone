@@ -1,5 +1,6 @@
 const FinishTools = (() => {
-  const locked = () => showA || original !== null;
+  // While comparing, B stays editable.
+  const locked = () => showA;
   let drag, hintSong;
 
   function bounds(song, place, band, left, width) {
