@@ -270,7 +270,7 @@ function controlPanel(selectionOnly = false) {
       copy.textContent = "コピー済み";
     } catch {
       preview.select();
-      copy.textContent = "Ctrl+C でコピー";
+      copy.textContent = shortcutLabel("Ctrl+C でコピー");
     }
   };
   assistantUI();

@@ -407,7 +407,7 @@ const ChordPanel = (() => {
     else { toggle(false); entry.focus(); }
   }
   function keys(e) {
-    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.target.closest("select,input,textarea")) return;
+    if (e.isComposing || primaryModifier(e) || e.altKey || e.metaKey || e.target.closest("select,input,textarea")) return;
     const onStrip = strip.contains(e.target);
     if (e.key === "Escape") back();
     else if (onStrip && ["ArrowLeft","ArrowRight"].includes(e.key)) {

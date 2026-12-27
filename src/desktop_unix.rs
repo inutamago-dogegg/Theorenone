@@ -15,10 +15,6 @@ use tao::{
 use wry::WebViewBuilderExtUnix;
 use wry::{NewWindowResponse, WebContext, WebViewBuilder};
 
-// Macの慣習に合わせ、Ctrlの操作をCommandキーでも受け付ける。
-#[cfg(target_os = "macos")]
-const KEYS: &str = "for(const T of [KeyboardEvent,MouseEvent]){const g=Object.getOwnPropertyDescriptor(T.prototype,'ctrlKey').get;Object.defineProperty(T.prototype,'ctrlKey',{configurable:true,get(){return g.call(this)||this.metaKey}})}";
-
 fn folder() -> PathBuf {
     crate::library::root().parent().unwrap().to_owned()
 }
@@ -136,8 +132,6 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
             *path = target;
             true
         });
-    #[cfg(target_os = "macos")]
-    let builder = builder.with_initialization_script(KEYS);
     #[cfg(target_os = "linux")]
     let view = builder.build_gtk(window.default_vbox().ok_or("window")?)?;
     #[cfg(not(target_os = "linux"))]

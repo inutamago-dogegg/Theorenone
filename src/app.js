@@ -1874,6 +1874,7 @@ function piano(ruler, explicit) {
     let r = g.getBoundingClientRect(),
       x = e.clientX - r.left - 54,
       y = e.clientY - r.top - 25;
+    if (macContextClick(e)) return;
     let pitch = rowPitch(Math.floor(y / rowHeight)),
       s = step(),
       max = c.bars * model.bar;
@@ -1901,7 +1902,7 @@ function piano(ruler, explicit) {
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
       if(e.button===0 && e.shiftKey) return NoteTools.marquee(e,g,()=>hit && toggleNote(hit));
-      if(hit && e.button===0 && e.ctrlKey) return toggleNote(hit);
+      if(hit && e.button===0 && primaryModifier(e)) return toggleNote(hit);
       if(hit && e.button===0 && e.altKey) {
         selectForDrag(hit);
         return NoteTools.drag(e,el,hit,unit,s,max,true);
@@ -1944,7 +1945,7 @@ function piano(ruler, explicit) {
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
-    if (e.shiftKey || e.ctrlKey) return toggleNote(n);
+    if (e.shiftKey || primaryModifier(e)) return toggleNote(n);
     selectForDrag(n);
     NoteTools.drag(e,el,n,unit,s,max);
     function selectForDrag(n) {
@@ -1964,7 +1965,12 @@ function piano(ruler, explicit) {
   if (typeof ChordPanel !== "undefined") ChordPanel.paint(model,ti,pi,unit);
 }
 click("commands", commandPalette);
+if (macShortcuts()) {
+  $("commands").textContent = shortcutLabel($("commands").textContent);
+  for (const id of ["rowMinus", "rowPlus"]) $(id).title = shortcutLabel($(id).title);
+}
 document.onkeydown = (e) => {
+  if (reservedShortcut(e)) return;
   if (e.key === "Escape" && cancelClipDrag) {
     e.preventDefault();
     return cancelClipDrag();
@@ -1974,14 +1980,16 @@ document.onkeydown = (e) => {
     return cancelNoteDrag();
   }
   if (!e.defaultPrevented && $("listening").typePlay?.(e)) return;
-  if (e.isComposing || e.defaultPrevented || e.target.isContentEditable) return;
+  if (e.defaultPrevented || e.target.isContentEditable) return;
+  if (/INPUT|TEXTAREA/.test(e.target.tagName) && primaryModifier(e) &&
+      ["KeyA","KeyC","KeyX","KeyV"].includes(e.code)) return;
   // 選択欄やつまみを触った後でも、検索はすぐ開ける。
-  if (e.ctrlKey && shortcutTarget(e) === "commands" && !document.querySelector("dialog[open]:not(.docked)")) {
+  if (primaryModifier(e) && shortcutTarget(e) === "commands" && !document.querySelector("dialog[open]:not(.docked)")) {
     e.preventDefault();
     $("commands").click();
     return;
   }
-  if (e.ctrlKey && e.code === "KeyS" && !e.altKey) {
+  if (primaryModifier(e) && e.code === "KeyS" && !e.altKey) {
     const saveAction = shortcutTarget(e);
     if (saveAction === "save" || saveAction === "saveAs") {
       e.preventDefault();
@@ -1995,7 +2003,7 @@ document.onkeydown = (e) => {
   )
     return;
   if (e.target.closest?.("button,[role=tab]") && ["Space","Enter"].includes(e.code)) return;
-  if (e.key === "Backspace" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
+  if (e.key === "Backspace" && !primaryModifier(e) && !e.altKey && !e.shiftKey && !e.metaKey &&
       $("listening").backstep?.()) {
     e.preventDefault();
     return;
@@ -2038,11 +2046,11 @@ for (let id of ["roll", "timeline"])
     "wheel",
     (e) => {
       followUntil = performance.now() + 4500;
-      if (id === "roll" && (e.ctrlKey || e.altKey)) {
+      if (id === "roll" && (primaryModifier(e) || e.altKey)) {
         e.preventDefault();
         zoomRows(e.deltaY<0 ? 1 : -1,Math.max(0,e.clientY-$("roll").getBoundingClientRect().top-25));
       }
-      if (id === "timeline" && e.ctrlKey) {
+      if (id === "timeline" && primaryModifier(e)) {
         e.preventDefault();
         let old = barWidth;
         SongTools.resetZoom();

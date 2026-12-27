@@ -101,6 +101,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (drag) cancel();
   });
   document.addEventListener("pointerdown",e=>{
+    if (macContextClick(e)) return;
     suppress = false;
     if (naming.press(e)) return;
     if (menu.contains(e.target)) return;
@@ -182,8 +183,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
       else clear();
       return true;
     }
-    if (!get() || drag || e.shiftKey || e.altKey || e.metaKey || selectedNotes().length) return false;
-    const op = e.ctrlKey ? {KeyC:"copy",KeyX:"cut",KeyV:"paste"}[e.code] :
+    if (!get() || drag || e.shiftKey || e.altKey || (e.metaKey && !macShortcuts()) || selectedNotes().length) return false;
+    const op = primaryModifier(e) ? {KeyC:"copy",KeyX:"cut",KeyV:"paste"}[e.code] :
       e.code==="Delete" && "delete";
     if (!op) return false;
     if (!e.repeat) run(op);

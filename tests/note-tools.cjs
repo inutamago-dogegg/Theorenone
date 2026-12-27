@@ -180,10 +180,10 @@ async function screen() {
     await page.click("#applyRamp");
     const strengths=()=>page.evaluate(()=>gridNotes.map(n=>n.vel));
     assert.deepEqual(await strengths(),[1,127,105]);
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await source(),base);
     await page.evaluate(()=>document.activeElement.blur());
-    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+a");
     const v=await page.locator("#vel").boundingBox();
     await drag([v.x+8,v.y+10],[v.x+8,v.y],null,true);
     assert.equal(await source(),base);
@@ -201,7 +201,7 @@ async function screen() {
     await page.keyboard.press("Shift+z");
     assert.deepEqual(await view(),before);
     await page.keyboard.press("Escape");
-    await page.keyboard.press("Control+k");
+    await page.keyboard.press("ControlOrMeta+k");
     await page.fill("#commandSearch","選んだ所");
     await page.press("#commandSearch","Enter");
     assert.notDeepEqual(await view(),before);
@@ -244,7 +244,7 @@ async function screen() {
     assert.equal(await source(),base);
     await load(base.replace("G4:1/8","G9:1/8"));
     await page.evaluate(()=>document.activeElement.blur());
-    await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+a");
     const high=await source();
     await page.keyboard.press("Shift+ArrowUp");
     assert.equal(await source(),high);
@@ -258,7 +258,7 @@ async function screen() {
     assert.equal(await source(),beforeHit);
     await drag(from,to,"Alt");
     assert(await page.evaluate(()=>gridNotes[0].offsetMs<0 && gridNotes[0].pitch===36));
-    await page.keyboard.press("Control+z");
+    await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await source(),beforeHit);
     await drag(await point(720,38),await point(1080,36),"Shift");
     assert.deepEqual(await chosen(),[36]);

@@ -212,7 +212,7 @@ async function screen() {
     await page.evaluate(()=>{$("open").addEventListener("click",e=>{
       e.stopImmediatePropagation();document.body.dataset.opened="yes";
     },{capture:true,once:true})});
-    await page.keyboard.press("Control+o");
+    await page.keyboard.press("ControlOrMeta+o");
     assert.equal(await page.getAttribute("body","data-opened"),"yes");
     await setScore(plain);
     await page.evaluate(()=>workspace("Arrange"));

@@ -96,9 +96,9 @@ function pasteNotes(notes, at) {
   }
 }
 function editKey(e) {
-  if (e.metaKey || e.altKey || e.shiftKey) return false;
+  if ((e.metaKey && !macShortcuts()) || e.altKey || e.shiftKey) return false;
   if (
-    !e.ctrlKey &&
+    !primaryModifier(e) &&
     ![
       "ArrowUp",
       "ArrowDown",
@@ -109,12 +109,12 @@ function editKey(e) {
     ].includes(e.code)
   )
     return false;
-  if (e.ctrlKey && !["KeyA", "KeyC", "KeyV", "KeyD", "KeyX"].includes(e.code))
+  if (primaryModifier(e) && !["KeyA", "KeyC", "KeyV", "KeyD", "KeyX"].includes(e.code))
     return false;
   const notes = selectedNotes();
-  if (e.ctrlKey && e.code === "KeyC" && window.getSelection()?.toString())
+  if (primaryModifier(e) && e.code === "KeyC" && window.getSelection()?.toString())
     return false;
-  if (e.ctrlKey && e.code === "KeyA") {
+  if (primaryModifier(e) && e.code === "KeyA") {
     for (let n of gridNotes) noteGroup.add(noteKey(n));
     selected = [...noteGroup].at(-1) ?? -1;
     draw();
@@ -124,7 +124,7 @@ function editKey(e) {
     clearNoteSelection();
     return true;
   }
-  if (e.ctrlKey && (e.code === "KeyC" || e.code === "KeyX")) {
+  if (primaryModifier(e) && (e.code === "KeyC" || e.code === "KeyX")) {
     localCopy = notes.length
       ? { notes }
       : { clip: model.lines.slice(c.row, c.end + 1), generated: c.generated };
@@ -138,7 +138,7 @@ function editKey(e) {
     return true;
   }
   if (showA) return false;
-  if (e.ctrlKey && e.code === "KeyV" && localCopy) {
+  if (primaryModifier(e) && e.code === "KeyV" && localCopy) {
     if (localCopy.notes)
       pasteNotes(
         localCopy.notes,
@@ -147,13 +147,13 @@ function editKey(e) {
     else if (!notes.length) clipEdit.run("paste");
     return true;
   }
-  if (e.ctrlKey && e.code === "KeyD") {
+  if (primaryModifier(e) && e.code === "KeyD") {
     if (notes.length)
       pasteNotes(notes, Math.max(...notes.map((n) => n.start + n.len)));
     else $("copy").click();
     return true;
   }
-  if (!notes.length || e.ctrlKey) return false;
+  if (!notes.length || primaryModifier(e)) return false;
   if (e.code === "Delete" && notes.length > 1) {
     batchNotes(notes, () => null);
     return true;

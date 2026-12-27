@@ -85,7 +85,7 @@ if (process.argv.includes("--model-only")) return;
       await label.click({button:"right"});
       await page.getByText("名前を外す",{exact:true}).click();
       assert.equal(await page.locator("#barNames").count(),0);
-      await page.keyboard.press("Control+z");
+      await page.keyboard.press("ControlOrMeta+z");
       await label.waitFor();
       await page.close();
     }

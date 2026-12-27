@@ -150,7 +150,7 @@ const {choose,open}=require("./sound-steps.cjs");
     await choose(page,"Strings","commit");
     const changed=await wav();
     assert(!changed.equals(original));
-    await press("Control+z");
+    await press("ControlOrMeta+z");
     assert.equal(await score(),before);
     await choose(page,"Strings","commit");
     await choose(page,"Pad","try");
