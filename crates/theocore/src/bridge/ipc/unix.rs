@@ -154,7 +154,7 @@ pub(super) fn connect(name: &str) -> Result<Stream> {
 pub(super) struct Listener {
     socket: UnixListener,
     path: PathBuf,
-    _lock: File,
+    lock: File,
 }
 impl Listener {
     /// 受け付けを終え、すでにつながっていた相手だけを返す。
@@ -191,11 +191,7 @@ impl Listener {
         socket
             .set_nonblocking(true)
             .map_err(|_| Error::Disconnected)?;
-        Ok(Self {
-            socket,
-            path,
-            _lock: lock,
-        })
+        Ok(Self { socket, path, lock })
     }
     pub(super) fn accept(&mut self, stop: &Stop) -> Option<Stream> {
         loop {
@@ -222,5 +218,7 @@ impl Listener {
 impl Drop for Listener {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
+        // 起動の途中の子が同じ錠を写し持つことがあるので、閉じるだけに任せない。
+        let _ = self.lock.unlock();
     }
 }

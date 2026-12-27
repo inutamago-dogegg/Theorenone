@@ -5,6 +5,19 @@ use std::{fs, io, path::Path, time::Duration};
 const REPLACE: Duration = Duration::from_secs(2);
 const REMOVE: Duration = Duration::from_millis(500);
 
+/// 行き先が空いている間だけ、フォルダの改名をやり直す。
+#[cfg(feature = "shelf")]
+pub(crate) fn rename_dir(from: &Path, to: &Path) -> io::Result<()> {
+    patient(to, REPLACE, || {
+        match to.symlink_metadata() {
+            Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            Err(_) => {}
+        }
+        fs::rename(from, to)
+    })
+}
+
 /// 途中で落ちても、前か後のどちらかが必ず元の名前で残る入れ替え。
 ///
 /// Windows の `fs::rename` は、検査や索引のプログラムが入れ替え先を開いていると、
