@@ -78,6 +78,7 @@ Object.defineProperty(grid,"innerHTML",{set(v){
 Object.defineProperty($("inspect"),"innerHTML",{set(){stats.inspector++}});
 $("inspect").querySelector=s=>s===".trackFooter"?{insertAdjacentHTML(){stats.fields++}}:null;
 ${read("src/song-lanes.js").replace("let rows = [], prefix", "let prefix")}
+const beatBar=()=>0;
 ${["trackIntent","quickIntent","piano","select","syncParts"].map(name=>"function "+name+"("+extract(name)+"\n}").join("\n")}
 ${app.slice(app.indexOf("function inspect("),app.indexOf("function unique("))}
 function draw(explicit){
