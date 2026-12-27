@@ -12,12 +12,17 @@ function melodyRange(audio,r) {
   }};
 }
 
+// 音符がなく、置いた録音が一つだけの曲は、その録音の速さに合わせてよい。
+function onlyRecording(song, region) {
+  return song.tracks.every(t => !t.performance?.length && (t.regions ?? []).every(r => r === region));
+}
+
 // Transcription times are frames relative to the selected audio, including rests.
 function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, region = null) {
   if (!notes.length || polyphonic)
     throw Error("単音の高さを聴き取れませんでした。伴奏のない歌や楽器の録音を選んでください");
   const occupied = t => t.performance?.length || t.regions?.length;
-  const empty = !song.tracks.some(occupied);
+  const empty = region ? onlyRecording(song,region) : !song.tracks.some(occupied);
   const fresh = !target || occupied(target) || drumPart(song, target);
   const bar = song.grid.position(at).bar, origin = song.grid.at(bar);
   const lines = song.lines.slice();
@@ -31,6 +36,7 @@ function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, reg
     matches.length >= (notes.length-1)*0.7;
   let clock = timeline(song.plan);
   if (empty && reliable) {
+    if (region) bpm = Math.round(bpm*1000*100/region.stretch)/1000;
     const row = lines.findIndex(l => /^\s*tempo\s/.test(l));
     if (row >= 0) patch(lines,row,"tempo "+bpm);
     const point = song.tempoPoints[0];
@@ -42,13 +48,14 @@ function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, reg
   const seconds = clock.seconds(region ? at : origin);
   const local = frame => clock.tick(seconds+frame/44100)-origin;
   const mapped = ordered.map(n => {
-    if (region) {
+    if (region && !(empty && reliable)) {
       const start=Math.round(local(n.start*region.stretch/100));
       return {...n,pitch:n.pitch+region.shift,start,
         len:Math.max(1,Math.round(local(n.end*region.stretch/100))-start)};
     }
-    const raw = local(n.start), start = Math.round(Math.round(raw/size)*size);
-    return {...n,start,len:Math.max(1,Math.round(local(n.end)-raw)),
+    const stretch = region ? region.stretch/100 : 1;
+    const raw = local(n.start*stretch), start = Math.round(Math.round(raw/size)*size);
+    return {...n,pitch:n.pitch+(region?.shift ?? 0),start,len:Math.max(1,Math.round(local(n.end*stretch)-raw)),
       played:FeelModel.record(raw,start,size)};
   });
   const bars = Math.ceil(Math.max(...mapped.map(n => n.start+n.len))/song.bar);
@@ -57,8 +64,10 @@ function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, reg
   if (fresh) {
     index = song.tracks.length;
     let i = 1;
-    while (song.tracks.some(t => t.name === "Melody_"+i)) i++;
-    lines.push(trackText("Melody_"+i).replace("bars 4",body).replace("at bar 1 ","at bar "+bar+" "));
+    const free = n => !song.tracks.some(t => t.name === n);
+    const title = () => i === 1 ? "Melody" : "Melody"+i;
+    while (!free(title())) i++;
+    lines.push(trackText(title()).replace("bars 4",body).replace("at bar 1 ","at bar "+bar+" "));
   } else {
     const shift = lines.length-song.lines.length;
     const slot = target.places[0], clip = slot.clip;

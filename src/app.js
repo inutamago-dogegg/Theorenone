@@ -85,7 +85,12 @@ function update(next, record = true, keepPlaying = false, committed = null, open
     resumed.vst?.freeze==="-" && resumed.vst.plugin===tr.vst.plugin &&
     resumed.places[pi]?.name===p?.name && selectedNotes().map(n=>gridNotes.indexOf(n));
   noteGroup.clear();
-  if (original === null && src !== next) globalThis.theoTakes?.edit();
+  if (original === null && src !== next) {
+    globalThis.theoTakes?.edit();
+    // 前の操作の知らせを、次の操作の結果と読み違えないように消す。
+    if ($("status").dataset.level === "Info" && !$("status").querySelector("button"))
+      $("status").textContent = "";
+  }
   src = next;
   takeRail.changed();
   markSong();
@@ -1298,7 +1303,7 @@ function inspect(selectionOnly = false) {
     inspector.innerHTML = `
 ${
   n
-    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">音符 <strong>${label(n.pitch)}</strong><button id="del">削除</button></div>
+    ? `<div class="inspectBlock noteEditor"><div class="inspectHead">音符 <strong>${(drumTrack(tr) && drumNames.get(n.pitch)) || label(n.pitch)}</strong><button id="del">削除</button></div>
 <div class="noteFields"><label>強さ<input type="number" id="vel" value="${n.vel}"></label>
 <label>ずれ (ms)<input id="noteOffset" type="number" min="-2000" max="2000" value="${n.offsetMs ?? 0}"></label>
 <label>音程 (cent)<input id="noteCents" type="number" min="-1200" max="1200" step="any" value="${n.cents ?? 0}"></label></div></div>`

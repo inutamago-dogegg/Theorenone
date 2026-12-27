@@ -34,6 +34,18 @@ const {chromium} = require("playwright");
     await page.locator("#status button").press("Enter");
     await page.waitForFunction(()=>model.plan.notes.length===16 && model.plan.regions.length===1);
     assert.equal(await page.locator("#status button").count(),0);
+    // 録音だけの曲は録音の速さになり、見出しは帯の高さまで届く。
+    assert.ok(Math.abs(await page.evaluate(()=>model.plan.bpm)-120)<1);
+    assert.equal(await page.evaluate(()=>model.tracks.at(-1).name),"Melody");
+    assert.ok(await page.evaluate(()=>{
+      const row=$("arr").querySelector(".lane .row");
+      return row.parentNode.getBoundingClientRect().height-row.getBoundingClientRect().height<=2;
+    }));
+    // 次の編集で、前の操作の知らせは消える。
+    assert.match(await page.locator("#status").textContent(),/16音/);
+    await page.click("#undo");
+    await page.click("#redo");
+    assert.equal(await page.locator("#status").textContent(),"");
     await page.click("#undo");
     assert.equal(await read(),placed);
     await page.click("#undo");

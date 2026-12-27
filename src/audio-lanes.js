@@ -49,8 +49,12 @@ const AudioLanes = (() => {
     }
     block.append(canvas);
   }
+  function mark(block,on) {
+    block.classList.toggle("chosen",on);
+    block.closest(".lane")?.classList.toggle("audioChosen",on);
+  }
   function clear() {
-    focus?.block.classList.remove("chosen");
+    if (focus) mark(focus.block,false);
     focus=null;
     menu?.remove();
   }
@@ -58,7 +62,7 @@ const AudioLanes = (() => {
     clear();
     select(i,0,true);
     focus={song:model,i,k,block};
-    block.classList.add("chosen");
+    mark(block,true);
     if ($("studio").open && $("studio").classList.contains("docked") && $("workspace").value==="Sound") {
       const pick=$("regions")?.querySelector("select");
       if (pick) { pick.selectedIndex=k; pick.onchange(); }
@@ -72,9 +76,10 @@ const AudioLanes = (() => {
       return $("refFile").insertMelody(null,part,r.start,r);
   }
   function placed(part,r) {
-    msg("録音を置きました。歌や単音は右クリックでも音符にできます ");
+    msg("録音を置きました。歌や単音の楽器なら ");
     const button=document.createElement("button");
     button.textContent="旋律を音符にする";
+    button.className="statusAction";
     button.onclick=()=>melody(part,r);
     $("status").append(button);
   }
@@ -129,6 +134,7 @@ const AudioLanes = (() => {
   },true);
   document.addEventListener("keydown",e=>{if(e.key==="Escape") menu?.remove();});
   function draw(el,t,i) {
+    el.classList.remove("audioChosen");
     if (!t.regions?.length) return;
     const clock=timeline(model.plan), unit=barWidth/model.bar, ends=[];
     const base=visibleVolumes.has(t.name)?108:40;
@@ -141,7 +147,7 @@ const AudioLanes = (() => {
       block.className="audioBlock";
       block.title=name(r);
       const title=document.createElement("div");
-      title.style.cssText="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:15px;font-size:12px";
+      title.style.cssText="padding-left:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:15px;font-size:12px";
       title.textContent=block.title;
       block.append(title);
       block.style.top=base+row*40+"px";
@@ -160,7 +166,7 @@ const AudioLanes = (() => {
       }
       if (focus?.song===model && focus.i===i && focus.k===k) {
         focus.block=block;
-        block.classList.add("chosen");
+        mark(block,true);
       }
       block.oncontextmenu=e=>{choose(i,k,block);popup(e);};
       block.ondblclick=e=>{e.stopPropagation();run("details");};
@@ -190,6 +196,7 @@ const AudioLanes = (() => {
     }
     el.style.height=base+ends.length*40+"px";
     el.dataset.audioHeight=el.style.height;
+    el.querySelector(".row").style.height=base+ends.length*40-1+"px";
     const line=el.querySelector("svg");
     if (line) line.style.bottom=ends.length*40+"px";
   }

@@ -50,7 +50,7 @@ function setupListening() {
     $("firstSound").hidden = expanded;
     $("listening").classList.toggle("padsVisible", !expanded);
     $("listenHeader").hidden = $("soundExperiment").hidden = !expanded;
-    $("listenButtons").hidden = !expanded && (!!notes.length || (!tr.performance?.length && !tr.regions?.length));
+    $("listenButtons").hidden = !expanded;
     paintInput();
     if (!expanded) $("listenHistory").open = false;
   }
