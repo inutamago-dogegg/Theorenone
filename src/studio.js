@@ -2109,27 +2109,23 @@ function transformPanel() {
   const root=$("transforms"), fields={};
   const title=root.closest("details")?.querySelector("summary");
   if (board && title?.firstChild?.nodeType===3) title.firstChild.textContent="移調・変換";
-  const anchor=base.clip.notes[0]?.pitch ?? 60;
   for (const [key,name] of Object.entries({
-    transpose:"高さ", scale:"速さ %", velocity:"強さ %", invert:"上下を逆さにする中心", reverse:"後ろから鳴らす"
+    transpose:"高さ（半音）", scale:"速さ %", velocity:"強さ %", invert:"上下を逆さにする中心", reverse:"後ろから鳴らす"
   })) {
-    const pitch=key==="transpose" || key==="invert";
+    const pitch=key==="invert";
     const f=fields[key]=document.createElement(pitch ? "select" : "input");
     f.id="place_"+key;
     const value=base[key] ?? placeDefaults[key];
     if (pitch) {
-      if (key==="invert") f.add(new Option("そのまま",""));
-      const offset=key==="transpose" ? anchor : 0;
-      for (let i=0;i<128;i++)
-        f.add(new Option(label(i)+(key==="transpose" && i===anchor ? "（元の高さ）" : ""),i-offset));
-      if (value!=null && (value+offset<0 || value+offset>127)) f.add(new Option("今の高さ",value));
+      f.add(new Option("そのまま",""));
+      for (let i=0;i<128;i++) f.add(new Option(label(i),i));
       f.value=value ?? "";
     } else if (key==="reverse") {
       f.type="checkbox";
       f.checked=!!value;
     } else {
       Object.assign(f,key==="scale" ? {type:"number",min:12.5,max:10000,step:"any",value:+(10000/value).toFixed(3)}
-        : {type:"number",min:1,max:400,value});
+        : key==="transpose" ? {type:"number",min:-127,max:127,value:value??0} : {type:"number",min:1,max:400,value});
       f.required=true;
     }
     const row=document.createElement("p"), caption=document.createElement("label");

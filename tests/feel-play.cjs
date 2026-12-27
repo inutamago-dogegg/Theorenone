@@ -1,4 +1,3 @@
-// Draft for the desktop harness. Intentionally not run by the model suite.
 if (require("./app.cjs").standalone(module)) return;
 const {chromium}=require("playwright"), assert=require("node:assert/strict");
 (async()=>{
@@ -9,6 +8,12 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.evaluate(()=>setSong(blank,"feel"));
     await page.click("#play");
     await page.waitForFunction(()=>playing && anchor!=null && tick>0);
+    const latency=value=>page.evaluate(value=>{
+      ctx.getOutputTimestamp=()=>({});
+      Object.defineProperty(ctx,"baseLatency",{configurable:true,value:0});
+      Object.defineProperty(ctx,"outputLatency",{configurable:true,value});
+    },value);
+    await latency(0);
     await page.evaluate(async()=>{
       const grid=step();
       const target=(Math.ceil(tick/grid)+1)*grid;
@@ -31,5 +36,23 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(result[0],0);
     assert(result[1]>0);
     assert.deepEqual(result[2],result[3]);
+    // 音が0.1秒遅れて聴こえる機器では、聴こえた拍に合わせて叩いた音が、次の目盛りへずれない。
+    await page.evaluate(()=>setSong(blank,"late"));
+    await latency(.1);
+    await page.click("#play");
+    await page.waitForFunction(()=>playing && anchor!=null && tick>0);
+    const beat=await page.evaluate(async()=>{
+      const target=(Math.floor(tick/960)+1)*960, late=192;
+      await new Promise(resolve=>{
+        const frame=()=>playbackBus.position(ctx.currentTime)<target+late ? setTimeout(frame,1) : resolve();
+        frame();
+      });
+      $("soundPads").querySelector("button").dispatchEvent(new MouseEvent("click",{detail:0}));
+      return target;
+    });
+    await page.waitForFunction(()=>c.notes.length>0);
+    const [start,played]=await page.evaluate(()=>{ stop(); const n=c.notes.at(-1); return [n.start,n.played??0]; });
+    assert.equal(start,beat);
+    assert(Math.abs(played)<60,"played "+played);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

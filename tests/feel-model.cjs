@@ -209,7 +209,8 @@ for(const kind of ["keyboard","pad","key","midi"]) {
   assert.equal(input(kind,975,{baseLatency:-1,outputLatency:NaN})[0].played,-48);
   assert.equal(input(kind,undefined,{})[0].played,undefined);
   assert.equal(input(kind,1e12,{})[0].played,undefined);
-  assert.equal(input(kind,900,{})[1],"弾いたずれを短くしました");
+  // 半目盛りより早く聴こえていたら、手前の目盛りへ入る。
+  assert.deepEqual([240,48],(({start,played})=>[start,played])(input(kind,900,{})[0]));
   assert.equal(input(kind,1000,{},null,0,0.49)[0],undefined);
 }
 const fixture=require("./long-song.js").toString();

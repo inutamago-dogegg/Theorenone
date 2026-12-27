@@ -1,5 +1,5 @@
 const FeelPanel = (() => {
-  let active, view, root, extra = [], frame, busy, pending, gesture;
+  let active, view, root, extra = [], frame, busy, pending, gesture, lastTyped;
   const key = r => r.ti+"/"+r.pi;
   const refs = () => [{ti,pi},...extra];
   const chosen = () => refs().map(key).join(",");
@@ -104,6 +104,7 @@ const FeelPanel = (() => {
     const a=active;
     if (!a) return;
     const save=commit && valid(a) && !a.button && a.patch;
+    const typed=gesture && gesture.id==null ? gesture.f : null, earlier=src;
     active=gesture=pending=null;
     clearInterval(a.watch);
     if (frame) cancelAnimationFrame(frame);
@@ -120,6 +121,9 @@ const FeelPanel = (() => {
       if (save) {
         const next=FeelModel.write(a.s,a.patch);
         if (next!==src && update(next,true,true)) {
+          // 矢印キーで続けて動かした分は、一回で元に戻せるようにまとめる。
+          if (typed && lastTyped?.f===typed && lastTyped.src===earlier && Date.now()-lastTyped.at<1500) past.pop();
+          lastTyped=typed && {f:typed,src,at:Date.now()};
           if (a.live) liveEffects.adopt(a.s.song.plan);
           extra=a.s.refs.slice(1);
           for (const r of extra) songLanes.box(r.ti,r.pi)?.classList.add("feelSelected");
@@ -175,7 +179,8 @@ const FeelPanel = (() => {
       original[i]??={el,style:{width:el.style.width,opacity:el.style.opacity,translate:el.style.translate}};
       const old=original[i].style;
       el.style.translate=b.start===n.start ? old.translate : (b.start-n.start)*unit+"px";
-      el.style.width=b.len===n.len && b.start===n.start ? old.width : Math.max(4,b.len*unit)+"px";
+      // 打音の幅は一マス分のまま。鳴る長さでは細すぎて、見えず、つかめない。
+      el.style.width=drumRows || b.len===n.len && b.start===n.start ? old.width : Math.max(4,b.len*unit)+"px";
       el.style.opacity=b.muted ? ".35" : old.opacity;
     });
   }

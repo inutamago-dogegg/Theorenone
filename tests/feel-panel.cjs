@@ -53,7 +53,7 @@ async function modelOnly() {
     write(s,patch) { writes.push(patch); return s.source+JSON.stringify(patch); }
   };
   const env={FeelModel,src:"song",model:song,ti:0,pi:0,playing:false,generation:0,
-    hardware:false,alternate:null,listeningRange:null,audition:null,showA:false,
+    hardware:false,drumRows:null,alternate:null,listeningRange:null,audition:null,showA:false,
     ctx:{currentTime:0},unlock(){},$:()=>null,msg:x=>messages.push(x),
     setInterval(){},clearInterval(){},requestAnimationFrame:f=>(frame=f,1),cancelAnimationFrame:()=>frame=null,
     update(...args){news.push(args);return true;},songLanes:{preview(){},box(){}},
@@ -150,6 +150,16 @@ async function screen() {
     assert.notEqual(await source(),before);
     await page.keyboard.press("Control+z");
     assert.equal(await source(),before);
+    // 矢印キーを続けて押した分は、一回で元に戻る。
+    for(let i=0;i<5;i++) await page.press("#feel_bounce","ArrowRight");
+    assert.equal(await page.evaluate(()=>p.bounce),5);
+    await page.press("#feel_tight","Home");
+    // ドラムの打音は、ずらしても一マス分の幅でつかめる。
+    if(await page.evaluate(()=>!!drumRows)) assert(await page.evaluate(()=>
+      [...document.querySelectorAll("#noteLayer .note")].every(e=>Math.abs(e.offsetWidth-step()*zoom/960)<1.5)));
+    await page.keyboard.press("Control+z");
+    await page.keyboard.press("Control+z");
+    assert.equal(await source(),before);
     await page.selectOption("#feel_division","16");
     await page.press("#feel_bounce","End");
     await page.press("#feel_scatter","End");
@@ -171,7 +181,7 @@ async function screen() {
     await page.evaluate(()=>update(src.replace("use part1","use part1 swing=60 timing=12 seed=7")));
     await page.click("#transform");
     await page.fill("#place_scale","200");
-    await page.selectOption("#place_transpose","2");
+    await page.fill("#place_transpose","2");
     const prior=await source();
     await page.click("#hearTransform");
     assert.equal(await source(),prior);
