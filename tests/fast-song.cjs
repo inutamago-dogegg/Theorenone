@@ -57,6 +57,7 @@ const noop=()=>{},compareNotes=noop,click=noop,paintFader=noop;
 const transformPanel=noop,metaPanel=noop,fxPanel=noop,renderPanel=noop;
 const soundPicker={sync:noop,attach:noop},trackLabel=t=>t.name;
 const document={createElement:()=>({})};
+${read("src/finish-tools.js")}
 let stats;
 function node(kind) {
   return {classList:{add(){stats[kind]++},remove(){stats[kind]++},toggle:noop},
