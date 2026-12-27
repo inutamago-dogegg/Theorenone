@@ -3,7 +3,7 @@ const clipEdit = (() => {
   const arr = document.getElementById("arr");
   const commands = [
     ["copy","コピー","Ctrl+C"],["cut","切り取り","Ctrl+X"],
-    ["paste","貼り付け","Ctrl+V"],["duplicate","複製",""],
+    ["paste","貼り付け","Ctrl+V"],["duplicate","複製","Ctrl+D"],["join","結合",""],
     ["split","ここで切る","Ctrl+E"],["rename","名前を変える","F2"],["delete","クリップを削除","Delete"]
   ];
   function reason(action,at,target=tr) {
@@ -15,11 +15,13 @@ const clipEdit = (() => {
     }
     if (action==="copy") return "";
     if (showA) return "「B 変更案」に切り替えてください";
+    if (alternate || listeningRange) return "聴き比べを終えてから編集してください";
     if (target.vst && target.vst.freeze!=="-") return "トラックのフリーズを解除してください";
     if (action==="split" && !(p.start<at && at<p.stop)) return "クリップの途中を選んでください";
     return "";
   }
   function run(action,at,name) {
+    if (action==="join") return SongTools.join();
     try {
       if (action==="split") at ??= Math.round(tick);
       const why = reason(action,at);
@@ -34,7 +36,7 @@ const clipEdit = (() => {
         return msg("クリップをコピーしました");
       }
       const copy = action==="duplicate" ? saved : action==="paste" ? localCopy : null;
-      if (action==="duplicate") at = duplicatePosition(song,track);
+      if (action==="duplicate") at = place.stop;
       if (action==="paste") {
         at ??= clipPasteAt(copy,model,tr,manual,tick,lastPaste);
         if (copy.snapshot.name===tr.name && copy.cutResult===src && at===copy.start) {

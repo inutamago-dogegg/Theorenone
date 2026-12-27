@@ -23,6 +23,12 @@ const liveEffects = (() => {
   const committed = new WeakMap(), prepared = new WeakMap();
   let versions = new WeakMap();
   let choice, waiting;
+  let lineChannel;
+  function previewLine(channel) {
+    if (channel === lineChannel) return;
+    lineChannel = channel;
+    changed();
+  }
 
   // The transport keeps rendering the original mix, even while auditioning.
   let validChoice, failure;
@@ -64,6 +70,11 @@ const liveEffects = (() => {
       channels.sort((a,b) => a.track - b.track);
       result = { ...base, channels,
         inserts: dry ? base.inserts.map((v, i) => i === ti ? [] : v) : base.inserts };
+    }
+    if (lineChannel && !dry) {
+      const channels = result.channels.filter(c=>c.track!==lineChannel.track);
+      channels.push(lineChannel);
+      result = {...result,channels:channels.sort((a,b)=>a.track-b.track)};
     }
     const volume = draggingVolume ?? model.plan.song_volume ?? 100;
     if ((result.song_volume ?? 100) !== volume)
@@ -219,6 +230,7 @@ const liveEffects = (() => {
     queueMicrotask(() => { if (box.isConnected) box.scrollTop = scroll; });
   }
   function follow() {
+    if (typeof EffectLines !== "undefined") EffectLines.follow();
     soundPreview.follow();
     if (!visible() || (target === tr && place === p)) return;
     if (target?.name !== tr.name && dry) compare(false);
@@ -232,7 +244,23 @@ const liveEffects = (() => {
     return values.every((v, i) => v === zero[i]) ? "" : [kind, ...values].join(" ");
   }
 
+  function commit(next) {
+    const previous = model.plan;
+    previewPlan = null;
+    if (next !== src && update(next, true, true)) {
+      committed.set(previous, model.plan);
+      for (const n of nodes) {
+        if (!n.effect || n.effect.ticket !== generation) continue;
+        const pass = n.effect.pass;
+        if (pass !== previous && committed.get(pass) !== previous)
+          committed.set(pass, { ...pass, channels: model.plan.channels });
+        if (n.loopPlan === previous) n.loopPlan = model.plan;
+      }
+    }
+    changed();
+  }
   function bind() {
+    if (typeof EffectLines !== "undefined") EffectLines.follow();
     const track = tr, tone = track.tone;
     const fx = track.fx ? keys.map(k => +track.fx[k]) : defaults;
     const eq = tone ? [...tone.eq, tone.threshold, tone.ratio, tone.attack,
@@ -251,20 +279,8 @@ const liveEffects = (() => {
       else if (text) lines.splice(track.end, 0, "  " + text);
       return lines.join("\n");
     }
-    function commit(next) {
-      const previous = model.plan;
-      previewPlan = null;
-      if (next !== src && track === tr && update(next, true, true)) {
-        committed.set(previous, model.plan);
-        for (const n of nodes) {
-          if (!n.effect || n.effect.ticket !== generation) continue;
-          const pass = n.effect.pass;
-          if (pass !== previous && committed.get(pass) !== previous)
-            committed.set(pass, { ...pass, channels: model.plan.channels });
-          if (n.loopPlan === previous) n.loopPlan = model.plan;
-        }
-      }
-      changed();
+    function saveKnob(next) {
+      if (track === tr) commit(next);
     }
     function control(input, kind, index, initial, peer) {
       const check = input.type === "checkbox", range = input.type === "range";
@@ -314,7 +330,7 @@ const liveEffects = (() => {
         }
         cancel = null;
         const value = check ? +input.checked : +input.value;
-        commit(value === initial ? src : source(kind, index, value));
+        saveKnob(value === initial ? src : source(kind, index, value));
         if (track === tr) display(initial);
       };
     }
@@ -342,14 +358,14 @@ const liveEffects = (() => {
     for (const [id, from, to] of [["eqReset",0,3],["compReset",3,8]]) {
       const reset = eq.map((v,i) => i >= from && i < to ? neutral[i] : v);
       $(id).disabled = reset.every((v,i) => v === eq[i]);
-      click(id, () => commit(replaceLine("tone", effectLine("tone", reset))));
+      click(id, () => saveKnob(replaceLine("tone", effectLine("tone", reset))));
     }
     $("removeFx").disabled = !track.fx && !tone;
     click("removeFx", () => {
       const lines = model.lines.slice();
       if (track.fx) patch(lines, track.fx.row, "");
       if (tone) patch(lines, tone.row, "");
-      commit(lines.join("\n"));
+      saveKnob(lines.join("\n"));
     });
     $("effectAB").dataset.mode = dry ? "dry" : "wet";
     $("beforeEffect").setAttribute("aria-pressed", String(dry));
@@ -376,7 +392,8 @@ const liveEffects = (() => {
     cancel?.();
     if (dry) compare(false);
   }
-  return { audition, adopt, changed, plan, prepare, attach, mount, bind, follow, compare, close, visible, effectLine, finishComparison };
+  return { audition, adopt, changed, plan, prepare, attach, mount, bind, follow, compare, close, visible, effectLine, finishComparison, previewLine, commit,
+    comparing: () => dry || !!choice };
 })();
 const effectStyle = `<style>
   section#rollArea:where(.effectsVisible) #rollDesk { display:none }

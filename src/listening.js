@@ -330,11 +330,11 @@ function setupListening() {
       status.textContent="まだクリップの手前です。";
       return;
     }
-    const limit=playing && loop ? Math.min(c.span??c.bars*model.bar,Math.round((p.stop-p.start)/p.factor)) : Infinity;
+    const limit=playing && loop ? SongTools.inputLimit(p,c) : Infinity;
     // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
     const heard=playing ? heardTick(eventMs) : null;
     const rounded=playing ? Math.max(0,snapped(heard??tick)) : position;
-    const start=rounded>=limit?0:rounded;
+    const start=rounded>=limit?SongTools.inputHead(p,limit):rounded;
     const written=pitch-(p.transpose??0);
     const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
     if(heard!=null) {
@@ -345,7 +345,7 @@ function setupListening() {
     }
     n.len=Math.min(n.len,limit-start);
     if(playing && (midi || typing)) {
-      const remaining=loop ? p.stop-tick : Infinity;
+      const remaining=loop ? SongTools.loop()[1]-tick : Infinity;
       const at=tick, clip=[songIdentity,ti,pi].join("/"), factor=p.factor, clock=speed, time=ctx.currentTime;
       return ()=>{
         if(clip!==[songIdentity,ti,pi].join("/") || !canEnter(true)) return;
@@ -654,6 +654,7 @@ function setupListening() {
   box.started=name=>{auditioning=true;status.textContent="試聴準備中　"+name;};
   box.ready=name=>{if(auditioning)status.textContent="試聴中　"+name+" ・ "+(name.startsWith("音色 ")? "全トラック":mix.selectedOptions[0].text);};
   box.stopped=()=>{
+    if(typeof NoteTools!=="undefined") NoteTools.silence();
     if(auditioning) {
       auditioning=false;
       plot.querySelector("i").hidden=true;
@@ -674,6 +675,7 @@ function setupListening() {
       return;
     }
     discard();
+    if(typeof NoteTools!=="undefined") NoteTools.silence();
     place=p; selection=nextSelection;
     if(original!==null) return show(false);
     drum=drumTrack(tr);

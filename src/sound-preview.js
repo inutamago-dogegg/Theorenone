@@ -64,8 +64,8 @@ const soundPreview = (() => {
     const index = typeof track === "number" ? track : song.tracks.indexOf(track);
     const target = song.tracks[index];
     const place = typeof clip === "number" ? target?.places[clip] : clip === p?.clip ? p : clip;
-    const from = place?.start ?? 0;
-    const to = Math.min(place?.stop ?? 0, song.grid.at(song.grid.number(from) + 8));
+    const [from,stop] = place && typeof SongTools !== "undefined" ? SongTools.hearing(place) : [place?.start ?? 0,place?.stop ?? 0];
+    const to = Math.min(stop, song.grid.at(song.grid.number(from) + 8));
     const sample = !song.plan.notes.some(n => n.track === index && n.start >= from && n.start < to);
     let pending, current, node, ready = false, saving = false;
     const notify = (key, status) => (session.onStatus ?? api.onStatus)?.(key, status);

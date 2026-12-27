@@ -175,7 +175,7 @@ const FeelModel = (() => {
     }
     return lines.join("\n");
   }
-  function render(song,r,p,data) {
+  function render(song,r,p,data,picked) {
     const t=song.tracks[r.ti], notes=[];
     const boxes=p.clip.notes.map(({start,len})=>({start,len,muted:true}));
     const tm=data.tm??=timeline(song.plan);
@@ -183,6 +183,7 @@ const FeelModel = (() => {
     const check=(ok,msg)=>{ if (!ok) fail("VALUE",msg,p.row); };
     const feel=active(p);
     for (const n of placedNotes(p,song.bar,check,j=>{i=j;})) {
+      if (picked && !picked.has(i)) { i=undefined; continue; }
       end=Math.max(end,n.start+n.len);
       const sound={...n,track:r.ti,voice:t.voice,gain:t.gain/100,pan:t.pan/100,
         frozen:!!t.vst && t.vst.freeze!=="-"};
@@ -202,6 +203,9 @@ const FeelModel = (() => {
   }
   function boxes(song,r) {
     return render(song,r,place(song,r),indexes.get(song.plan.notes)).boxes;
+  }
+  function selection(song,r,q,picked) {
+    return render(song,r,q,indexes.get(song.plan.notes),picked).notes;
   }
   const fixedEnds=new WeakMap();
   function preview(s,patch) {
@@ -288,5 +292,5 @@ const FeelModel = (() => {
     const interval=intervals.get(n);
     if (interval) intervals.set(sound,interval);
   }
-  return {open,read,capture,write,preview,boxes,record,index,active,shift,scatter,bound,token,fields,eventTime,contextTime,residual,slice,link,intervals};
+  return {open,read,capture,write,preview,boxes,selection,record,index,active,shift,scatter,bound,token,fields,eventTime,contextTime,residual,slice,link,intervals};
 })();

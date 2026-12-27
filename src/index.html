@@ -2326,18 +2326,19 @@
     <b id="part"></b><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="locate">再生位置へ</button
     ><button id="steps">ステップ入力</button><button id="structure">構成</button
     ><button id="add">＋ クリップ</button><button id="link">共有コピー</button
-    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製（Ctrl+D）"></button><button id="unlink">共有を解除</button
+    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">共有を解除</button
     ><button id="remove">クリップを削除</button>
     <div class="spacer"></div>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
-    グリッド<select id="snap">
+    グリッド<select id="snap" style="field-sizing:content" aria-label="グリッド">
       <option>1/4</option>
       <option>1/8</option>
       <option selected>1/16</option>
       <option>1/32</option>
-      <option>1/12</option></select
-    ><label>音の長さ<select id="noteLength"><option value="960">1/4</option><option value="1920">1/2</option><option value="480">1/8</option><option value="320">1/12</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
+      <option value="1/12">1/12(八分三連)</option>
+      <option value="1/24">1/24(十六分三連)</option></select
+    ><label>音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
     横<button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
     縦<button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
   </div>
@@ -2403,6 +2404,7 @@
       >タブの余白<input id="tabPadding" type="range" min="4" max="32"
     /></label>
     <h3>設定 ／ 外観</h3>
+    <button id="deviceSettings">音声・MIDI 機器の設定</button>
     <label
       >テーマ
       <select id="themeChoice">
@@ -2455,6 +2457,7 @@
   <script src="/song-volume.js"></script>
   <dialog id="studio"></dialog>
   <script src="/export-tail.js"></script>
+  <script src="/finish-tools.js"></script>
   <script src="/bounce.js"></script>
   <script src="/instruments.js"></script>
   <script src="/live-effects.js"></script>
@@ -2500,16 +2503,19 @@
   <script src="/repeat-bars.js"></script>
   <script src="/volume-move.js"></script>
   <script src="/volume-line.js"></script>
+  <script src="/effect-lines.js"></script>
   <script src="/show-notes.js"></script>
   <script src="/clip-edit.js"></script>
   <script src="/clip-menu.js"></script>
   <script src="/takes-store.js"></script>
   <script src="/earlier-takes.js"></script>
   <script src="/song-lanes.js"></script>
+  <script src="/song-tools.js"></script>
   <script src="/sound-panel.js"></script>
   <script src="/app.js"></script>
   <script src="/feel-panel.js"></script>
   <script src="/chord-model.js"></script>
   <script src="/chord-panel.js"></script>
+  <script src="/note-tools.js"></script>
   <script src="/source-tools.js"></script>
 </html>
