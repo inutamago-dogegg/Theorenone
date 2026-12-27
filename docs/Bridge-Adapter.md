@@ -64,7 +64,7 @@ changes は元の1始まりの {line,before:string[],after:string[],purpose,grou
 
 ## 接続、作品、互換性
 
-1. 画面で「CLI / MCP を接続」を押した時だけ crypto.randomUUID() のキーを発行。曲全体を読める旨を残す。Rust にキー、画面固有の乱数、songIdentity、作品番号を登録。画面側の登録・poll・reply・切断は同一 Origin 必須。キーはログ、URL、曲、下書き、Call.input に入れない。
+1. 画面で「CLI / MCPで接続」を押した時だけ crypto.randomUUID() のキーを発行。曲全体を読める旨を残す。Rust にキー、画面固有の乱数、songIdentity、作品番号を登録。画面側の登録・poll・reply・切断は同一 Origin 必須。キーはログ、URL、曲、下書き、Call.input に入れない。
 2. 履歴と同じ作品番号を使う。保存済み .theo/.theopack は登録パス、次に最後に保存した内容の一意一致で探し、候補なし・複数なら新規。未保存は新規 UUID を draftKey に対応付けて復旧時も引き継ぐ。題名やタブの共有 localStorage だけでは同一視しない。
 3. 初回保存は同じ番号にパスを登録。別名保存で独立させるときは新番号・新接続。draftKey が file.id に変わっても既発行番号の照会先を失わない。アプリ管理下の既存または新設の専用ディレクトリ bridge/<作品UUID> を work: &Path に使う。外部からパスを受け取らない。
 4. 外部編集を有効にする前に Owner::acquire_with_wake(work, Duration::ZERO, wake) を取得し、画面の版とディスクを再確認。本人の同じ曲を開く二画面目は外部接続を拒否。別曲は別 Owner。下書き自体は全曲で一つなので別曲でも競合時は停止。通常の手編集は既存の保存競合検出を維持する。

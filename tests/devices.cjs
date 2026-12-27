@@ -13,6 +13,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  })
  await p.uncheck('#playIn')
  await p.click('#console')
+ await p.click("#showDevices");
  assert.equal(await p.isChecked('#keyboardPlayIn'),false)
  assert.equal(await p.textContent('#keyboardMode'),'音だけ鳴ります')
  await p.check('#keyboardPlayIn')
@@ -21,11 +22,13 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  await p.evaluate(()=>$('playIn').click())
  assert.equal(await p.isChecked('#keyboardPlayIn'),false)
  assert.match(await p.textContent("#bufferTime"),/5\.33 ms/)
+ await p.click("#showLog");
  await p.evaluate(()=>logStatus("mock error","Error"))
  await p.selectOption('#logLevel','Error')
  assert.match(await p.textContent('#logEntries'),/mock error/)
  await p.selectOption('#logLevel','Info')
  assert.doesNotMatch(await p.textContent('#logEntries'),/mock error/)
+ await p.click("#showDevices");
  await p.click('#scanKeyboard')
  await p.selectOption('#keyboardInput','fake')
  assert.deepEqual(await p.evaluate(()=>{

@@ -258,10 +258,10 @@ function installRecentSongs(box,openDraft) {
           try { shared = JSON.parse(localStorage.activeSong || "null")?.id; } catch {}
         }
         if (action === "trash" && f.id === activeFile?.id) {
-          status.textContent = "開いている曲です。別の曲を開いてから送れます";
+          status.textContent = "開いている曲です。別の曲を開いてから、ごみ箱へ送ってください";
           return;
         }
-        status.textContent = action === "trash" ? "送っています…" : "処理中…";
+        status.textContent = action === "trash" ? "ごみ箱へ移動中…" : "処理中…";
         pending.set(f.id,status.textContent);
         try {
           const result = await songRequest(action,{id:f.id,active:activeFile?.id ?? null,shared});

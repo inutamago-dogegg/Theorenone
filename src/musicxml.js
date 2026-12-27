@@ -10,7 +10,7 @@ function writeMusicXML(song) {
   const drumId = (i, key) => "P" + (i + 1) + "-I" + key;
   tracks.forEach((t, i) => {
     xml +=
-      '<score-part id="P' + (i + 1) + '"><part-name>' + t.name + "</part-name>";
+      '<score-part id="P' + (i + 1) + '"><part-name>' + xmlTrackLabel(t) + "</part-name>";
     for (const key of drums[i] ?? [])
       xml +=
         '<score-instrument id="' +

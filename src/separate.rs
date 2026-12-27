@@ -26,7 +26,7 @@ pub fn handle(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
             return Ok(vec![]);
         }
         if action != "start" || data.len() < 12 || !tasks.is_empty() {
-            return Err("解析が進行中か入力が不正です".into());
+            return Err("解析中か、入力に誤りがあります。解析中なら終了を待ってください。ほかの解析がなければ入力を確認してください".into());
         }
         tasks.insert(id.into(), cancelled.clone());
     }
@@ -84,7 +84,7 @@ fn run(data: &[u8], dest: &std::path::Path, cancelled: &AtomicBool) -> Result<Ve
             if cancelled.load(Ordering::Acquire) || start.elapsed() > Duration::from_secs(300) {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("ONNX解析を中止しました".into());
+                return Err("分離を中止しました。区間を短くして試してください".into());
             }
             std::thread::sleep(Duration::from_millis(50));
         }

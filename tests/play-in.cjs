@@ -87,6 +87,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       window.send=(pitch,vel=90)=>input.onmidimessage({data:[144,pitch,vel]});
     });
     await p.click("#console");
+    await p.click("#showDevices");
     await p.click("#scanKeyboard");
     await p.selectOption("#keyboardInput","fake");
     await p.evaluate(()=>{ $("studio").close(); seek(0); rememberLength(480); send(60); send(64); send(60,0); });
@@ -147,7 +148,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await p.evaluate(()=>c.bars),5);
     await p.keyboard.press("Backspace");
     assert.equal(await p.evaluate(()=>c.bars),4);
-    for(const [extra,reason] of [["  at bar 5 use part1",/共有/],
+    for(const [extra,reason] of [["  at bar 5 use part1",/連動コピー/],
       ["  clip next {\n    bars 1\n  }\n  at bar 5 use next",/後ろ/]]) {
       await p.evaluate(extra=>{
         if(!update(blank.slice(0,-1)+extra+"\n}")) throw Error(extra);

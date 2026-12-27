@@ -10,7 +10,7 @@ const repeatSelection = (() => {
   let range;
   const bars = () => range ?? [Math.floor(model.grid.number(p.start)), Math.ceil(model.grid.number(p.stop))];
   const x = bar => trackWidth + model.grid.at(bar) / model.bar * barWidth;
-  button.style.cssText = "position:absolute;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
+  button.style.cssText = "position:absolute;z-index:2;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
   const actions = rangeActions(arr,band,action,button,()=>range,choose,clear,x,commit);
   function position() {
     button.style.left = $("timeline").scrollLeft + 8 + "px";
@@ -63,7 +63,7 @@ const repeatSelection = (() => {
       return msg("参考曲の固定を解除してから小節を編集してください。曲は変更していません");
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください。曲は変更していません");
-    if (showA) return msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
+    if (showA) return msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
     const bounds = op==="shift" && loop ? SongTools.loop() : null;
     const phase = tick - p.start;
     let next;

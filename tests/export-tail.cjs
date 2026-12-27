@@ -104,6 +104,7 @@ const { chromium } = require("playwright");
     assert.ok(await p.isChecked("#tail"));
     await p.uncheck("#tail");
     assert.equal((await save("#bounce")).length, dry.length);
+    await p.click("#frameOptions summary");
     await p.fill("#fromFrame", "107");
     await p.fill("#toFrame", "44207");
     assert.ok(await p.isEnabled("#tail"));

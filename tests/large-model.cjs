@@ -26,3 +26,32 @@ for (let i = 0; i < 8; i++) {
   samples.draftJSON.push(elapsed);
 }
 songs.report(samples);
+const paste = count => long.replace("bars 100", ["bars 100", ...Array.from({length:count},
+  (_,i) => `    at ${120+i*240}/3840 D4:120/3840(vel=80)`)].join("\n"));
+const cases = [
+  ["edit", long.replace("at 0/3840", "at 120/3840"), 15000, 120],
+  ["add", paste(1), 15001, 120],
+  ["remove", long.replace(/    at 0\/3840 .*\n/, ""), 14999, 3840],
+  ["paste", paste(16), 15016, 120],
+];
+const edits = {open:[]};
+for (let i = 0; i < 8; i++) {
+  const cache = {};
+  const begin = performance.now();
+  engine.parse(long, cache);
+  const opened = performance.now();
+  if (i) edits.open.push(opened-begin);
+  for (const [name,changed,count,first] of cases) {
+    const start = performance.now();
+    const song = engine.parse(changed, {last:cache.last});
+    const end = performance.now();
+    assert.equal(song.plan.notes[0].start, first);
+    assert.equal(song.plan.notes.length, count);
+    assert.ok(split >= start && split <= end);
+    if (!i) continue;
+    (edits[name] ??= []).push(end-start);
+    (edits[name+"Syntax"] ??= []).push(split-start);
+    (edits[name+"Arrange"] ??= []).push(end-split);
+  }
+}
+songs.report(edits);

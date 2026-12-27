@@ -7,6 +7,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  p.setDefaultTimeout(20000)
  await p.goto(require("./app.cjs").url)
  await p.click('#render')
+ await p.click("#frameOptions summary");
+ await p.click("#outputOptions summary");
+ await p.click("#gameOptions summary");
  for(const rate of [48000,88200,96000,44100]){
    await p.selectOption('#exportRate',String(rate))
    await p.fill('#fromFrame','107')

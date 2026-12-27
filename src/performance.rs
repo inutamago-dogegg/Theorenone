@@ -47,6 +47,9 @@ pub fn channels(plan: &crate::Plan, sample: impl Fn(u32) -> usize) -> [Vec<State
     let mut range = [(2, 0); 16];
     let mut bend = [8192u16; 16];
     for (tick, ch, kind, param, value) in events {
+        if plan.midi_mix && tick == 0 && kind == 0 && matches!(param, 7 | 10) {
+            continue;
+        }
         let i = ch as usize;
         let list = &mut out[ch as usize];
         let mut state = *list.last().unwrap();
