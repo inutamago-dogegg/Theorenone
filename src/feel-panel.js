@@ -160,7 +160,7 @@ const FeelPanel = (() => {
     }
     let base;
     const q=song.tracks[r.ti]?.places[r.pi];
-    const unchanged=q?.clip && !q.bounce && !q.scatter && !q.feelMap &&
+    const unchanged=q?.clip && !q.bounce && !q.scatter && !q.feelMap && !notes.some(n=>n.offsetMs) &&
       ((q.tight??100)===100 || !notes.some(n=>n.played));
     try { base=unchanged ? notes : FeelModel.boxes(song,r); } catch { view=null; sync(); return; }
     view={layer,song,r,notes,unit,base,original:[]};

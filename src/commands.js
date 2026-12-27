@@ -70,6 +70,7 @@ function commandPalette() {
       run: () => b.click(),
       disabled: b.disabled,
     }));
+  if (typeof NoteTools !== "undefined") actions.unshift(...NoteTools.commands());
   if (!actions.some(action => action.id === "allOff"))
     actions.push({id:"allOff", title:"鳴り続ける音を止める", run:releaseKeys});
   for (const [key, title] of Object.entries(focusActions))

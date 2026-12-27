@@ -1465,7 +1465,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         return msg("ずれは±2000ms以内の整数です");
       revise({ ...n, offsetMs: +e.target.value });
     };
-    $("vel").onchange = (e) => revise({ ...n, vel: +e.target.value });
+    NoteTools.inspector(n);
     click("del", () =>
       noteGroup.size > 1
         ? batchNotes(selectedNotes(), () => null)
@@ -1669,6 +1669,7 @@ function removeNote(n) {
   reviseNote(n, null);
 }
 function inputLength() {
+  if ($("noteLength").value === "grid") return step();
   const len = Number($("noteLength").value);
   return Number.isSafeInteger(len) && len > 0 ? len : 960;
 }
@@ -1882,11 +1883,12 @@ function piano(ruler, explicit) {
     }
     if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch,96,null,0,chosenVoice());
     if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
-    if (showA) return;
+    if (showA || original!==null) return;
     let el = e.target.closest(".note");
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
-      if(hit && e.button===0 && (e.shiftKey || e.ctrlKey)) return toggleNote(hit);
+      if(e.button===0 && e.shiftKey) return NoteTools.marquee(e,g,()=>hit && toggleNote(hit));
+      if(hit && e.button===0 && e.ctrlKey) return toggleNote(hit);
       if(hit && e.button===2) {
         noteGroup.clear();
         selected=noteKey(hit);
@@ -1906,21 +1908,22 @@ function piano(ruler, explicit) {
     if (!el) {
       if (e.button !== 0 || x < 0 || x / unit >= max) return;
       let n = { start: Math.floor(x / unit / s) * s, pitch, len: inputLength(), vel: 96 };
-      let added;
-      if (onlyHere || p.overrides) added = writeOverrides([], null, [n]);
-      else {
-        selected = c.end;
-        added = edit((l) => {
-          if (c.generated) return detachClip(l, [...c.notes, n]);
-          if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
-          l.splice(c.end, 0, "    " + noteText(n));
-        });
-      }
-      if (added) {
-        $("listening").moveInput(n.start + n.len);
-        preview(pitch);
-      }
-      return;
+      return NoteTools.marquee(e,g,()=>{
+        let added;
+        if (onlyHere || p.overrides) added = writeOverrides([], null, [n]);
+        else {
+          selected = c.end;
+          added = edit((l) => {
+            if (c.generated) return detachClip(l, [...c.notes, n]);
+            if (c.span && n.start >= c.span) patch(l, c.spanRow, "");
+            l.splice(c.end, 0, "    " + noteText(n));
+          });
+        }
+        if (added) {
+          $("listening").moveInput(n.start + n.len);
+          preview(pitch);
+        }
+      });
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
@@ -1936,53 +1939,7 @@ function piano(ruler, explicit) {
     el.classList.add("sel");
     inspect();
     if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
-    const beforeDrag = src;
-    let resize = e.target === el.querySelector("i"),
-      next = { ...n };
-    el.setPointerCapture(e.pointerId);
-    el.onpointermove = (ev) => {
-      let delta = Math.round((ev.clientX - e.clientX) / unit / s) * s;
-      if (resize) next.len = Math.max(s, n.len + delta);
-      else {
-        next.start = clamp(n.start + delta, 0, max - s);
-        next.pitch = clamp(
-          n.pitch - Math.round((ev.clientY - e.clientY) / rowHeight),
-          0,
-          127,
-        );
-      }
-      el.style.left = 54 + next.start * unit + "px";
-      el.style.width = Math.max(4, next.len * unit) + "px";
-      el.style.top = 25 + (127 - next.pitch) * rowHeight + "px";
-    };
-    const release = () => {
-      el.onpointermove = el.onpointerup = el.onpointercancel = el.onlostpointercapture = null;
-      cancelNoteDrag = null;
-      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-    };
-    cancelNoteDrag = el.onpointercancel = el.onlostpointercapture = () => {
-      release();
-      draw();
-    };
-    el.onpointerup = () => {
-      release();
-      if (
-        n.start !== next.start ||
-        n.len !== next.len ||
-        n.pitch !== next.pitch
-      )
-        if (noteGroup.size > 1)
-          batchNotes(selectedNotes(), (x) => ({
-            ...x,
-            start: x.start + next.start - n.start,
-            pitch: x.pitch + next.pitch - n.pitch,
-            len: x.len + next.len - n.len,
-          }));
-        else reviseNote(n, next);
-      if (resize && next.len !== n.len && src !== beforeDrag) rememberLength(next.len);
-      preview(next.pitch, next.vel, null, next.cents);
-    };
-
+    NoteTools.drag(e,el,n,unit,s,max);
   };
 }
 click("commands", commandPalette);
@@ -2016,7 +1973,8 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return;
   }
-  if (repeatSelection.key(e) ||
+  if (NoteTools.key(e) ||
+      repeatSelection.key(e) ||
       ((!clipEdit.rangeKey(e) || selectedNotes().length) && (clipEdit.key(e) || editKey(e)))) {
     e.preventDefault();
     return;
