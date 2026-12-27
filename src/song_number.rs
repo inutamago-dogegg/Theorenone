@@ -389,6 +389,48 @@ mod tests {
         assert_eq!(t.data()["songs"].as_array().unwrap().len(), 2);
     }
 
+    // 自分自身を二つ起動し、別々のプロセスから同じ控えへ書く。
+    #[test]
+    fn two_windows_writing_together_keep_every_song() {
+        const ROOT: &str = "THEORENONE_TEST_SONG_ROOT";
+        const NAME: &str = "THEORENONE_TEST_SONG_WINDOW";
+        if let (Some(root), Ok(name)) = (std::env::var_os(ROOT), std::env::var(NAME)) {
+            let root = PathBuf::from(root);
+            for i in 0..20 {
+                let file = format!("{name}{i}");
+                let path = root.join(&file);
+                // 混み合って待ちきれないときは、アプリと同じく後でもう一度書く。
+                while let Err(e) = open(&root, &path, file.as_bytes()) {
+                    assert_eq!(e.kind(), ErrorKind::WouldBlock, "{e}");
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            return;
+        }
+        let t = Temp::new();
+        let windows = ["a", "b"].map(|name| {
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "song_number::tests::two_windows_writing_together_keep_every_song",
+                ])
+                .env(ROOT, t.root())
+                .env(NAME, name)
+                .spawn()
+                .unwrap()
+        });
+        for mut window in windows {
+            assert!(window.wait().unwrap().success());
+        }
+        let data = t.data();
+        let songs = data["songs"].as_array().unwrap();
+        assert_eq!(songs.len(), 40);
+        let ids: HashSet<_> = songs.iter().map(|s| s["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), 40);
+        let paths: HashSet<_> = songs.iter().map(|s| s["path"].as_str().unwrap()).collect();
+        assert_eq!(paths.len(), 40);
+    }
+
     #[test]
     fn external_change_before_replace_wins() {
         let t = Temp::new();
