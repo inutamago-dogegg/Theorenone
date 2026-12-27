@@ -507,7 +507,7 @@ $("title").addEventListener("input", markSong);
 async function songRequest(action, meta, data = "") {
   const response = await fetch("/songs/" + action, {method:"POST", headers:{"X-Theorenone":"1"},body:new Blob([JSON.stringify(meta), "\n", data])});
   if (!response.ok) throw Error(await response.text());
-  if (action === "list") return response.json();
+  if (["list","duplicate","remove","trash","restore","relocate"].includes(action)) return response.json();
   const blob = await response.blob(), head = new Uint8Array(await blob.slice(0,65536).arrayBuffer());
   const split = head.indexOf(10);
   if (split < 0) return [];

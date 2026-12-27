@@ -105,14 +105,81 @@ function recentPlayer(box) {
   };
 }
 
+function recentActions(file) {
+  const actions = file.missing ? [["relocate","場所を選び直す"]] : [["duplicate","複製"]];
+  if (!file.missing && file.canTrash) actions.push(["trash","ごみ箱へ送る"]);
+  return [...actions,["remove","一覧から外す"]];
+}
+
+function recentMenu(row,file,run) {
+  const more = document.createElement("button");
+  more.className = "recentMore";
+  more.textContent = "…";
+  more.setAttribute("aria-label",file.name+"の操作");
+  more.setAttribute("aria-haspopup","menu");
+  more.setAttribute("aria-expanded","false");
+  row.append(more);
+  let menu;
+  function close() {
+    menu?.remove();
+    menu = null;
+    more.setAttribute("aria-expanded","false");
+  }
+  function show(last) {
+    close();
+    menu = document.createElement("div");
+    menu.setAttribute("role","menu");
+    for (const [action,label] of recentActions(file)) {
+      const option = document.createElement("button");
+      option.setAttribute("role","menuitem");
+      option.tabIndex = -1;
+      option.textContent = label;
+      option.onclick = () => { close(); more.focus(); run(action); };
+      menu.append(option);
+    }
+    menu.onkeydown = e => {
+      const step = {ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];
+      if (!step && e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!step) { close(); more.focus(); return; }
+      const items = [...menu.children];
+      items[(items.indexOf(e.target)+step+items.length)%items.length].focus();
+    };
+    row.append(menu);
+    more.setAttribute("aria-expanded","true");
+    (last ? menu.lastChild : menu.firstChild).focus();
+  }
+  more.onclick = () => menu ? close() : show(false);
+  more.onkeydown = e => {
+    if (["ArrowUp","ArrowDown"].includes(e.key)) {
+      e.preventDefault();
+      show(e.key === "ArrowUp");
+    }
+  };
+  row.onfocusout = e => {
+    if (menu && !menu.contains(e.relatedTarget) && e.relatedTarget !== more) close();
+  };
+}
+
 function installRecentSongs(box,openDraft) {
   const listen = recentPlayer(box);
   let summaries = new Map();
-  click("recent",async () => {
+  const pending = new Map();
+  const notices = [];
+  const undoHere = new Set();
+  click("recent",() => { undoHere.clear(); return render(); });
+  async function render(focus) {
     box.stopPreview();
     const rows = document.createElement("div");
     $("recentRows").replaceChildren(rows);
-    box.showModal();
+    if (!box.open) box.showModal();
+    for (const message of notices.splice(0)) {
+      const notice = document.createElement("div");
+      notice.setAttribute("role","status");
+      notice.textContent = message;
+      rows.append(notice);
+    }
     const now = new Date();
     function item(name,time,detail,open,read,current,error) {
       const row = document.createElement("div"), button = document.createElement("button");
@@ -137,8 +204,9 @@ function installRecentSongs(box,openDraft) {
         row.append(play,status);
       }
       rows.append(row);
+      return row;
     }
-    const files = songRequest("list",{}).catch(() => null);
+    const files = songRequest("list",{manage:true}).catch(() => null);
     const previous = summaries;
     summaries = new Map();
     let drafts = [];
@@ -172,13 +240,67 @@ function installRecentSongs(box,openDraft) {
     if (!rows.isConnected || !box.open) return;
     if (!list) return rows.append("保存した曲の一覧を読み込めません");
     const counts = new Map();
-    for (const f of list) counts.set(f.name,(counts.get(f.name)||0)+1);
+    for (const f of list) if (!f.undo) counts.set(f.name,(counts.get(f.name)||0)+1);
+    start = performance.now();
     for (const f of list) {
-      item(f.name,f.time,counts.get(f.name)>1 ? f.path : "",()=>loadSong(f.id),async () => {
+      if (f.undo && !f.trashed && !f.restored && !undoHere.has(f.id)) continue;
+      if (performance.now()-start > 8) {
+        await new Promise(resolve => setTimeout(resolve,0));
+        if (!box.open || !rows.isConnected) return;
+        start = performance.now();
+      }
+      const status = document.createElement("div");
+      status.setAttribute("role","status");
+      async function run(action) {
+        if (pending.has(f.id)) return;
+        let shared;
+        if (action === "trash") {
+          try { shared = JSON.parse(localStorage.activeSong || "null")?.id; } catch {}
+        }
+        if (action === "trash" && f.id === activeFile?.id) {
+          status.textContent = "開いている曲です。別の曲を開いてから送れます";
+          return;
+        }
+        status.textContent = action === "trash" ? "送っています…" : "処理中…";
+        pending.set(f.id,status.textContent);
+        try {
+          const result = await songRequest(action,{id:f.id,active:activeFile?.id ?? null,shared});
+          status.textContent = "";
+          if (result?.message) notices.push(result.message);
+          if (result && box.open) {
+            if (action === "remove" && rows.isConnected) undoHere.add(result.focus);
+            pending.delete(f.id);
+            return render(rows.isConnected ? result.focus : null);
+          }
+        } catch (e) {
+          if (status.isConnected && box.open) status.textContent = e.message;
+          else {
+            notices.push(e.message);
+            if (box.open) return render(f.id);
+          }
+        } finally { pending.delete(f.id); }
+      }
+      status.textContent = pending.get(f.id) || "";
+      if (f.undo) {
+        const row = document.createElement("div"), undo = document.createElement("button");
+        row.className = "recentSong recentUndo";
+        undo.textContent = "戻す";
+        undo.onclick = () => run("restore");
+        row.append(f.name+(f.restored ? "を元の場所に戻しました。一覧に戻せます" :
+          f.trashed ? "をごみ箱へ送りました" : "を一覧から外しました"),undo,status);
+        rows.append(row);
+        if (focus === f.id) undo.focus();
+        continue;
+      }
+      const row = item(f.name,f.time,counts.get(f.name)>1 ? f.path : "",()=>loadSong(f.id),async () => {
         const [,body] = await songRequest("preview",{id:f.id});
         return /\.theopack$/i.test(f.name) ? unpack(body) : body.text();
       },!marked && f.id === activeFile?.id,f.missing && "見つかりません");
+      row.classList.add("recentFile");
+      recentMenu(row,f,run);
+      row.append(status);
+      if (focus === f.id) row.querySelector(f.missing ? ".recentMore" : ".recentOpen").focus();
     }
     if (!rows.hasChildNodes()) rows.textContent = "最近の曲はありません";
-  });
+  }
 }

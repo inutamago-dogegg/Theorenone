@@ -2218,6 +2218,10 @@
     #recentRows .recentSong { display:grid; grid-template-columns:minmax(0,1fr) 3em; gap:4px; margin-block:4px; }
     #recentRows .recentOpen { display:grid; grid-template-columns:minmax(0,1fr) auto; width:100%; height:auto; text-align:left; padding:8px; gap:4px; white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
     #recentRows .recentListen { height:auto; padding:0; }
+    #recentRows .recentFile { grid-template-columns:minmax(0,1fr) 3em 3em; content-visibility:auto; contain-intrinsic-block-size:auto 48px; }
+    #recentRows .recentMore { grid-column:3; grid-row:1; height:auto; padding:0; }
+    #recentRows [role=menu] { grid-column:1/-1; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; }
+    #recentRows .recentUndo { grid-template-columns:minmax(0,1fr) auto; align-items:center; overflow-wrap:anywhere; }
     #recentRows [role=status] { grid-column:1/-1; overflow-wrap:anywhere; }
     #recentRows [role=status]:empty { display:none; }
     #recentRows span:nth-child(3) { grid-column:1/-1; color:var(--muted); }
