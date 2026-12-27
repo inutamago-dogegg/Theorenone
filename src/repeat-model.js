@@ -61,12 +61,14 @@ function writeBars(source, first, last, parts, repeat = false) {
     stop("もう一度小節を選んでください");
   if (!repeat) parts = rangeSources(song,parts,stop);
   const {slices,gapEnd} = barSlices(song,parts);
+  const take = parts.find(p=>p.restore)?.restore;
+  take?.capture(song);
   if (song.arrangement.barNames || parts.some(p=>p.owner?.arrangement.barNames))
     rewriteBarNames(song,parts);
   const edit = repeat ? null : rangeLayout(song,parts,slices,gapEnd,stop);
   if (plan.original && plan.controls == null)
     stop("録った演奏のペダルや音色の変化が元のファイルにしかありません");
-  const {grid:nextGrid,bar:outputBar} = repeatMeter(song,slices);
+  const {grid:nextGrid,bar:outputBar} = edit?.restore?.sameMeter ? song : repeatMeter(song,slices);
   if (edit) edit.score(outputBar);
   else repeatScoreEvents(song, begin, end, stop);
   const used = new Set(source.match(/[\wぁ-龥ー-]+/g));
@@ -78,8 +80,9 @@ function writeBars(source, first, last, parts, repeat = false) {
   }
   const inside = at => begin <= at && at < end;
   const position = edit ? edit.sections(nextGrid,fresh) : repeatSections(song, first, last, nextGrid, fresh);
-  const time = repeatTempo(song,slices);
+  const time = edit?.restore?.sameTempo ? timeline(plan) : repeatTempo(song,slices);
   for (const target of song.tracks) {
+    if (take && edit.restore.skip(target)) continue;
     const extra = [];
     const tracks = edit ? edit.inputs(target) : [{owner:song,t:target,own:slices}];
     for (const track of tracks) writeTrack(track,extra);
@@ -125,8 +128,8 @@ function writeBars(source, first, last, parts, repeat = false) {
       if (anchor && anchor.begin >= end && p.stop <= end) patch(lines,p.row,piece(p.start,p.stop,0));
       if (p.stop <= begin) continue;
       // Write what actually plays, including local edits and each loop iteration.
-      function piece(a, b, shift, limit) {
-        const name = fresh("part"), length = b - a;
+      function piece(a, b, shift, limit, name = fresh("part")) {
+        const length = b - a;
         if (length > 1024 * outputBar)
           stop("1024小節を超える配置は分けられません");
         extra.push("clip " + name + " {", "  bars " + Math.ceil(length / outputBar));
@@ -134,7 +137,7 @@ function writeBars(source, first, last, parts, repeat = false) {
         for (const point of t.clipPoints ?? [])
           if (point.tick >= a && point.tick < b && p.clip.automation?.some(q => q.row === point.row))
             extra.push("  " + repeatPoint(point, point.tick - a));
-        for (const n of notes)
+        for (const n of edit?.restore ? edit.restore.notes(notes,a) : notes)
           if (a <= n.start && n.start < b)
             extra.push("  " + writeNote(n, a, shift, limit));
         extra.push("}");
@@ -153,6 +156,7 @@ function writeBars(source, first, last, parts, repeat = false) {
   if (repeat && result === source) stop("繰り返したいクリップのある小節を選んでください");
   try {
     const next = parse(result);
+    take?.capture(next);
     for (const t of next.tracks)
       if (t.automation?.some(p=>fadeTag.test(next.lines[p.row])))
         arrangeFades(next,t,t,null,null);
