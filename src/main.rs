@@ -766,6 +766,7 @@ fn html() -> &'static [u8] {
         embed!("bounce", "bounce.js");
         embed!("instruments", "instruments.js");
         embed!("live-effects", "live-effects.js");
+        embed!("sound-catalog", "sound-catalog.js");
         embed!("sound-preview", "sound-preview.js");
         embed!("studio", "studio.js");
         embed!("slow-reference", "slow-reference.js");
@@ -803,6 +804,7 @@ fn html() -> &'static [u8] {
         embed!("clip-menu", "clip-menu.js");
         embed!("clip-shape", "clip-shape.js");
         embed!("earlier-takes", "earlier-takes.js");
+        embed!("sound-panel", "sound-panel.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text
@@ -939,6 +941,15 @@ fn serve(server: Server, host: &str) {
             });
         }
     });
+}
+
+#[cfg(test)]
+#[test]
+fn sound_panel_precedes_app() {
+    let page = std::str::from_utf8(html()).unwrap();
+    assert!(
+        page.find("const soundPicker =").unwrap() < page.find("function chosenVoice()").unwrap()
+    );
 }
 
 #[cfg(test)]

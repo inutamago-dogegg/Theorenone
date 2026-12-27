@@ -204,6 +204,7 @@ async function soundBanks() {
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 function soundPanel() {
+  if (typeof soundPicker !== "undefined") soundPicker.close();
   panel(
     "音源・素材　/　" + trackLabel(tr),
     `
@@ -632,7 +633,9 @@ function soundPanel() {
       notice(e.message);
     }
   });
-  plugin({ action: "list" })
+  if (typeof soundPicker !== "undefined" && !soundPicker.windows())
+    soundPicker.hidePlugins();
+  else plugin({ action: "list" })
     .then(({ result, blocked = [] }) => {
       for (let name of result)
         select.add(
