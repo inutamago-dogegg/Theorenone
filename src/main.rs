@@ -649,6 +649,7 @@ impl Plan {
 mod songs;
 mod takes;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    let _active = takes::admit(path)?;
     if let Some(action) = path.strip_prefix("/takes/") {
         let root = library::root();
         return takes::handle(root.parent().unwrap(), action, data);
@@ -834,11 +835,13 @@ fn main() {
     if headless {
         startup::watch_parent();
         serve(server, host);
+        takes::shutdown();
         return;
     }
     let server_host = address.clone();
     std::thread::spawn(move || serve(server, &server_host));
     let result = desktop::run(host);
+    takes::shutdown();
     codex::shutdown();
     if let Err(error) = result {
         let hint = if cfg!(windows) {
