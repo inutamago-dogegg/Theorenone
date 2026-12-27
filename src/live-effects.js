@@ -167,6 +167,7 @@ const liveEffects = (() => {
     if (!visible()) return;
     cancel?.();
     if (dry) compare(false);
+    $("rollArea").classList.remove("effectsVisible");
     $("liveEffects").remove();
     $("effectsTab").setAttribute("aria-pressed", "false");
     markView(baseView());
@@ -192,6 +193,7 @@ const liveEffects = (() => {
       const box = document.createElement("div");
       box.id = "liveEffects";
       $("inspect").after(box);
+      $("rollArea").classList.add("effectsVisible");
       $("effectsTab").setAttribute("aria-pressed", "true");
       for (const b of $("workspace").querySelectorAll("[data-view]"))
         b.setAttribute("aria-pressed", "false");
@@ -365,7 +367,7 @@ const liveEffects = (() => {
   return { audition, adopt, changed, plan, prepare, attach, mount, bind, follow, compare, close, visible, effectLine };
 })();
 const effectStyle = `<style>
-  section:has(#liveEffects) #rollDesk { display:none }
+  section#rollArea:where(.effectsVisible) #rollDesk { display:none }
   #liveEffects { min-width:0; min-height:0; overflow:auto; background:var(--panel);
     padding:8px 12px; font-size:13px; container-type:inline-size; overflow-wrap:anywhere }
   #liveEffects :is(input,select,button,div,details) { max-width:100%; min-width:0; box-sizing:border-box }

@@ -19,6 +19,7 @@ function panel(title, body) {
         if (tile.isConnected) {
           if (!tile.open && tile.classList.contains("maxTile")) {
             tile.classList.remove("maxTile");
+            syncMaxTile(grid);
             tile.querySelector(".zoomTile").textContent = "拡大";
           }
           localStorage.boardHidden = JSON.stringify(
@@ -49,6 +50,8 @@ function panel(title, body) {
     "</h2>" +
     body +
     '<p id="notice"></p>';
+  d.classList.toggle("withPrompt", !!d.querySelector("#prompt"));
+  d.classList.toggle("withReference", !!d.querySelector("#referenceDesk"));
   panelSections(d);
   if (handle) d.prepend(handle);
   showPanel(d);
