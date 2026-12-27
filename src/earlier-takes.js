@@ -316,6 +316,7 @@ const takeRail = (() => {
     toggle.setAttribute("aria-controls", "takeRail");
     toggle.setAttribute("aria-expanded", "false");
     $("recent").after(toggle);
+    document.body.classList.add("takesInstalled");
     rail = document.createElement("aside");
     rail.hidden = true;
     rail.id = "takeRail";
@@ -346,8 +347,8 @@ const takeRail = (() => {
           body.withTakes:not(.withDock) #takeRail {bottom:calc(30px + var(--railBottom,116px))}
         }
         @media(max-width:1120px) {
-          body:has(#earlierTakes) header button {padding-inline:4px}
-          body:has(#earlierTakes) header #title {width:10vw;min-width:60px}
+          body:is(.takesInstalled,#earlierTakes) header button {padding-inline:4px}
+          body:is(.takesInstalled,#earlierTakes) header #title {width:10vw;min-width:60px}
         }
       </style>
       <div class="takeHead"><strong>前の形</strong><button id="takeClose">閉じる</button></div>

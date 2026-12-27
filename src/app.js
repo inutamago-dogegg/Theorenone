@@ -1083,7 +1083,7 @@ function select(i, j, keepPosition = false) {
   $("roll").scrollLeft = 0;
   draw(true);
   if ($("studio").open && $("studio").classList.contains("docked"))
-    ({ Compose: harmonyPanel, AI: controlPanel, Sound: soundPanel })[
+    ({ Compose: harmonyPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
@@ -1190,7 +1190,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   $("focusSummary").textContent = [trackLabel(tr), p.name,
     Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
     tr.vst?.plugin ?? voices[tr.voice], original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
-  if ($("aiContent").dataset.target !== controlTarget()) controlPanel();
+  if ($("aiContent").dataset.target !== controlTarget()) controlPanel(selectionOnly);
   $("tempo").value = model.displayBpm;
   $("beatUnit").value = model.beatUnit;
   $("meter").value = plan.beats;
@@ -1240,7 +1240,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
   repeatSelection.draw();
   $("refLane").alignWave?.();
   if (geometryOnly) return;
-  inspect();
+  inspect(selectionOnly === true);
   piano(ruler, selectionOnly);
 }
 function trackLabel(t, numbered = true) {
@@ -1256,13 +1256,16 @@ function trackLabelFor(name) {
 function chosenVoice() {
   return soundPicker.voice();
 }
-function inspect() {
+function inspect(selectionOnly = false) {
   if (typeof soundPicker !== "undefined") soundPicker.sync();
   let n = gridNotes.find((x) => noteKey(x) === selected);
   const inspector = $("inspect");
   const previous = inspector.dataset.target;
   inspector.dataset.target = JSON.stringify([ti, pi, !!n]);
-  inspector.innerHTML = `
+  const reuseTrack = selectionOnly && !n && inspector.track === tr;
+  inspector.track = tr;
+  if (!reuseTrack) {
+    inspector.innerHTML = `
 ${
   n
     ? `<div class="inspectBlock noteEditor"><div class="inspectHead">ノート <strong>${label(n.pitch)}</strong><button id="del">削除</button></div>
@@ -1285,13 +1288,24 @@ ${["gain", "pan"]
   )
   .join("")}
 <div class="trackActions"><button id="sound">音源</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div></div>
-<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
-<div class="clipFields"><label>開始小節<input type="number" id="bar" value="${Math.floor(p.bar)}"></label><label>長さ (小節)<input type="number" id="bars" value="${c.bars}"></label></div>
-<div id="clipLinks"></div>
-${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
 <div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
+  } else inspector.querySelector(".noteEditor")?.remove();
+  const clipHTML = `<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
+<div class="clipFields"><label>開始小節<input type="number" id="bar" value=""></label><label>長さ (小節)<input type="number" id="bars" value=""></label></div>
+<div id="clipLinks"></div>
+${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>`;
+  if (reuseTrack && inspector.clipHTML === clipHTML) {
+    if (p.overrides || inspector.hadOverrides) $("clipLinks").replaceChildren();
+  } else {
+    if (reuseTrack) $("clipName").closest(".inspectBlock").remove();
+    inspector.querySelector(".trackFooter").insertAdjacentHTML("beforebegin",clipHTML);
+    inspector.clipHTML = clipHTML;
+  }
+  inspector.hadOverrides = !!p.overrides;
+  $("bar").defaultValue = $("bar").value = Math.floor(p.bar);
+  $("bars").defaultValue = $("bars").value = c.bars;
   $("rename").value = trackLabel(tr);
-  $("rename").closest(".trackFields").after(Object.assign(document.createElement("div"), {
+  if (!reuseTrack) $("rename").closest(".trackFields").after(Object.assign(document.createElement("div"), {
     innerHTML: '<div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
   }));
   quickIntent();
@@ -1318,7 +1332,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("transform", transformPanel);
   const uses = tr.places.filter((q) => q.name === c.name).length;
   if ((uses > 1 || p.overrides) && !p.section) {
-    let local = document.createElement("button");
+    let local = $("onlyHere") ?? document.createElement("button");
     local.id = "onlyHere";
     local.textContent = p.overrides
       ? "個別の編集を破棄"
@@ -1337,7 +1351,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         draw();
       }
     };
-    $("clipLinks").append(local);
+    if (!local.parentNode) $("clipLinks").append(local);
     if (p.overrides) {
       const promote = document.createElement("button");
       promote.textContent = "共有元を更新";
@@ -1381,7 +1395,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
         promote.after(warning);
       }
     }
-  }
+  } else $("onlyHere")?.remove();
   click("metaEdit", metaPanel);
   click("sound", () => workspace("Sound"));
   click("harmony", () => workspace("Compose"));
@@ -1406,6 +1420,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   for (let k of ["gain", "pan"]) {
     const field = $(k + "Value"),
       slider = $(k);
+    if (reuseTrack) field.value = slider.value = tr[k];
     paintFader(slider);
     slider.oninput = () => (field.value = slider.value);
     field.onchange = () => {
@@ -1679,10 +1694,23 @@ function syncParts(explicit = false) {
   let center;
   $("otherParts").classList.toggle("on", showParts);
   $("otherParts").setAttribute("aria-pressed", String(showParts));
-  partRows = new Map();
-  if (showParts) {
+  const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
+  const range = [model,showParts,ti,!!drumRows,p.start,stop,p.transpose,p.invert];
+  if (partsRange && range.every((v,i) => v === partsRange[i])) {
+    center = partsCenter;
+  } else {
+    partsRange = range;
+    partRows = new Map();
+    center = partsCenter = showParts ? collectParts(stop) : undefined;
+  }
+  showSelectedNotes(explicit, center);
+  if (!partsFrame) partsFrame = requestAnimationFrame(() => {
+    partsFrame = 0;
+    paintParts();
+  });
+  function collectParts(stop) {
+    let center;
     const include = model.tracks.map((t,i) => i !== ti && drumTrack(t) === !!drumRows);
-    const stop = Math.min(p.stop, p.start + c.bars * model.bar * p.factor);
     let first = Infinity;
     for (const n of model.plan.notes) {
       if (!include[n.track] || n.start >= stop || n.start+n.len <= p.start) continue;
@@ -1700,14 +1728,10 @@ function syncParts(explicit = false) {
       let lastEnd = 0;
       for (const n of row) n.lastEnd = lastEnd = Math.max(lastEnd,n.end);
     }
+    return center;
   }
-  showSelectedNotes(explicit, center);
-  if (!partsFrame) partsFrame = requestAnimationFrame(() => {
-    partsFrame = 0;
-    paintParts();
-  });
 }
-let partsFrame;
+let partsFrame, partsRange, partsCenter;
 function paintParts() {
   const layer = $("otherNotes"), roll = $("roll");
   if (!layer) return;
@@ -1775,9 +1799,11 @@ function piano(ruler, explicit) {
   $("extendDrums").disabled=showA || !gridNotes.some(n=>n.start<model.bar) || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);
-  let signature = [rowHeight,gridClip.bars, model.bar, unit, p.bar, drumRows, !!externalKit()].join("/");
+  const signature = [rowHeight, drumRows, !!externalKit()].join("/");
+  const scale = [gridClip.bars, model.bar, unit, p.bar].join("/");
   if (g.dataset.signature !== signature) {
     g.dataset.signature = signature;
+    g.dataset.scale = scale;
     g.innerHTML =
       ruler(gridClip.bars, 54, model.bar * unit, p.bar) +
       Array.from(
@@ -1790,8 +1816,11 @@ function piano(ruler, explicit) {
           "</div></div>",
       ).join("") +
       '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
+  } else if (g.dataset.scale !== scale) {
+    g.dataset.scale = scale;
+    g.querySelector(".ruler").outerHTML = ruler(gridClip.bars, 54, model.bar * unit, p.bar);
   }
-  $("noteLayer").innerHTML = gridNotes
+  const notesHTML = gridNotes
     .map(
       (n,i) =>
         '<div class="note ' +
@@ -1809,8 +1838,19 @@ function piano(ruler, explicit) {
         (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : label(n.pitch)+"<i></i>") + "</div>",
     )
     .join("");
+  const layer = $("noteLayer");
+  const comparison = original === null ? null : JSON.stringify([
+    showA, otherPlace?.clip.notes, otherPlace?.transpose, otherPlace?.velocity,
+    p.transpose, p.velocity, gridNotes.map(n=>[n.vel,n.cents,n.offsetMs,n.len]),
+    unit, step(),
+  ]);
+  if (layer.renderedNotes !== notesHTML || layer.comparison !== comparison) {
+    layer.innerHTML = notesHTML;
+    layer.renderedNotes = notesHTML;
+    layer.comparison = comparison;
+    compareNotes(unit,otherPlace);
+  }
   g.classList.toggle("emptyClip", !gridNotes.length);
-  compareNotes(unit,otherPlace);
   $("listening").sync?.();
   syncParts(explicit);
   g.oncontextmenu = (e) => e.preventDefault();
@@ -1870,6 +1910,8 @@ function piano(ruler, explicit) {
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
     if (e.shiftKey || e.ctrlKey) return toggleNote(n);
+    // Pointer selection and dragging mutate the markup outside piano().
+    layer.renderedNotes = null;
     if (!noteGroup.has(noteKey(n))) {
       noteGroup.clear();
       g.querySelectorAll(".sel").forEach((x) => x.classList.remove("sel"));

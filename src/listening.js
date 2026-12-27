@@ -48,6 +48,7 @@ function setupListening() {
     toggle.setAttribute("aria-expanded",String(expanded));
     box.hidden = original !== null;
     $("firstSound").hidden = expanded;
+    $("listening").classList.toggle("padsVisible", !expanded);
     $("listenHeader").hidden = $("soundExperiment").hidden = !expanded;
     $("listenButtons").hidden = !expanded && (!!notes.length || (!tr.performance?.length && !tr.regions?.length));
     paintInput();

@@ -518,11 +518,12 @@
       z-index: 2;
       touch-action: none;
     }
-    body.withDock:not(:has(dialog.docked[open]:not(.floating))) > section,
-    body.withDock:not(:has(dialog.docked[open]:not(.floating))) .tools {
+    /* The second arm cannot match this parent. It keeps the original selector specificity. */
+    body.withDock:not(:is(.fixedDock,dialog.docked[open]:not(.floating))) > section,
+    body.withDock:not(:is(.fixedDock,dialog.docked[open]:not(.floating))) .tools {
       margin-inline: 0;
     }
-    .splitDock:has(.floating) dialog.docked:not(.floating) {
+    .splitDock.hasFloating dialog.docked:not(.floating) {
       top: var(--dockTop) !important;
       bottom: 30px !important;
     }
@@ -610,7 +611,7 @@
         #ce311d0e 7px 10px
       );
     }
-    #changes details:has(input:not(:checked)) {
+    #changes details:is(.uncheckedChange,input:not(:checked)) {
       border: 1px dashed #686862;
       background: transparent;
       color: var(--muted, #595955);
@@ -775,12 +776,12 @@
       display: block;
       margin: 12px 0;
     }
-    body.withDock:not(:has(dialog.docked[open])) > section,
-    body.withDock:not(:has(dialog.docked[open])) .tools {
+    body.withDock:not(:is(.openDock,dialog.docked[open])) > section,
+    body.withDock:not(:is(.openDock,dialog.docked[open])) .tools {
       margin-inline: 0;
     }
-    .splitDock:not(:has(#editor[open])) #studio.docked,
-    .splitDock:not(:has(#studio[open])) #editor.docked {
+    .splitDock:not(:is(.editorOpen,#editor[open])) #studio.docked,
+    .splitDock:not(:is(.studioOpen,#studio[open])) #editor.docked {
       top: var(--dockTop);
       bottom: 30px;
     }
@@ -806,40 +807,32 @@
         [data-dock-mode="panel"],
         [data-dock-mode="source"],
         [data-dock-mode="columns"]
-      ):has(#studio[open]):has(#editor[open]):not(:has(.floating))
+      ):is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       dialog.docked:not(.wide) {
       top: var(--dockTop) !important;
       bottom: 30px !important;
     }
-    .splitDock[data-dock-mode="panel"]:has(#studio[open]):not(:has(.floating))
+    .splitDock[data-dock-mode="panel"]:is(.studioOpen,#studio[open]):not(.hasFloating)
       #editor,
-    .splitDock[data-dock-mode="source"]:has(#editor[open]):not(:has(.floating))
+    .splitDock[data-dock-mode="source"]:is(.editorOpen,#editor[open]):not(.hasFloating)
       #studio {
       display: none;
     }
-    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
-        #editor[open]
-      ):not(:has(.floating))
+    .splitDock[data-dock-mode="columns"]:is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       #editor.docked:not(.wide) {
       left: 0;
       right: auto;
     }
-    .splitDock.leftDock[data-dock-mode="columns"]:has(#studio[open]):has(
-        #editor[open]
-      ):not(:has(.floating))
+    .splitDock.leftDock[data-dock-mode="columns"]:is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       #editor.docked:not(.wide) {
       left: auto;
       right: 0;
     }
-    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
-        #editor[open]
-      ):not(:has(.floating))
+    .splitDock[data-dock-mode="columns"]:is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       :is(dialog.docked:not(.wide)) {
       width: min(var(--dockWidth), 30vw);
     }
-    .splitDock[data-dock-mode="columns"]:has(#studio[open]):has(
-        #editor[open]
-      ):not(:has(.floating))
+    .splitDock[data-dock-mode="columns"]:is(.studioOpen,#studio[open]):is(.editorOpen,#editor[open]):not(.hasFloating)
       :is(section, .tools) {
       margin-inline: min(var(--dockWidth), 30vw);
     }
@@ -888,7 +881,7 @@
       padding: 1px 5px;
       font-size: 11px;
     }
-    .boardGrid:has(> .maxTile) > details:not(.maxTile) {
+    .boardGrid.hasMaxTile > details:not(.maxTile) {
       display: none;
     }
     .boardGrid > .maxTile {
@@ -1028,8 +1021,8 @@
     #studio.board .dockHandle > :is(.dockPosition, .expandDock) {
       display: none;
     }
-    body:has(#studio.board[open]:not(.floating)),
-    body.bottomDock:not(.splitDock):has(dialog.docked[open]:not(.floating)) {
+    body:is(.fixedBoard,#studio.board[open]:not(.floating)),
+    body.bottomDock:not(.splitDock):is(.fixedDock,dialog.docked[open]:not(.floating)) {
       & > section,
       & > .tools {
         margin-inline: 0;
@@ -1043,7 +1036,7 @@
       border-left: 0;
       border-top: 1px solid var(--edge);
     }
-    #studio:has(#prompt):not(.board)
+    #studio:is(.withPrompt,#prompt):not(.board)
       > :is(h2, div:not(.dockHandle), details, p) {
       max-width: 780px;
       margin-inline: auto;
@@ -1465,7 +1458,7 @@
       }
     }
 
-    #studio:has(#referenceDesk):not(.board) > h2 {
+    #studio:is(.withReference,#referenceDesk):not(.board) > h2 {
       display: none;
     }
     #referenceDesk {
@@ -1729,7 +1722,7 @@
     }
     #referenceDesk:not(.loaded) [data-ref]:not([data-ref="memory"]),
     #referenceDesk:not(.loaded) #similar,
-    #referenceDesk.loaded:not(:has(#refManager:not([hidden]))) #refShelf {
+    #referenceDesk.loaded:not(:is(.managerVisible,#refManager:not([hidden]))) #refShelf {
       display: none;
     }
     #refShelf {
@@ -1798,9 +1791,7 @@
       font-size: 12px;
     }
 
-    body.bottomDock:not(.splitDock):has(
-        dialog.docked[open]:not(.floating, .wide, .board, .detached)
-      ) {
+    body.bottomDock:not(.splitDock):is(.normalDock,dialog.docked[open]:not(.wide,.board,.floating,.detached)) {
       --bottomSize: clamp(
         130px,
         var(--dockHeight, 32vh),
@@ -1937,7 +1928,7 @@
       body:not(.withDock) #aiRail #requestTrack { grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); margin:2px 0; }
       body:not(.withDock) #aiRail .requestLine { margin:3px 0; padding-top:0; }
       body:not(.withDock) #aiRail .examples { display:none; }
-      body:not(.withDock) #aiContent > div:not([hidden]):has(#modelSettings:not([hidden]) #codexInfo:not([hidden])) {
+      body:not(.withDock) #aiContent > div:not([hidden]):is(.codexVisible,#modelSettings:not([hidden]) #codexInfo:not([hidden])) {
         grid-area:1 / 1 / 2 / -1;
         display:grid;
         grid-template-columns:1fr 1fr 1fr 50%;
@@ -1977,13 +1968,13 @@
     #workspace #focusSummary { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; }
     body.withDock:not(.splitDock) > #songArea,
     body.withDock:not(.splitDock) > .tools,
-    body.withDock:not(.splitDock) > section:has(#roll) {
+    body.withDock:not(.splitDock) > section#rollArea {
       margin-inline:0 var(--assistantWidth);
     }
-    body.withDock:not(.splitDock,.bottomDock,.leftDock):has(dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section:has(#roll) {
+    body.withDock:not(.splitDock,.bottomDock,.leftDock):is(.normalDock,dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section#rollArea {
       margin-right:calc(var(--assistantWidth) + min(var(--dockWidth),100vw - var(--assistantWidth) - 450px));
     }
-    body.withDock.leftDock:not(.splitDock,.bottomDock):has(dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section:has(#roll) {
+    body.withDock.leftDock:not(.splitDock,.bottomDock):is(.normalDock,dialog.docked[open]:not(.wide,.board,.floating,.detached)) > section#rollArea {
       margin-left:min(var(--dockWidth),100vw - var(--assistantWidth) - 450px);
     }
     body.withDock:not(.splitDock,.bottomDock) dialog.docked[open]:not(.wide,.board,.floating,.detached) {
@@ -2151,7 +2142,7 @@
     #rollDesk #listening {font-size:12px;margin:0;padding:7px 10px;border:0;border-top:1px solid var(--edge);background:var(--panel);max-height:60%;overflow:auto;flex:none;}
     #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
     #firstSound,#soundExperiment,#listenHeader {grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-    #rollDesk #listening:has(#firstSound:not([hidden])) {padding-block:0;}
+    #rollDesk #listening:is(.padsVisible,#firstSound:not([hidden])) {padding-block:0;}
     #firstSound {gap:3px;flex-wrap:nowrap;}
     #firstSound > button {padding:2px;min-width:30px;height:46px;}
     #soundPads {display:flex;position:relative;flex:1;min-width:0;margin:0;gap:0;}
@@ -2300,7 +2291,7 @@
     .soundRow [aria-pressed=true] {color:var(--accent);}
     .soundDesk .pluginPick[hidden] {display:none;}
     @media(max-width:1000px) {
-      body:not(.withDock):has(#soundPicker:not([hidden])) {--assistantWidth:238px;}
+      body:not(.withDock):is(.pickerVisible,#soundPicker:not([hidden])) {--assistantWidth:238px;}
       body:not(.withDock) #soundPicker:not([hidden]) {bottom:calc(30px + var(--railBottom,116px));}
       body:not(.withDock) #soundPicker:not([hidden]) + #aiRail {visibility:visible;}
     }
@@ -2329,7 +2320,7 @@
     横<button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
     縦<button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
   </div>
-  <section>
+  <section id="rollArea">
     <div id="rack"></div>
     <aside id="inspect"></aside>
     <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="1小節目の刻みを、クリップの終わりまで空いているマスに入れる。今ある音は消えません"></button> Shift＋クリックで選択　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
