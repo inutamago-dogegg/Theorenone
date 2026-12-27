@@ -1,4 +1,26 @@
 const panelWindows = new Map();
+function syncMaxTile(grid) {
+  grid.classList.toggle("hasMaxTile", !!grid.querySelector(":scope > .maxTile"));
+}
+// Native close and moving a dialog to another window also change the layout.
+(() => {
+  const dialogs = ["editor","studio"].map(id => document.getElementById(id));
+  function sync() {
+    const here = dialogs.filter(d => document.body.contains(d));
+    const any = selector => here.some(d => d.matches(selector));
+    const flags = document.body.classList;
+    flags.toggle("hasFloating", any(".floating"));
+    flags.toggle("editorOpen", any("#editor[open]"));
+    flags.toggle("studioOpen", any("#studio[open]"));
+    flags.toggle("openDock", any(".docked[open]"));
+    flags.toggle("fixedDock", any(".docked[open]:not(.floating)"));
+    flags.toggle("fixedBoard", any("#studio.board[open]:not(.floating)"));
+    flags.toggle("normalDock", any(".docked[open]:not(.wide,.board,.floating,.detached)"));
+  }
+  const observer = new MutationObserver(sync);
+  for (const d of dialogs) observer.observe(d, {attributeFilter:["open","class"]});
+  sync();
+})();
 function detachedElement(id) {
   for (const { d } of panelWindows.values()) {
     if (d.id === id) return d;
@@ -705,6 +727,7 @@ function revealTile(name) {
   const expanded = d.querySelector(".maxTile");
   if (expanded) {
     expanded.classList.remove("maxTile");
+    syncMaxTile(expanded.parentElement);
     expanded.querySelector(".zoomTile").textContent = "拡大";
   }
   tile.open = true;
@@ -767,6 +790,7 @@ function boardTools(grid, tile, label, contents) {
     e.preventDefault();
     tile.open = true;
     tile.classList.toggle("maxTile");
+    syncMaxTile(grid);
     max.textContent = tile.classList.contains("maxTile") ? "戻す" : "拡大";
     tile.scrollIntoView({ block: "nearest" });
   };
@@ -783,14 +807,17 @@ function syncBoard() {
   if (grid.choice === p) return;
   grid.choice = p;
   const selector = $("boardTrack");
-  selector.replaceChildren();
-  model.tracks.forEach((t, i) =>
-    t.places.forEach((place, j) =>
-      selector.add(
-        new Option(t.name + " · " + place.name + " / " + (j + 1), i + "," + j),
+  if (selector.song !== model) {
+    selector.song = model;
+    selector.replaceChildren();
+    model.tracks.forEach((t, i) =>
+      t.places.forEach((place, j) =>
+        selector.add(
+          new Option(t.name + " · " + place.name + " / " + (j + 1), i + "," + j),
+        ),
       ),
-    ),
-  );
+    );
+  }
   selector.value = ti + "," + pi;
   selector.onchange = () => select(...selector.value.split(",").map(Number));
   queueMicrotask(() => {
@@ -819,6 +846,7 @@ function allPanels() {
   const d = $("studio");
   d.replaceChildren();
   d.classList.remove("reviewWide");
+  d.classList.remove("withPrompt","withReference");
   d.classList.add("board");
   const grid = document.createElement("div");
   grid.className = "boardGrid";
@@ -833,6 +861,7 @@ function allPanels() {
       t.classList.remove("maxTile");
       t.querySelector(".zoomTile").textContent = "拡大";
     }
+    syncMaxTile(grid);
     d.scrollTop = 0;
   };
   const startComparison = document.createElement("button");

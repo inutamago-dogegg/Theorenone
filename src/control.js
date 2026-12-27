@@ -153,8 +153,19 @@ function controlTarget() {
   return JSON.stringify([ti, pi, tr.name, trackLabel(tr), p.name, p.bar, !!review, showA,
     review && src !== review.expected, selected, [...noteGroup]]);
 }
-function controlPanel() {
+function controlPanel(selectionOnly = false) {
   const host = $("aiContent");
+  // Keep the request and settings mounted when only the placement changes.
+  // A pending request must still lose its old button when its target changes.
+  const simple = !review && original === null && !p.overrides && !c.generated &&
+    selected === -1 && !noteGroup.size;
+  if (selectionOnly === true && simple && host.simpleSong === model &&
+      !["execute","suggest","explain"].some(id => $(id).disabled)) {
+    host.dataset.target = controlTarget();
+    host.syncTarget();
+    return;
+  }
+  host.simpleSong = simple ? model : null;
   if (!!review !== !!host.querySelector(".proposalHeader")) $("aiRail").scrollTop = 0;
   host.dataset.target = controlTarget();
   const settings = ["engine","port","modelName","operation"].map(id => [id, $(id)?.value]);
@@ -244,9 +255,20 @@ function controlPanel() {
     $("changes").before(back);
   }
   let lock = document.createElement("button");
-  lock.textContent = manualTracks(protection).includes(tr.name)
-    ? trackLabel(tr) + " の固定を解除"
-    : "このトラックの音符・時間を固定";
+  const syncLock = () => {
+    lock.textContent = manualTracks(protection).includes(tr.name)
+      ? trackLabel(tr) + " の固定を解除"
+      : "このトラックの音符・時間を固定";
+  };
+  syncLock();
+  host.syncTarget = () => {
+    $("requestSelection").syncTarget();
+    $("editScope").syncTarget();
+    syncLock();
+    level.value = "song";
+    refresh();
+    $("result").textContent = "";
+  };
   lock.disabled = original !== null;
   lock.onclick = () => {
     const manual = manualTracks(protection);
@@ -304,6 +326,7 @@ function controlPanel() {
         pre = document.createElement("pre");
       input.type = "checkbox";
       input.checked = review.active[i];
+      item.classList.toggle("uncheckedChange", !input.checked);
       input.disabled = src !== review.expected;
       input.onchange = () => {
         try {
@@ -323,12 +346,11 @@ function controlPanel() {
           review.active = active;
           review.expected = next;
           controlPanel();
-          $("changes")
-            .querySelectorAll("input")
-            .forEach((el, j) => (el.checked = active[j]));
+          // controlPanel rebuilt every checkbox from review.active, including grouped changes.
           persist();
         } catch (e) {
           input.checked = !input.checked;
+          item.classList.toggle("uncheckedChange", !input.checked);
           notice(e.message);
         }
       };
@@ -528,11 +550,14 @@ function scopePanel() {
     const start = $("scopeStart"),
       end = $("scopeEnd"),
       field = $("scopeField");
-    start.value = Math.floor(model.grid.number(p.start));
-    end.value = Math.max(
-      +start.value,
-      Math.ceil(model.grid.number(p.stop)) - 1,
-    );
+    select.syncTarget = () => {
+      select.options[1].textContent = "トラック　" + trackLabel(tr);
+      select.options[2].textContent = "共有クリップ　" + c.name;
+      start.value = Math.floor(model.grid.number(p.start));
+      end.value = Math.max(+start.value, Math.ceil(model.grid.number(p.stop)) - 1);
+      field.selectedIndex = 0;
+    };
+    select.syncTarget();
     $("scopeApply").disabled = original !== null;
     click("scopeApply", () => {
       if (
