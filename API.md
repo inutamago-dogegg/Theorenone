@@ -33,7 +33,7 @@ inspect と export_status 以外は、直前の inspect で取得した revision
 |compare|side に A または B を渡して比較。候補の採用・破棄と権限変更は画面から行う|
 |transport|tick で移動。play の真偽で再生・停止。音声出力の初期化には画面での操作が必要|
 |undo、redo|自動反映モードで許可範囲内の履歴を1段移動する|
-|export|現在の曲から書き出しを開始し id を取得。[設定](README.md#編集と交換の詳細) は画面と共通。保存先はブラウザーの設定による|
+|export|現在の曲から書き出しを開始し id を取得。[設定](docs/Manual.md#編集と交換の詳細) は画面と共通。保存先はブラウザーの設定による|
 |export_status|直近の処理の state、completed、total、files、失敗時の error を取得。done はダウンロードへの引き渡し完了を示す|
 |export_cancel|id が一致した実行中の書き出しを処理の区切りで中止する|
 

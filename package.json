@@ -1,6 +1,7 @@
 {
   "name": "theorenone",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "version": "0.16.0",
   "scripts": {
     "test": "cargo build --release --locked && node tests/model.cjs && cargo test --release --locked",
