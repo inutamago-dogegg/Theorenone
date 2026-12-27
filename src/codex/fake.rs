@@ -13,6 +13,9 @@ pub(super) fn enabled() -> bool {
         && env::args().any(|s| s == "--headless")
 }
 
+#[cfg(test)]
+pub(super) static CREATED: std::sync::Mutex<Vec<u128>> = std::sync::Mutex::new(vec![]);
+
 pub(super) struct Fake;
 impl Backend for Fake {}
 impl Provider for Fake {
@@ -35,6 +38,8 @@ impl Provider for Fake {
                 .stdout(Stdio::piped())
                 .spawn()
                 .map_err(|_| Failure::Interrupted)?;
+            #[cfg(test)]
+            CREATED.lock().unwrap().push(super::tests::now());
             let mut input = child.stdin.take().unwrap();
             let mut output = child.stdout.take().unwrap();
             let bytes = request.prompt.clone();

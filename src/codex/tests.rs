@@ -1,5 +1,38 @@
 use super::*;
-use std::{fs, path::PathBuf, process::Command};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+/// Epoch milliseconds, the clock node shares.
+pub(super) fn now() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+}
+
+/// Where the second request spent its time, in milliseconds since it was sent.
+fn stages(sent: u128, ready: &Path) -> String {
+    let since =
+        |at: Option<u128>| at.map_or("none".into(), |t| (t as i128 - sent as i128).to_string());
+    let times = fs::read_to_string(ready.with_extension("times")).unwrap_or_default();
+    let mut node = times.split_whitespace().map(|t| t.parse().ok());
+    format!(
+        "process created {}, node started {}, script began {}, now {}",
+        since(fake::CREATED.lock().unwrap().get(1).copied()),
+        since(node.next().flatten()),
+        since(node.next().flatten()),
+        since(Some(now()))
+    )
+}
+
+/// Written past the capture, so a passing run on a build machine shows it too.
+fn show(text: String) {
+    let _ = writeln!(std::io::stderr(), "shutdown_stops_request_tree: {text}");
+}
 
 #[test]
 fn shutdown_stops_request_tree() {
@@ -7,6 +40,20 @@ fn shutdown_stops_request_tree() {
     // the headless marker as a libtest skip filter (it matches no test).
     let Some(path) = env::var_os("THEORENONE_TEST_READY") else {
         let ready = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        // A machine's first start of node can take seconds (the system reads and
+        // checks the file). That is not what the limits below are about.
+        let start = Instant::now();
+        assert!(
+            crate::worker_command("node")
+                .args(["-e", "0"])
+                .status()
+                .unwrap()
+                .success()
+        );
+        show(format!(
+            "first node start {} ms",
+            start.elapsed().as_millis()
+        ));
         let status = Command::new(env::current_exe().unwrap())
             .args(["shutdown_stops_request_tree", "--skip", "--headless"])
             .env("THEORENONE_TEST_CODEX", "1")
@@ -14,6 +61,7 @@ fn shutdown_stops_request_tree() {
             .status()
             .unwrap();
         let started = ready.is_file();
+        let _ = fs::remove_file(ready.with_extension("times"));
         let _ = fs::remove_file(ready);
         assert!(status.success() && started);
         return;
@@ -29,6 +77,7 @@ fn shutdown_stops_request_tree() {
     assert_eq!(handle("ask", b"busy").unwrap_err(), "busy");
     handle("cancel", b"").unwrap();
     assert_eq!(pending.join().unwrap().unwrap_err(), "cancel");
+    let sent = now();
     let request = thread::spawn(|| handle("ask", br#"{"request":"shutdown"}"#));
     let start = Instant::now();
     let pids = loop {
@@ -37,9 +86,14 @@ fn shutdown_stops_request_tree() {
         {
             break ids;
         }
-        assert!(!request.is_finished() && start.elapsed() < Duration::from_secs(6));
+        assert!(
+            !request.is_finished() && start.elapsed() < Duration::from_secs(6),
+            "{}",
+            stages(sent, &ready)
+        );
         thread::sleep(Duration::from_millis(20));
     };
+    show(stages(sent, &ready));
     shutdown();
     assert_eq!(request.join().unwrap().unwrap_err(), "cancel");
     // Signal zero only checks existence. Allow time for OS child reaping.

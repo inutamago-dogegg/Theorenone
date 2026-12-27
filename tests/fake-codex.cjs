@@ -9,6 +9,8 @@ if (request === "login" || request === "limit" || request === "network") {
   process.exit({login:10,limit:11,network:12}[request]);
 }
 if (request === "shutdown") {
+  // Epoch milliseconds: when the system started this process and when the script got to run.
+  fs.writeFileSync(process.env.THEORENONE_TEST_READY+".times",Math.round(performance.timeOrigin)+" "+Date.now());
   const child = require("node:child_process").spawn(process.execPath,["-e","process.stdin.resume()"],
     {stdio:["pipe","ignore","ignore"],windowsHide:true});
   child.once("spawn",()=>fs.writeFileSync(process.env.THEORENONE_TEST_READY,process.pid+" "+child.pid));
