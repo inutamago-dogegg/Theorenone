@@ -199,10 +199,17 @@ function volumeLine(el, track, index) {
   const open = visibleVolumes.has(track.name);
   const scale = barWidth / model.bar;
   const width = parseFloat(el.parentElement.style.width) - trackWidth;
-  const clock = timeline(model.plan);
+  let clock;
   const levels = list => (list ?? []).filter(p => p.lane === 0);
-  const points = levels(track.combined ?? track.automation);
-  const macro = !points.length && levels(track.macroPoints)[0];
+  let points, macro, clipRows;
+  function current() {
+    track = model.tracks[index];
+    clock = timeline(model.plan);
+    points = levels(track.combined ?? track.automation);
+    macro = !points.length && levels(track.macroPoints)[0];
+    clipRows = new Set(levels(track.clipPoints).map(p=>p.row));
+  }
+  current();
   const row = el.firstChild;
   const toggle = document.createElement("button");
   toggle.className = "volumeToggle";
@@ -220,7 +227,6 @@ function volumeLine(el, track, index) {
   readout.className = "volumeScale";
   readout.style.cssText = "position:absolute;top:39px;left:-5px;right:0;height:68px;background:inherit;color:inherit;font-size:12px;line-height:16px;text-align:right;padding-right:12px";
   row.append(readout);
-  const clipRows = new Set(levels(track.clipPoints).map(p=>p.row));
   function label(value) {
     readout.hidden = !open && value === undefined;
     readout.replaceChildren();
@@ -324,10 +330,12 @@ function volumeLine(el, track, index) {
   }
   const pointOf = e => points[e.target.dataset.point];
   svg.oncontextmenu = e => {
+    current();
     e.preventDefault();
     if (pointOf(e)) save([],pointOf(e));
   };
   svg.onkeydown = e => {
+    current();
     if (e.key === "Delete" && pointOf(e)) {
       e.stopPropagation();
       e.preventDefault();
@@ -335,6 +343,7 @@ function volumeLine(el, track, index) {
     }
   };
   svg.onpointerdown = e => {
+    current();
     const old = pointOf(e);
     if (!old && !e.target.classList.contains("volumeHit")) return;
     const rect = svg.getBoundingClientRect();
@@ -367,47 +376,50 @@ function volumeLine(el, track, index) {
 
   if (open) el.style.height = "108px";
   row.style.height = "39px";
-  el.querySelectorAll(".clip").forEach((box,j)=>{
+  el.beginFade = (e,j,incoming) => {
+    current();
     const place = track.places[j];
-    box.classList.toggle("narrow",parseFloat(box.style.width)<46);
-    // The empty memo button must not cover the middle, where a clip is grabbed.
-    box.classList.toggle("short",parseFloat(box.style.width)<150);
-    for (const incoming of [true,false]) {
-      const handle = document.createElement("button");
-      handle.className = incoming ? "fadeIn" : "fadeOut";
-      handle.textContent = incoming ? "◢" : "◣";
-      handle.title = incoming ? "右へ引いてフェードイン" : "左へ引いてフェードアウト";
-      handle.setAttribute("aria-label",handle.title);
-      box.append(handle);
-      handle.onpointerdown = e => {
-        const changes = ev => {
-          const distance = Math.round((ev.clientX-e.clientX)*(incoming?1:-1)/scale);
-          if (distance<=0) return null;
-          const at = clamp(incoming ? place.start+distance : place.stop-distance,place.start,place.stop-1);
-          return {index:j,incoming,length:incoming ? at-place.start : place.stop-at};
-        };
-        drag(e,ev=>{
-          try {
-            const fade = changes(ev);
-            const preview = fade ? arrangeFades(model,track,track,null,fade) : null;
-            label();
-            readout.hidden = false;
-            if (!open && !svg.isConnected) {
-              el.style.height = "108px";
-              el.append(svg);
-            }
-            paint(preview?.points ?? points);
-          } catch {
-            paint(points);
-            label();
-          }
-        },ev=>{
-          try {
-            const fade = changes(ev);
-            if (fade && allowed()) editPlacement(track,()=>{},null,fade);
-          } catch (error) { msg(error.message); }
-        });
-      };
-    }
-  });
+    const changes = ev => {
+      const distance = Math.round((ev.clientX-e.clientX)*(incoming?1:-1)/scale);
+      if (distance<=0) return null;
+      const at = clamp(incoming ? place.start+distance : place.stop-distance,place.start,place.stop-1);
+      return {index:j,incoming,length:incoming ? at-place.start : place.stop-at};
+    };
+    drag(e,ev=>{
+      try {
+        const fade = changes(ev);
+        const preview = fade ? arrangeFades(model,track,track,null,fade) : null;
+        label();
+        readout.hidden = false;
+        if (!open && !svg.isConnected) {
+          el.style.height = "108px";
+          el.append(svg);
+        }
+        paint(preview?.points ?? points);
+      } catch {
+        paint(points);
+        label();
+      }
+    },ev=>{
+      try {
+        const fade = changes(ev);
+        if (fade && allowed()) editPlacement(track,()=>{},null,fade);
+      } catch (error) { msg(error.message); }
+    });
+  };
+}
+
+function volumeHandles(el,box,j) {
+  box.classList.toggle("narrow",parseFloat(box.style.width)<46);
+  // The empty memo button must not cover the middle, where a clip is grabbed.
+  box.classList.toggle("short",parseFloat(box.style.width)<150);
+  for (const incoming of [true,false]) {
+    const handle = document.createElement("button");
+    handle.className = incoming ? "fadeIn" : "fadeOut";
+    handle.textContent = incoming ? "◢" : "◣";
+    handle.title = incoming ? "右へ引いてフェードイン" : "左へ引いてフェードアウト";
+    handle.setAttribute("aria-label",handle.title);
+    box.append(handle);
+    handle.onpointerdown = e => el.beginFade(e,j,incoming);
+  }
 }

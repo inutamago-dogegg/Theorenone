@@ -8,11 +8,22 @@ const clipShape = (() => {
     entry.style = undefined;
   }
 
-  function style(place, scale, drums) {
+  function style(place, scale, drums, previous) {
     const entry = entries.get(place);
     if (!entry) return "";
     if (entry.style && entry.scale === scale && entry.drums === drums) return entry.style;
     const {notes} = entry;
+    const old = entries.get(previous);
+    if (old?.style && old.scale === scale && old.drums === drums &&
+        previous.stop-previous.start === place.stop-place.start &&
+        notes.length === old.notes.length && notes.every((n,i) => {
+          const a = old.notes[i];
+          return n.pitch === a.pitch && n.len === a.len && n.start-place.start === a.start-previous.start;
+        })) {
+      entry.scale = scale;
+      entry.drums = drums;
+      return entry.style = old.style;
+    }
     let low = 127, high = 0;
     const rows = drums && new Set();
     for (const n of notes) {
