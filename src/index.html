@@ -254,6 +254,7 @@
       left: 0;
       width: 54px;
       background: #faf9f4;
+      color: #222;
       border-bottom: 1px solid #aaa;
       z-index: 3;
       text-align: right;
@@ -281,6 +282,8 @@
     #grid.drums .note {cursor:pointer;padding:0;text-align:center;border-radius:2px;box-shadow:inset 2px 0 currentColor,inset -1px 0 var(--panel)}
     #grid.drums .soft {opacity:.55}
     #grid.drums .loud {box-shadow:inset 0 0 0 2px var(--ink);font-weight:bold}
+    /* Zoomed out, the edge lines would cover the whole hit and hide its color. */
+    #grid.drums.thin .note {box-shadow:inset -1px 0 var(--panel);font-size:0}
     #grid .pitch.pressed {background:color-mix(in srgb,var(--accent) 24%,transparent);}
     #grid .pressed .key {background:var(--accent);color:var(--on);}
     #grid.compact .pitch {border:0;}
@@ -2212,7 +2215,11 @@
     #recentList { width:min(580px,90vw); max-height:75vh; overflow:auto; }
     .recentTop { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--edge); margin-bottom:8px; }
     .recentTop h2 { font-size:16px; margin:8px 0; }
-    #recentRows button { display:grid; grid-template-columns:minmax(0,1fr) 13em; width:100%; text-align:left; padding:8px; gap:4px; white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+    #recentRows .recentSong { display:grid; grid-template-columns:minmax(0,1fr) 3em; gap:4px; margin-block:4px; }
+    #recentRows .recentOpen { display:grid; grid-template-columns:minmax(0,1fr) auto; width:100%; height:auto; text-align:left; padding:8px; gap:4px; white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+    #recentRows .recentListen { height:auto; padding:0; }
+    #recentRows [role=status] { grid-column:1/-1; overflow-wrap:anywhere; }
+    #recentRows [role=status]:empty { display:none; }
     #recentRows span:nth-child(3) { grid-column:1/-1; color:var(--muted); }
     #aiRail #prompt { background:var(--raised); color:var(--ink); font:inherit; line-height:1.4; padding:4px 7px; margin:0; align-self:flex-start; }
     #aiRail #prompt::placeholder { color:var(--muted); opacity:1; white-space:pre-wrap; }
@@ -2412,6 +2419,7 @@
   <script src="/language.js"></script>
   <script src="/pattern.js"></script>
   <script src="/functions.js"></script>
+  <script src="/clip-shape.js"></script>
   <script src="/model.js"></script>
   <script src="/song-volume.js"></script>
   <dialog id="studio"></dialog>
@@ -2424,6 +2432,7 @@
   <script src="/reference.js"></script>
   <script src="/recovery.js"></script>
   <script src="/project.js"></script>
+  <script src="/recent-songs.js"></script>
   <script src="/codex.js"></script>
   <script src="/assistant.js"></script>
   <script src="/review.js"></script>
@@ -2444,8 +2453,11 @@
   </dialog>
   <script src="/selection.js"></script>
   <script src="/commands.js"></script>
+  <script src="/follow-notes.js"></script>
   <script src="/listening.js"></script>
   <script src="/repeat-notes.js"></script>
+  <script src="/bar-names.js"></script>
+  <script src="/bar-names-ui.js"></script>
   <script src="/repeat-changes.js"></script>
   <script src="/repeat-model.js"></script>
   <script src="/range-model.js"></script>

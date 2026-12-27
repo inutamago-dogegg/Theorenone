@@ -42,7 +42,7 @@ function showSelectedNotes(explicit, center) {
   const now = { song: songIdentity, i: ti, j: pi, track: tr, tracks: model.tracks, drums: !!drumRows };
   const before = lastNotePlace;
   lastNotePlace = now;
-  if (!changedPlace(before, now) || liveKeys.size || (playing && !explicit)) return;
+  if (!changedPlace(before, now) || liveKeys.size || (playing && !explicit) || $("listening").inputDraw) return;
   const roll = $("roll");
   if (roll.clientHeight <= 25 || roll.clientWidth <= 54) return;
   if (!gridNotes.length) {

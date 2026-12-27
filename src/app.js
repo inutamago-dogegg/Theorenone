@@ -430,11 +430,14 @@ let temporaryDrafts;
 function songDrafts() {
   if (temporaryDrafts) return temporaryDrafts;
   const drafts = [], saved = JSON.parse(localStorage.songDrafts || "[]");
-  const migrate = saved.some(d => !d.key);
+  const migrate = saved.some(d => !d?.key);
+  const keys = new Set();
   for (const d of saved) {
-    if (!d.key && !d.file && drafts.some(x => x.name === d.name && x.text === d.text && x.draft === d.draft)) continue;
+    if (!d || typeof d !== "object" || Array.isArray(d)) { drafts.push(d); continue; }
+    if (!d.key && !d.file && drafts.some(x => x && x.name === d.name && x.text === d.text && x.draft === d.draft)) continue;
     d.key ??= d.file?.id || crypto.randomUUID();
-    if (!drafts.some(x => x.key === d.key)) drafts.push(d);
+    if (!keys.has(d.key)) drafts.push(d);
+    keys.add(d.key);
   }
   if (migrate) storeDrafts(drafts);
   return drafts;
@@ -455,21 +458,21 @@ function keepSongDraft() {
   const pending = draft != null && draft !== src;
   if (!songChanged() && !pending && !(codexJob?.key === draftKey && !activeFile)) return true;
   const history = songDrafts(), name = $("title").value;
-  const old = history.find(d => d.key === draftKey);
+  const old = history.find(d => d?.key === draftKey);
   if (old && old.name === name && old.text === src && old.draft === (pending ? draft : undefined))
     return !temporaryDrafts;
   const entry = {key:draftKey,name,text:src,file:activeFile,time:Date.now()};
   if (pending) Object.assign(entry,{draft,base});
-  return storeDrafts([entry,...history.filter(d => d.key !== draftKey)]);
+  return storeDrafts([entry,...history.filter(d => d?.key !== draftKey)]);
 }
 function removeSavedDraft(text, file) {
   const history = songDrafts();
   const remaining = history.filter(d => {
-    if (d.key !== draftKey && d.key !== file.id) return true;
+    if (d?.key !== draftKey && d?.key !== file.id) return true;
     return d.text !== text || (d.draft != null && d.draft !== text);
   });
   // An unfinished source can outlive the first save of an untitled song.
-  const pending = remaining.find(d => d.key === draftKey && (!d.file || d.file.id === file.id));
+  const pending = remaining.find(d => d?.key === draftKey && (!d.file || d.file.id === file.id));
   if (pending) {
     pending.key = file.id;
     pending.file = activeFile;
@@ -538,24 +541,7 @@ recentBox.onclick = e => {
   if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
     recentBox.close();
 };
-click("recent", async () => {
-  const rows = document.createElement("div");
-  $("recentRows").replaceChildren(rows);
-  recentBox.showModal();
-  function item(name, date, fn, missing = false, path = "") {
-    const button = document.createElement("button");
-    button.disabled = missing;
-    for (const value of [name, missing ? "見つかりません" : new Date(date).toLocaleString(), path]) {
-      if (!value) continue;
-      const cell = document.createElement("span");
-      cell.textContent = value;
-      button.append(cell);
-    }
-    button.onclick = () => { recentBox.close(); fn(); };
-    rows.append(button);
-  }
-  for (const d of songDrafts()) {
-    item(d.name+"　下書き",d.time,()=>{
+installRecentSongs(recentBox, d => {
       if (setSong(d.text,d.name,null,d.file,d.key) && d.draft != null) {
         openSource();
         draftBase = d.base;
@@ -563,14 +549,6 @@ click("recent", async () => {
         $("source").oninput();
         if (draftBase !== src) $("error").textContent = "下書き後に曲が変更されています";
       }
-    });
-  }
-  try {
-    const list = await songRequest("list",{});
-    for (const f of list) item(f.name,f.time,()=>loadSong(f.id),f.missing,
-      list.some(x=>x.id!==f.id && x.name===f.name) ? f.path : "");
-    if (!rows.childElementCount) rows.textContent = "最近の曲はありません";
-  } catch(e) { rows.append(e.message); }
 });
 let draftBase;
 function openSource() {
@@ -772,6 +750,7 @@ function displayPlayback() {
 }
 let listeningRange = null, alternate = null;
 function stop(betweenTurns = false) {
+  $("recentList")?.stopPreview?.();
   if (alternate && betweenTurns !== true) alternate.cancel();
   if (playing && !listeningRange) $("listening").followInput?.();
   stopVoiceSample();
@@ -1250,6 +1229,8 @@ function draw(selectionOnly = false, geometryOnly = false) {
     tracks.length + " トラック　" + plan.notes.length + " 音";
   let bars = Math.max(12, Math.ceil(plan.end / bar) + 1),
     arr = $("arr");
+  for (const n of model.arrangement.barNames ?? [])
+    bars = Math.max(bars, Math.ceil(model.grid.at(n.last) / bar) + 1);
   arr.style.width = trackWidth + bars * barWidth + "px";
   arr.style.setProperty("--bar", barWidth + "px");
   const ruler = (n, x, w, first) =>
@@ -1302,20 +1283,8 @@ function draw(selectionOnly = false, geometryOnly = false) {
                   (trackWidth + (q.start / bar) * barWidth) +
                   "px;width:" +
                   Math.max(2, ((q.stop - q.start) / bar) * barWidth - 2) +
-                  'px">' +
+                  'px' + clipShape.style(q, barWidth / bar, drumTrack(t)) + '">' +
                   q.name +
-                  q.clip.notes
-                    .map(
-                      (n) =>
-                        '<i style="left:' +
-                        (n.start / bar) * barWidth +
-                        "px;width:" +
-                        Math.max(2, (n.len / bar) * barWidth) +
-                        "px;top:" +
-                        (39 - n.pitch / 6) +
-                        'px"></i>',
-                    )
-                    .join("") +
                   "</div>",
               )
               .join("") +
@@ -1348,6 +1317,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
       el.querySelectorAll(".clip").forEach((box, j) => {
         let q = t.places[j];
         clipEdit.decorate(box,t,j);
+        clipShape.label(box,q.name);
         box.onpointerdown = (e) => {
           if (e.button !== 0) return;
           box.setPointerCapture(e.pointerId);
@@ -1451,10 +1421,11 @@ function draw(selectionOnly = false, geometryOnly = false) {
   inspect();
   piano(ruler, selectionOnly);
 }
-function trackLabel(t) {
+function trackLabel(t, numbered = true) {
   if (t.meta?.display_name) return t.meta.display_name;
   if (!/^Track_\d+$/.test(t.name)) return t.name;
-  return (t.vst?.plugin ?? voices[t.voice]) + " " + Number(t.name.slice(6));
+  const instrument = t.vst?.plugin ?? voices[t.voice];
+  return numbered ? instrument + " " + Number(t.name.slice(6)) : instrument;
 }
 function trackLabelFor(name) {
   const track = model.tracks.find(t => t.name === name);
@@ -2034,6 +2005,7 @@ function piano(ruler, explicit) {
     otherPlace?.clip.notes.map(n=>n.pitch+(otherPlace.transpose??0)-(p.transpose??0))??[]
   ))].sort((a,b)=>b-a) : null;
   g.classList.toggle("drums",isDrums);
+  g.classList.toggle("thin",step()*unit<8);
   $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);
   $("steps").hidden=!hasSteps();
   $("drumTools").hidden=!isDrums;

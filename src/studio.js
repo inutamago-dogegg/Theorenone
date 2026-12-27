@@ -1681,7 +1681,7 @@ function arrangementLane(song) {
     'px;height:23px;border-left:2px solid #ad3a27">' +
     text +
     "</span>";
-  let sections = a.sections
+  let sections = (a.barNames ? [] : a.sections)
     .map((s) => paint(s.name, s.begin / bar, (s.stop - s.begin) / bar))
     .join("");
   let rows = song.progressions
@@ -1697,7 +1697,7 @@ function arrangementLane(song) {
     )
     .join("");
   return (
-    '<div style="position:relative;height:23px;background:#bcb7ac"><b style="padding:5px">セクション</b>' +
+    a.barNames ? rows : '<div style="position:relative;height:23px;background:#bcb7ac"><b style="padding:5px">セクション</b>' +
     sections +
     "</div>" +
     rows

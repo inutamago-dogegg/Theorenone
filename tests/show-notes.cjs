@@ -91,6 +91,8 @@ const {chromium} = require("playwright");
         else document.documentElement.dataset.theme=t;
       },theme);
       await clips.nth(0).click();
+      // The names on the white keys stay dark in every theme.
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector("#grid .pitch:not(.black):not(.pressed) .key")).color),"rgb(34, 34, 34)");
       await page.locator("#arr b").filter({hasText:/^Lead$/}).first().click();
       assert.equal(await page.evaluate(()=>ti),1);
       assert(await visible());

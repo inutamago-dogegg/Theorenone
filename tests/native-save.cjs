@@ -76,8 +76,11 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     run(`$("open").click()`);await dialog("ok",first);
     await until(`activeFile.path.endsWith("一曲目.theo")&&c.notes.length===2`,"開けない");
     await run(`$("recent").click()`);
-    await until(`[...$("recentRows").querySelectorAll("button")].some(b=>b.textContent.includes("二曲目"))`,"最近の曲に出ない");
-    await run(`[...$("recentRows").querySelectorAll("button")].find(b=>b.textContent.includes("二曲目")).click()`);
+    const recentRow = name => `[...$("recentRows").querySelectorAll(".recentOpen")].find(b=>b.textContent.includes("${name}.theo"))`;
+    await until(`!!(${recentRow("二曲目")})`,"最近の曲に出ない");
+    assert.match(await run(`${recentRow("一曲目")}.textContent`),/開いています/);
+    assert.equal(await run(`${recentRow("二曲目")}.parentElement.querySelector(".recentListen").textContent`),"▶");
+    await run(`${recentRow("二曲目")}.click()`);
     await until(`activeFile.path.endsWith("二曲目.theo")&&c.notes.length===3`,"最近の曲から開けない");
     assert.deepEqual(alerts,[]);
     console.log("Native save, cancel, overwrite, save as, open and recent passed");

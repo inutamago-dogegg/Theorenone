@@ -180,7 +180,9 @@ function setupListening() {
       $("grid").append(line);
     }
     line.hidden=rest.disabled=playing || !canEnter();
+    // At the end of a clip the line stays inside the grid, where it can be scrolled to.
     line.style.left=54+position*zoom/960+"px";
+    line.style.marginLeft=position>=(c.span??c.bars*model.bar) ? "-3px" : "";
   }
   box.paintInput=paintInput;
   function snapped(at) {
@@ -195,12 +197,10 @@ function setupListening() {
     position=at;
     paintInput();
   }
-  function advance(at) {
+  function advance(at, reveal=true) {
     position=at;
     paintInput();
-    const roll=$("roll"), x=54+position*zoom/960;
-    if(x>roll.scrollLeft+roll.clientWidth-10 || x<roll.scrollLeft+54)
-      roll.scrollLeft=x-roll.clientWidth/2;
+    if(reveal) followInputNotes(at,at);
   }
   box.moveInput=resetInput;
   box.seekInput=()=>resetInput(snapped(tick));
@@ -213,6 +213,7 @@ function setupListening() {
     } else if(!writing && place!==p) {
       entered.length=0;
     }
+    box.inputDraw=writing;
     target=key;
     writing=false;
     paintInput();
@@ -234,6 +235,7 @@ function setupListening() {
     }
     if(entered.at(-1).before!==past.at(-1)) return false;
     $("undo").click();
+    followInputNotes(position,position,entered.filter(item=>item.start===position && item.pitch!=null).map(item=>item.pitch));
     return true;
   };
   box.applyVoice=(live=false)=>{
@@ -308,13 +310,8 @@ function setupListening() {
     try {
       // Keep the current audio pass intact. The key already sounds via preview().
       if(!update(lines.join("\n"),true,true)) return false;
-      const roll=$("roll"), top=25+pitchRow(n.pitch)*rowHeight;
-      // Move only as far as needed so the other parts stay in view.
-      if (!playing && !chord && liveKeys.size <= 1 && !entered.some(item => !item.voice && !item.rest)) {
-        if(top<roll.scrollTop+25) roll.scrollTop=top-25-rowHeight;
-        else if(top+rowHeight>roll.scrollTop+roll.clientHeight) roll.scrollTop=top+2*rowHeight-roll.clientHeight;
-      }
-      entered.push({before,start:n.start});
+      if(!playing) followInputNotes(n.start,chord?.end??end,[...(chord?.pitches??[]),n.pitch]);
+      entered.push({before,start:n.start,pitch:n.pitch});
       if(entered.length>100) entered.shift();
       return true;
     } finally { writing=false; }
@@ -344,12 +341,13 @@ function setupListening() {
       };
     }
     if(!insert(n) || playing) return;
-    const group=chord??={held:0,end:start+n.len};
+    const group=chord??={held:0,end:start+n.len,pitches:[]};
+    group.pitches.push(n.pitch);
     group.held++;
     return ()=>{
       if(group!==chord || --group.held) return;
       chord=null;
-      advance(group.end);
+      advance(group.end,false);
     };
   };
   const pads=$("soundPads"), lower=$("lowerKeys"), higher=$("higherKeys");
