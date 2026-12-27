@@ -721,6 +721,31 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
 }
+// The parser and the one-line difference, without anything that needs the page.
+const TAKE_WORKER: &str = concat!(
+    include_str!("language.js"),
+    "\n",
+    include_str!("pattern.js"),
+    "\n",
+    include_str!("functions.js"),
+    "\n",
+    include_str!("model.js"),
+    "\n",
+    include_str!("volume-move.js"),
+    "\n",
+    include_str!("volume-line.js"),
+    "\n",
+    include_str!("bar-names.js"),
+    "\n",
+    include_str!("repeat-changes.js"),
+    "\n",
+    include_str!("repeat-model.js"),
+    "\n",
+    include_str!("song-changes.js"),
+    "\n",
+    include_str!("earlier-takes.js"),
+);
+
 fn html() -> &'static [u8] {
     static PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         let mut text = include_str!("index.html").to_owned();
@@ -775,6 +800,7 @@ fn html() -> &'static [u8] {
         embed!("clip-edit", "clip-edit.js");
         embed!("clip-menu", "clip-menu.js");
         embed!("clip-shape", "clip-shape.js");
+        embed!("earlier-takes", "earlier-takes.js");
         embed!("app", "app.js");
         embed!("source-tools", "source-tools.js");
         text
@@ -846,6 +872,9 @@ fn serve(server: Server, host: &str) {
                     let (mime, body) = match path.as_str() {
                         "/" => ("text/html; charset=utf-8", html().to_vec()),
                         "/tick.wav" => ("audio/wav", include_bytes!("tick.wav").to_vec()),
+                        "/take-worker.js" => {
+                            ("text/javascript", TAKE_WORKER.as_bytes().to_vec())
+                        }
                         "/analysis.js" => {
                             ("text/javascript", include_bytes!("analysis.js").to_vec())
                         }
