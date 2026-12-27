@@ -197,14 +197,18 @@ async function screen() {
         tail.some(v=>v!==0),midi.some((v,i)=>v===176 && midi[i+1]===10)];
     });
     assert.deepEqual(audio,[true,true,true,true]);
+    // MP3はFFmpegがある環境だけで書き出せる。
+    const formats=require("node:child_process").spawnSync("ffmpeg",["-version"]).status===0 ? ["wav","mp3"] : ["wav"];
     for (const stem of [-1,0]) {
       const download=page.waitForEvent("download");
-      await page.evaluate(stem=>exportAudio(model,{stem,formats:["wav","mp3"]}),stem);
+      await page.evaluate(([stem,formats])=>exportAudio(model,{stem,formats}),[stem,formats]);
       const file=await download;
       assert.equal(await file.failure(),null);
       const bytes=fs.readFileSync(await file.path());
       const check=await page.evaluate(async data=>{
-        const files=fflate.unzipSync(Uint8Array.from(atob(data),s=>s.charCodeAt(0)));
+        const packed=Uint8Array.from(atob(data),s=>s.charCodeAt(0));
+        // 全体をWAVだけで出した時は、まとめずに一つのファイルになる。
+        const files=packed[0]===82 ? {mix:packed} : fflate.unzipSync(packed);
         const context=new OfflineAudioContext(2,88200,44100);
         const result=[];
         for (const file of Object.values(files)) {
@@ -215,8 +219,8 @@ async function screen() {
         }
         return result;
       },bytes.toString("base64"));
-      assert.deepEqual(check,[true,true]);
-      assert.deepEqual(await page.evaluate(()=>lastBounce.files.map(f=>f.split(".").pop())),["wav","mp3"]);
+      assert.deepEqual(check,formats.map(()=>true));
+      assert.deepEqual(await page.evaluate(()=>lastBounce.files.map(f=>f.split(".").pop())),formats);
     }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

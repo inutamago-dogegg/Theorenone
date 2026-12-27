@@ -125,5 +125,16 @@ const {chromium} = require("playwright");
       await page.click("#soundClose");
       await page.close();
     }
+    // 日本語で探して Enter を押せば決まり、そのまま鍵盤で弾ける。
+    const page = await browser.newPage({viewport:{width:1366,height:800}});
+    await page.goto(require("./app.cjs").url);
+    await page.evaluate(()=>{update(blank);select(0,0)});
+    await page.click("#openSoundList");
+    await page.fill("#soundQuery","ベース");
+    await page.press("#soundQuery","Enter");
+    await page.waitForFunction(()=>voices[tr.voice]==="Bass" && document.activeElement===document.body);
+    await page.keyboard.press("KeyA");
+    await page.waitForFunction(()=>c.notes.length===1);
+    assert.notEqual(await page.inputValue("#soundQuery"),"ベースa");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

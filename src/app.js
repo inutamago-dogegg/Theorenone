@@ -770,8 +770,9 @@ let listeningRange = null, alternate = null;
 function stop(betweenTurns = false, keepPreview = false) {
   if (!keepPreview) soundPreview.cancel();
   $("recentList")?.stopPreview?.();
+  const turns = alternate;
   if (alternate && betweenTurns !== true) alternate.cancel();
-  if (playing && !listeningRange) $("listening").followInput?.();
+  if (playing && !listeningRange && !turns) $("listening").followInput?.();
   stopVoiceSample();
   listeningRange = null;
   $("listening").stopped?.();
