@@ -57,7 +57,7 @@ function persist() {
 }
 function update(next, record = true, keepPlaying = false) {
   if (showA) {
-    msg("編集するには B を選択してください");
+    msg(takeRail.active ? "編集するには「今」を選んでください" : "編集するには B を選択してください");
     draw();
     return false;
   }
@@ -79,7 +79,9 @@ function update(next, record = true, keepPlaying = false) {
     snapshot(src, $("title").value).catch((e) => msg(e.message));
   const undoInput = !record && future.at(-1) === src && $("listening").undoInput?.(next);
   noteGroup.clear();
+  if (original === null && src !== next) globalThis.theoTakes?.edit();
   src = next;
+  takeRail.changed();
   markSong();
   if ($("editor").open && $("editor").classList.contains("docked")) {
     if ($("source").value === draftBase) {
@@ -131,6 +133,7 @@ click("redo", () => {
   }
 });
 click("compare", () => {
+  takeRail.close();
   original = src;
   const info = playbackInfo();
   $("a").textContent =
@@ -157,13 +160,14 @@ function comparisonTick(before, after, at) {
   const target = begin + (pos.beat - 1) * unit + pos.tick * unit / width(before.plan, at);
   return target < Math.min(end, dest?.stop ?? after.plan.end) ? target : dest?.begin ?? 0;
 }
-function compare(a) {
-  if (a === showA) return;
+function compare(a, replaceTake = false) {
+  if (a === showA && !replaceTake) return;
   noteGroup.clear();
   selected = -1;
   showA = a;
-  const other = parse(a ? original : src);
+  const other = parse(a ? takeRail.previous ?? original : src);
   tick = comparisonTick(model, other, tick);
+  if (takeRail.active) repeatSelection.keepRange(other);
   model = other;
   draw();
   if (playing) start(null, true);
@@ -187,6 +191,7 @@ function finish(adopt) {
   $("aiRail").classList.remove("reviewWide");
   showA = false;
   [past, future] = historyA;
+  if (adopt) globalThis.theoTakes?.capture("save", "BeforeAi");
   update(chosen);
   msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
 }
@@ -201,7 +206,8 @@ $("drumTools").onclick=e=>{
   if(!vel) return;
   const notes=selectedNotes();
   if(!notes.length) return msg("Shiftを押しながら打音を選んでください");
-  drumEdit(notes,notes.map(n=>({...n,vel})));
+  const changed=notes.map(n=>({...n,vel}));
+  drumEdit(notes,changed,changed);
 };
 click("structure", structurePanel);
 
@@ -214,6 +220,8 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
     msg(e.message);
     return;
   }
+  takeRail.endPreview();
+  globalThis.theoTakes?.capture("save", "Other");
   const persisted = keepSongDraft();
   clearDraft();
   draftKey = key;
@@ -248,6 +256,8 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   selected = -1;
   $("title").value = name;
   update(text, false);
+  globalThis.theoTakes?.open();
+  takeRail.reset();
   markSong();
   try {
     localStorage.title = name;
@@ -515,12 +525,15 @@ async function loadSong(id) {
 async function saveSong(as, packOptions) {
   if (saving) return;
   saving = true;
-  const current = activeFile, base = model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
+  const current = activeFile, base = takeRail.active && showA ? parse(src) : model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
   try {
     const packed = !!packOptions || !!current?.packed;
     const options = packOptions ?? current?.options;
-    const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed},
+    const takes = globalThis.theoTakes?.identity();
+    const committed = takes ? (original ?? text) : text;
+    const [file] = await songRequest("save",{id:as ? undefined : current?.id,version:current?.version,title,packed,takes},
       packed ? await pack(base,...(options || [])) : text);
+    if (file && takes) globalThis.theoTakes.saved(file, committed);
     if (!file || identity !== songIdentity) return;
     activeFile = {...file,title,text,packed,options};
     removeSavedDraft(text,file);
@@ -749,7 +762,8 @@ function displayPlayback() {
   }
 }
 let listeningRange = null, alternate = null;
-function stop(betweenTurns = false) {
+function stop(betweenTurns = false, keepPreview = false) {
+  if (!keepPreview) soundPreview.cancel();
   $("recentList")?.stopPreview?.();
   if (alternate && betweenTurns !== true) alternate.cancel();
   if (playing && !listeningRange) $("listening").followInput?.();
@@ -778,15 +792,18 @@ function seek(v, manual = true) {
   refresh();
 }
 async function start(experiment = null, switching = false, turn = null) {
+  const resumePreview = !experiment && !turn && !switching && soundPreview.toSong();
   if (!turn) $("waveform")?.pauseReference?.();
   if (switching) {
+    soundPreview.cancel();
     generation++;
     $("listening").stopped?.();
-  } else stop(!!turn);
+  } else stop(!!turn, !!resumePreview);
   unlock();
   listeningRange = experiment;
   if (experiment) $("listening").started(experiment.name);
   playing = true;
+  if (resumePreview) resumePreview();
   $("play").classList.toggle("on", !turn);
   $("play").textContent = turn ? "▶" : "Ⅱ";
   displayPlayback();
@@ -912,7 +929,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
   try {
     let plan = {
       bpm: 120,
-      zones: model.plan.zones.filter((z) => z.track === ti),
+      zones: soundPicker.tryingBuiltin() ? [] : model.plan.zones.filter((z) => z.track === ti),
       channels: model.plan.channels.filter((z) => z.track === ti),
       beats: 4,
       end: length,
@@ -1083,27 +1100,6 @@ function trackIntent(track, place) {
   return track.designs?.find(d => d.from <= to && d.to >= from);
 }
 
-function decorateTrack(el, track, i) {
-  const tag = document.createElement("span");
-  tag.className = "voiceTag";
-  tag.textContent = track.vst?.plugin ?? voices[track.voice];
-  tag.title = tag.textContent;
-  el.querySelector(".spacer").after(tag);
-  el.querySelectorAll(".clip").forEach((clip,j) => {
-    const d = trackIntent(track, track.places[j]);
-    const badge = document.createElement("button");
-    badge.className = d ? "intent" : "intent empty";
-    badge.textContent = d ? d.values.filter(Boolean).join(" · ") : "＋ メモ";
-    badge.title = d ? d.from + "–" + d.to + "小節　" + badge.textContent : "この区間の設計を記録";
-    badge.onpointerdown = e => e.stopPropagation();
-    badge.onclick = () => {
-      select(i,j);
-      $("phraseIntent").focus();
-    };
-    clip.append(badge);
-  });
-}
-
 function quickIntent() {
   const d = trackIntent(tr,p);
   const from = d?.from ?? Math.floor(model.grid.number(p.start));
@@ -1241,180 +1237,7 @@ function draw(selectionOnly = false, geometryOnly = false) {
         '<span style="left:' + (x + i * w) + 'px">' + (first + i) + "</span>",
     ).join("") +
     "</div>";
-  if (selectionOnly === true && arr.querySelector(".lane")) {
-    let rows = arr.querySelectorAll(".lane");
-    arr
-      .querySelectorAll(".active")
-      .forEach((x) => x.classList.remove("active"));
-    rows[ti].firstChild.classList.add("active");
-    rows[ti].querySelectorAll(".clip")[pi].classList.add("active");
-  } else {
-    arr.innerHTML =
-      (plan.meters.length
-        ? model.grid.ruler(bars * bar, barWidth / bar, trackWidth)
-        : ruler(bars, trackWidth, barWidth, 1)) +
-      arrangementLane(model) +
-      tracks
-        .map(
-          (t, i) =>
-            '<div class="lane" style="--color:' +
-            trackPaint(i) +
-            '"><div class="row ' +
-            (ti === i ? "active" : "") +
-            '"><small>' +
-            String(i + 1).padStart(2, "0") +
-            "</small><b>" +
-            t.name +
-            '</b><div class="spacer"></div><button class="' +
-            (t.mute ? "on" : "") +
-            '" aria-label="ミュート" aria-pressed="' +
-            Boolean(t.mute) +
-            '">M</button><button class="' +
-            (t.solo ? "on" : "") +
-            '" aria-label="ソロ" aria-pressed="' +
-            Boolean(t.solo) +
-            '">S</button></div>' +
-            t.places
-              .map(
-                (q, j) =>
-                  '<div class="clip ' +
-                  (ti === i && pi === j ? "active" : "") +
-                  '" style="left:' +
-                  (trackWidth + (q.start / bar) * barWidth) +
-                  "px;width:" +
-                  Math.max(2, ((q.stop - q.start) / bar) * barWidth - 2) +
-                  'px' + clipShape.style(q, barWidth / bar, drumTrack(t)) + '">' +
-                  q.name +
-                  "</div>",
-              )
-              .join("") +
-            "</div>",
-        )
-        .join("") +
-      '<button id="newtrack">＋ トラックを追加</button><div class="head" id="songHead"></div>';
-    arr.querySelectorAll(".lane").forEach((el, i) => {
-      let t = tracks[i],
-        row = el.firstChild;
-      row.querySelector("b").textContent = trackLabel(t);
-      if (t.meta) {
-        const title = row.querySelector("b");
-        title.title = [t.name, t.meta.role, t.meta.memo]
-          .filter(Boolean)
-          .join("\n");
-      }
-      row.onclick = (e) => {
-        if (e.target.closest("button")) return;
-        const same = t.places.findIndex(q => q.start <= p.start && p.start < q.stop);
-        select(i, Math.max(0,same), true);
-      };
-      row
-        .querySelectorAll("button")
-        .forEach(
-          (btn, k) =>
-            (btn.onclick = () =>
-              mix(t, k ? { solo: 1 - t.solo } : { mute: 1 - t.mute })),
-        );
-      el.querySelectorAll(".clip").forEach((box, j) => {
-        let q = t.places[j];
-        clipEdit.decorate(box,t,j);
-        clipShape.label(box,q.name);
-        box.onpointerdown = (e) => {
-          if (e.button !== 0) return;
-          box.setPointerCapture(e.pointerId);
-          const hint = document.createElement("span");
-          hint.className = "clipDrop";
-          hint.style.cssText = "position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;white-space:nowrap";
-          const label = document.createElement("b");
-          label.style.cssText = "background:#222;color:white;padding:2px 5px";
-          hint.append(label);
-          const edges = [...new Set(t.places.filter(x => x !== q).flatMap(x => [x.start, x.stop]))];
-          let drop;
-          box.onpointermove = (ev) => {
-            if (showA) return;
-            const delta = Math.max(
-              1 - Math.floor(q.bar),
-              Math.round((ev.clientX - e.clientX) / barWidth),
-            );
-            const x = ev.clientX - el.getBoundingClientRect().left - trackWidth;
-            const under = x / barWidth * bar;
-            const over = t.places.find(y => y !== q && y.start <= under && under < y.stop);
-            // Anywhere on another clip inserts on its nearer side, so the target is never a thin line.
-            const edge = over
-              ? under < (over.start + over.stop) / 2 ? over.start : over.stop
-              : edges.find(at => Math.abs(at / bar * barWidth - x) <= 6);
-            const dest = delta ? model.grid.at(Math.floor(q.bar) + delta) : q.start;
-            drop = clipDrop(t.places, q, edge, dest);
-            const insert = edge != null;
-            box.style.transform = insert ? "" : "translateX(" + (dest - q.start) / bar * barWidth + "px)";
-            if (!drop.error && !drop.changes.size) return hint.remove();
-            // Keep the line clear of the playhead at the start of the song.
-            hint.style.left = trackWidth + (edge ?? dest) / bar * barWidth + (edge === 0 ? 3 : 0) + "px";
-            hint.style.borderLeft = insert ? "3px solid #d34b16" : "";
-            label.textContent = drop.error || ((insert ? "挿入" : "移動") +
-              fixedAutomation(t));
-            el.append(hint);
-            label.style.position = "absolute";
-            label.style.right = hint.getBoundingClientRect().left + label.offsetWidth > $("timeline").getBoundingClientRect().right ? "3px" : "";
-          };
-          const clear = () => {
-            hint.remove();
-            box.style.transform = "";
-            box.onpointermove = box.onpointerup = box.onpointercancel = box.onlostpointercapture = null;
-            cancelClipDrag = null;
-            if (box.hasPointerCapture(e.pointerId)) box.releasePointerCapture(e.pointerId);
-          };
-          cancelClipDrag = box.onpointercancel = box.onlostpointercapture = clear;
-          box.onpointerup = () => {
-            clear();
-            if (drop?.error) return msg(drop.error);
-            if (drop?.changes.size && !editPlacement(t, lines => {
-              for (const [item, text] of drop.changes) {
-                if (item.implicit) lines.splice(item.row, 0, "  " + text);
-                else lines[item.row] = lines[item.row].replace(/\S.*/, text);
-              }
-            })) return;
-            select(i, j);
-          };
-        };
-      });
-      decorateTrack(el,t,i);
-      volumeLine(el, t, i);
-      for (let r of t.regions ?? []) {
-        let m = timeline(plan),
-          block = document.createElement("div");
-        block.className = "audioBlock";
-        block.style.left = trackWidth + (r.start / bar) * barWidth + "px";
-        block.style.width =
-          Math.max(
-            3,
-            ((m.tick(m.seconds(r.start) + r.length / 44100) - r.start) / bar) *
-              barWidth,
-          ) + "px";
-        block.title = "音声素材 " + r.id.slice(0, 8);
-        block.onclick = () => {
-          select(i, 0);
-          seek(r.start);
-          soundPage = "2";
-          soundPanel();
-        };
-        el.append(block);
-      }
-    });
-    click("newtrack", () => {
-      let n = tracks.length + 1;
-      while (tracks.some((x) => x.name === "Track_" + n)) n++;
-      if (update(src + "\n" + trackText("Track_" + n)))
-        select(tracks.length, 0);
-    });
-    arr.firstChild.onclick = (e) =>
-      seek(
-        Math.round(
-          ((e.clientX - arr.getBoundingClientRect().left - trackWidth) / barWidth) *
-            plan.beats,
-        ) *
-          (3840 / plan.denominator),
-      );
-  }
+  songLanes.draw(arr,bars,ruler,selectionOnly === true);
   repeatSelection.draw();
   $("refLane").alignWave?.();
   if (geometryOnly) return;
@@ -1432,19 +1255,13 @@ function trackLabelFor(name) {
   return track ? trackLabel(track) : name;
 }
 function chosenVoice() {
-  return $("applyTone") && !$("applyTone").disabled ? $("voice").selectedIndex : tr.voice;
-}
-function changeVoice(lines, voice) {
-  const text = 'instrument "' + voices[voice] + '"';
-  if (tr.instrument == null) lines.splice(tr.end, 0, "  " + text);
-  else patch(lines, tr.instrument, text);
+  return soundPicker.voice();
 }
 function inspect() {
+  if (typeof soundPicker !== "undefined") soundPicker.sync();
   let n = gridNotes.find((x) => noteKey(x) === selected);
   const inspector = $("inspect");
   const previous = inspector.dataset.target;
-  const pendingVoice = previous && JSON.parse(previous)[0] === ti &&
-    $("applyTone") && !$("applyTone").disabled ? $("voice").selectedIndex : null;
   inspector.dataset.target = JSON.stringify([ti, pi, !!n]);
   inspector.innerHTML = `
 ${
@@ -1457,7 +1274,7 @@ ${
 }
 <div class="inspectBlock">
 <div class="inspectHead">トラック ${String(ti + 1).padStart(2, "0")}<button id="metaEdit">名前と色</button></div>
-<div class="trackFields"><input id="rename" aria-label="トラック名"><label>楽器<select id="voice" aria-label="内蔵音色">${voices.map((v) => "<option>" + v + "</option>").join("")}</select></label><button id="testTone">試奏</button></div>
+<div class="trackFields"><input id="rename" aria-label="トラック名"><button id="openSoundList" aria-controls="soundPicker">楽器</button></div>
 ${["gain", "pan"]
   .map(
     (
@@ -1475,8 +1292,8 @@ ${["gain", "pan"]
 ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">再同期を比較</button> <button id="independent">同期元を解除</button>' : ""}</div>
 <div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
   $("rename").value = trackLabel(tr);
-  $("voice").closest(".trackFields").after(Object.assign(document.createElement("div"), {
-    innerHTML: '<div id="quickVoice"><small id="currentTone"></small><button id="baseTone">元の楽器</button><button id="resetTone">取消</button><button id="applyTone">トラックに適用</button></div><div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
+  $("rename").closest(".trackFields").after(Object.assign(document.createElement("div"), {
+    innerHTML: '<div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
   }));
   quickIntent();
   $("clipName").textContent = c.name;
@@ -1571,67 +1388,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("harmony", () => workspace("Compose"));
   click("fx", fxPanel);
   click("render", renderPanel);
-  $("voice").selectedIndex = tr.voice;
-  bindVoiceSample($("voice"), () => ({ voice: $("voice").selectedIndex, zones: tr.zones }),
-    $("voice").closest(".trackFields").nextElementSibling);
-  if (tr.vst) {
-    const bank = tr.vst.plugin.match(/^sf2:(\d+):(\d+)$/),
-      stateId = tr.vst.state,
-      picker = $("voice");
-    picker.add(
-      new Option(
-        bank ? "SF2 " + bank[1] + "/" + bank[2] : tr.vst.plugin,
-        "external",
-        true,
-        true,
-      ),
-    );
-    picker.disabled = true;
-    picker.title = "音源パネルで音色を変更";
-    if (bank)
-      soundBanks()
-        .then((banks) => {
-          const preset = banks
-            .find((b) => b.id === stateId)
-            ?.presets.find(
-              (p) => p.bank === +bank[1] && p.program === +bank[2],
-            );
-          if (preset && picker.isConnected)
-            picker.selectedOptions[0].text = preset.name;
-        })
-        .catch(() => {});
-  }
-  const empty = !tr.performance?.length && !tr.regions?.length;
-  $("applyTone").hidden = empty;
-  $("currentTone").textContent = "現在の音色　" + (tr.vst?.plugin ?? voices[tr.voice]);
-  $("applyTone").disabled = true;
-  $("testTone").disabled = !!tr.vst;
-  $("voice").onchange = () => {
-    $("applyTone").disabled = $("voice").selectedIndex === tr.voice || showA;
-    if (empty && !$("applyTone").disabled) $("listening").applyVoice();
-    else $("listening").syncPads();
-  };
-  if (!empty && !tr.vst && pendingVoice != null && !showA) {
-    $("voice").selectedIndex = pendingVoice;
-    $("voice").onchange();
-  }
-  function hearTone(voice) {
-    stopVoiceSample();
-    if (!model.plan.notes.some(x=>x.track===ti && x.start>=p.start && x.start<p.stop))
-      return preview(n?.pitch ?? c.notes[0]?.pitch ?? 60, 96, null, 0, voice);
-    const plan = {...model.plan, notes:model.plan.notes.map(x=>x.track===ti ? {...x,voice} : x)};
-    start({plan,begin:p.start,end:p.stop,name:"音色 "+voices[voice]});
-  }
-  click("testTone", () => hearTone($("voice").selectedIndex));
-  click("baseTone", () => hearTone(tr.voice));
-  click("resetTone", () => {
-    stopVoiceSample();
-    if (listeningRange?.name.startsWith("音色 ")) stop();
-    $("voice").selectedIndex = tr.voice;
-    $("voice").onchange();
-    $("voice").focus();
-  });
-  click("applyTone", () => $("listening").applyVoice());
+  soundPicker.attach();
   $("rename").onchange = (e) => {
     if (e.target.value === trackLabel(tr)) return;
     edit((lines) => {
@@ -1946,8 +1703,12 @@ function syncParts(explicit = false) {
     }
   }
   showSelectedNotes(explicit, center);
-  paintParts();
+  if (!partsFrame) partsFrame = requestAnimationFrame(() => {
+    partsFrame = 0;
+    paintParts();
+  });
 }
+let partsFrame;
 function paintParts() {
   const layer = $("otherNotes"), roll = $("roll");
   if (!layer) return;
@@ -2011,8 +1772,8 @@ function piano(ruler, explicit) {
   $("drumTools").hidden=!isDrums;
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
-  $("extendDrums").textContent="1小節目の刻みを最後まで"+(shared?"（共有先も）":"");
-  $("extendDrums").disabled=showA || !gridNotes.some(n=>n.start<model.bar) || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
+  $("extendDrums").textContent=(gridNotes.length ? (p.bar+beatBar())+"小節目の" : "")+"刻みを全部の小節へ"+(shared?"（共有先も）":"");
+  $("extendDrums").disabled=showA || !gridNotes.length || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);
   let signature = [rowHeight,gridClip.bars, model.bar, unit, p.bar, drumRows, !!externalKit()].join("/");
@@ -2025,7 +1786,7 @@ function piano(ruler, explicit) {
         (_, i) =>
           '<div class="pitch ' +
           (!isDrums && label(127 - i).includes("#") ? "black" : "") +
-          '"><div class="key">' +
+          '"><div class="key" title="Shift＋クリックで、この高さの音をまとめて選ぶ">' +
           (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i)%12 ? "" : label(127-i)) +
           "</div></div>",
       ).join("") +
@@ -2066,13 +1827,26 @@ function piano(ruler, explicit) {
         p.start +
           Math.round(p.factor * clamp(Math.round(x / unit / s) * s, 0, max)),
       );
-    if (e.target.closest(".key")) return preview(pitch,96,null,0,chosenVoice());
+    if (e.target.closest(".key") && e.shiftKey) {
+      if (showA) return;
+      const row=gridNotes.filter(n=>n.pitch===pitch);
+      if (!row.length) return msg("この高さの音はありません");
+      const chosen=new Set(selectedNotes()), drop=row.every(n=>chosen.has(n));
+      for (const n of row) drop ? chosen.delete(n) : chosen.add(n);
+      noteGroup.clear();
+      for (const n of chosen) noteGroup.add(noteKey(n));
+      selected=[...noteGroup].at(-1) ?? -1;
+      draw();
+      return msg(noteGroup.size + " 音を選択");
+    }
+    if (e.target.closest(".key")) return !soundPicker.blocked() && preview(pitch,96,null,0,chosenVoice());
     if (y<0 || y>=(drumRows?.length??128)*rowHeight) return;
     if (showA) return;
     let el = e.target.closest(".note");
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
-      if(hit && (e.shiftKey || e.ctrlKey || e.button===2)) {
+      if(hit && e.button===0 && (e.shiftKey || e.ctrlKey)) return toggleNote(hit);
+      if(hit && e.button===2) {
         noteGroup.clear();
         selected=noteKey(hit);
         draw();
@@ -2259,6 +2033,7 @@ referencePanel(false);
 setupListening();
 click("control", () => $("prompt").focus());
 initWorkspace();
+if (earlierTakesEnabled) globalThis.theoTakes = startTakeStore();
 if (rejectedScore() && src === blank)
   msg("自動保存を解釈できません。復旧画面で元のソースを取り出せます");
 // Restore only against the exact saved base. Never restore an external session.

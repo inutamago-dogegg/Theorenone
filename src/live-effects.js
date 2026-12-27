@@ -22,6 +22,26 @@ const liveEffects = (() => {
   let target, place, cancel, dry = false, previewPlan, timer;
   const committed = new WeakMap(), prepared = new WeakMap();
   let versions = new WeakMap();
+  let choice, waiting;
+
+  // The transport keeps rendering the original mix, even while auditioning.
+  function audition(sound, input, done) {
+    waiting?.(false);
+    waiting = done;
+    choice = sound;
+    if (sound) prepared.set(sound, Promise.resolve(input));
+    schedule(0);
+  }
+  function adopt(previous) {
+    if (previous !== model.plan) committed.set(previous, model.plan);
+    for (const n of nodes) {
+      if (n.effect?.ticket !== generation) continue;
+      if (n.effect.pass !== model.plan) committed.set(n.effect.pass, model.plan);
+      if (n.loopPlan === previous) n.loopPlan = model.plan;
+    }
+    choice = null;
+    changed();
+  }
 
   function plan(pass) {
     if (versions.has(pass)) return versions.get(pass);
@@ -57,7 +77,7 @@ const liveEffects = (() => {
     const gain = ctx.createGain();
     node.connect(gain).connect(playbackBus);
     node.effect = { pass, sound, from, to, clock, gain, ticket: generation };
-    if (sound !== plan(pass)) schedule(0);
+    if (sound !== (choice ?? plan(pass))) schedule(0);
   }
   function schedule(delay = 32) {
     if (!delay && timer) {
@@ -77,16 +97,18 @@ const liveEffects = (() => {
       const part = old.effect;
       if (old.rebuilding || old.loopPlan === null || (old.loopPlan && old.loopPlan !== model.plan && old.meterData.when > ctx.currentTime)) continue;
       if (!part || part.busy || part.ticket !== generation || !nodes.includes(old)) continue;
-      const sound = plan(part.pass);
+      const candidate = choice;
+      const sound = candidate ?? plan(part.pass);
       if (sound === part.sound) continue;
       part.busy = true;
       try {
-        const input = await prepare(sound);
-        const { buffer, peaks, master } = await renderEffectChunk(input, part.from, part.to, part.clock, sound);
+        const { buffer, peaks, master } = part.original?.sound === sound
+          ? part.original
+          : await renderEffectChunk(await prepare(sound), part.from, part.to, part.clock, sound);
         if (generation !== part.ticket || !nodes.includes(old) || old.effect !== part || old.rebuilding || old.loopPlan === null) continue;
         // busy serializes renders for this source. Keep audible progress during
         // a drag, unless the user has already returned to the playing sound.
-        if (plan(part.pass) === part.sound) continue;
+        if (candidate !== choice || (!choice && plan(part.pass) === part.sound)) continue;
         const when = old.meterData.when;
         const start = old.meterData.start;
         const at = Math.max(start + (old.meterData.previous ? .01 : 0), ctx.currentTime + .015);
@@ -95,6 +117,9 @@ const liveEffects = (() => {
         const next = ctx.createBufferSource();
         next.buffer = buffer;
         attach(next, part.pass, sound, part.from, part.to, part.clock);
+        if (choice) next.effect.original = part.original ?? {
+          sound: part.sound, buffer: old.buffer, peaks: old.meterData.peaks, master: old.meterData.master,
+        };
         next.meterData = { when, peaks, master, start: at };
         next.loopPlan = old.loopPlan;
         next.onended = () => { nodes = nodes.filter(n => n !== next); };
@@ -110,17 +135,28 @@ const liveEffects = (() => {
         next.start(at, offset);
         old.stop(at + fade);
         nodes[nodes.indexOf(old)] = next;
+        if (waiting && sound === choice) {
+          waiting(true);
+          waiting = null;
+        }
       } catch {
-        if (generation === part.ticket) msg("響きを切り替えられませんでした。もう一度お試しください");
+        if (generation === part.ticket && sound === (choice ?? plan(part.pass))) {
+          if (waiting) {
+            waiting(false);
+            waiting = null;
+          } else if (choice) soundPreview.failed();
+          else msg("響きを切り替えられませんでした。もう一度お試しください");
+        }
       } finally {
         part.busy = false;
-        if (generation === part.ticket && sound !== plan(part.pass)) schedule();
+        if (generation === part.ticket && sound !== (choice ?? plan(part.pass))) schedule();
       }
     }
   }
 
   function visible() { return !!$("liveEffects"); }
   function compare(before) {
+    if (before !== dry) soundPreview.cancel();
     dry = before;
     $("effectAB").dataset.mode = dry ? "dry" : "wet";
     for (const id of ["beforeEffect", "afterEffect"])
@@ -173,6 +209,7 @@ const liveEffects = (() => {
     queueMicrotask(() => { if (box.isConnected) box.scrollTop = scroll; });
   }
   function follow() {
+    soundPreview.follow();
     if (!visible() || (target === tr && place === p)) return;
     if (target?.name !== tr.name && dry) compare(false);
     fxPanel($("lane").selectedIndex, $("autoAnchor").value === "clip");
@@ -325,7 +362,7 @@ const liveEffects = (() => {
       cancel();
     }
   }, true);
-  return { changed, plan, prepare, attach, mount, bind, follow, compare, close, visible, effectLine };
+  return { audition, adopt, changed, plan, prepare, attach, mount, bind, follow, compare, close, visible, effectLine };
 })();
 const effectStyle = `<style>
   section:has(#liveEffects) #rollDesk { display:none }

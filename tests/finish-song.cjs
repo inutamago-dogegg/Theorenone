@@ -88,9 +88,7 @@ async function layout(page, view, panel) {
     const melody = lane("Keys"), drums = lane("Drums");
     async function add(voice) {
       await edit("追加 " + voice, () => page.click("#newtrack"));
-      const select = page.getByRole("combobox", {name:"内蔵音色"});
-      await edit(voice, () => select.press(voice[0].toLowerCase()));
-      assert.equal(await select.inputValue(), voice);
+      await edit(voice, () => require("./sound-steps.cjs").choose(page,voice));
     }
     async function play(keys) {
       for (const key of keys)
@@ -115,7 +113,7 @@ async function layout(page, view, panel) {
     await hit("キック", 0);
     await hit("スネア", 1);
     const button = name => page.getByRole("button", {name, exact:true});
-    await edit("刻み", () => page.getByRole("button", {name:/最後まで|刻みを広げる/}).click());
+    await edit("刻み", () => page.getByRole("button", {name:/全部の小節へ/}).click());
     const hits = () => page.evaluate(() => model.plan.notes.filter(n => n.track === ti)
       .map(n => [n.start, n.pitch]).sort((a,b) => a[0] - b[0]));
     const pattern = count => Array.from({length:count}, (_, i) =>

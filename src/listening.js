@@ -238,18 +238,17 @@ function setupListening() {
     followInputNotes(position,position,entered.filter(item=>item.start===position && item.pitch!=null).map(item=>item.pitch));
     return true;
   };
-  box.applyVoice=(live=false)=>{
-    const voice=chosenVoice();
-    if(voice===tr.voice) return;
-    const lines=model.lines.slice(), before=src;
-    changeVoice(lines,voice);
+  box.writeVoice=(next,grouped=false,live=false)=>{
+    if(next===src) return true;
+    const before=src;
     writing=true;
     try {
-      // Notes already sounding must change at once; a key press keeps the pass running.
-      if(update(lines.join("\n"),true,live)) {
+      if(!update(next,!grouped,true)) return false;
+      if(!grouped) {
         entered.push({before,voice:true,live});
         if(entered.length>100) entered.shift();
       }
+      return true;
     } finally { writing=false; }
   };
   box.undoInput=next=>{
@@ -281,7 +280,8 @@ function setupListening() {
       }
     }
     const lines=model.lines.slice(), voice=chosenVoice();
-    if(voice!==tr.voice) changeVoice(lines,voice);
+    const assigning=typeof soundPicker!=="undefined" && soundPicker.tryingBuiltin();
+    if(assigning) soundPreview.assignBuiltin(lines,tr,voice);
     const local=onlyHere || p.overrides;
     if(local) {
       const text=overrideText([],null,[n]);
@@ -298,11 +298,17 @@ function setupListening() {
         else patch(lines,c.size,"bars "+bars);
       }
     }
-    if(voice!==tr.voice) {
+    if(assigning) {
       try { parse(lines.join("\n")); }
       catch(e) { msg(e.message); return false; }
-      box.applyVoice(true);
-      if(tr.voice!==voice) return false;
+      const assignment=model.lines.slice();
+      soundPreview.assignBuiltin(assignment,tr,voice);
+      const remember=soundPicker.inputCallback();
+      const previous=model.plan;
+      if(!box.writeVoice(assignment.join("\n"),false,true)) return false;
+      if(playing && previous!==model.plan) liveEffects.adopt(previous);
+      remember();
+      soundPicker.cancelInput();
     }
     const before=src;
     selected=-1;
@@ -376,7 +382,7 @@ function setupListening() {
     watching=requestAnimationFrame(watch);
   }
   function press(code,pad) {
-    if(held.has(code)) return;
+    if(held.has(code) || soundPicker.blocked()) return;
     const pitch=Number(pad.dataset.pitch), pending={};
     if(!watching) watching=requestAnimationFrame(watch);
     held.set(code,pad);
@@ -459,7 +465,7 @@ function setupListening() {
       };
       pad.onlostpointercapture=e=>release("pad"+e.pointerId,true);
       pad.onclick=e=>{
-        if(e.detail) return;
+        if(e.detail || soundPicker.blocked()) return;
         preview(pitch,96,null,0,chosenVoice());
         box.playIn(pitch,96)?.();
       };

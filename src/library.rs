@@ -86,6 +86,97 @@ fn check_plugin(dir: &std::path::Path, args: &Value) -> Result<Option<PathBuf>, 
     Ok(Some(marker))
 }
 
+// Only the worker's fresh UUID can enter this set. Keep the marker locked
+// across requests so a second instance cannot reclaim an active audition.
+static CANDIDATES: std::sync::Mutex<std::collections::BTreeMap<String, fs::File>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn finish_candidate(dir: &std::path::Path, id: &str, keep: bool) -> Result<(), String> {
+    let mut active = CANDIDATES.lock().map_err(|e| e.to_string())?;
+    let file = active.get(id).ok_or("試聴が終了しています")?;
+    if keep {
+        // Invalidate recovery before returning any lines to the song editor.
+        file.set_len(0)
+            .and_then(|_| file.sync_all())
+            .map_err(|e| e.to_string())?;
+    }
+    let lock = active.remove(id).unwrap();
+    remove_candidate(dir, id, lock, keep).map_err(|e| e.to_string())
+}
+
+fn remove_candidate(
+    dir: &std::path::Path,
+    id: &str,
+    lock: fs::File,
+    keep: bool,
+) -> std::io::Result<()> {
+    if !keep {
+        for ext in ["state", "json"] {
+            if let Err(e) = fs::remove_file(dir.join(format!("{id}.{ext}")))
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(e);
+            }
+        }
+    }
+    drop(lock);
+    fs::remove_file(dir.join(format!("{id}.audition")))
+}
+
+fn recover_candidates(dir: &std::path::Path) {
+    use std::io::Read;
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|s| s != "audition") {
+            continue;
+        }
+        let id = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let mut content = String::new();
+        if id.len() != 32
+            || !id.bytes().all(|b| b.is_ascii_hexdigit())
+            || !entry.file_type().is_ok_and(|t| t.is_file())
+        {
+            eprintln!("試聴の記録を確認できないため残しました {path:?}");
+            continue;
+        }
+        let Ok(mut file) = fs::File::options().read(true).write(true).open(&path) else {
+            eprintln!("試聴の記録を開けないため残しました {path:?}");
+            continue;
+        };
+        if file.try_lock().is_err() {
+            continue;
+        }
+        if (&mut file).take(64).read_to_string(&mut content).is_err()
+            || content != format!("pending:{id}")
+            || remove_candidate(dir, id, file, false).is_err()
+        {
+            eprintln!("試聴の記録を確認できないため残しました {path:?}");
+        }
+    }
+}
+
+#[test]
+fn recovery_only_reclaims_unlocked_pending_sounds() {
+    let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    fs::create_dir(&dir).unwrap();
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let state = dir.join(format!("{id}.state"));
+    let marker = dir.join(format!("{id}.audition"));
+    fs::write(&state, "sound").unwrap();
+    fs::write(&marker, "").unwrap();
+    recover_candidates(&dir);
+    assert!(state.exists());
+    fs::write(&marker, format!("pending:{id}")).unwrap();
+    let lock = fs::File::options().write(true).open(&marker).unwrap();
+    lock.lock().unwrap();
+    recover_candidates(&dir);
+    assert!(state.exists());
+    drop(lock);
+    recover_candidates(&dir);
+    assert!(!state.exists());
+    fs::remove_dir(dir).unwrap();
+}
+
 pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     let dir = root();
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -106,6 +197,17 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         return Ok(key.into_bytes());
     }
     let args: Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    if args["action"] == "adopt" || args["action"] == "discard" {
+        finish_candidate(
+            &dir,
+            args["id"].as_str().ok_or("ID")?,
+            args["action"] == "adopt",
+        )?;
+        return Ok(b"{}".to_vec());
+    }
+    if args["action"] == "catalog" {
+        recover_candidates(&dir);
+    }
 
     if args["action"] == "diagnose" {
         let id = args["state"].as_str().ok_or("ID")?;
@@ -134,6 +236,34 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if args["action"] == "unblock" {
         return Ok(b"{}".to_vec());
     }
+    let candidate = args["action"] == "candidate";
+    if candidate {
+        let mut file = fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(dir.join(format!("{key}.audition")))
+            .map_err(|e| e.to_string())?;
+        file.try_lock().map_err(|e| e.to_string())?;
+        write!(file, "pending:{key}").map_err(|e| e.to_string())?;
+        CANDIDATES
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(key.clone(), file);
+    }
+    let response = run_worker(&dir, &key, data, &args, marker);
+    if candidate && response.is_err() {
+        let _ = finish_candidate(&dir, &key, false);
+    }
+    response
+}
+
+fn run_worker(
+    dir: &std::path::Path,
+    key: &str,
+    data: &[u8],
+    args: &Value,
+    marker: Option<PathBuf>,
+) -> Result<Vec<u8>, String> {
     let failed = |reason: String| {
         if let Some(path) = &marker
             && fs::write(path, args["plugin"].to_string()).is_err()
@@ -152,8 +282,8 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
             std::env::current_exe().map_err(|e| e.to_string())?,
         )
         .args(["-I", "-X", "utf8", "-c", include_str!("plugin.py")])
-        .arg(&dir)
-        .arg(&key)
+        .arg(dir)
+        .arg(key)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -186,12 +316,22 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if let Some(e) = result["error"].as_str() {
         return Err(e.to_owned());
     }
+    if args["action"] == "catalog" {
+        let _ = fs::remove_file(dir.join(format!("{key}.json")));
+    }
     let blocked: Vec<_> = result
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .filter(|name| quarantine(&dir, name).exists())
+        .chain(
+            result
+                .as_object()
+                .into_iter()
+                .flat_map(|items| items.keys().map(String::as_str))
+                .filter(|_| args["action"] == "catalog"),
+        )
+        .filter(|name| quarantine(dir, name).exists())
         .collect();
     Ok(json!({"id":key,"result":result,"blocked":blocked})
         .to_string()

@@ -1921,9 +1921,6 @@
     #arr .clip i { transform:translateY(-5px); }
     #timeline { background:var(--surface); }
     #inspect .inspectBlock { gap:5px; padding:7px 11px; }
-    #inspect #quickVoice { margin:0; }
-    #inspect #quickVoice small { flex:1; }
-    #inspect #quickVoice button { padding:4px 6px; }
     #inspect .trackActions { grid-row:4; }
     #aiRail .requestLine { gap:4px; }
     #aiRail .requestLine button { padding-inline:6px; }
@@ -1973,9 +1970,6 @@
     #refLane.expanded .refSource { position:sticky; top:0; z-index:4; background:var(--panel); }
     .row .voiceTag { color:inherit; font-size:11px; max-width:72px; overflow:hidden; text-overflow:ellipsis; }
     .clip .intent { position:absolute; inset:0 0 auto auto; max-width:72%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; background:var(--panel); color:var(--accent); font-size:11px; padding:1px 4px; cursor:pointer; }
-    #quickVoice { display:flex; gap:4px; align-items:center; flex-wrap:wrap; margin:5px 0; }
-    #quickVoice select { flex:1; min-width:60px; }
-    #quickVoice small { flex-basis:100%; }
     #intentLine { display:flex; align-items:center; gap:5px; }
     #intentLine input { width:0; flex:1; }
     .note.difference { outline:2px solid var(--accent); outline-offset:1px; }
@@ -2097,10 +2091,9 @@
     body nav #tempoMap {background:transparent;border-color:#47616e;}
     body .tools {gap:2px;}
     body .tools button {padding-inline:4px;}
-    .tools :is(#remove,#unlink):disabled,#inspect #applyTone:disabled {display:none;}
-    #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;}
+    .tools :is(#remove,#unlink):disabled {display:none;}
+    #inspect .trackFields {grid-template-columns:minmax(0,1fr) auto;}
     #inspect .trackFields > * {min-width:0;}
-    #inspect #quickVoice:has(#applyTone:disabled) {display:none;}
     #inspect #intentLine {margin-top:6px;}
     #stepHead {position:absolute;top:25px;bottom:0;border-left:3px dashed var(--accent);pointer-events:none;z-index:7;}
     #soundPads button {touch-action:none;}
@@ -2198,10 +2191,6 @@
     #listening #listenStatus {min-height:16px;overflow-wrap:anywhere;}
     #listenKind {max-width:128px;}
     #listenAmount {min-width:54px;text-align:center;}
-    #inspect .trackFields label {display:flex;align-items:center;gap:4px;}
-    #inspect .trackFields #voice {flex:1;min-width:0;width:0;}
-    #inspect #quickVoice {justify-content:flex-end;}
-    #inspect #quickVoice small {flex-basis:100%;}
     @container (max-width:535px) {
       #listening:not([hidden]) {grid-template-columns:1fr;}
       #listenPlot {display:none;}
@@ -2288,6 +2277,35 @@
     <button id="cancel">変更案を破棄</button
     ><button id="accept" class="hot">変更案を採用</button>
   </div>
+  <style>
+    #soundPicker:not([hidden]) {
+      position:fixed; inset:var(--dockTop) 0 30px auto; z-index:19;
+      width:var(--assistantWidth); padding:10px; background:var(--panel);
+      border-left:1px solid var(--edge); color:var(--ink); display:grid;
+      grid-template: auto auto auto minmax(0,1fr) auto / minmax(0,1fr);
+      gap:8px; overflow-wrap:anywhere; font-size:13px;
+    }
+    #soundPicker:not([hidden]) + #aiRail {visibility:hidden;}
+    #soundPicker > div:not(#soundResults) {display:flex; align-items:center; gap:4px; flex-wrap:wrap;}
+    #soundPicker > div > strong {margin-right:auto;}
+    #soundPicker button {padding:5px; height:auto; white-space:normal; overflow-wrap:anywhere;}
+    #soundNow {max-height:4em; overflow:auto;}
+    #soundQuery {min-width:0; width:100%;}
+    #soundResults {overflow:auto; overscroll-behavior:contain;}
+    .soundRow {display:grid; grid-template-columns:32px minmax(0,1fr); gap:3px; margin-bottom:4px;}
+    .soundRow button:last-child {text-align:left;}
+    .soundRow small {display:block; color:var(--accent);}
+    .soundRow[aria-current] span::before {content:"✓ "; color:var(--accent);}
+    .soundRow.trying button:last-child {border-color:var(--accent);}
+    .soundRow [aria-pressed=true] {color:var(--accent);}
+    .soundDesk .pluginPick[hidden] {display:none;}
+    @media(max-width:1000px) {
+      body:not(.withDock):has(#soundPicker:not([hidden])) {--assistantWidth:238px;}
+      body:not(.withDock) #soundPicker:not([hidden]) {bottom:calc(30px + var(--railBottom,116px));}
+      body:not(.withDock) #soundPicker:not([hidden]) + #aiRail {visibility:visible;}
+    }
+  </style>
+  <aside id="soundPicker" aria-label="楽器" hidden></aside>
   <div id="aiRail" aria-label="AI編集"><button id="control">AI編集</button><div id="aiContent"></div></div>
   <section id="songArea">
     <div id="refLane"></div>
@@ -2314,7 +2332,7 @@
   <section>
     <div id="rack"></div>
     <aside id="inspect"></aside>
-    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="1小節目の刻みを、クリップの終わりまで空いているマスに入れる。今ある音は消えません"></button> Shift＋クリックで選択　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
+    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="音を選ぶと、その小節の刻みが元になります。空いているマスにだけ入れ、今ある音は消えません"></button> Shift＋クリックで選択（行の名前なら全部）　強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
   </section>
   <footer>
     <span id="status"></span>
@@ -2427,6 +2445,8 @@
   <script src="/bounce.js"></script>
   <script src="/instruments.js"></script>
   <script src="/live-effects.js"></script>
+  <script src="/sound-catalog.js"></script>
+  <script src="/sound-preview.js"></script>
   <script src="/studio.js"></script>
   <script src="/slow-reference.js"></script>
   <script src="/reference.js"></script>
@@ -2461,6 +2481,8 @@
   <script src="/repeat-changes.js"></script>
   <script src="/repeat-model.js"></script>
   <script src="/range-model.js"></script>
+  <script src="/song-changes.js"></script>
+  <script src="/restore-bars.js"></script>
   <script src="/range-edit.js"></script>
   <script src="/repeat-bars.js"></script>
   <script src="/volume-move.js"></script>
@@ -2468,6 +2490,10 @@
   <script src="/show-notes.js"></script>
   <script src="/clip-edit.js"></script>
   <script src="/clip-menu.js"></script>
+  <script src="/takes-store.js"></script>
+  <script src="/earlier-takes.js"></script>
+  <script src="/song-lanes.js"></script>
+  <script src="/sound-panel.js"></script>
   <script src="/app.js"></script>
   <script src="/source-tools.js"></script>
 </html>

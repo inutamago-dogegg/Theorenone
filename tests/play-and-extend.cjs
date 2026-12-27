@@ -13,7 +13,7 @@ function rhythm(page) {
       });
       await page.locator("#grid").click({position:{x,y}});
     },
-    spread:()=>page.getByRole("button",{name:/最後まで|刻みを広げる/}).click(),
+    spread:()=>page.getByRole("button",{name:/全部の小節へ/}).click(),
     async repeat() {
       await page.click("#repeatBars");
       await page.locator(".lane").nth(2).locator(".clip").last().click();
@@ -55,7 +55,7 @@ async function exportAudio(page,label) {
     };
     await play("adgs");
     await page.click("#newtrack");
-    await page.selectOption("#voice","Bass");
+    await require("./sound-steps.cjs").choose(page,"Bass");
     const source=await page.evaluate(()=>src);
     assert.equal(await page.inputValue("#rename"),"Bass 2");
     await page.click("#rename");
@@ -63,7 +63,7 @@ async function exportAudio(page,label) {
     assert.equal(await page.evaluate(()=>src),source);
     await play("af");
     await page.click("#newtrack");
-    await page.selectOption("#voice","Drums");
+    await require("./sound-steps.cjs").choose(page,"Drums");
     // 4小節目も横にスクロールせずに押せる幅にする。
     for (let i=0;i<3;i++) await page.click("#minus");
     await drums.hit("キック",0,0);

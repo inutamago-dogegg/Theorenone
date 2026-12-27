@@ -257,7 +257,8 @@ const root = require("./app.cjs").url;
     await click("cancel");
     for(const mode of ["gain","pitch"]){
       const before=await score();
-      await click("sound");
+      await click("openSoundList");
+      await click("soundDetails");
       await page.click('[data-sound="3"]');
       if(!await page.isVisible("#testFactor")) await page.click("#voicePalette summary");
       await page.selectOption("#testFactor",mode);

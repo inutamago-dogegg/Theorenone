@@ -204,6 +204,7 @@ async function soundBanks() {
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 function soundPanel() {
+  if (typeof soundPicker !== "undefined") soundPicker.close();
   panel(
     "音源・素材　/　" + trackLabel(tr),
     `
@@ -632,7 +633,10 @@ function soundPanel() {
       notice(e.message);
     }
   });
-  plugin({ action: "list" })
+  if (typeof soundPicker !== "undefined" && !soundPicker.windows()) {
+    // A song made on Windows keeps its controls, so its frozen sound can still be looked after here.
+    if (!model.tracks.some(t => t.vst || t.inserts?.length)) soundPicker.hidePlugins();
+  } else plugin({ action: "list" })
     .then(({ result, blocked = [] }) => {
       for (let name of result)
         select.add(
