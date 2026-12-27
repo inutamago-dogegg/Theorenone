@@ -154,11 +154,10 @@ fn dispatch<H: History>(root: &Path, action: &str, data: &[u8]) -> Result<Vec<u8
         let mut error = None;
         for item in fs::read_dir(dir)? {
             let item = item?;
-            if item.file_type()?.is_dir() && number::valid(&item.file_name().to_string_lossy()) {
-                if let Err(e) = H::at(&item.path()).prune(offset as i32) {
+            if item.file_type()?.is_dir() && number::valid(&item.file_name().to_string_lossy())
+                && let Err(e) = H::at(&item.path()).prune(offset as i32) {
                     error = Some(e)
                 }
-            }
         }
         return error.map_or(Ok(vec![]), Err);
     }
@@ -227,6 +226,7 @@ fn state<'a>(draft: &'a Value, owner: &str) -> Option<&'a str> {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // 画面から届いた一回分の頼みを、そのまま渡す。
 fn restore<H: History>(
     root: &Path,
     owner: &str,

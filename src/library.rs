@@ -282,8 +282,8 @@ fn run_worker(
             std::env::current_exe().map_err(|e| e.to_string())?,
         )
         .args(["-I", "-X", "utf8", "-c", include_str!("plugin.py")])
-        .arg(&dir)
-        .arg(&key)
+        .arg(dir)
+        .arg(key)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -331,7 +331,7 @@ fn run_worker(
                 .flat_map(|items| items.keys().map(String::as_str))
                 .filter(|_| args["action"] == "catalog"),
         )
-        .filter(|name| quarantine(&dir, name).exists())
+        .filter(|name| quarantine(dir, name).exists())
         .collect();
     Ok(json!({"id":key,"result":result,"blocked":blocked})
         .to_string()
