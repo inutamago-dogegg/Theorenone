@@ -315,6 +315,10 @@ MPE出力は全トラックの発音を1つの下位ゾーンにまとめ、各�
 
 Windows のユーザー別 VST3 は %LOCALAPPDATA%\Programs\Common\VST3 直下も検出する。同名の既存音源を優先する。
 
+## 新しいWindowsでの準備
+
+内蔵音源での編集とWAV・MIDIの保存にはPythonもFFmpegも不要です。追加機能の準備と、動かないときに試せる方法は[新しいパソコンで曲を開く](https://github.com/inutamago-dogegg/Theorenone/blob/main/docs/New-PC.md)にまとめています。
+
 ## Codex（0.3.0）
 
 AI編集で「文章でAIに頼む」を選ぶと、初回はログイン済みのCodex CLIを使います。依頼文を入力してCtrl+Enterで送り、変更前と案を聴き比べ、残したい項目を選んで採用します。Ctrl+Zでまとめて戻せます。「このパソコンで動くAI」も選べます。

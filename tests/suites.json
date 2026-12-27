@@ -11,7 +11,8 @@
   "source-tools",
   "control",
   "control-number",
-  "control-bridge", "control-live",
+  "control-bridge",
+  "control-live",
   "freeze",
   "routing",
   "automation",
@@ -127,5 +128,9 @@
   "meters",
   "musicxml",
   "production",
-  "perf"
+  "new-pc",
+  "perf",
+  "large-model",
+  "large-http",
+  "large-cli"
 ]

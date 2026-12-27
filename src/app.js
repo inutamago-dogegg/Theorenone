@@ -1189,6 +1189,8 @@ function compareNotes(unit,otherPlace) {
 
 function draw(selectionOnly = false, geometryOnly = false) {
   if (document.body.classList.contains("mixView")) mixView();
+  if (selected === -1 && !noteGroup.size && /^\d+ 音を選択$/.test($("status").textContent))
+    $("status").textContent = "";
   const { tracks, plan, bar } = model;
   ti = clamp(ti, 0, tracks.length - 1);
   tr = tracks[ti];
@@ -1983,19 +1985,32 @@ function followPressed(el) {
   el.focus({preventScroll:true});
 }
 // 矢印キーで値を変えると、画面が描き直されてつまみが入れ替わる。同じつまみに焦点を戻し、押し続けられるようにする。
-addEventListener("change", e => {
-  const slider = e.target;
-  if (slider.type !== "range" || slider === pressedControl || document.activeElement !== slider) return;
-  const label = slider.getAttribute("aria-label");
-  const alike = () => slider.id ? [$(slider.id)].filter(Boolean) :
-    [...document.querySelectorAll("input[type=range]")].filter(el => !el.id && el.getAttribute("aria-label") === label);
-  const at = alike().indexOf(slider);
-  const restore = () => {
-    if (!slider.isConnected && document.activeElement === document.body) alike()[at]?.focus({preventScroll:true});
-  };
-  setTimeout(restore);
-  setTimeout(restore, 80);
+let heldSlider = null;
+const sliderWatch = new MutationObserver(() => {
+  const {el, id, label, at} = heldSlider;
+  if (el.isConnected) return;
+  if (document.activeElement !== document.body) return releaseSlider();
+  const next = id ? $(id) : unnamedSliders(label)[at];
+  if (!next) return;
+  heldSlider.el = next;
+  next.focus({preventScroll:true});
+});
+function unnamedSliders(label) {
+  return [...document.querySelectorAll("input[type=range]")].filter(el => !el.id && el.getAttribute("aria-label") === label);
+}
+function releaseSlider() {
+  heldSlider = null;
+  sliderWatch.disconnect();
+}
+addEventListener("keydown", e => {
+  const el = e.target;
+  if (e.key === "Tab" || (heldSlider && el !== heldSlider.el)) releaseSlider();
+  if (el.type !== "range" || !/^(Arrow|Page|Home|End)/.test(e.key) || heldSlider?.el === el) return;
+  const label = el.getAttribute("aria-label");
+  heldSlider = {el, id:el.id, label, at:unnamedSliders(label).indexOf(el)};
+  sliderWatch.observe(document.body, {childList:true, subtree:true});
 }, true);
+addEventListener("pointerdown", releaseSlider, true);
 function spacePlays(e) {
   if (e.code !== "Space" || shortcutTarget(e) !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
   if (e.target.matches?.("input[type=number],input[type=range]")) return true;
