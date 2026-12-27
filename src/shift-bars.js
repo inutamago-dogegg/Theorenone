@@ -107,8 +107,10 @@ function shiftBarsUI(group,get,commit) {
     const button = document.createElement("button");
     button.id = delta>0 ? "shiftUp" : "shiftDown";
     button.style.cssText = group.lastChild.style.cssText;
-    button.textContent = delta>0 ? "半音上げる" : "半音下げる";
-    button.title = "選んだ小節を全部のパートで"+button.textContent;
+    // 目盛りの幅に収まるように、ボタンは短くする。
+    button.textContent = delta>0 ? "半音↑" : "半音↓";
+    button.title = "選んだ小節を全部のパートで半音"+(delta>0 ? "上げる" : "下げる");
+    button.setAttribute("aria-label",button.title);
     button.onclick = e=>{
       e.stopPropagation();
       const [first,last] = get();

@@ -123,7 +123,7 @@
 
 ## 最後のサビだけ半音上げる
 
-編集画面を開いたところから、範囲を引く、半音上げるの2手。さらに半音上げるならもう1手。目盛りの左右に収まらないときはボタンを目盛りの下に並べる。数値を指定する案なら大きな移調が速いが、半音ずつ耳で試す操作を優先した。
+編集画面を開いたところから、範囲を引く、半音上げるの2手。さらに半音上げるならもう1手。ボタンは「半音↑」「半音↓」と短くし、今までのボタンと同じ段に置く。数値を指定する案なら大きな移調が速いが、半音ずつ耳で試す操作を優先した。
 
 比較は対象がすでに編集できる状態で、選択と変更を各1手と数えた。[Cubase](https://www.steinberg.help/r/cubase-artist/15.0/en/cubase_nuendo/topics/midi_realtime_parameters_and_effects/midi_realtime_parameters_transpose_and_velocity_in_the_info_line_c.html) は MIDI パートを選んで情報ラインの移調量を変える2手。[Ableton Live](https://help.ableton.com/hc/en-us/articles/11550373507868-Accessibility-in-Live-Overview) は MIDI エディターで音符を選んで上下キーを押す2手で、移動幅はスケール設定による。いずれも事前の分割や複数パートの編集準備を含まない。
 

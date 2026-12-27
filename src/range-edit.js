@@ -12,19 +12,11 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   const naming = barNamesUI(arr,group,get,choose,x,commit);
   const syncFade = fadeBarsUI(group,get,commit);
   shiftBarsUI(group,get,commit);
-  group.style.flexWrap = "wrap";
-  group.style.width = "max-content";
   function position() {
-    if (!get() || !group.isConnected) return;
-    const left = timeline.scrollLeft;
-    group.style.maxWidth = timeline.clientWidth+"px";
-    const [a,b] = get(), width = group.offsetWidth;
-    const right = left+timeline.clientWidth-width;
-    const after = Math.max(left,x(b)+4), before = Math.min(right,x(a)-width-4);
-    const below = after>right && before<left || group.offsetHeight>24;
-    group.style.left = (below ? left : after<=right ? after : before)+"px";
-    group.style.top = below ? "25px" : "0";
-    group.parentNode.style.height = (25+(below ? group.offsetHeight : 0))+"px";
+    if (!get()) return;
+    const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth;
+    const [a,b] = get();
+    group.style.left = Math.max(left,Math.min(right,x(b)<=right?x(b):x(a)-group.offsetWidth))+"px";
   }
   new ResizeObserver(position).observe(timeline);
   function run(op,at,size) {
@@ -92,7 +84,6 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   }
   const handle = band.cloneNode();
   handle.id = "rangeHandle";
-  handle.style.height = "24px";
   Object.assign(handle.style,{zIndex:"1",pointerEvents:"auto",cursor:"grab"});
   handle.title = "ドラッグで全部のパートの小節を移動";
   let drag, suppress;
@@ -103,7 +94,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (menuSong) showLine(insertAt);
     if (drag && drag.song!==model) endDrag();
     const range = get();
-    if (!range) { ruler.style.height = ""; return handle.remove(); }
+    if (!range) return handle.remove();
     band.style.left = handle.style.left = x(range[0])+"px";
     band.style.width = handle.style.width = x(range[1])-x(range[0])+"px";
     if (handle.parentNode!==ruler) ruler.append(handle);

@@ -29,10 +29,16 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     for (const id of ["repeatRange","deleteRange","nameBars","fadeBars","shiftDown","shiftUp"]) {
       await page.locator("#"+id).click({trial:true});
       assert(await page.locator("#"+id).evaluate(el=>{
-        const r=el.getBoundingClientRect(), h=document.querySelector("#rangeHandle").getBoundingClientRect();
-        return r.left>=0 && r.right<=innerWidth && (r.top>=h.bottom || r.right<=h.left || r.left>=h.right);
+        const r=el.getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth;
       }),id);
     }
+    // ボタンが並んでも、範囲をつまんで動かす所が残り、目盛りの高さは変わらない。
+    assert(await page.evaluate(()=>{
+      const h=$("rangeHandle").getBoundingClientRect(), ruler=$("arr").querySelector(".ruler").getBoundingClientRect();
+      const free=[...Array(Math.floor(h.width/4))].filter((_,i)=>document.elementFromPoint(h.left+i*4+2,h.top+12)?.id==="rangeHandle").length*4;
+      return free>=60 && ruler.height===25;
+    }));
     await page.keyboard.press("Space");
     await page.waitForFunction(()=>playing && tick>100);
     const before=await page.evaluate(()=>tick);

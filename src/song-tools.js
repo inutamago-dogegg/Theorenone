@@ -157,7 +157,7 @@ const SongTools = (() => {
     if (!pinned) return indicator?.remove();
     indicator??=document.createElement("div");
     indicator.id="loopRange";
-    indicator.style.cssText="position:absolute;top:20px;height:4px;pointer-events:none;background:#e77823;z-index:5;left:"+
+    indicator.style.cssText="position:absolute;bottom:0;height:4px;pointer-events:none;background:#e77823;z-index:5;left:"+
       (trackWidth+pinned[0]*barWidth/model.bar)+"px;width:"+(pinned[1]-pinned[0])*barWidth/model.bar+"px";
     $("arr").querySelector(".ruler").append(indicator);
   }
