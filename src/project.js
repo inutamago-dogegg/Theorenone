@@ -13,13 +13,14 @@ function historyDB() {
   });
 }
 async function snapshot(text, title) {
+  const backupOnly = !!globalThis.theoTakes;
   let db = await historyDB();
   let tx = db.transaction("edits", "readwrite");
   let table = tx.objectStore("edits");
   let last = table.openCursor(null, "prev");
   last.onsuccess = () => {
     if (last.result?.value.text !== text)
-      table.add({ title, text, time: Date.now() });
+      table.add({ title, text, time: Date.now(), backupOnly });
     let keys = table.getAllKeys();
     keys.onsuccess = () => {
       for (let id of keys.result.slice(0, -60)) table.delete(id);
@@ -263,7 +264,8 @@ async function recoveryPanel() {
  <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label><div id="includedMix"></div><p id="fileReport"></p>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
  <button id="rescue" hidden>破損した自動保存のソースを取り出す</button>
- <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div>`,
+ <div id="legacyPoints" ${globalThis.theoTakes && !globalThis.theoTakes.failed ? "hidden" : ""}>
+ <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h3>復旧点　・　直近60件</h3><div id="backups"></div></div>`,
   );
   let song = model;
   if (packageAudio) {
