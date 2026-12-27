@@ -163,6 +163,7 @@ function recoveryTools(song) {
     const name = $("snapshotName").value.trim();
     if (!name) return notice("復旧点の名前を入力してください");
     const item = {
+      backupOnly: !!globalThis.theoTakes,
       name,
       title: $("title").value,
       text: model.lines.join("\n"),
