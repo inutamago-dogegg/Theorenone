@@ -16,7 +16,7 @@
       display: grid;
       height: 100vh;
       grid-template-rows:
-        40px 36px 50px var(--compareHeight) var(--songSize,33vh) 40px minmax(
+        40px 36px 50px var(--compareHeight) var(--songSize,33vh) var(--toolsHeight,40px) minmax(
           180px,
           1fr
         )
@@ -1799,7 +1799,7 @@
       );
       grid-template-rows:
         40px 36px 50px var(--compareHeight) minmax(90px, 18vh)
-        40px minmax(80px, 1fr) var(--bottomSize) 30px;
+        var(--toolsHeight,40px) minmax(80px, 1fr) var(--bottomSize) 30px;
       & > footer {
         grid-row: 9;
       }
@@ -1921,7 +1921,7 @@
     #refLane:not(.expanded) #refTrack { min-width:0; }
     #refLane:not(.expanded) #pinReference { flex-shrink:0; }
     @media(max-width:1000px) {
-      body:not(.withDock) { --assistantWidth:0px; grid-template-rows:40px 36px 50px var(--compareHeight) var(--songSize,28vh) 40px minmax(125px,1fr) var(--railBottom,116px) 30px; }
+      body:not(.withDock) { --assistantWidth:0px; grid-template-rows:40px 36px 50px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) var(--railBottom,116px) 30px; }
       body:not(.withDock) #aiRail { position:static; width:auto; grid-row:8; padding:4px 10px; display:flex; gap:12px; border-top:1px solid var(--edge); }
       body:not(.withDock) #aiContent { flex:1; display:grid; grid-template-columns: minmax(300px,1fr) 1fr; align-items:start; gap:6px; }
       body:not(.withDock) #aiContent > div:first-child { grid-row:1 / span 4; }
@@ -1978,7 +1978,7 @@
       margin-left:min(var(--dockWidth),100vw - var(--assistantWidth) - 450px);
     }
     body.withDock:not(.splitDock,.bottomDock) dialog.docked[open]:not(.wide,.board,.floating,.detached) {
-      top:calc(var(--dockTop) + var(--songSize,33vh) + 40px);
+      top:calc(var(--dockTop) + var(--songSize,33vh) + var(--toolsHeight,40px));
       width:min(var(--dockWidth),100vw - var(--assistantWidth) - 450px);
     }
     body.withDock:not(.splitDock,.leftDock) dialog.docked[open]:not(.wide,.board,.floating,.detached) {
@@ -2330,6 +2330,7 @@
     ><button id="remove">クリップを削除</button>
     <div class="spacer"></div>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
+    <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
     グリッド<select id="snap">
       <option>1/4</option>
       <option>1/8</option>
@@ -2445,6 +2446,7 @@
     <button id="close">下書きを残して閉じる</button>
     <button id="revert">下書きを別に残して今の曲に戻す</button><button id="restoreDraft" hidden>別に残した下書きを戻す</button>
   </dialog>
+  <script src="/feel-model.js"></script>
   <script src="/language.js"></script>
   <script src="/pattern.js"></script>
   <script src="/functions.js"></script>
@@ -2506,5 +2508,6 @@
   <script src="/song-lanes.js"></script>
   <script src="/sound-panel.js"></script>
   <script src="/app.js"></script>
+  <script src="/feel-panel.js"></script>
   <script src="/source-tools.js"></script>
 </html>

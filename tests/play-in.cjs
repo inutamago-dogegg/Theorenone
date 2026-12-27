@@ -169,7 +169,13 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.waitForFunction(()=>passes.some(a=>a.includes(60)));
     // Change the score after the next head has already been scheduled.
     await p.waitForFunction(()=>nodes.some(n=>n.loopPlan===model.plan && n.meterData.when>ctx.currentTime));
-    await p.evaluate(()=>{ tick=p.stop-1; $("soundPads").children[1].click(); });
+    await p.evaluate(()=>{
+      // 聴こえている位置は、音の時計から決まる。
+      const bus=playbackBus, position=bus.position;
+      bus.position=()=>p.stop-1; tick=p.stop-1;
+      $("soundPads").children[1].click();
+      bus.position=position;
+    });
     assert.equal((await notes()).at(-1)[0],0);
     assert.equal(await p.evaluate(()=>c.bars),1);
     await p.waitForFunction(()=>passes.at(-1).includes(62));

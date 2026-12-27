@@ -323,18 +323,26 @@ function setupListening() {
       return true;
     } finally { writing=false; }
   }
-  box.playIn=(pitch,vel,midi=false,typing=false)=>{
+  box.playIn=(pitch,vel,midi=false,typing=false,eventMs)=>{
     repeatSelection.clear();
     if(!canEnter() || (midi && $("aiContent").contains(document.activeElement))) return;
-    if(playing && tick<p.start) {
+    if(playing && (tick<p.start || anchor==null || ctx.currentTime<anchor)) {
       status.textContent="まだクリップの手前です。";
       return;
     }
     const limit=playing && loop ? Math.min(c.span??c.bars*model.bar,Math.round((p.stop-p.start)/p.factor)) : Infinity;
-    const rounded=playing?snapped(tick):position;
+    // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
+    const heard=playing ? heardTick(eventMs) : null;
+    const rounded=playing ? Math.max(0,snapped(heard??tick)) : position;
     const start=rounded>=limit?0:rounded;
     const written=pitch-(p.transpose??0);
     const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
+    if(heard!=null) {
+      const period=Number.isFinite(limit)?limit:p.fill==="loop"?(c.span??c.bars*model.bar):null;
+      const local=(heard-p.start)/p.factor;
+      const played=FeelModel.record(local,rounded,step(),period);
+      if(played) n.played=played;
+    }
     n.len=Math.min(n.len,limit-start);
     if(playing && (midi || typing)) {
       const remaining=loop ? p.stop-tick : Infinity;
@@ -357,6 +365,14 @@ function setupListening() {
       advance(group.end,false);
     };
   };
+  function heardTick(eventMs) {
+    if(!Number.isFinite(eventMs) || !playbackBus?.position) return null;
+    const time=FeelModel.contextTime(ctx,eventMs);
+    if(!Number.isFinite(time)) return null;
+    if(time>=anchor) return playbackBus.position(time);
+    const seconds=speed.seconds(playbackBus.position(anchor))+time-anchor;
+    return seconds<0 ? seconds/speed.seconds(1) : speed.tick(seconds);
+  }
   const pads=$("soundPads"), lower=$("lowerKeys"), higher=$("higherKeys");
   const octaves=new Map(), held=new Map();
   let song, base, drums;
@@ -382,7 +398,8 @@ function setupListening() {
       return silence();
     watching=requestAnimationFrame(watch);
   }
-  function press(code,pad) {
+  function press(code,pad,event) {
+    const eventMs=FeelModel.eventTime(event);
     if(held.has(code) || soundPicker.blocked()) return;
     const pitch=Number(pad.dataset.pitch), pending={};
     if(!watching) watching=requestAnimationFrame(watch);
@@ -391,7 +408,7 @@ function setupListening() {
     $("grid").querySelectorAll(".pitch")[pitchRow(pitch)]?.classList.add("pressed");
     liveKeys.set(code,pending);
     preview(pitch,96,{key:code,pending},0,chosenVoice());
-    pending.release=box.playIn(pitch,96,false,code.startsWith("Key"));
+    pending.release=box.playIn(pitch,96,false,code.startsWith("Key"),eventMs);
   }
   window.addEventListener("blur",silence);
   window.addEventListener("keyup",e=>release(e.code,true),true);
@@ -407,7 +424,7 @@ function setupListening() {
     e.preventDefault();
     if(!e.repeat && !pad?.disabled) {
       if(move) move.click();
-      else press(e.code,pad);
+      else press(e.code,pad,e);
     }
     return true;
   };
@@ -462,13 +479,14 @@ function setupListening() {
       pad.onpointerdown=e=>{
         if(e.button!==0 || pad.disabled) return;
         pad.setPointerCapture(e.pointerId);
-        press("pad"+e.pointerId,pad);
+        press("pad"+e.pointerId,pad,e);
       };
       pad.onlostpointercapture=e=>release("pad"+e.pointerId,true);
       pad.onclick=e=>{
         if(e.detail || soundPicker.blocked()) return;
+        const eventMs=FeelModel.eventTime(e);
         preview(pitch,96,null,0,chosenVoice());
-        box.playIn(pitch,96)?.();
+        box.playIn(pitch,96,false,false,eventMs)?.();
       };
       pads.append(pad);
     });
@@ -479,7 +497,7 @@ function setupListening() {
       throw Error("この配置形式はピアノロールで編集してください");
     if (tr.vst?.freeze && tr.vst.freeze !== "-") throw Error("フリーズを解除してから試してください");
     const overrides = new Map((p.overrides??[]).map(x=>x.split("=")));
-    const value = n => [n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0].join(":");
+    const value = n => [n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0,...(n.played?[n.played]:[])].join(":");
     for (const [i,n] of changed) overrides.set(notes[i].localKey,value(n));
     const text = placeText({...p,overrides:[...overrides].map(([k,v])=>k+"="+v)},p.bar);
     const lines = base.lines.slice();

@@ -1851,6 +1851,7 @@ function piano(ruler, explicit) {
     layer.comparison = comparison;
     compareNotes(unit,otherPlace);
   }
+  if (typeof FeelPanel !== "undefined") FeelPanel.paint(layer,model,{ti,pi},gridNotes,unit);
   g.classList.toggle("emptyClip", !gridNotes.length);
   $("listening").sync?.();
   syncParts(explicit);

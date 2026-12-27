@@ -440,7 +440,7 @@ function enforceScope(before, after, scope = editScope) {
       for (const [row, ns] of byRow) {
         if (
           ns.length !== 1 ||
-          !/^\s*at \d+\/\d+ [A-G][#b]?-?\d+:\d+\/\d+\(vel=\d+(?:,offset=[+-]?\d+ms)?\)\s*(?:\/\/.*)?$/.test(
+          !/^\s*at \d+\/\d+ [A-G][#b]?-?\d+:\d+\/\d+\(vel=\d+(?:,[+-]\d+(?:\.\d+)?c)?(?:,offset=[+-]?\d+ms)?(?:,played=[+-]?\d+)?\)\s*(?:\/\/.*)?$/.test(
             lines[row],
           )
         )
