@@ -380,6 +380,7 @@ mod tests {
         // 途中で止まった跡があっても、次の保存は通る。
         assert_eq!(saved(&t.root(), &id, &a, b"b").unwrap(), id);
         assert!(!tmp.exists());
+        fs::write(&a, b"b").unwrap();
         update(&t.root(), |_| {
             assert!(open(&t.root(), &t.0.join("b"), b"b").is_err());
             Ok(id.clone())
