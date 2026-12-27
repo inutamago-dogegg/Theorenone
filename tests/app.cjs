@@ -52,7 +52,7 @@ exports.run = async (files, args = []) => {
   const results = [];
   try {
     fs.mkdirSync(root, {recursive:true});
-    if (files.some(f => path.basename(f) === "save-server.cjs")) {
+    if (files.some(f => ["save-server.cjs","perf.cjs"].includes(path.basename(f)))) {
       const file = path.join(dir, "round.theo");
       fs.writeFileSync(path.join(root,"recent-songs.json"), JSON.stringify([file]));
     }
