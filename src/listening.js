@@ -174,6 +174,11 @@ function setupListening() {
       !$("editor").open;
   }
   function paintInput() {
+    const keyboard=$("keyboardPlayIn");
+    if(keyboard) {
+      keyboard.checked=enabled.checked;
+      $("keyboardMode").textContent=canEnter() ? "曲に入ります" : "音だけ鳴ります";
+    }
     let line=$("stepHead");
     if(!line) {
       line=document.createElement("div");
@@ -268,6 +273,22 @@ function setupListening() {
     return true;
   };
   function insert(n) {
+    // Clearing a note selection can rebuild the request field during update().
+    const field=$("prompt");
+    if(!field || field!==document.activeElement) return writeNote(n);
+    const {value,selectionStart,selectionEnd,selectionDirection}=field;
+    try {
+      return writeNote(n);
+    } finally {
+      const next=$("prompt");
+      if(next && next!==field) {
+        next.value=value;
+        next.focus({preventScroll:true});
+        next.setSelectionRange(selectionStart,selectionEnd,selectionDirection);
+      }
+    }
+  }
+  function writeNote(n) {
     const end=n.start+n.len, span=c.span??c.bars*model.bar;
     let bars=c.bars;
     if(end>span) {
@@ -326,7 +347,7 @@ function setupListening() {
   }
   box.playIn=(pitch,vel,midi=false,typing=false,eventMs)=>{
     repeatSelection.clear();
-    if(!canEnter() || (midi && $("aiContent").contains(document.activeElement))) return;
+    if(!canEnter()) return;
     if(playing && (tick<p.start || anchor==null || ctx.currentTime<anchor)) {
       status.textContent="まだクリップの手前です。";
       return;

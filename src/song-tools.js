@@ -72,11 +72,22 @@ const SongTools = (() => {
     const lines=song.lines.slice(), data=material(song,t,q,render);
     // Store only the hidden events, relative to this placement. Edits to visible notes survive.
     const marker=" // hidden-events ";
-    const saved=lines[q.row].split(marker)[1]?.split(" //")[0];
-    if (saved && !join) {
+    let removed=0;
+    for (const place of join?[q,other]:[q]) {
+      const line=lines[place.row], atMarker=line.indexOf(marker);
+      if (atMarker<0) continue;
+      const saved=line.slice(atMarker+marker.length).split(" //")[0];
       const hidden=JSON.parse(saved);
-      for (const n of hidden.notes) data.notes.push({...n,start:n.start+q.start});
-      for (const x of hidden.automation) data.automation.push({...x,tick:x.tick+q.start});
+      lines[place.row]=line.slice(0,atMarker)+line.slice(atMarker+marker.length+saved.length);
+      for (const n of hidden.notes) {
+        const start=n.start+place.start;
+        if (join && start>=a && start<b) removed++;
+        else data.notes.push({...n,start});
+      }
+      for (const x of hidden.automation) {
+        const tick=x.tick+place.start;
+        if (!join || tick<a || tick>=b) data.automation.push({...x,tick});
+      }
     }
     if (join) {
       const next=material(song,t,other,render);
@@ -99,7 +110,6 @@ const SongTools = (() => {
     const text="at bar "+bar+" use "+key+(offset?" offset="+offset:"")+data.suffix+
       (hidden.notes.length||hidden.automation.length?marker+JSON.stringify(hidden):"");
     if (!q.implicit) {
-      lines[q.row]=lines[q.row].split(marker)[0];
       patch(lines,q.row,text);
     }
     lines.splice(t.end,0,...isolatedText(clip,key),...(q.implicit?["  "+text]:[]));
@@ -109,7 +119,8 @@ const SongTools = (() => {
       if (!render) return reshape(song,i,j,side,at,true);
       throw Error("音が変わるため結合できません");
     }
-    return {source,index:result.tracks[i].places.findIndex(x=>x.name===key)};
+    return {source,index:result.tracks[i].places.findIndex(x=>x.name===key),
+      notice:removed ? "隠していた音を"+removed+"個外しました。Ctrl+Zで戻せます" : ""};
   }
 
   let pinned, identity, zoom, intro=false, dragging, indicator;

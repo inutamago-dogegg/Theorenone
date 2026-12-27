@@ -241,9 +241,9 @@ const ChordModel = (() => {
     const items=local.filter(n=>n.start+start<b && n.start+n.len+start>a);
     const at=x=>idx.parts[ti](x,x+1).map(n=>n.pitch).sort(asc);
     const before=at(a-1), after=at(b);
-    const notice=!p?"この場所にクリップを作ります":p.implicit?"1小節目のクリップを曲のテキストに残します":
-      p.overrides || song.tracks.some(track=>track.places.some(q=>q!==p && q.name===p.name &&
-        track.clips.includes(original)))?"このクリップだけ変わります":"";
+    const shared=p && song.tracks.some(track=>track.clips.includes(original) &&
+      track.places.some(q=>q!==p && q.name===p.name));
+    const notice=shared?"このクリップだけ変わります":"";
     const s={source,song,range:{...r},count:items.length,previousTop:before.at(-1)??null,notice};
     const audible=!t.mute && (!idx.solo || t.solo);
     let first=idx.offsets[ti];
@@ -253,7 +253,13 @@ const ChordModel = (() => {
         first+=Array.from(placedNotes(q,song.bar,check)).length;
       else first+=q.clip.notes.length;
     }
-    const data={p,t,original,items,before,after,bar,bars,start,stop,first,audible};
+    const occupied=new Set(), multiple=new Set();
+    for (const n of local) {
+      if (occupied.has(n.row)) multiple.add(n.row);
+      occupied.add(n.row);
+    }
+    const relative=original && Object.values(original.sequences).some(seq=>!seq.explicit);
+    const data={p,t,original,local,shared,multiple,relative,items,before,after,bar,bars,start,stop,first,audible};
     sessions.set(s,data);
     s.choices=rank(s,refs,data);
     return s;
@@ -266,10 +272,10 @@ const ChordModel = (() => {
     if (pick.replace) for (const n of items) {
       const left=n.start+start, right=left+n.len;
       removed.push({...n,start:left});
-      if (left<a) keep.set(n,{...n,len:a-left});
+      keep.set(n,left<a?{...n,len:a-left}:null);
       if (right>b) {
         if (b>=stop) fail("LOCKED");
-        const tail={...n,start:b-start,len:right-b};
+        const tail={...n,start:b-start,len:right-b,offsetMs:n.offsetMs??0};
         if (left<a) additions.push(tail);
         else keep.set(n,tail);
       }
@@ -282,6 +288,22 @@ const ChordModel = (() => {
       const clip={name,bars,span,notes:additions};
       return {pitches,removed,place:{name,bar,start,stop,clip,factor:1}};
     }
+    const changed=pick.replace?items:[];
+    const completeRow=row=>!/\/\*|\*\//.test(s.song.lines[row].replace(/\/\/.*|\/\*.*?\*\//g,""));
+    if (!data.shared && !p.overrides && (original.generated?completeRow(original.row):changed.every(n=>{
+      const sequence=original.sequences[n.row];
+      return n.row>original.row && n.row<original.end && completeRow(n.row) &&
+        !data.multiple.has(n.row) && (!sequence || sequence.explicit && !data.relative);
+    }))) {
+      const edits=new Map(changed.map(n=>[n.row,keep.get(n)]));
+      const notes=[];
+      for (const n of data.local) {
+        const next=keep.has(n)?keep.get(n):n;
+        if (next) notes.push(original.generated || keep.has(n)?{...next,offsetMs:next.offsetMs??0}:next);
+      }
+      const clip={...original,notes:notes.concat(additions)};
+      return {pitches,removed,place:{...p,clip},edits,additions};
+    }
     // Only take the encoded overrides. Reprinting the entire line would erase comments.
     const line=overrideText(pick.replace?items:[],n=>keep.get(n),additions,{...p,bar:1});
     const overrides=line.split(" ").filter(x=>x.startsWith("override=")).map(x=>x.slice(9));
@@ -291,7 +313,7 @@ const ChordModel = (() => {
   function preview(s,pick) {
     const {song,range:{ti}}=s, {p,t,first,audible}=sessions.get(s);
     const {place,pitches,removed}=edit(s,pick);
-    if (p) place.clip=localNotes(place,check);
+    if (place.overrides) place.clip=localNotes(place,check);
     const plan=song.plan, part=[];
     let end=Math.max(plan.end,place.stop), tm;
     const feel=FeelModel.active(place);
@@ -324,7 +346,7 @@ const ChordModel = (() => {
   }
   function write(s,pick,source) {
     if (source!==s.source) fail("STALE");
-    const {p,t}=sessions.get(s), {place}=edit(s,pick);
+    const {p,t,original:c}=sessions.get(s), {place,edits,additions}=edit(s,pick);
     const lines=s.song.lines.slice(), cr=source.includes("\r\n")?"\r":"";
     const insert=rows=>lines.splice(t.end,0,...rows.map(row=>row+cr));
     if (!p) {
@@ -332,6 +354,26 @@ const ChordModel = (() => {
       if (t.places[0]?.implicit) rows.push("  at bar 1 use "+t.places[0].name);
       rows.push(...isolatedText(place.clip,place.name),"  at bar "+place.bar+" use "+place.name);
       insert(rows);
+    } else if (edits) {
+      const indent=lines[c.row].match(/^\s*/)[0];
+      const pad=c.size==null?indent+"  ":lines[c.size].match(/^\s*/)[0];
+      const rewrite=(row,value)=>{
+        const line=lines[row], comments=line.match(/\/\/[^\r\n]*|\/\*.*?\*\//g)??[];
+        lines[row]=line.match(/^[ \t]*/)[0]+[value,...comments].filter(Boolean).join(" ")+
+          (line.endsWith("\r")?"\r":"");
+      };
+      if (c.generated) {
+        rewrite(c.row,"clip "+c.name+" {");
+        const rows=["origin { "+c.generated+" }","bars "+c.bars,...place.clip.notes.map(noteText)];
+        lines.splice(c.row+1,0,...rows.map(row=>indent+"  "+row+cr),indent+"}"+cr);
+      } else {
+        if (c.span && additions.some(n=>n.start>=c.span)) rewrite(c.spanRow,"");
+        lines.splice(c.end,0,...additions.map(n=>pad+noteText(n)+cr));
+        for (const [row,n] of Array.from(edits).sort((a,b)=>b[0]-a[0])) {
+          rewrite(row,n?noteText(n):"");
+          if (!lines[row].trim()) lines.splice(row,1);
+        }
+      }
     } else if (p.implicit) {
       insert(["  at bar 1 use "+p.name+" "+place.overrides.map(x=>"override="+x).join(" ")]);
     } else {

@@ -279,3 +279,41 @@ pub fn duplicate(from: &Path, to: &Path, skip: impl Fn(&Path) -> bool) -> io::Re
         let _ = fs::remove_dir_all(to);
     })
 }
+/// 一つのファイルの作品を、新しい名前へ複製する。
+///
+/// 同じ名前があれば `AlreadyExists` で断る。写し終えてから名前を付けるので、
+/// 途中で失敗しても、落ちても、`to` に書きかけは残らない。
+pub fn duplicate_file(from: &Path, to: &Path) -> io::Result<()> {
+    if !checked(from)?.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let mut src = fs::File::open(from)?;
+    copy_file(&mut src, to, |a, b| fs::hard_link(a, b))
+}
+fn copy_file(
+    src: &mut impl io::Read,
+    to: &Path,
+    link: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let vacant = || match to.symlink_metadata() {
+        Ok(_) => Err(io::Error::from(ErrorKind::AlreadyExists)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    };
+    vacant()?;
+    let tmp = to.with_file_name(format!(".copy-{}-{}.tmp", std::process::id(), stamp()));
+    let mut file = fs::File::create_new(&tmp)?;
+    let written = io::copy(src, &mut file).and_then(|_| file.sync_all());
+    drop(file);
+    let placed = written.and_then(|()| match link(&tmp, to) {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => Err(e),
+        // 置き場所が対応していない時は、空いていることをもう一度見て名前を付け替える。
+        Err(_) => vacant().and_then(|()| patient::rename(&tmp, to)),
+        Ok(()) => Ok(()),
+    });
+    let _ = fs::remove_file(&tmp);
+    placed?;
+    #[cfg(unix)]
+    crate::sync::directory(to.parent().unwrap_or(Path::new("")))?;
+    Ok(())
+}

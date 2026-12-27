@@ -1395,6 +1395,7 @@ function fxPanel(lane = 0, relative = false) {
     `
 
  <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button></div>
+ <button id="partInserts">挿入した効果</button>
  <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
@@ -1415,6 +1416,11 @@ function fxPanel(lane = 0, relative = false) {
  <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option><option>加速</option><option>減速</option><option>指数</option><option>ベジェ</option><option>対数尺度</option></select>
  <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>移動量（目盛） <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details>`,
   );
+  click("partInserts", () => {
+    fxDestination = -1;
+    soundPage = "1";
+    soundPanel();
+  });
   for (let i = 1; i <= 32; i++) $("busOut").add(new Option("バス " + i, i));
   model.tracks.forEach((t) => {
     if (t !== tr) $("sideKey").add(new Option(trackLabel(t), t.name));

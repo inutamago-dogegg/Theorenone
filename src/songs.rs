@@ -7,6 +7,7 @@ use std::{
     sync::Mutex,
 };
 static SESSION: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+mod recent;
 pub(crate) fn id(value: impl Hash) -> String {
     let mut h = DefaultHasher::new();
     value.hash(&mut h);
@@ -47,13 +48,14 @@ pub(crate) fn known(list: &[PathBuf], key: &str) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other("保存先を選び直してください"))
 }
 fn info(p: &Path) -> Value {
-    let time = p
-        .metadata()
+    let file = p.metadata();
+    let missing = !file.as_ref().is_ok_and(|m| m.is_file());
+    let time = file
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_millis());
-    json!({"id":id(p),"path":p,"name":p.file_name().unwrap_or_default().to_string_lossy(),"time":time,"missing":!p.is_file()})
+    json!({"id":id(p),"path":p,"name":p.file_name().unwrap_or_default().to_string_lossy(),"time":time,"missing":missing})
 }
 pub fn handle(action: &str, data: &[u8]) -> io::Result<Vec<u8>> {
     let root = crate::library::root();
@@ -63,6 +65,10 @@ pub fn handle(action: &str, data: &[u8]) -> io::Result<Vec<u8>> {
         return draft(&root.join("draft.json"), data);
     }
     let index = root.join("recent-songs.json");
+    if matches!(action, "trash" | "restore") {
+        let meta: Value = serde_json::from_slice(data.split(|b| *b == 10).next().unwrap_or_default())?;
+        return recent::move_song(action, &meta, &index);
+    }
     let mut session = SESSION
         .lock()
         .map_err(|_| io::Error::other("再起動してください"))?;
@@ -71,6 +77,9 @@ pub fn handle(action: &str, data: &[u8]) -> io::Result<Vec<u8>> {
 pub(crate) fn take_path(root: &Path, key: &str) -> io::Result<PathBuf> {
     let session = SESSION.try_lock().map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?;
     if let Ok(path) = known(&session, key) {
+        return Ok(path);
+    }
+    if let Some(path) = recent::detached(key) {
         return Ok(path);
     }
     drop(session);
@@ -109,26 +118,32 @@ pub(crate) fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
     replace(path, data, old.map(id).as_deref())?;
     Ok(vec![])
 }
-fn handle_in(
-    action: &str,
-    data: &[u8],
-    index: &Path,
-    session: &mut Vec<PathBuf>,
-) -> io::Result<Vec<u8>> {
+fn snapshot(index: &Path, session: &[PathBuf]) -> io::Result<(Option<Vec<u8>>, Vec<PathBuf>)> {
     let old = match fs::read(index) {
         Ok(v) => Some(v),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
     let mut list: Vec<PathBuf> = serde_json::from_slice(old.as_deref().unwrap_or(b"[]"))?;
-    for path in session.iter().rev() {
-        list.retain(|entry| entry != path);
-        list.insert(0, path.clone());
+    if !session.is_empty() {
+        let pending: std::collections::HashSet<_> = session.iter().collect();
+        list.retain(|entry| !pending.contains(entry));
+        list.splice(0..0, session.iter().cloned());
     }
+    list.retain(|p| !recent::copy_temp(p));
+    Ok((old, list))
+}
+
+fn handle_in(
+    action: &str,
+    data: &[u8],
+    index: &Path,
+    session: &mut Vec<PathBuf>,
+) -> io::Result<Vec<u8>> {
+    let (old, mut list) = snapshot(index, session)?;
     if action == "list" {
-        return Ok(serde_json::to_vec(
-            &list.iter().map(|p| info(p)).collect::<Vec<_>>(),
-        )?);
+        let managed = serde_json::from_slice::<Value>(data).is_ok_and(|m| m["manage"] == true);
+        return recent::rows(&list, managed);
     }
     let mut parts = data.splitn(2, |x| *x == 10);
     let meta: Value = serde_json::from_slice(parts.next().unwrap_or_default())?;
@@ -136,6 +151,13 @@ fn handle_in(
         return Err(io::Error::other("保存先を選び直してください"));
     }
     let body = parts.next().unwrap_or_default();
+    if matches!(action, "duplicate" | "remove" | "relocate") {
+        let result = recent::edit(action, &meta, index, old.as_deref(), list)?;
+        if !result.is_null() {
+            session.clear();
+        }
+        return Ok(serde_json::to_vec(&result)?);
+    }
     let save = action == "save";
     let preview = action == "preview" && meta["id"].is_string();
     if !save && action != "open" && !preview {
@@ -148,7 +170,9 @@ fn handle_in(
     };
     let key = meta["id"].as_str();
     let path = if let Some(key) = key {
-        known(&list, key)?
+        known(&list, key).or_else(|error| {
+            if save { recent::detached(key).ok_or(error) } else { Err(error) }
+        })?
     } else {
         let dir = list
             .first()
@@ -163,16 +187,17 @@ fn handle_in(
         if save {
             fs::create_dir_all(&dir)?;
         }
-        let name = meta["title"]
-            .as_str()
-            .unwrap_or("Untitled")
-            .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|', '\0'], "_");
-        let Some(p) = crate::desktop::song_path(&dir, save.then_some(&format!("{name}.{ext}")))
+        let name = save.then(|| recent::candidate(&dir, meta["title"].as_str().unwrap_or("Untitled"), ext)).transpose()?;
+        let Some(p) = crate::desktop::song_path(&dir, name.as_deref())
         else {
             return Ok(b"null".to_vec());
         };
         p
     };
+    if recent::copy_temp(&path) {
+        return Err(io::Error::other("曲を選び直してください"));
+    }
+    recent::available(&path)?;
     let kind = path
         .extension()
         .unwrap_or_default()
@@ -199,7 +224,7 @@ fn handle_in(
         replace(&path, body, previous.as_deref())?;
         result = info(&path);
         if let Some(source) = meta.get("takes")
-            && crate::takes::saved(index.parent().unwrap(), source, &list, &path, body).is_err()
+            && recent::record(index, source, &list, &path, body).is_err()
         {
             result["takeWarning"] = json!(true);
         }
@@ -213,6 +238,7 @@ fn handle_in(
         list.insert(0, path.clone());
         let persist = || -> io::Result<()> {
             fs::create_dir_all(index.parent().unwrap())?;
+            let _lock = recent::lock(index)?;
             replace(index, &serde_json::to_vec(&list)?, old.map(id).as_deref())
         };
         if let Err(error) = persist() {
@@ -298,6 +324,7 @@ fn failed_recent_update_keeps_new_version() {
     assert!(second["warning"].is_null());
     assert_eq!(fs::read(&path).unwrap(), b"two");
     assert!(session.is_empty());
+    fs::remove_file(index.with_extension("lock")).unwrap();
     fs::remove_file(index).unwrap();
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();

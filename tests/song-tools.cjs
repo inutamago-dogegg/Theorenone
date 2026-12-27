@@ -30,6 +30,28 @@ async function modelOnly() {
   assert.deepEqual(sounds(combined),sounds(shared));
   assert.equal(combined.tracks[0].places.length,1);
   assert.equal(combined.tracks[0].places[0].stop,9*b);
+  let joinSeed=72491;
+  const cut=()=>1+((joinSeed=(Math.imul(joinSeed,1664525)+1013904223)>>>0)%(4*b-1));
+  for(let k=0;k<1000;k++) {
+    const left=cut(),right=cut();
+    const first=parse(S.reshape(shared,0,0,"right",left).source);
+    const both=parse(S.reshape(first,0,1,"right",5*b+right).source);
+    const job=S.reshape(both,0,0,"join"), joined=parse(job.source);
+    const count=[0,b,3*b].filter(t=>t>=left).length;
+    assert.equal(job.notice,count?"隠していた音を"+count+"個外しました。Ctrl+Zで戻せます":"");
+    assert.deepEqual(sounds(joined),sounds(both));
+    const back=parse(S.reshape(joined,0,0,"right",9*b).source);
+    assert.deepEqual(sounds(back),sounds(shared).filter(n=>n.start<left||n.start>=5*b));
+  }
+  const triple=parse(base.replace("use part1","use part1 // memo\n  at bar 6 use part1\n  at bar 11 use part1"));
+  const head=parse(S.reshape(triple,0,0,"left",b).source);
+  const last=parse(S.reshape(head,0,2,"right",12*b).source);
+  const twice=S.reshape(parse(S.reshape(last,0,0,"join").source),0,0,"join");
+  assert.equal((twice.source.match(/hidden-events/g)||[]).length,1);
+  assert.match(twice.source,/\/\/ memo/);
+  assert.deepEqual(sounds(parse(twice.source)),sounds(last));
+  const restored=parse(S.reshape(parse(twice.source),0,0,"left",0).source);
+  assert.deepEqual(sounds(parse(S.reshape(restored,0,0,"right",14*b).source)),sounds(triple));
   const [change]=clipProposal(shared.lines.join("\n"),{action:"duplicate",track:"Track_01",placement:1});
   const lines=shared.lines.slice();
   lines.splice(change.line-1,change.before.length,...change.after);
@@ -85,6 +107,7 @@ async function screen() {
       await page.locator("#commandList button").filter({hasText:name}).first().click();
     };
     const drag=async (selector,dx,dy,copy=false)=>{
+      await page.locator(selector).first().scrollIntoViewIfNeeded();
       const r=await page.locator(selector).first().boundingBox();
       const x=r.x+r.width/2,y=r.y+r.height/2;
       if (copy) await page.keyboard.down("Control");
@@ -125,6 +148,15 @@ async function screen() {
     await read(()=>select(0,0));
     await command("次のクリップと結合");
     assert.equal(await read(()=>p.stop),30720);
+    await reset();
+    await key("Control+d");
+    await read(()=>select(0,0));
+    await drag('[data-edge="right"]',-w,0);
+    const shortened=await read(()=>src);
+    await command("次のクリップと結合");
+    assert(await page.getByText("隠していた音を1個外しました。Ctrl+Zで戻せます").first().isVisible());
+    await key("Control+z");
+    assert.equal(await read(()=>src),shortened);
     await reset();
     await drag('[data-edge="right"]',-w,0);
     assert.equal(await read(()=>p.stop),11520);
