@@ -52,7 +52,7 @@ const showParts=true,showSelectedNotes=()=>{},requestAnimationFrame=()=>1;
 const AudioLanes={clear(){}};
 const liveEffects={visible:()=>false}, barWidth=90, trackWidth=275, seek=at=>{if(at!==p.start)throw Error("seek")};
 const zoom=80,rowHeight=20,step=()=>240,noteKey=n=>n.key??n.row;
-const pitchRow=n=>127-n,label=String,trackPaint=String,drumTrack=()=>false;
+const pitchRow=n=>127-n,label=String,gridShift=()=>0,gridLabel=String,trackPaint=String,drumTrack=()=>false;
 const comparisonPlace=()=>null,externalKit=()=>false,hasSteps=()=>false;
 const noop=()=>{},compareNotes=noop,click=noop,paintFader=noop;
 const transformPanel=noop,metaPanel=noop,fxPanel=noop,renderPanel=noop;

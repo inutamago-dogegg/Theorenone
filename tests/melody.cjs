@@ -30,6 +30,14 @@ notes.forEach((n,i) => {
   assert.ok(Math.abs(n.start/rate-i*.5)<.03);
   assert.ok(Math.abs((n.end-n.start)/rate-.36)<.05);
 });
+// 小さく録った旋律も、弾いて入れた音と同じくらいの強さで曲に入る。強弱の差は残る。
+notes.forEach(n=>assert.ok(n.vel>=88 && n.vel<=96,n.vel));
+const swell = audio.map((v,i)=>v*(i<rate*4 ? .5 : 1));
+const near = inspect(swell).notes.map(n=>n.vel), far = inspect(swell.map(v=>v*.1)).notes.map(n=>n.vel);
+near.forEach((v,i)=>{
+  assert.ok(Math.abs(v-(i<8 ? 73 : 96))<=6,v);
+  assert.ok(Math.abs(v-far[i])<=1);
+});
 const bpm = inspect(audio,"energy").bpm;
 assert.ok(Math.abs(bpm-120)<1,bpm);
 const original = blank.replace("120","90"), song = parse(original);

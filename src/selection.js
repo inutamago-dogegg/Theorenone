@@ -1,6 +1,13 @@
 const noteGroup = new Set();
 let localCopy = null;
 const noteKey = (n) => n.key ?? n.row;
+function gridShift(place=p,drums=drumRows) {
+  return drums || place?.invert!=null ? 0 : place?.transpose??0;
+}
+function gridLabel(pitch,shift=gridShift()) {
+  const key=pitch+shift;
+  return key<0 || key>127 ? "" : label(key);
+}
 function selectedNotes() {
   return gridNotes.filter(
     (n) => noteGroup.has(noteKey(n)) || noteKey(n) === selected,
@@ -30,7 +37,7 @@ function batchNotes(items, transform) {
     valid.some(
       (n) =>
         n.pitch < 0 ||
-        n.pitch > 127 ||
+        n.pitch > 127 || !gridLabel(n.pitch) ||
         n.start < 0 ||
         n.start >= (c.span ?? c.bars * model.bar) ||
         n.len <= 0,
@@ -73,9 +80,12 @@ function batchNotes(items, transform) {
     draw();
   }
 }
-function pasteNotes(notes, at) {
+function pasteNotes(notes, at, fromShift=0) {
   const start = Math.min(...notes.map((n) => n.start));
-  const copies = notes.map((n) => ({ ...n, start: at + n.start - start }));
+  const delta=fromShift-gridShift();
+  const copies = notes.map((n) => ({ ...n, pitch:n.pitch+delta, start: at + n.start - start }));
+  if (copies.some(n=>n.pitch<0 || n.pitch>127 || !gridLabel(n.pitch)))
+    return msg("貼り付ける音が音域を超えます");
   const end = Math.max(...copies.map((n) => n.start + n.len));
   if (at < 0 || end > model.bar * 1024)
     return msg("貼り付け位置を確認してください");
@@ -126,7 +136,7 @@ function editKey(e) {
   }
   if (primaryModifier(e) && (e.code === "KeyC" || e.code === "KeyX")) {
     localCopy = notes.length
-      ? { notes }
+      ? { notes, shift:gridShift() }
       : { clip: model.lines.slice(c.row, c.end + 1), generated: c.generated };
     if (e.code === "KeyX" && notes.length && !showA)
       batchNotes(notes, () => null);
@@ -143,13 +153,14 @@ function editKey(e) {
       pasteNotes(
         localCopy.notes,
         Math.max(0, Math.round((tick - p.start) / p.factor / step()) * step()),
+        localCopy.shift,
       );
     else if (!notes.length) clipEdit.run("paste");
     return true;
   }
   if (primaryModifier(e) && e.code === "KeyD") {
     if (notes.length)
-      pasteNotes(notes, Math.max(...notes.map((n) => n.start + n.len)));
+      pasteNotes(notes, Math.max(...notes.map((n) => n.start + n.len)),gridShift());
     else $("copy").click();
     return true;
   }
