@@ -21,7 +21,7 @@ const phrase=["at 0/1 E4:1/4","at 1/4 G4:1/4"];
 const one=open(melody(phrase)), d=C.sessions.get(one);
 const value=(data,root,kind)=>C.weight(C.entry(root,kind),data.W,data.T,[0,2,4,5,7,9,11]);
 assert.deepEqual([d.H[4],d.H[7],value(d,0,""),value(d,4,"m"),value(d,1,"dim")],[1920,960,138240,145920,103680]);
-assert.deepEqual(one.choices.map(x=>x.name),["Em","C","C#dim","Am","G","A#dim"]);
+assert.deepEqual(one.choices.map(x=>x.name),["Em","C","Am","G","F","Dm"]);
 assert.deepEqual(C.family(one,C.choice(one,0,"")).map(x=>x.name),["C","Cmaj7","Cadd9","C6","Csus4","Csus2"]);
 const run=open(melody(["at 0/1 C4:1/8","at 1/8 D4:1/8","at 1/4 E4:1/8"]));
 assert.equal(new Set(run.choices.map(c=>c.root)).size,6);

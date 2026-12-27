@@ -2,6 +2,8 @@ const ChordModel = (() => {
   const kinds = ["","m","7","maj7","m7","sus4","sus2","dim","aug","6","add9","m7b5"];
   const sharp = "C C# D D# E F F# G G# A A# B".split(" ");
   const flat = "C Db D Eb E F Gb G Ab A Bb B".split(" ");
+  // 変化記号のない調では、よく見る方の書き方にそろえる(A♯ではなくB♭)。
+  const plain = "C C# D Eb E F F# G Ab A Bb B".split(" ");
   const natural = [0,2,4,5,7,9,11];
   const mod = x => (x+12)%12;
   const sum = xs => xs.reduce((a,b)=>a+b,0);
@@ -31,7 +33,7 @@ const ChordModel = (() => {
     return mod(pitchClass(key.replace(/m$/,""))+(key.endsWith("m")?3:0));
   }
   function spelling(key) {
-    return key.includes("b") || (!key.includes("#") && [5,10,3,8,1,6].includes(major(key))) ? flat : sharp;
+    return key.includes("b") || (!key.includes("#") && [5,10,3,8,1,6].includes(major(key))) ? flat : !key.includes("#") && major(key)===0 ? plain : sharp;
   }
   const sessions=new WeakMap(), indexes=new WeakMap();
   function choice(s,root,kind) {
@@ -39,7 +41,12 @@ const ChordModel = (() => {
     const letter="CDEFGAB".indexOf(name[0]);
     const degrees=[0,kind==="sus2"?1:kind==="sus4"?3:2,4,kind==="6"?5:kind==="add9"?8:6];
     const tones=pcs.map((pc,i)=>{
-      const j=(letter+degrees[i])%7, d=mod(pc-natural[j]+6)-6;
+      let j=(letter+degrees[i])%7, d=mod(pc-natural[j]+6)-6;
+      if (Math.abs(d)>1) { // 重嬰や重変は読みにくいので、鍵盤のままの名前にする。
+        j=natural.indexOf(pc);
+        d=j<0 ? 1 : 0;
+        if (j<0) j=natural.indexOf(pc-1);
+      }
       return ["ド","レ","ミ","ファ","ソ","ラ","シ"][j]+(d<0?"♭":"♯").repeat(Math.abs(d));
     });
     const common=tones.filter((_,i)=>sessions.get(s).H[pcs[i]]>0);
@@ -167,7 +174,8 @@ const ChordModel = (() => {
     const W=H.map((h,i)=>4*(h+R[i])), T=sum(W);
     Object.assign(data,{H,R,W,T});
     if (!T) return [0,5,3,4,1,2].map(i=>choice(s,scale[i],[1,2,5].includes(i)?"m":""));
-    const sorted=triads.map(c=>({c,value:weight(c,W,T,scale)})).sort((x,y)=>y.value-x.value);
+    // 曲の音階にも、この場所で鳴っている音にもない音を含む和音は、「ほかの和音」から選ぶ。
+    const sorted=triads.filter(c=>c.pcs.every(pc=>scale.includes(pc) || W[pc]>0)).map(c=>({c,value:weight(c,W,T,scale)})).sort((x,y)=>y.value-x.value);
     const seen=new Set(), choices=[];
     for (const {c} of sorted) if (!seen.has(c.root)) {
       seen.add(c.root);

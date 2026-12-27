@@ -353,7 +353,9 @@ const ChordPanel = (() => {
     const box = row.getBoundingClientRect();
     const top = timeline.getBoundingClientRect().top + timeline.clientTop;
     const start = top + ($("arr").querySelector(".ruler")?.offsetHeight ?? 0);
-    timeline.scrollTop += box.top < start ? box.top-start : Math.max(0,box.bottom-top-height);
+    // 一段が入りきらない高さでは、名前が読める上端を優先する。
+    timeline.scrollTop += box.top < start || box.height > top+height-start
+      ? box.top-start : Math.max(0,box.bottom-top-height);
     lastScroll = timeline.scrollTop;
   }
   function toggle(open) {
