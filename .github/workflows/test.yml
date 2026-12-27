@@ -56,11 +56,21 @@ jobs:
             target/release/theorenone.exe
           retention-days: 3
       - name: Rustの試験
+        id: rust_tests
         run: cargo test --release --locked
+      - if: runner.os == 'Windows' && steps.rust_tests.outputs.mp3 == 'true'
+        name: WindowsのMP3変換と復号
+        run: cargo test --release --locked mp3_round_trip -- --ignored --nocapture
       - name: Clippy
         run: cargo clippy --release --locked --all-targets -- -D warnings
       - if: runner.os == 'Windows'
         run: npm install --no-save playwright
+      - if: runner.os == 'Windows'
+        name: FFmpegがない時のMP3の書き出し
+        timeout-minutes: 5
+        env:
+          THEORENONE_TEST_NO_FFMPEG: "1"
+        run: node tests/new-pc.cjs
       - if: runner.os == 'Windows'
         run: ./tests/startup-windows.ps1
       - if: runner.os == 'Windows'

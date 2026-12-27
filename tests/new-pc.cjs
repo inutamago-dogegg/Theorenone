@@ -8,7 +8,7 @@ async function test() {
   let installed = false;
   const help = read("encode.rs").match(/pub const HELP: &str = "([^"]+)"/)[1];
   const context = vm.createContext({
-    fetch: async (path, options) => {
+    navigator: {platform:"Win32"}, fetch: async (path, options) => {
       calls.push([path, options.body]);
       return {ok: installed, text: async () => "WAV以外の書き出しにはFFmpegが必要です。" + help};
     },
@@ -29,6 +29,9 @@ async function test() {
   installed = true;
   await run('checkExportTools(["mp3"], false)');
   assert.equal(calls.length, 3);
+  await run('checkExportTools(["mp3"], false, 48000)');
+  await run('checkExportTools(["wav"], true, 44100)');
+  assert.deepEqual(calls.slice(-2).map(c => c[1]), ["mp3@48000","mp3@44100"]);
   await assert.rejects(run("decodeNewAudio(null)"), /WAV（16ビットPCM）/);
   assert.match(run("codexErrors.missing"), /developers\.openai\.com.*ログイン/);
   const worker = read("library.rs").match(/pub const WORKER_HELP: &str = "([^"]+)"/)[1];
@@ -74,6 +77,32 @@ async function screen() {
     await Promise.all([page.waitForEvent("download"),page.click("#bounce")]);
     assert.equal(checks,before);
     console.log("new PC screen OK");
+    if (process.platform === "win32" && process.env.THEORENONE_TEST_NO_FFMPEG === "1") {
+      await page.unroute("**/encode/check");
+      await page.unroute("**/encode/mp3");
+      const check = body => page.evaluate(async body => {
+        const r = await fetch("/encode/check", {method:"POST",body});
+        return r.ok ? "" : await r.text();
+      },body);
+      assert.match(await check("flac,mp3"), /FFmpegが必要/);
+      const reason = await check("mp3@44100");
+      if (reason) {
+        console.log("流していない: Windows MP3 " + reason);
+        return;
+      }
+      await page.evaluate(() => { document.querySelector("#title").value = "夜の散歩"; });
+      await page.selectOption("#format","mp3");
+      const [file] = await Promise.all([page.waitForEvent("download"),page.click("#bounce")]);
+      assert.match(file.suggestedFilename(), /^夜の散歩.*\.mp3$/);
+      const path = require("node:path").join(process.env.THEORENONE_TEST_DIR,file.suggestedFilename());
+      await file.saveAs(path);
+      const duration = await page.evaluate(async bytes => {
+        const ctx = new OfflineAudioContext(2,1,44100);
+        return (await ctx.decodeAudioData(Uint8Array.from(bytes).buffer)).duration;
+      },Array.from(fs.readFileSync(path)));
+      assert.ok(Math.abs(duration-2)<0.2, String(duration));
+      console.log("Windows MP3 OK",duration);
+    }
   } finally { await browser.close(); }
 }
 test().then(() => process.argv.includes("--model-only") ? undefined : screen())

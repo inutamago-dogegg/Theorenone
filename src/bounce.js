@@ -1,10 +1,11 @@
 const outputFormats = ["wav", "flac", "mp3", "ogg", "aiff", "aac", "m4a"];
 let lastBounce = null;
-async function checkExportTools(formats, master) {
+async function checkExportTools(formats, master, rate) {
   const needed = master ? ["mp3"] : formats.filter(f => f !== "wav");
   if (!needed.length) return;
   const response = await fetch("/encode/check", {
-    method: "POST", body: needed.join(","),
+    method: "POST", body: needed.join(",") === "mp3" && rate && /^Win/i.test(navigator.platform)
+      ? "mp3@" + rate : needed.join(","),
   }).catch(() => { throw Error("書き出しの準備を確認できません。もう一度お試しください。"); });
   if (!response.ok) throw Error(await response.text());
 }
@@ -84,7 +85,7 @@ function exportAudio(song, options, screen) {
   const finishProgress = screen && exportProgress(job);
   async function render() {
     if (master || unique.some(f => f !== "wav")) {
-      await checkExportTools(unique, master);
+      await checkExportTools(unique, master, rate);
       if (job.cancelled) return;
     }
     const zip = {};

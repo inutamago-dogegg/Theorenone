@@ -27,6 +27,8 @@ use base64::{Engine, engine::general_purpose::URL_SAFE};
 mod codex;
 mod control;
 mod encode;
+#[cfg(windows)]
+mod mp3_windows;
 mod import;
 mod library;
 mod media;
