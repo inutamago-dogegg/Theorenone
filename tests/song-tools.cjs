@@ -113,7 +113,11 @@ async function screen() {
     await reset();
     const w=await read(()=>barWidth);
     await key("Shift+x");
-    assert(await read(()=>$("timeline").scrollWidth<=$("timeline").clientWidth+1));
+    assert(await read(()=>{
+      // 曲の終わりまでが、右端に余らずに入る。
+      const end=trackWidth+model.plan.end/model.bar*barWidth, room=$("timeline").clientWidth;
+      return end<=room && (end>room-4 || barWidth===400);
+    }));
     await key("Shift+x");
     assert.equal(await read(()=>barWidth),w);
     await key("Control+d");
