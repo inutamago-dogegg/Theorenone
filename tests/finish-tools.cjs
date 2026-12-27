@@ -26,6 +26,23 @@ async function modelOnly() {
   const f = api.FinishTools, song = api.parse(score), plan = song.plan;
   const tm = api.timeline(plan);
   assert.deepEqual(f.bounds(song,null,{style:{left:"365px",width:"180px"}},275,90),[3840,11520]);
+  const varied = api.parse("meter_at 3840 6/8\nmeter_at 7170 3/4\ntempo_at 4000 612345\n"+score);
+  for (const s of [song, varied]) for (const rate of [44100,48000,88200,96000]) {
+    const c = f.exportClock(s,rate), timeline = api.timeline(s.plan);
+    const expected = t => Math.floor(timeline.seconds(t)*rate+1e-6);
+    for (let n=1;n<=c.last;n++) {
+      const a=s.grid.at(n), b=Math.min(s.plan.end,s.grid.at(n+1));
+      const ticks=f.bounds(s,null,{style:{left:275+a*90/s.bar+"px",width:(b-a)*90/s.bar+"px"}},275,90);
+      assert.deepEqual([c.barFrame(n,false),c.barFrame(n,true)],ticks.map(expected));
+      assert.equal(c.frameBar(expected(a),false),n);
+      assert.equal(c.frameBar(expected(b),true),b===s.grid.at(n+1)?n:null);
+      assert.equal(c.frameBar(expected(a)+1,false),null);
+    }
+    assert.equal(c.barFrame(c.last+1,true),null);
+    assert.equal(c.barFrame(c.last,true),expected(s.plan.end));
+    const clip=s.tracks[0].places[0];
+    assert.deepEqual(f.bounds(s,clip,null,275,90).map(c.frame),[clip.start,clip.stop].map(expected));
+  }
   const both = api.parse(score.replace("60 -20 0 0","60 -20 1 1"));
   for (const key of ["mute","solo"]) {
     const lines=both.lines.slice();
@@ -212,6 +229,9 @@ async function screen() {
     for (const id of ["speaker","scanKeyboard","keyboardInput"]) assert.ok(await page.isVisible("#"+id));
     await page.evaluate(()=>workspace("Arrange"));
     await page.click("#console");
+    assert.ok(await page.isVisible("#filterLog"));
+    assert.equal(await page.isVisible("#speaker"),false);
+    await page.click("#showDevices");
     assert.ok(await page.isVisible("#speaker"));
     await page.evaluate(()=>workspace("Arrange"));
     await page.evaluate(()=>{$("open").addEventListener("click",e=>{
@@ -229,6 +249,7 @@ async function screen() {
     await page.mouse.up();
     await page.click("#render");
     assert.equal(await page.inputValue("#toFrame"),"88200");
+    await page.click("#frameOptions summary");
     await page.fill("#toFrame","22050");
     const save=async tail=>{
       await page.setChecked("#tail",tail);
@@ -239,6 +260,7 @@ async function screen() {
     const wet=await save(true);
     assert.ok(wet.length>44+22050*4);
     await page.evaluate(text=>{workspace("Arrange");update(text);renderPanel()},plain.replace(" at 1/4 D4:1/4\n",""));
+    await page.click("#frameOptions summary");
     await page.fill("#toFrame","22050");
     assert.deepEqual(await save(true),wet);
   } finally { await browser.close(); }

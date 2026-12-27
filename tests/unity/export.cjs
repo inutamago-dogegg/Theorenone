@@ -8,6 +8,7 @@ const p=await browser.newPage({viewport:{width:1280,height:720}})
 await p.goto(require("../app.cjs").url)
 await p.click('#newtrack')
 await p.click('#render')
+await p.click("#frameOptions summary");
 await p.fill('#fromFrame','113');await p.fill('#toFrame','44213')
 async function save(id,file){
  let [dl]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)])
