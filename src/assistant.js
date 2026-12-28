@@ -117,6 +117,8 @@ function mixProposal(t, values, reason) {
 }
 const assistantHistory = [];
 let requestDraft = "";
+// Voice typing was opened while an answer is on its way, so words may still arrive.
+let requestVoice = false;
 const excludedTracks = new Set(), chosenTracks = new Set();
 const trackAliases = [
   ["melody","メロディ","メロディー","主旋律","旋律","メロ"],
@@ -178,30 +180,99 @@ function updateExecute() {
     ? (codexJob ? "依頼中…" : "Codexに頼む")
     : automatic ? "すぐに適用" : "変更を確認";
 }
+function requestUsesAI(storage) {
+  return storage.requestEngine !== "command" || !storage.requestEngineChosen;
+}
+async function attachSpeech(field) {
+  if (!await speechInput.ready() || !field.isConnected) return;
+  const mic = document.createElement("button");
+  mic.id = "speakRequest";
+  mic.title = "話して入力";
+  mic.setAttribute("aria-label",mic.title);
+  mic.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>';
+  field.after(mic);
+  const note = document.createElement("div");
+  field.parentElement.classList.add("speaks");
+  note.id = "speechNotice";
+  note.setAttribute("role","status");
+  field.parentElement.after(note);
+  async function begin() {
+    note.replaceChildren();
+    mic.disabled = true;
+    try {
+      if (await speechInput.start(field)) {
+        requestVoice = !!codexJob;
+        return;
+      }
+    } catch {} finally {
+      mic.disabled = false;
+    }
+    note.textContent = speechInput.failure;
+    note.scrollIntoView({block:"nearest"});
+  }
+  mic.onclick = () => {
+    if (localStorage.speechAccepted) return begin();
+    field.focus();
+    field.setSelectionRange(field.value.length,field.value.length);
+    const yes = document.createElement("button"), no = document.createElement("button");
+    yes.textContent = "話す";
+    no.textContent = "やめる";
+    yes.onclick = () => {
+      try { localStorage.speechAccepted = "1"; } catch {}
+      begin();
+    };
+    no.onclick = () => { note.replaceChildren(); field.focus(); };
+    note.replaceChildren(speechInput.disclosure,yes,no);
+    note.scrollIntoView({block:"nearest"});
+  };
+}
 function assistantUI() {
   watchCodexPanel();
   const box = document.createElement("div");
   box.innerHTML =
-    '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo">依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div></div><div id="requestTrack" role="group"></div><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="'+shortcutLabel("Ctrl+Enterで変更案を作る")+'"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button>音量を65</button> <button>移調 +2</button> <button>音色 Pad</button></details><p id="answer" role="status"></p><div id="codexState"></div>';
+    '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo">依頼文、変えてよい範囲と残すもの、曲の譜面と小節の名前を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p><small>依頼の文、トラックの音量などの数値、曲にある進行やパターンの名前を送ります。</small></div></div><div id="requestTrack" role="group"></div><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="'+shortcutLabel("Ctrl+Enterで変更案を作る")+'"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button></button> <button></button> <button></button></details><p id="answer" role="status"></p><div id="codexState"></div>';
   const follow = review?.codex && localStorage.assistantProvider !== "local";
   box.hidden = !!review && !follow;
+  box.classList.toggle("asking",!follow);
   $("changes").before(box);
   const selection = document.createElement("small");
   selection.syncTarget = () => {
-    const range = editScope?.range ?? [p.start,p.stop];
-    const bars = Math.floor(model.grid.number(range[0]))+"〜"+(Math.ceil(model.grid.number(range[1]))-1)+"小節";
-    selection.textContent = trackLabel(tr)+"　"+bars;
+    // Show one range, not "the whole song" beside "these bars only".
+    const row = $("requestTrack"), limit = row.querySelector("button");
+    const range = repeatSelection.range();
+    const codex = $("engine")?.selectedIndex && $("provider").value === "codex";
+    if (codex && !follow) limit?.after(selection);
+    else row.before(selection);
+    if (limit) limit.hidden = !!(codex && range && !editScope);
+    selection.classList.toggle("bars",!!(codex && range));
+    // Mixer values and the local model still act on the open part, not on the chosen bars.
+    if (!codex) {
+      const span = editScope?.range ?? [p.start,p.stop];
+      selection.textContent = trackLabel(tr)+"　"+Math.floor(model.grid.number(span[0]))+"〜"+
+        (Math.ceil(model.grid.number(span[1]))-1)+"小節";
+      return;
+    }
+    if (!range) return selection.replaceChildren();
+    const [first,end] = range;
+    const bars = first + (end === first+1 ? "" : "〜"+(end-1)) + "小節";
+    const section = model.arrangement.barNames?.find(n => n.first === first && n.last === end) ??
+      model.arrangement.sections.find(s => s.begin === model.grid.at(first) && s.stop === model.grid.at(end));
+    const clear = document.createElement("button");
+    clear.textContent = "×";
+    clear.setAttribute("aria-label","小節の選択を外す");
+    clear.onclick = e => { e.stopPropagation(); repeatSelection.clear(); };
+    selection.replaceChildren((section ? section.name+"("+bars+")" : bars)+"だけ ",clear);
   };
-  selection.syncTarget();
   const scope = editScope ? trackLabelFor(editScope.track)+" "+(editScope.label || editScope.clip || "") : "曲全体";
   for (const [label,value] of [["変えてよい範囲",scope],["残すもの",""]]) {
     const heading = document.createElement("span"), detail = document.createElement(value ? "button" : "strong");
     heading.textContent = label;
     detail.textContent = value;
-    $("requestTrack").append(heading,detail);
+    const cell = document.createElement("div");
+    cell.append(detail);
+    $("requestTrack").append(heading,value ? cell : detail);
   }
   selection.id = "requestSelection";
-  $("requestTrack").before(selection);
   $("requestTrack").onclick = () => {
     $("scopeOptions").open = true;
     $("editScope").focus();
@@ -222,13 +293,14 @@ function assistantUI() {
     $("aiContent").append(log);
   }
   const field = $("prompt");
+  if (!box.hidden) attachSpeech(field);
   if (follow) {
-    for (const el of box.querySelectorAll("#engine,#requestTrack,#requestSelection,.examples")) el.style.display = "none";
+    for (const el of box.querySelectorAll("#engine,#requestTrack,.examples")) el.style.display = "none";
     const label = document.createElement("label");
     label.htmlFor = "prompt";
     const room = codexMaxIdeas-review.options.length;
     label.textContent = !room ? "案は"+codexMaxIdeas+"つまでです。採用するか元に戻すと、また頼めます。" :
-      src !== review.expected ? "手で直した分を元に戻すと、また頼めます。" :
+      src !== review.expected ? "手で直した所を残して続けて頼むには、先に「変更案を採用」を押してください。" :
       "選んだ案をもう少し変える（あと"+room+"案）";
     field.parentElement.before(label);
   }
@@ -301,22 +373,34 @@ function assistantUI() {
     $("codexInfo").hidden = provider.value === "local";
     syncInfo();
     localStorage.assistantProvider = provider.value;
+    selection.syncTarget();
     updateExecute();
   };
   provider.onchange();
   codexStatus();
-  engine.selectedIndex = follow || localStorage.requestEngine === "ai" ? 1 : 0;
-  engine.onchange = () => {
+  engine.selectedIndex = follow || requestUsesAI(localStorage) ? 1 : 0;
+  function syncEngine() {
     const ai = !!engine.selectedIndex;
     $("modelSettings").hidden = follow || !ai;
+    box.classList.toggle("inWords",ai);
     syncInfo();
+    selection.syncTarget();
     updateExecute();
-    field.placeholder = follow ? "もう少し静かに" : ai ? "この伴奏を広げたい。音量はそのまま" : "音量を70、残響を20";
-    try { localStorage.requestEngine = ai ? "ai" : "command"; } catch {}
+    field.placeholder = follow ? "もう少し静かに" : ai ? "サビ前で跳ねる感じのベース、キックに寄せて" : "音量を70、残響を20";
+    const examples = ai ? ["サビ前で跳ねる感じのベース","この4小節にドラム","ここの和音をもっと切なく"] :
+      ["音量を65","移調 +2","音色 Pad"];
+    box.querySelectorAll(".examples button").forEach((button,i) => button.textContent = examples[i]);
     field.rows = ai ? 3 : 1;
     field.oninput();
+  }
+  engine.onchange = () => {
+    try {
+      localStorage.requestEngine = engine.selectedIndex ? "ai" : "command";
+      localStorage.requestEngineChosen = "1";
+    } catch {}
+    syncEngine();
   };
-  engine.onchange();
+  syncEngine();
   for (const key of ["modelName","port"]) {
     const input = $(key);
     input.value = localStorage["assistant."+key] ?? input.value;

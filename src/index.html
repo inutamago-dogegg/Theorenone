@@ -1954,7 +1954,30 @@
     #aiRail .requestLine { gap:4px; }
     #aiRail .requestLine button { padding-inline:6px; }
     #aiRail #prompt { font-size:13px; }
+    #requestSelection { display:block; overflow-wrap:anywhere; }
+    #requestSelection:empty { display:none; }
+    #requestSelection button { padding:0 5px; min-height:20px; }
+    #speechNotice { grid-column:4; line-height:1.5; overflow-wrap:anywhere; }
+    #speechNotice:empty { display:none; }
+    #speechNotice button { margin:3px; }
+    #aiRail .requestLine.speaks { flex-wrap:wrap; }
+    #aiRail .requestLine.speaks #prompt { flex-basis:155px !important; }
+    #aiRail #speakRequest { align-self:flex-start; }
+    #aiRail #execute { margin-left:auto; }
     #aiRail #requestTrack { margin-top:3px; }
+    @media(min-width:1001px) {
+      /* 何をしたいかを先に書き、その下で範囲と送る物を見る。 */
+      #aiRail .asking { display:flex; flex-direction:column; }
+      #aiRail .asking[hidden] { display:none; }
+      #aiRail .asking > .requestLine { order:-2; flex-wrap:wrap; margin:0; }
+      #aiRail .asking > #speechNotice { order:-1; margin-top:4px; }
+      #aiRail .asking .requestLine #prompt { flex:1 0 100% !important; }
+      #aiRail .asking.inWords #prompt { min-height:84px; }
+      #aiRail .asking #execute { flex:1; min-height:36px; }
+      #aiRail .asking #speakRequest { align-self:stretch; min-width:44px; }
+      #aiRail .asking #requestTrack { margin-top:10px; }
+      #aiRail .asking #engine { float:none; align-self:flex-start; margin-top:6px; }
+    }
     #aiRail #control { font-size:15px; }
     #refLane:not(.expanded) #refTrack { min-width:0; }
     #refLane:not(.expanded) #pinReference { flex-shrink:0; }
@@ -1974,7 +1997,10 @@
         align-items:start;
 
         #modelSettings { display:contents; }
-        > small { align-self:center; }
+        > small { align-self:center; min-width:0; }
+        #requestSelection { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+        #requestSelection.bars { white-space:normal; }
+        #speechNotice { grid-column:1 / -1; }
         #codexInfo { grid-area:2 / 1 / 3 / 4; margin:0; line-height:1.4; }
         #requestTrack { grid-area:1 / 4; margin:0; }
         .requestLine { grid-area:2 / 4 / 4 / 5; margin:0; }
@@ -2529,7 +2555,9 @@
   <script src="/recovery.js"></script>
   <script src="/project.js"></script>
   <script src="/recent-songs.js"></script>
+  <script src="/song-reading.js"></script>
   <script src="/codex.js"></script>
+  <script src="/speech.js"></script>
   <script src="/assistant.js"></script>
   <script src="/review.js"></script>
   <script src="/control.js"></script>
@@ -2584,6 +2612,8 @@
   <script src="/chord-rhythm.js"></script>
   <script src="/chord-model.js"></script>
   <script src="/chord-tap.js"></script>
+  <script src="/bass-line.js"></script>
+  <script src="/bass-part.js"></script>
   <script src="/chord-panel.js"></script>
   <script src="/note-tools.js"></script>
   <script src="/source-tools.js"></script>

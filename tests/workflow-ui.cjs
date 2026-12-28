@@ -229,6 +229,7 @@ const root = require("./app.cjs").url;
     assert.equal(await page.evaluate(()=>c.notes.at(-1).len),1440);
     await page.selectOption("#snap","1/32");
     assert.equal(await page.inputValue("#noteLength"),"1440");
+    await page.selectOption("#engine",{index:0});
     for(const theme of ["","indigo","fire","moon"]){
       await page.evaluate(t=>{document.documentElement.dataset.theme=t},theme);
       const style=await page.evaluate(()=>{
@@ -239,7 +240,7 @@ const root = require("./app.cjs").url;
       assert.deepEqual(style,[true,true,true,true],theme);
     }
     await page.selectOption("#engine",{index:1});
-    assert.match(await page.getAttribute("#prompt","placeholder"),/伴奏/);
+    assert.equal(await page.getAttribute("#prompt","placeholder"),"サビ前で跳ねる感じのベース、キックに寄せて");
     await page.fill("#prompt","途中");
     await page.press("#prompt","Enter");
     assert.equal(await page.inputValue("#prompt"),"途中\n");

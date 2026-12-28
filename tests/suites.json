@@ -1,6 +1,10 @@
 [
   "model",
   "codex-model",
+  "song-reading",
+  "ask-flow",
+  "bass-part",
+  "bass-shortcut",
   "workflow",
   "save-server",
   "workflow-ui",
@@ -49,6 +53,7 @@
   "time",
   "approval",
   "codex-assist",
+  "speak-request",
   "keep-tracks",
   "clip-order",
   "compare-play",

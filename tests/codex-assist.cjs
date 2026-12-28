@@ -17,10 +17,10 @@ const url = require("./app.cjs").url;
     for (const headers of [{Origin:url},{"X-Theorenone":"1"},{"X-Theorenone":"1",Origin:"https://invalid.example"}])
       assert.equal((await page.request.post(url+"/codex/ask",{headers})).status(),403);
     const click = id=>page.click("#"+id);
-    await click("control");
+    assert.equal(await page.evaluate(()=>$("engine").selectedIndex),1);
     assert.deepEqual(connections,[]);
     const connection = action=>page.waitForRequest(r=>r.url()===url+"/codex/"+action);
-    await Promise.all([connection("prepare"),page.selectOption("#engine",{index:1})]);
+    await Promise.all([connection("prepare"),click("control")]);
     assert.deepEqual(connections,[["prepare",""]]);
     assert.equal(await page.inputValue("#provider"),"codex");
     await Promise.all([connection("hide"),page.selectOption("#provider","local")]);
@@ -46,7 +46,7 @@ const url = require("./app.cjs").url;
     await visibleInRail();
     const fits = async () => assert(await page.locator("#aiRail").evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await page.textContent("#execute"),"Codexに頼む");
-    assert.equal(await page.textContent("#codexInfo"),"依頼文、変えてよい範囲と残すもの、曲の譜面を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。");
+    assert.equal(await page.textContent("#codexInfo"),"依頼文、変えてよい範囲と残すもの、曲の譜面と小節の名前を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。");
     assert(await page.locator("#codexInfo").evaluate(el =>
       el.getBoundingClientRect().top >= document.getElementById("provider").getBoundingClientRect().bottom &&
       getComputedStyle(el).letterSpacing === "normal"));
@@ -64,6 +64,9 @@ const url = require("./app.cjs").url;
       assert(await page.evaluate(()=>!!review),await page.textContent("#answer"));
     };
     await start("two"); await reviewReady();
+    assert(requests[0].reading.parts.length);
+    assert(requests[0].openPart);
+    assert(!("selection" in requests[0]) && !("where" in requests[0]));
     assert.deepEqual(await page.evaluate(()=>[review.options.length,parse(original).tracks[0].gain,tr.gain]),[2,80,60]);
     const cards = page.locator(".ideas button");
     const selected = page.locator('.ideas button[aria-pressed="true"]');
@@ -75,7 +78,7 @@ const url = require("./app.cjs").url;
       assert.equal(await page.isVisible("#variant"),false);
       assert.equal(await page.locator(fields).evaluateAll(els=>els.every(el=>!el.getClientRects().length)),true);
       assert(await page.isVisible("#changes"));
-      assert.match(await cards.first().innerText(),/音量60.*伴奏の音量を60にします.*変更　ピアノ 1/s);
+      assert.match(await cards.first().innerText(),/音量60.*伴奏の音量を60にします.*変わるパート　ピアノ 1（音量・効果）/s);
       assert.doesNotMatch(await page.innerText("#changes"),/伴奏の音量/);
       const [a,b] = await cards.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()));
       assert(a.bottom <= b.top || a.right <= b.left);
@@ -145,7 +148,7 @@ const url = require("./app.cjs").url;
       const n=requests.length;
       await start(test); await done();
       assert.equal(requests.length-n,2,test);
-      assert.match(requests.at(-1).correction,test==="broken"?/JSON/:/範囲|保護/);
+      assert.match(requests.at(-1).correction,test==="broken"?/JSON/:/範囲|保護|固定/);
       if (test==="repair") { await reviewReady(); await click("cancel"); }
       else {
         assert.equal(await page.evaluate(()=>original),null);
@@ -185,7 +188,7 @@ const url = require("./app.cjs").url;
         changes:[{line:line+1,before:[before],after:[before.replace("80","55")],purpose:"音量を下げる"}]});
     });
     assert.equal(await cards.count(),1);
-    assert.match(await selected.innerText(),/静かに.*音量を下げる.*変更　ピアノ 1.*そのまま　Melody/s);
+    assert.match(await selected.innerText(),/静かに.*音量を下げる.*変わるパート　ピアノ 1.*そのまま　Melody/s);
     await fits();
     console.log("codex-assist OK");
   } finally { await b.close(); }
