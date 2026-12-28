@@ -17,10 +17,10 @@ const url = require("./app.cjs").url;
     for (const headers of [{Origin:url},{"X-Theorenone":"1"},{"X-Theorenone":"1",Origin:"https://invalid.example"}])
       assert.equal((await page.request.post(url+"/codex/ask",{headers})).status(),403);
     const click = id=>page.click("#"+id);
-    await click("control");
+    assert.equal(await page.evaluate(()=>$("engine").selectedIndex),1);
     assert.deepEqual(connections,[]);
     const connection = action=>page.waitForRequest(r=>r.url()===url+"/codex/"+action);
-    await Promise.all([connection("prepare"),page.selectOption("#engine",{index:1})]);
+    await Promise.all([connection("prepare"),click("control")]);
     assert.deepEqual(connections,[["prepare",""]]);
     assert.equal(await page.inputValue("#provider"),"codex");
     await Promise.all([connection("hide"),page.selectOption("#provider","local")]);

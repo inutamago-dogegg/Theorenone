@@ -22,7 +22,7 @@ const assert = require("node:assert/strict");
     assert.equal(await p.isVisible(".examples button"),false);
     await p.click(".examples summary");
     await p.locator(".examples button").first().click();
-    assert.equal(await p.inputValue("#prompt"),"音量を65");
+    assert.equal(await p.inputValue("#prompt"),"サビ前で跳ねる感じのベース");
     const before = await p.evaluate(()=>src);
     await p.uncheck("#playIn");
     await p.locator("#soundPads button").first().click();

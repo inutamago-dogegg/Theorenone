@@ -308,6 +308,7 @@ pub fn run(host: &str) -> std::result::Result<(), Box<dyn std::error::Error>> {
         GetClientRect(hwnd, &mut bounds)?;
         view.SetBounds(bounds)?;
         view.SetIsVisible(true)?;
+        crate::speech::WINDOW_OPEN.store(true, std::sync::atomic::Ordering::Relaxed);
         web.Navigate(&HSTRING::from(url))?;
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
