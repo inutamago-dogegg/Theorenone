@@ -382,6 +382,7 @@ function assistantUI() {
   function syncEngine() {
     const ai = !!engine.selectedIndex;
     $("modelSettings").hidden = follow || !ai;
+    box.classList.toggle("inWords",ai);
     syncInfo();
     selection.syncTarget();
     updateExecute();
