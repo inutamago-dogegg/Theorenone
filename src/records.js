@@ -378,16 +378,8 @@ const personalRecords = (() => {
 })();
 
 function getList(k) {
-  if (k === "references") return JSON.parse(localStorage.getItem(k) || "[]");
   return personalRecords.read(k);
 }
 function saveList(k, list, base) {
-  if (k !== "references") return personalRecords.save(k, list, base);
-  try {
-    localStorage.setItem(k, JSON.stringify(list));
-    return true;
-  } catch {
-    notice("保存容量を超えました。不要な登録を削除してください");
-    return false;
-  }
+  return personalRecords.save(k, list, base);
 }
