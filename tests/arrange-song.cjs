@@ -127,7 +127,9 @@ async function wav(page, bars) {
         await edit(voice, () => require("./sound-steps.cjs").choose(page,voice));
       }
       const length = page.getByLabel("長さ (小節)", {exact:true});
-      await edit("8小節 " + voice, async () => {
+      // 足したトラックは、選んでいた8小節のクリップと同じ長さで始まる。
+      if (voice !== "Piano") assert.equal(await length.inputValue(),"8");
+      else await edit("8小節 " + voice, async () => {
         await length.click();
         await key("ControlOrMeta+a");
         await key("8");

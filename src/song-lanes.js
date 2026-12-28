@@ -165,7 +165,15 @@ function createSongLanes() {
     if (!rows.length || !selectionOnly) {
       if (!arr.querySelector("#newtrack")) {
         arr.innerHTML =
-      '<button id="newtrack">＋ トラック</button><button id="addReference">＋ 参考曲</button><div class="head" id="songHead"></div>';
+      '<button id="newtrack">＋ トラック</button><button id="addAudio">＋ 音声</button><button id="addReference">＋ 参考曲</button><div class="head" id="songHead"></div>';
+        click("addAudio", () => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = "audio/*";
+          input.multiple = true;
+          input.onchange = () => { if (input.files.length) useAudioFiles([...input.files]).catch(e=>msg(e.message)); };
+          input.click();
+        });
         click("addReference", () => {
           // 先頭は見出しなので、選べる曲が無ければ、すぐファイルを選ぶ。
           $("refLane").classList.remove("idle");
@@ -176,7 +184,13 @@ function createSongLanes() {
           const tracks = model.tracks;
           let n = tracks.length + 1;
           while (tracks.some((x) => x.name === "Track_" + n)) n++;
-          if (update(src + "\n" + trackText("Track_" + n)))
+          // 選んでいたクリップと同じ所に、同じ長さで足す。
+          const near = tr?.places[pi], grid = model.grid;
+          const first = near ? Math.floor(grid.number(near.start)) : 1;
+          const size = near && near.start === grid.at(first) ? near.stop-near.start : 0;
+          const count = Math.max(4,Math.ceil(size/model.bar));
+          const text = trackText("Track_" + n).replace("bars 4","bars "+count+(count*model.bar > size && size > 3*model.bar ? "\n    span "+size : "")).replace("at bar 1 ","at bar "+first+" ");
+          if (update(src + "\n" + text))
             select(tracks.length, 0);
         });
       }

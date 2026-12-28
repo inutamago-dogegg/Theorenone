@@ -1587,17 +1587,21 @@ function referencePanel(expanded = true) {
       const score = melodyScore(before,target,at,size,result.notes,beat.bpm,result.polyphonic);
       parse(score.text);
       report(3,"参考曲に残しています"+suffix);
-      const id = await storeAudio(audio);
-      if (!current()) return;
-      const {bpm,offset,meter,downbeat} = beat;
-      await load(null,file.name,{key:id,songBeat:{bpm,offset,meter,downbeat},a:0,b:end},version,audio);
-      if (!current()) return;
-      analysis = beat;
-      $("refRoot").value = beat.root ?? "";
-      $("refHarmony").value = "";
-      paintReference();
-      if (!await saveRange(true)) throw Error("参考曲を保存できません。保存先を確認してください");
-      if (current()) commitMelody(score,suffix);
+      // 録音を残せなくても、聴き取った旋律は曲へ入れる。
+      let kept = false;
+      try {
+        const id = await storeAudio(audio);
+        if (!current()) return;
+        const {bpm,offset,meter,downbeat} = beat;
+        await load(null,file.name,{key:id,songBeat:{bpm,offset,meter,downbeat},a:0,b:end},version,audio);
+        if (!current()) return;
+        analysis = beat;
+        $("refRoot").value = beat.root ?? "";
+        $("refHarmony").value = "";
+        paintReference();
+        kept = await saveRange(true);
+      } catch {}
+      if (current()) commitMelody(score,suffix+(kept ? "" : "。録音は参考曲に残せませんでした"));
     } catch (error) {
       if (!signal.aborted) notice(error.message+suffix);
     } finally {

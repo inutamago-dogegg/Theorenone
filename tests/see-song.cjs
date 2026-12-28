@@ -77,7 +77,8 @@ async function controls(items) {
         await edit(voice,()=>require("./sound-steps.cjs").choose(page,voice));
       }
       const length = page.getByLabel("長さ (小節)",{exact:true});
-      await edit(voice+" 8小節",async()=>{
+      if (voice!=="ピアノ") assert.equal(await length.inputValue(),"8");
+      else await edit(voice+" 8小節",async()=>{
         await length.click();
         await key("ControlOrMeta+a");
         await key("8");

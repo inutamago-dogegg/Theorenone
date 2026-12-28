@@ -355,36 +355,40 @@ window.addEventListener("drop", async (e) => {
       await insertAudioFiles(files,{i,at});
       return;
     }
-    const before=model, target=tr, at=Math.floor(tick);
-    if (files.length === 1) {
-      const d = document.createElement("dialog");
-      d.setAttribute("aria-labelledby","audioUse");
-      d.innerHTML = `<h2 id="audioUse">音声の使い方</h2><form method="dialog">
-        <p><button autofocus value="pitch" aria-describedby="pitchHint">旋律を音符にする</button><br><small id="pitchHint">歌や単音の楽器を聴き取り、パートに音符で入れます</small></p>
-        <p><button value="place" aria-describedby="placeHint">録音をそのまま曲に置く</button><br><small id="placeHint">再生位置から鳴らします</small></p>
-        <p><button value="library" aria-describedby="libraryHint">参考曲にする</button><br><small id="libraryHint">好きな所を繰り返し聴き、コードや音を拾います</small></p>
-        <div style="margin-left:1em;font-size:smaller"><button value="chords">コードを推定</button> <button value="parts">成分分離</button> <button value="detail">詳細解析</button></div>
-        <p><button value="">取消</button></p></form>`;
-      document.body.append(d);
-      d.showModal();
-      await new Promise((resolve) => (d.onclose = resolve));
-      const action = d.returnValue;
-      d.remove();
-      if (!action) return;
-      if (model !== before) return msg("曲が変わりました。もう一度音声を落としてください");
-      if (action === "pitch") return await $("refFile").insertMelody(files[0],target,at);
-      if (action !== "place") {
-        referencePanel();
-        await $("refFile").openAudio(files[0], action);
-        return;
-      }
-    }
-    await insertAudioFiles(files,{i:before.tracks.indexOf(target),at});
+    await useAudioFiles(files);
   } catch (err) {
     msg(err.message);
   }
 });
 
+// 落とした音声も、「＋ 音声」で選んだ音声も、同じ所で使い方を選ぶ。
+async function useAudioFiles(files) {
+  const before=model, target=tr, at=Math.floor(tick);
+  if (files.length === 1) {
+    const d = document.createElement("dialog");
+    d.setAttribute("aria-labelledby","audioUse");
+    d.className = "choices";
+    d.innerHTML = `<h2 id="audioUse">音声の使い方</h2><form method="dialog">
+      <button autofocus value="pitch">旋律を音符にする</button>
+      <button value="place">録音をそのまま曲に置く</button>
+      <button value="library">参考曲にする</button>
+      <button value="">取消</button></form>`;
+    document.body.append(d);
+    d.showModal();
+    await new Promise((resolve) => (d.onclose = resolve));
+    const action = d.returnValue;
+    d.remove();
+    if (!action) return;
+    if (model !== before) return msg("曲が変わりました。もう一度音声を選んでください");
+    if (action === "pitch") return await $("refFile").insertMelody(files[0],target,at);
+    if (action !== "place") {
+      referencePanel();
+      await $("refFile").openAudio(files[0], action);
+      return;
+    }
+  }
+  await insertAudioFiles(files,{i:before.tracks.indexOf(target),at});
+}
 async function importMidiFile(file) {
   const bytes = await file.arrayBuffer();
   async function read(path) {

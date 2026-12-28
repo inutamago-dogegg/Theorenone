@@ -385,6 +385,11 @@
       border: 0;
       border-radius: 8px;
     }
+    dialog.choices {width:320px;}
+    dialog.choices h2 {margin:4px 0 14px;font-size:16px;}
+    dialog.choices form {display:grid;gap:8px;}
+    dialog.choices button {height:auto;padding:10px 12px;text-align:left;font-size:14px;}
+    dialog.choices button[value=""] {justify-self:end;padding:6px 12px;font-size:12px;}
     dialog::backdrop {
       background: #19181599;
     }
@@ -2277,7 +2282,11 @@
     :root .tools #otherParts.on:not(:focus-visible) {outline:none;}
     :root .tools #otherParts.on {background:var(--panel);color:var(--accent);border-color:var(--accent);}
     #count {display:none;}
-    #addReference {position:sticky;left:112px;margin:10px 0;}
+    #newtrack {padding-inline:9px;}
+    #addAudio,#addReference {position:sticky;margin:10px 0;padding-inline:9px;}
+    #addAudio {left:96px;}
+    #addReference {left:168px;}
+    #refLane:not(.idle) ~ #timeline #addReference {display:none;}
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);}
     #inspect #openSoundList {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     :root .volumeToggle svg {width:15px;height:13px;display:block;fill:none;stroke:currentColor;stroke-width:2;}
