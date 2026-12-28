@@ -23,6 +23,7 @@ const repeatSelection = (() => {
   function draw() {
     if (range && (range.song !== model || selected!==-1 || noteGroup.size)) range = null;
     takeRail.range(range);
+    document.getElementById("bassShortcut")?.syncRange();
     $("requestSelection")?.syncTarget();
     SongTools.mark();
     action.title=commandHint("全パートの小節を直後に複製","duplicate");
