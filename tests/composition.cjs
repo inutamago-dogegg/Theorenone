@@ -20,6 +20,7 @@ const assert = require("node:assert/strict");
       assert(await p.evaluate(() => $("timeline").getBoundingClientRect().bottom >=
         document.querySelectorAll(".lane")[2].getBoundingClientRect().bottom));
     }
+    await p.selectOption("#engine",{index:0});
     await p.fill("#prompt","音量を65");
     await p.locator(".row b").nth(1).click();
     assert.equal(await p.inputValue("#prompt"),"音量を65");

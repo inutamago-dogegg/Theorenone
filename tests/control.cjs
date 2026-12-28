@@ -101,6 +101,7 @@ edit.base=(await run({method:'inspect'})).revision
 assert.equal((await run(edit)).pending,false)
 assert.equal(await p.inputValue('#meter'),'3')
 await click('control')
+await p.selectOption("#engine",{index:0});
 await p.fill('#prompt','音量を65、残響を10')
 await click('explain')
 assert.equal(await p.evaluate(()=>tr.gain),80)

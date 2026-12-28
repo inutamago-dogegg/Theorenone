@@ -212,8 +212,10 @@ function controlPanel(selectionOnly = false) {
   host.simpleSong = simple ? model : null;
   if (!!review !== !!host.querySelector(".proposalHeader")) $("aiRail").scrollTop = 0;
   host.dataset.target = controlTarget();
-  const settings = ["engine","port","modelName","operation"].map(id => [id, $(id)?.value]);
+  const settings = ["port","modelName","operation"].map(id => [id, $(id)?.value]);
   const opened = [...host.querySelectorAll("details[open][id]")].map(e => e.id);
+  const writing = document.activeElement?.id === "prompt" && document.activeElement;
+  const caret = writing && [writing.selectionStart,writing.selectionEnd];
   host.innerHTML =
     `
 <div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>変えてよい範囲と残すもの</summary></details><details id="handoff"><summary>ChatGPT 用にコピー</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続先は編集範囲の外も含め、曲のテキストをすべて読めます。切断するとキーは無効になります。</p></details><details><summary>JSON で操作</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`;
@@ -281,8 +283,12 @@ function controlPanel(selectionOnly = false) {
   };
   assistantUI();
   for (const [id,value] of settings) if (value != null) $(id).value = value;
-  $("engine").onchange();
   for (const id of opened) if ($(id)) $(id).open = true;
+  // The next request may be half spoken or typed when an answer rebuilds this panel.
+  if (writing && requestDraft && !$("prompt").closest("[hidden]")) {
+    $("prompt").focus({preventScroll:true});
+    $("prompt").setSelectionRange(...caret);
+  }
   scopePanel();
   proposalSummary();
   if (review?.target) {

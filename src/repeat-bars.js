@@ -7,7 +7,7 @@ const repeatSelection = (() => {
   const action = button.cloneNode();
   action.id = "repeatRange";
   action.className = "hot";
-  let range;
+  let range = null;
   const bars = () => range ?? [Math.floor(model.grid.number(p.start)), Math.ceil(model.grid.number(p.stop))];
   const x = bar => trackWidth + model.grid.at(bar) / model.bar * barWidth;
   button.style.cssText = "position:absolute;z-index:2;top:1px;height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px;font-size:12px";
@@ -23,6 +23,7 @@ const repeatSelection = (() => {
   function draw() {
     if (range && (range.song !== model || selected!==-1 || noteGroup.size)) range = null;
     takeRail.range(range);
+    $("requestSelection")?.syncTarget();
     SongTools.mark();
     action.title=commandHint("全パートの小節を直後に複製","duplicate");
     actions.sync(arr.querySelector(".ruler"));

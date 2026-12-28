@@ -38,6 +38,7 @@ mod mixer;
 mod song_number;
 mod song_volume;
 mod native;
+mod speech;
 mod sampler;
 mod synth;
 mod warp;
@@ -786,6 +787,9 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if let Some(action) = path.strip_prefix("/separate/") {
         return separate::handle(action, data);
     }
+    if path.starts_with("/speech/") {
+        return speech::handle(path);
+    }
     if path.starts_with("/native/") {
         return native::handle(path, data);
     }
@@ -919,6 +923,7 @@ fn html() -> &'static [u8] {
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
         embed!("recent-songs", "recent-songs.js");
+        embed!("speech", "speech.js");
         embed!("assistant", "assistant.js");
         embed!("codex", "codex.js");
         embed!("review", "review.js");
@@ -1001,6 +1006,7 @@ fn main() {
     let server_host = address.clone();
     std::thread::spawn(move || serve(server, &server_host));
     let result = desktop::run(host);
+    speech::WINDOW_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
     takes::shutdown();
     codex::shutdown();
     if let Err(error) = result {
@@ -1036,6 +1042,7 @@ fn serve(server: Server, host: &str) {
                         continue;
                     }
                     if (path.starts_with("/codex/")
+                        || path.starts_with("/speech/")
                         || path.starts_with("/keys/")
                         || path.starts_with("/control/")
                         || path.starts_with("/takes/")
@@ -1067,6 +1074,7 @@ fn serve(server: Server, host: &str) {
                         }
                         _ => {
                             if (path.starts_with("/codex/")
+                                || path.starts_with("/speech/")
                                 || path.starts_with("/keys/")
                                 || path.starts_with("/takes/")
                                 || path.starts_with("/records/")

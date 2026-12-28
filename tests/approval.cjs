@@ -9,6 +9,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict")
  const click=k=>p.click('#'+k)
  await click('control')
  await click('mode')
+ await p.selectOption("#engine",{index:0});
  await p.fill('#prompt','移調 +2、音色 Pad')
  await click('execute')
  assert.deepEqual(await p.evaluate(()=>[tr.voice,model.tracks[0].places[0].transpose,original]),[2,2,null])

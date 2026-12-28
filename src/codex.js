@@ -33,10 +33,20 @@ let codexVisible = false, codexObserver;
 function watchCodexPanel() {
   if (codexObserver) return;
   const panel = $("aiContent");
+  let requested = false;
+  function activate(e) {
+    if (!e.target.closest("#prompt,#speakRequest,#engine,#provider")) return;
+    if (e.type === "focusin" && e.target.id !== "prompt") return;
+    if (e.type === "click" && !e.target.closest("#speakRequest")) return;
+    requested = true;
+    sync();
+  }
+  for (const type of ["focusin","click","change"]) panel.addEventListener(type,activate);
   function sync() {
     const provider = $("provider");
-    const visible = !document.hidden && !!$("engine")?.selectedIndex && provider?.value === "codex" &&
+    const visible = requested && !document.hidden && !!$("engine")?.selectedIndex && provider?.value === "codex" &&
       !!provider.getClientRects().length && getComputedStyle(provider).visibility === "visible";
+    if (!visible) requested = false;
     if (visible === codexVisible) return;
     codexVisible = visible;
     codexPost(visible ? "prepare" : "hide").catch(()=>{});
@@ -50,6 +60,7 @@ function watchCodexPanel() {
   document.addEventListener("visibilitychange",sync);
   window.addEventListener("resize",sync);
   window.addEventListener("pagehide",()=>{
+    requested = false;
     if (codexVisible) {
       codexVisible = false;
       codexPost("hide").catch(()=>{});
