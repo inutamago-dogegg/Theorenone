@@ -699,6 +699,7 @@ const ChordPanel = (() => {
       .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
       .chordLine label {white-space:nowrap}
       #bassShortcut {gap:3px 5px;font-size:12px}
+      #chordPanel #bassShortcut strong {font-size:12px;letter-spacing:normal}
       #bassShortcut button {white-space:nowrap;padding:3px;font-size:12px}
       #chordGuide,#chordGuideLabel {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
       #chordFocus {margin-left:auto;overflow:hidden;text-overflow:ellipsis}
