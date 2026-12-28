@@ -4,6 +4,9 @@ function readingName(value) {
 
 // bars is inclusive and one-based. The score and the plan both use 960 PPQ.
 function songReading(song,{bars,track}={}) {
+  return readSongBeats(song,bars);
+}
+function readSongBeats(song,bars,onBeat) {
   const {grid,plan,tracks,key}=song;
   const total=Math.ceil(grid.number(plan.end))-1;
   const names=(song.arrangement.barNames??[]).filter(n=>readingName(n.name))
@@ -101,14 +104,18 @@ function songReading(song,{bars,track}={}) {
         });
         harmony={root,...(or.length && {or}),tones,low:label(pitches[0])};
       }
+      // The AI reading carries the last harmony through rests. A new part needs actual onsets and rests.
+      if (onBeat && bar>=first) onBeat(tick,Math.min(b,tick+beatSize),
+        pitches.length && (backing.length || harmony.tones.length>1)?harmony:null);
       chords.push({beat:beat(tick),...harmony});
     }
-    if (bar<first) continue;
+    if (onBeat || bar<first) continue;
     const data={length,chords,kick,snare,gaps,bass,sounding};
     const id=JSON.stringify(data);
     if (!groups.has(id)) groups.set(id,{numbers:[],...data});
     groups.get(id).numbers.push(bar);
   }
+  if (onBeat) return {parts};
   result.bars=[...groups.values()];
   let size=JSON.stringify(result).length;
   if (size>24000) {

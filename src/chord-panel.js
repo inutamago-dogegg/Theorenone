@@ -522,6 +522,7 @@ const ChordPanel = (() => {
     if (entry.disabled) tapButton(drumTrack(track) ? "ドラムでは和音を叩けません" : "音符のあるパートを選んでください");
     if (entry.hidden && !panel.hidden) toggle(false);
     if (panel.hidden) return;
+    $("bassShortcut").syncRange();
     const grid = $("grid");
     if (!ghost.isConnected) grid.append(ghost);
     const end = song.grid.at(song.grid.position(song.plan.end).bar+2);
@@ -561,6 +562,50 @@ const ChordPanel = (() => {
     e.stopPropagation();
   }
 
+  function bindBass() {
+    const row=$("bassShortcut");
+    let lastSong,lastKey;
+    function target() {
+      const range=repeatSelection.range();
+      return range ? [range[0],range[1]-1] :
+        [model.grid.position(p.start).bar,model.grid.position(p.stop-1).bar];
+    }
+    row.syncRange=()=>{
+      if (panel.hidden) return;
+      const bars=target(), key=bars.join("-")+showA;
+      if (lastSong===model && key===lastKey) return;
+      lastSong=model;
+      lastKey=key;
+      $("bassBars").textContent=(bars[0]===bars[1]?bars[0]:bars.join("〜"))+"小節";
+      const reason=showA?"編集するには B を選択してください":bassInput(model,bars).reason;
+      for (const button of row.querySelectorAll("button")) {
+        button.disabled=!!reason;
+        button.title=reason || "この範囲のベースを「"+button.textContent+"」にします";
+      }
+    };
+    for (const [id,{name}] of Object.entries(BassLine.patterns)) {
+      const button=document.createElement("button");
+      button.dataset.bass=id;
+      button.textContent=name;
+      button.onclick=()=>{
+        if (showA || saving) return;
+        saving=true;
+        try {
+          const next=bassPart(src,model,{bars:target(),id,track:ti});
+          const parsed=parse(next);
+          ChordTap.end();
+          cancel();
+          repeatSelection.keepRange(parsed);
+          if (!update(next,true,true,null,parsed)) return;
+          if (anchorCell) choose(anchorCell,cursor,false);
+          if (playing) start(null,true);
+          msg("Bass に入れました。AI編集で「2小節目だけ動かして」のように続けて直せます");
+        } catch (e) { msg(e.message); }
+        finally { saving=false; }
+      };
+      row.append(button);
+    }
+  }
   function bind() {
     if (entry) return;
     entry = document.createElement("button");
@@ -599,8 +644,12 @@ const ChordPanel = (() => {
           </div>
         </div>
         <div id="chordFoot"><button id="chordAccept" disabled>この和音にする</button><button id="chordBack">戻す</button></div>
+      </div>
+      <div class="chordLine" id="bassShortcut" role="group" aria-label="ベース">
+        <strong>ベース</strong><span id="bassBars"></span>
       </div>`;
     $("roll").before(panel);
+    bindBass();
     buttons($("chordFoot"),rhythm,changeRhythm);
     const tap=document.createElement("button");
     tap.id="chordTap";
@@ -649,6 +698,8 @@ const ChordPanel = (() => {
       #chordFoot > button {margin-inline:3px;flex:none}
       .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
       .chordLine label {white-space:nowrap}
+      #bassShortcut {gap:3px 5px;font-size:12px}
+      #bassShortcut button {white-space:nowrap;padding:3px;font-size:12px}
       #chordGuide,#chordGuideLabel {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
       #chordFocus {margin-left:auto;overflow:hidden;text-overflow:ellipsis}
       #chordHead label {min-width:0;overflow:hidden}

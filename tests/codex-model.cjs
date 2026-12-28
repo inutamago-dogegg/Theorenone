@@ -1,6 +1,6 @@
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
 const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval});
-for (const name of ["language","pattern","functions","model","assistant","control","bar-names","chord-model","song-reading","codex","review","clip-edit"])
+for (const name of ["language","pattern","functions","model","assistant","control","bar-names","chord-model","song-reading","bass-line","bass-part","codex","review","clip-edit"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+async function check(){
   assert.deepEqual(codexStages,{
@@ -111,6 +111,15 @@ vm.runInContext("("+async function check(){
   assert.deepEqual(JSON.parse(body.split("\n").at(-1)),{
     request:"静かに",scope:editScope,protected:manual,openPart:tr.name,reading:JSON.parse(JSON.stringify(songReading(model))),instruments:voices.join("|"),score
   });
+  const harmony=blank.replace("bars 4","bars 4\n    at 0/1 C4:1/1\n    at 0/1 E4:1/1\n    at 0/1 G4:1/1");
+  src=bassPart(harmony,parse(harmony),{bars:[1,4],id:"hold"});
+  model=parse(src);
+  await askCodex("2小節目だけ動かして","suggest");
+  const reading=JSON.parse(body.split("\n").at(-1)).reading;
+  assert.equal(reading.parts[1].role,"bass");
+  assert.equal(reading.bars[0].bass[0][1],"C2");
+  src=job.base;
+  model=parse(src);
   for (const secret of [token,"C:\\private-song.theo"]) {
     body = null;
     await askCodex(secret,"suggest");
