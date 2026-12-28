@@ -2273,7 +2273,8 @@
     .clip:not(:hover,:focus-within) > .intent.empty {opacity:0;}
     .tools #otherParts {margin-left:10px;}
     .tools #feel {margin-left:14px;}
-    :root .tools #otherParts.on {background:transparent;color:var(--accent);border-color:var(--accent);}
+    :root .tools #otherParts.on:not(:focus-visible) {outline:none;}
+    :root .tools #otherParts.on {background:var(--panel);color:var(--accent);border-color:var(--accent);}
     #count {display:none;}
     #addReference {position:sticky;left:112px;margin:10px 0;}
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);}
@@ -2289,10 +2290,9 @@
     #roll {flex:1;min-height:0;}
     .mixView #rollDesk,.mixView #explore {display:none;}
     .tools #explore:not([hidden]) {color:var(--accent);border:1px solid var(--accent);background:var(--raised);}
-    .tools #explore {margin-left:8px;}
-    body .tools > label {font-size:12px;color:var(--muted);white-space:nowrap;}
-    body .tools > label select {margin-left:5px;}
-    body .tools > label + label {margin-left:8px;}
+    body .tools :is(#explore,#otherParts) {margin-left:8px;padding-inline:9px;}
+    body .tools .noteLength {margin-left:8px;}
+    body .tools :is(#snap,#noteLength) {margin-left:6px;}
     .tools #explore[aria-expanded=true] {background:var(--accent);color:var(--on);}
     #rollDesk #listening {font-size:12px;margin:0;padding:7px 10px;border:0;border-top:1px solid var(--edge);background:var(--panel);max-height:60%;overflow:auto;flex:none;}
     #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
@@ -2467,7 +2467,7 @@
       <option>1/32</option>
       <option value="1/12">1/12(八分三連)</option>
       <option value="1/24">1/24(十六分三連)</option></select></label
-    ><label>音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
+    ><label class="noteLength">音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
     <span title="横の拡大">↔</span><button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
