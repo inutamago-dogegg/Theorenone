@@ -88,8 +88,8 @@ const EffectLines = (() => {
     else if (!old) {
       const note=document.createElement("small");
       note.className="movingLine";
-      note.style.cssText="grid-column:1/-1;font-size:11px;margin-left:4px";
-      note.textContent="線に沿って値が変わります";
+      note.textContent="線";
+      note.title="線に沿って動きます";
       box.append(note);
     }
   }

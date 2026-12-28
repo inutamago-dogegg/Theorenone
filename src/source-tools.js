@@ -362,7 +362,7 @@ function followSourceFile() {
           ) {
             end();
             error.textContent =
-              "画面側で変更されたため、監視を停止しました。外部ファイルは変更していません。";
+              "画面側で変更されたため、監視を停止しました。";
             return;
           }
           if (next !== watch.shown) {

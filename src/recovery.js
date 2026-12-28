@@ -115,7 +115,7 @@ function recoveryTools(song) {
     notice(
       safeMode === "normal"
         ? "通常再生に戻りました"
-        : "試聴と書き出しには代わりの音を使います。曲のテキストは変わりません",
+        : "試聴と書き出しには代わりの音を使います",
     );
   };
   if (rejectedScore()) {

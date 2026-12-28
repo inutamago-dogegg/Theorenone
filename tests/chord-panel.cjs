@@ -175,7 +175,7 @@ async function screen() {
     assert.equal(new Set(cards.map(n=>n.match(/^[A-G][#b]?/)[0])).size,6);
     assert.equal(await choices.locator("small").count(),0);
     assert.match(await choices.first().getAttribute("aria-label"),/重なる音　ミ ソ/);
-    assert.equal((await page.textContent("#chordHelp")).split("下線は、今鳴っている音と同じ音").length,2);
+    assert(await choices.first().locator("u").count()>0);
     const background = el=>el.evaluate(b=>getComputedStyle(b).backgroundColor);
     const plain = await background(choices.first());
     await choices.first().hover();
@@ -204,7 +204,6 @@ async function screen() {
     assert.equal((await source())[1],before[1]+1);
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.at),"3840");
     assert.match(await page.textContent("#chordStatus"),/1小節目に C を置きました/);
-    assert.doesNotMatch(await page.textContent("#chordHelp"),/下線/);
     assert(await page.isDisabled("#chordAccept"));
     assert.equal(await choices.count(),6);
     await page.keyboard.press("ArrowDown"); await ready();

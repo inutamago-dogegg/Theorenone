@@ -31,7 +31,7 @@ const Moments = (() => {
     if (!res.ok) throw Error(await res.text() || "保存先を確認してください");
     return action==="audio" ? res.arrayBuffer() : res.json();
   }
-  const full = () => warn("full","空きが足りないため、残した瞬間を新しい保存場所へ移していません。今までの一覧はそのまま使えます");
+  const full = () => warn("full","空きが足りないため、残した瞬間を新しい保存場所へ移せません");
   async function move(ids,source) {
     moving=true;
     try {

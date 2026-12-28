@@ -1,7 +1,7 @@
 const FinishTools = (() => {
   // While comparing, B stays editable.
   const locked = () => showA;
-  let drag, hintSong;
+  let drag;
 
   function bounds(song, place, band, left, width) {
     if (band) {
@@ -30,22 +30,7 @@ const FinishTools = (() => {
     return {frame, barFrame, frameBar, last};
   }
 
-  function hint() {
-    if (drag && drag.song !== model) drag.cancel();
-    // 打楽器は、下の鍵盤に名前とキーが出ている。重ねると、置くマスが隠れる。
-    if (drumTrack(tr)) { hintSong = null; return $("emptyGridHint")?.remove(); }
-    if (hintSong === model) return;
-    hintSong = model;
-    $("emptyGridHint")?.remove();
-    if (model.tracks.some(t => t.performance?.length || t.regions?.length ||
-        t.clips.some(c => c.notes.length))) return;
-    const box = document.createElement("small");
-    box.id = "emptyGridHint";
-    box.textContent = "左の鍵盤か、パソコンのA、W、Sを押すと鳴ります。「鳴らした音を入れる」を選んでいる間は、そのまま入ります";
-    box.style.cssText = "position:absolute;top:36px;left:64px;right:16px;max-width:34em;padding:6px;pointer-events:none;z-index:3;background:var(--panel)";
-    $("rollDesk").style.position = "relative";
-    $("rollDesk").append(box);
-  }
+  function sync() { if (drag && drag.song !== model) drag.cancel(); }
 
   function clear(lines, tracks, key) {
     for (const t of tracks) if (t[key])
@@ -108,7 +93,8 @@ const FinishTools = (() => {
       if (lined) {
         const note = document.createElement("small");
         note.className = "panLined";
-        note.textContent = "線に沿って値が変わります";
+        note.textContent = "線";
+        note.title = "音量や効果の線に沿って動きます";
         output.after(note);
         output.disabled = true;
       }
@@ -293,5 +279,5 @@ const FinishTools = (() => {
         parameters:v.parameters?.filter(p => p.tick == null || p.tick < end) })),
     };
   }
-  return { bind, sends, hint, locked, resets, actions, clear, preview, move, bounds, cut, exportClock };
+  return { bind, sends, sync, locked, resets, actions, clear, preview, move, bounds, cut, exportClock };
 })();

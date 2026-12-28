@@ -156,7 +156,7 @@ function repeatTempo(song, slices) {
   const initial = plan.tempos[0];
   if (!cut && initial?.tick===0 && tempos[0]?.tick!==0) tempos.unshift(initial);
   return timeline({...plan,tempos:cut ? tempos : renderTempoPoints(plan.bpm,tempos,ok=>{
-    if (!ok) throw Error("テンポの変化が多すぎます。曲は変更していません");
+    if (!ok) throw Error("テンポの変化が多すぎます");
   })});
 }
 

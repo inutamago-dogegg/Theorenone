@@ -54,9 +54,8 @@ function shiftBars(source,first,last,delta,lock=null) {
     if (reason) blocked.push(labelOf(t)+" は"+reason);
     else targets.push(i);
   }
-  const unchanged = "。曲は変更していません";
   const notice = audio ? "。音声の素材はそのままです" : "";
-  if (blocked.length) throw Error(blocked.join("。")+unchanged+notice);
+  if (blocked.length) throw Error(blocked.join("。")+notice);
   if (!targets.length) throw Error((drums ? "ドラムや打楽器以外に移せる音がありません" :
     "選んだ小節で始まる音符がありません")+notice);
 
@@ -92,7 +91,7 @@ function shiftBars(source,first,last,delta,lock=null) {
       const events = notes(q);
       if (!events.some(inside)) continue;
       if (!events.every(inside) || q.section || q.blockEnd!=null)
-        throw Error(labelOf(t)+" は配置をそのまま移調できません。「ここで切る」で分けてください"+unchanged);
+        throw Error(labelOf(t)+" は配置をそのまま移調できません。「ここで切る」で分けてください");
       let value = (q.transpose ?? 0)+delta;
       totals.add(value);
       if (shiftWrittenNotes(lines,t,q,value,uses)) {
@@ -126,7 +125,7 @@ function shiftBars(source,first,last,delta,lock=null) {
     for (const i of targets) {
       const t = originalSong.tracks[i];
       if (sounds(t,true)!==sounds(after.tracks[i],false))
-        throw Error(labelOf(t)+" は切ると演奏が変わります。クリップ全体を選んでください"+unchanged);
+        throw Error(labelOf(t)+" は切ると演奏が変わります。クリップ全体を選んでください");
     }
   }
   const total = prior ? (prior.total==null ? null : prior.total+delta) :

@@ -97,7 +97,6 @@ if (require("./app.cjs").standalone(module)) return;
     await p.waitForFunction(()=>$("refHarmony").value==="C | G7 | Am");
     await p.click("#library");
     await p.click("#chordButton");
-    assert(await p.locator("#emptyGridHint").isHidden());
     await p.locator("#chordStrip button").first().click();
     for (const [i,name] of ["C","G7","Am"].entries()) {
       if (i) await p.keyboard.press("ArrowRight");

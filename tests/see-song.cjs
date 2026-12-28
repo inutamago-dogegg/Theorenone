@@ -296,7 +296,7 @@ async function controls(items) {
     assert(current.past.length && current.future.length);
     const rows = page.locator("#recentRows .recentSong").filter({hasText:"下書き"});
     const draft = rows.filter({hasText:"ピアノ、Bass、Drums"});
-    const live = rows.filter({hasText:"開いています"});
+    const live = rows.filter({hasText:"開いている曲"});
     const listen = draft.locator(".recentListen");
     async function recent() {
       await Promise.all([page.waitForResponse("**/songs/list"),page.click("#recent")]);

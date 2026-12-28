@@ -320,7 +320,7 @@ function codexStatus() {
   }
   const saved = codexReply();
   if (!saved) return;
-  host.append(saved.conflict ? "依頼後に曲か編集条件が変わりました。案は反映していません。「今の曲で頼み直す」を押してください。" : "この曲への返事があります。");
+  host.append(saved.conflict ? "依頼後に曲か編集条件が変わりました。「今の曲で頼み直す」を押してください。" : "この曲への返事があります。");
   for (const idea of saved.ideas) {
     const row = document.createElement("p");
     row.textContent = idea.name + "　" + idea.summary; host.append(row);
@@ -340,7 +340,7 @@ async function askCodex(prompt,action) {
   const session = review;
   if (session && (!session.codex || src !== session.expected || session.options.length >= codexMaxIdeas)) return;
   if ((token && prompt.includes(token)) || /(?:[A-Za-z]:[\\/]|\\\\|file:\/|(?:^|\s)\/(?:Users|home|tmp|var|mnt|Volumes)\/)/im.test(prompt)) {
-    $("answer").textContent = "ファイルの場所や接続キーを依頼文から外してください。文は残っています。";
+    $("answer").textContent = "ファイルの場所や接続キーを依頼文から外してください。";
     return;
   }
   lastExplanation = "";
@@ -423,7 +423,7 @@ async function askCodex(prompt,action) {
     const message = e.name === "QuotaExceededError" ? personalRecords.failure : codexFailure(e.message);
     if (job.key === draftKey) {
       if (!requestDraft) requestDraft = job.prompt;
-      lastExplanation = message + " 依頼文は残っています。";
+      lastExplanation = message;
     }
     else personalRecords.write("codex","draft",job.prompt,job.key);
   } finally {

@@ -230,6 +230,6 @@ if (require("./app.cjs").standalone(module)) return;
       setSong(blank,"別の曲");
       resolveOld([{id:99,label:"遅い返事",time:Date.now()}]);
     });
-    assert.equal(await page.innerText("#takeRows"),"曲を直すと、前の形がここに残ります");
+    assert.equal(await page.innerText("#takeRows"),"なし");
   } finally { await browser.close(); }
 })().catch(e=>{ console.error(e); process.exitCode=1; });

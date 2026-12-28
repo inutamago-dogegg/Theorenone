@@ -13,23 +13,18 @@ const assert = require("node:assert/strict");
     // 組の最初の試験なので、ブラウザーが温まるまでの分を待つ。
     await page.goto(require("./app.cjs").url, { timeout: 30000 });
     const score = () => page.evaluate(() => src);
-    assert.equal(await page.textContent("#emptyPlayback"), "音は鳴りません");
     const fits = () => page.evaluate(() => {
       const nav = $("transport"), bar = nav.getBoundingClientRect(), pos = $("pos").getBoundingClientRect();
-      const text = document.createRange();
-      text.selectNodeContents($("emptyPlayback"));
-      const note = text.getBoundingClientRect(), last = $("tempoMap").getBoundingClientRect();
+      const last = $("tempoMap").getBoundingClientRect();
       const box = r => [r.left, r.top, r.right, r.bottom].map(Math.round).join(" ");
-      const ok = nav.scrollWidth <= nav.clientWidth && nav.scrollHeight <= nav.clientHeight && last.right <= innerWidth &&
-        note.left >= pos.left - 1 && note.right <= pos.right + 1 && note.top >= pos.top + 17 && note.bottom <= bar.bottom;
-      return ok ? "" : `幅${nav.scrollWidth}/${nav.clientWidth} 高さ${nav.scrollHeight}/${nav.clientHeight} 段[${box(bar)}] 位置[${box(pos)}] 文字[${box(note)}] 右端[${box(last)}]`;
+      const ok = nav.scrollWidth <= nav.clientWidth && nav.scrollHeight <= nav.clientHeight && last.right <= innerWidth;
+      return ok ? "" : `幅${nav.scrollWidth}/${nav.clientWidth} 高さ${nav.scrollHeight}/${nav.clientHeight} 段[${box(bar)}] 位置[${box(pos)}] 右端[${box(last)}]`;
     });
     assert.equal(await fits(), "", "上の段が収まらない " + await fits());
     await page.click("#metronome");
     assert.equal(await fits(), "", "上の段が収まらない " + await fits());
-    assert.equal(await page.textContent("#emptyPlayback"), "拍だけ鳴る");
     await page.click("#metronome");
-    for (const [term, title] of [["無音","再生"],["拍のみ","メトロノーム"],
+    for (const [term, title] of [["拍のみ","メトロノーム"],
       ["Mono","ライブラリ"],["Tap","ライブラリ"],["マーカー JSON","書き出し"],
       ["SECTIONS","構成と配置"],["tick","エフェクト"]]) {
       await page.keyboard.press("ControlOrMeta+k");
@@ -49,7 +44,6 @@ const assert = require("node:assert/strict");
     assert.match(await page.getAttribute("#markers", "title"), /JSON/);
     await page.keyboard.press("Escape");
     await page.evaluate(() => update(blank.replace("bars 4", "bars 4\n    C4")));
-    assert.equal(await page.textContent("#emptyPlayback"), "");
     const before = await score();
     await page.click("#openSoundList");
     await page.click("#soundDetails");

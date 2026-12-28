@@ -212,7 +212,7 @@ function commandPalette() {
         suggest:"比較する", copyContext:"更新済み · コピー", stopCodex:"やめる",
         formatDraft:"字下げを整形", saveDraft:"下書き保存", restoreDraft:"退避した下書きを戻す",
         splitFiles:"ソースを分割して ZIP 保存", rescue:"破損した自動保存のソースを取り出す",
-        play:"無音 音は鳴りません", metronome:"拍のみ 拍だけ鳴る",
+        metronome:"拍のみ 拍だけ鳴る",
         "panel.ライブラリ":"Mono モノラル Tap 拍に合わせて押す",
         "panel.構成と配置":"SECTIONS セクション",
         "panel.区間・ステム書き出し":"マーカー JSON ↓ マーカーを保存",

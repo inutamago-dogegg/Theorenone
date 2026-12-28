@@ -450,7 +450,7 @@ async function openProjectFile(f) {
     msg(message);
   } catch (err) {
     msg(/\.midi?$/i.test(f.name)
-      ? "MIDIを開けませんでした。" + err.message + "。今の曲はそのままです。元のソフトで音符のあるMIDIを書き出し直してください"
+      ? "MIDIを開けませんでした。" + err.message + "。元のソフトで音符のあるMIDIを書き出し直してください"
       : err.message);
   }
 }
@@ -626,7 +626,7 @@ function clearDraft() {
 function keepSource() {
   const ok = personalRecords.write("source","retired",{text:$("source").value,base:draftBase});
   $("restoreDraft").hidden = false;
-  if (!ok) $("error").textContent = "下書きを別に残せません。内容はそのままです。閉じる前にコピーしてください";
+  if (!ok) $("error").textContent = "下書きを別に残せません。閉じる前にコピーしてください";
   return ok;
 }
 click("restoreDraft", () => {
@@ -802,12 +802,6 @@ function displayPlayback() {
     : "";
   $("play").title =
     (playing && !alternate ? "停止" : "再生") + (active ? " ・ " + state.side : "");
-  $("emptyPlayback").textContent = state.empty
-    ? metronome
-      ? "拍だけ鳴る"
-      : "音は鳴りません"
-    : "";
-  $("emptyPlayback").title = "音符や音声がありません。メトロノームをオンにすると拍を確認できます。";
   $("loop").setAttribute("aria-pressed", String(loop));
   for (const id of ["a", "b"]) {
     const selected = state.side === id.toUpperCase();
@@ -1519,7 +1513,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
       }
     });
   };
-  FinishTools.hint();
+  FinishTools.sync();
   for (let k of ["gain", "pan"]) {
     const field = $(k + "Value"), slider = $(k);
     FinishTools.bind(slider, field, ti, k);
@@ -1957,7 +1951,6 @@ function piano(ruler, explicit) {
     compareNotes(unit,otherPlace);
   }
   if (typeof FeelPanel !== "undefined") FeelPanel.paint(layer,model,{ti,pi},gridNotes,unit);
-  g.classList.toggle("emptyClip", !gridNotes.length);
   $("listening").sync?.();
   syncParts(explicit);
   g.oncontextmenu = (e) => e.preventDefault();

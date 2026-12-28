@@ -3,7 +3,7 @@
 function rangeEditor(restoreTake) {
   let base, current, currentProject, parts, clipboard;
   function edit(source, op, first, last, at, project) {
-    function stop(message) { throw Error(message+"。曲は変更していません"); }
+    function stop(message) { throw Error(message+""); }
     if (![first,last].every(Number.isSafeInteger) || first<1 || first>=last)
       stop("もう一度小節を選んでください");
     if (source!==current || project!==currentProject) {

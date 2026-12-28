@@ -130,7 +130,7 @@ if (require("./app.cjs").standalone(module)) return;
     await rows.first().locator(".recentOpen").press("Enter");
     assert.equal(await p.evaluate(()=>src),old);
     await p.click("#recent");
-    assert.match(await rows.first().innerText(),/開いています/);
+    assert.match(await rows.first().innerText(),/開いている曲/);
     await listen.click();
     await p.keyboard.press("Escape");
     await p.waitForFunction(()=>!$("recentList").open);

@@ -14,7 +14,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const position=()=>p.evaluate(()=>Math.round((parseFloat($("stepHead").style.left)-54)*960/zoom));
     assert(await p.isChecked("#playIn"));
     assert(await p.isVisible("#stepHead"));
-    assert.equal(await p.locator("#stepHead").evaluate(el=>getComputedStyle(el).borderLeftStyle),"dashed");
+    assert.equal(await p.locator(".inputSwitch.on").count(),1);
     await p.selectOption("#noteLength","480");
     await p.evaluate(()=>{ $("roll").scrollTop=0; });
     await pad(0);

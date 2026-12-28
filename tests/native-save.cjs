@@ -78,7 +78,7 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     await run(`$("recent").click()`);
     const recentRow = name => `[...$("recentRows").querySelectorAll(".recentOpen")].find(b=>b.textContent.includes("${name}.theo"))`;
     await until(`!!(${recentRow("二曲目")})`,"最近の曲に出ない");
-    assert.match(await run(`${recentRow("一曲目")}.textContent`),/開いています/);
+    assert.match(await run(`${recentRow("一曲目")}.textContent`),/開いている曲/);
     assert.equal(await run(`${recentRow("二曲目")}.parentElement.querySelector(".recentListen").textContent`),"▶");
     await run(`${recentRow("二曲目")}.click()`);
     await until(`activeFile.path.endsWith("二曲目.theo")&&c.notes.length===3`,"最近の曲から開けない");

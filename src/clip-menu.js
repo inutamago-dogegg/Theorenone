@@ -25,7 +25,7 @@ const clipEdit = (() => {
     try {
       if (action==="split") at ??= Math.round(tick);
       const why = reason(action,at);
-      if (why) return msg(why+"。曲は変更していません");
+      if (why) return msg(why+"");
       if (action==="rename" && name===undefined) return rename();
       const song = action==="rename" ? model : stepScore();
       const track = song.tracks[ti], place = track.places[pi];
@@ -100,7 +100,7 @@ const clipEdit = (() => {
   }
   function make(i,at) {
     const why = makeReason(i,at);
-    if (why) return msg(why+"。曲は変更していません");
+    if (why) return msg(why+"");
     const track = model.tracks[i], {first,length} = room(track,at), j = track.places.length;
     const name = unique(track), bars = Math.ceil(length/model.bar);
     if (editPlacement(track,lines=>{

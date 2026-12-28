@@ -3,7 +3,7 @@ const ChordTap = (() => {
   const simultaneousMs=30;
   const analyses=new WeakMap();
   function state(session) {
-    if (!session) return current?.status ?? "";
+    if (!session) return current ? current.status || true : "";
     if (!analyses.has(session)) {
       const {song,range:{ti,pi,a,b}}=session;
       const place=song.tracks[ti].places[pi];
@@ -145,7 +145,7 @@ const ChordTap = (() => {
       if (!valid() || !playing) return end();
       if (anchor!=null && ctx.currentTime>=anchor && !tap.ready) {
         tap.ready=true;
-        tap.status="どの鍵でも、叩いた所に和音が入ります";
+        tap.status="";
         notify(false);
       }
       if (sounding && playbackBus?.position(ctx.currentTime)>=sounding.item.until) {

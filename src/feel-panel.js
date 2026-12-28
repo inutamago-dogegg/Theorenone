@@ -15,7 +15,7 @@ const FeelPanel = (() => {
     return err.code==="EMPTY" ? "クリップを選んでください" :
       err.code==="LOCKED" ? "このクリップは変更できません。別のクリップを選んでください" :
       err.code==="NO_NOTES" ? "音の入ったクリップを選んでください" :
-      "試聴できません。曲は変わっていません。クリップを選び直してください";
+      "試聴できません。クリップを選び直してください";
   }
   function valid(a) {
     return active===a && a.s.source===src && a.s.song===model && a.selection===chosen() &&
@@ -200,11 +200,9 @@ const FeelPanel = (() => {
     $("feelReason").textContent=error;
     for (const el of root.querySelectorAll("input,button,select")) el.disabled=!!error && !showA;
     $("feelOld").replaceChildren();
-    $("feelHint").textContent="";
     if (!info) {
       for (const k of ["tight","bounce","scatter","division"]) $("mixed_"+k).textContent="";
       $("feelTake").textContent="なし";
-      $("feelRollHint").textContent="";
       return;
     }
     const {values:v,played,mixed,rows}=info;
@@ -215,10 +213,10 @@ const FeelPanel = (() => {
       if(k!=="division") describe(f);
     }
     $("feel_tight").disabled=!played;
-    $("feelHint").textContent=played ? "" : "再生しながら弾いた音がありません";
+    $("feel_tight").title=played ? "" : "再生しながら弾いた音をそろえます";
     const silent=rows.every(r=>!r.values.scatter);
     $("feelRoll").disabled=silent;
-    $("feelRollHint").textContent=silent ? "ばらつきを増やすと、散り方を変えられます" : "";
+    $("feelRoll").title=silent ? "先に「ばらつき」を上げてください" : "";
     $("feelTake").textContent=mixed("take") ? "混在" : v.take ? v.take.borrow.replace("/","・")+"（取得時のノリ）" : "なし";
     $("feelTake").title=$("feelTake").textContent;
     const legacy=$("feelOld");
@@ -339,7 +337,7 @@ const FeelPanel = (() => {
     end(commit);
     if (focus) $("feelTake").focus({preventScroll:true});
   }
-  function slider(k,name,left,right,other) {
+  function slider(k,name,left,right,other="") {
     return '<div><div class="feelHead"><label for="feel_'+k+'">'+name+'</label> <span id="mixed_'+k+'"></span>'+other+
       '</div><div class="feelRange">'+left+'<input type="range" min="0" max="100" id="feel_'+k+
       '" aria-label="'+name+'" data-ends="'+left+'/'+right+'">'+right+'</div></div>';
@@ -379,9 +377,9 @@ const FeelPanel = (() => {
       @media(max-width:1150px){#feelPanel:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}}
     `;
     document.head.append(sheet);
-    root.innerHTML=slider("tight","そろえ方","弾いたまま","そろえる",'<span id="feelHint"></span>')+
+    root.innerHTML=slider("tight","そろえ方","弾いたまま","そろえる")+
       slider("bounce","はねる","なし","強く",'<select id="feel_division" aria-label="はねる刻み"><option value="8">8分</option><option value="16">16分</option></select><span id="mixed_division"></span>')+
-      slider("scatter","ばらつき","なし","大きく",'<button id="feelRoll">散り方を変える</button><span id="feelRollHint"></span>')+
+      slider("scatter","ばらつき","なし","大きく",'<button id="feelRoll">散り方を変える</button>')+
       '<div><label class="feelHead" for="feelTake">ほかのクリップのノリを借りる</label><button id="feelTake" aria-haspopup="listbox" aria-controls="feelList" aria-expanded="false">なし</button>'+
       '<div id="feelList" role="listbox" aria-label="借りるノリ" tabindex="0" hidden></div></div>'+
       '<div id="feelOld"></div><div role="status" id="feelReason"></div>';

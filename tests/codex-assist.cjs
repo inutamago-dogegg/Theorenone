@@ -46,7 +46,7 @@ const url = require("./app.cjs").url;
     await visibleInRail();
     const fits = async () => assert(await page.locator("#aiRail").evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await page.textContent("#execute"),"Codexに頼む");
-    assert.equal(await page.textContent("#codexInfo"),"依頼文、変えてよい範囲と残すもの、曲の譜面と小節の名前を送ります。長い曲は選択箇所を中心に抜粋。音声は送りません。");
+    assert.match(await page.textContent("#codexInfo"),/送る物.*譜面/);
     assert(await page.locator("#codexInfo").evaluate(el =>
       el.getBoundingClientRect().top >= document.getElementById("provider").getBoundingClientRect().bottom &&
       getComputedStyle(el).letterSpacing === "normal"));

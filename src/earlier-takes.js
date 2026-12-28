@@ -286,7 +286,7 @@ const takeRail = (() => {
       if (request !== epoch) return;
       rows = items.map(makeRow);
       list.replaceChildren(...rows.map(row => row.node));
-      if (!rows.length) list.textContent = "曲を直すと、前の形がここに残ります";
+      if (!rows.length) list.textContent = "なし";
       paint();
       schedule();
     } catch {
@@ -305,7 +305,7 @@ const takeRail = (() => {
         await reset();
       }
     } catch (error) {
-      if (request === epoch) status.textContent = error.message.replace(/。?曲は変更していません$/,"") + "。曲は変えていません";
+      if (request === epoch) status.textContent = error.message;
     }
     if (request === epoch) paint();
   }

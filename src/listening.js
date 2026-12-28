@@ -11,7 +11,7 @@ function setupListening() {
       <div id="padView"><div id="soundPads"></div></div>
       <button id="higherKeys" title="1オクターブ上げる (X)">X ▶</button>
       <div class="listenLine"><button id="rest" title="音の長さだけ進む">休み</button>
-        <label><input type="checkbox" id="playIn">鳴らした音を入れる</label></div>
+        <label class="inputSwitch" title="鍵盤で弾いた音を曲に入れる"><input type="checkbox" id="playIn">弾いて入力</label></div>
     </div>
     <div id="soundExperiment">
       <div class="listenLine"><select id="listenKind" aria-label="変える要素"></select><output id="listenAmount"></output></div>
@@ -181,10 +181,9 @@ function setupListening() {
   }
   function paintInput() {
     const keyboard=$("keyboardPlayIn");
-    if(keyboard) {
-      keyboard.checked=enabled.checked;
-      $("keyboardMode").textContent=canEnter() ? "曲に入ります" : "音だけ鳴ります";
-    }
+    if(keyboard) keyboard.checked=enabled.checked;
+    for(const el of document.querySelectorAll(".inputSwitch")) el.classList.toggle("on",canEnter());
+    $("partHead")?.classList.toggle("armed",playing && canEnter());
     let line=$("stepHead");
     if(!line) {
       line=document.createElement("div");

@@ -111,7 +111,6 @@ vm.runInContext("("+async function check(){
   };
   await askCodex("静かに","suggest");
   assert.match(lastExplanation,/見つかりません/);
-  assert.match(lastExplanation,/依頼文は残っています。$/);
   assert.equal(requestDraft,"静かに");
   assert.doesNotMatch(body,/private/);
   assert.deepEqual(JSON.parse(body.split("\n").at(-1)),{

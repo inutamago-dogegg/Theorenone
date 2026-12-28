@@ -125,7 +125,7 @@ function diagnostics() {
   renderDiagnostics();
 }
 function audioDevicesPanel() {
-  panel("音声・MIDI機器", '<section class="taskPane"><button id="showLog">ログへ</button><p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label><input type="checkbox" id="keyboardPlayIn">鳴らした音を入れる</label> <small id="keyboardMode" aria-live="polite"></small> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details></section>');
+  panel("音声・MIDI機器", '<section class="taskPane"><button id="showLog">ログへ</button><p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label class="inputSwitch" title="鍵盤で弾いた音を曲に入れる"><input type="checkbox" id="keyboardPlayIn">弾いて入力</label> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details></section>');
   click("showLog", diagnostics);
   devicePanel();
   hardwarePanel();
