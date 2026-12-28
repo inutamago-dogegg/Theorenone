@@ -2,6 +2,26 @@
 
 [製品要件・受け入れ例](../Theorenone-Implementation-Kit/README.md) の番号に対応。試験名は tests 以下の .cjs。判定欄には確認した条件だけを記載する。実機や聴感を含むシナリオ全体の合格判定は別に行う。
 
+## 作る人ができることと、確かめ方
+
+ここが試験の中心。左の行為を、実際の画面を操作して始めから終わりまで確かめる試験だけを挙げる。これらは [core.json](core.json) にあり、途中のpushでも毎回流す。
+
+|作る人ができること|確かめる試験|試験では分からないこと|
+|---|---|---|
+|鍵盤で弾いて、または叩いて、曲に入れる|play-in、type-play、drum-grid|本物のMIDI鍵盤での遅れと弾き心地|
+|和音を選んで置き、リズムを付ける|chord-panel|響きの良さ|
+|文で頼み、聴き比べて採用し、戻す|codex-assist、control-live、approval|返ってきた音がかっこいいか。本物のCodexの返事|
+|入れた音を手で直す|editor、note-tools|操作の手触り|
+|並べて一曲にし、音の大きさを整えて書き出す|arrange-song、finish-song|仕上がりの良さ|
+|参考曲の気に入った所を残す|moments、moments-crash|残した所が役に立つか|
+|保存、閉じる、落ちる、書き損じがあっても、曲と記録が残る|workflow-ui、save-server、recovery、media-recovery、records、records-drafts、earlier-takes、restore-bars、takes-store、keep-played|本物の停電|
+
+右の列は、試験を足しても分からない。音にして本人が聴く。
+
+試験を書く時は、作る人の行為と、その結果(鳴る音、曲の中身、残ったファイル)を確かめる。関数の中身を偽の画面で動かす試験と、画面の文言を写すだけの試験は、中を直すたびに落ち、使う人の困りごとは見つけないので増やさない。
+
+## 仕様書の番号ごと
+
 |要件|実装箇所（src）|確認できる操作と境界|
 |---|---|---|
 |R01 手入力|index.html、app.js、selection.js、model.js|editor、selection で空の曲、独立した配置、複数音の編集、Undo。生成結果は編集時に元定義と分離する。比較中に音符の右端をドラッグして長さを変える操作も editor で確認|

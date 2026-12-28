@@ -2,9 +2,8 @@ const assert=require("node:assert/strict"), fs=require("node:fs");
 const read=n=>fs.readFileSync("src/"+n+".js","utf8");
 const code=["language","pattern","functions","model","volume-move","volume-line",
   "repeat-notes","repeat-changes","repeat-model","range-model","fade-bars","audio-clips"].map(read).join("\n");
-const studio=read("studio").match(/function regionText[\s\S]*?\n}/)[0];
-const {parse,blank,trackText,timeline,AudioClips:A,repeatBars,rangeEditor,fadeBars,regionText}=
-  Function(code+"\n"+studio+"\nreturn {parse,blank,trackText,timeline,AudioClips,repeatBars,rangeEditor,fadeBars,regionText}")();
+const {parse,blank,trackText,timeline,AudioClips:A,repeatBars,rangeEditor,fadeBars}=
+  Function(code+"\nreturn {parse,blank,trackText,timeline,AudioClips,repeatBars,rangeEditor,fadeBars}")();
 const id="a".repeat(32);
 const score=(params)=>blank.replace("  mix","  region "+id+" "+params+"\n  mix");
 const source=score("0 50 352800"), song=parse(source), r=song.plan.regions[0], tm=timeline(song.plan);
@@ -33,17 +32,6 @@ const spans=s=>parse(s).plan.regions.map(x=>[x.start,x.offset,x.length]);
 assert.deepEqual(spans(repeatBars(source,2,3)),[[0,50,176400],[7680,88250,88200],[11520,176450,176400]]);
 assert.deepEqual(spans(rangeEditor()(source,"delete",2,3).source),[[0,50,88200],[3840,176450,176400]]);
 assert.deepEqual(parse(fadeBars(score("0 0 264600 0 0 0 100 200 0"),5,6).source).tracks[0].automation.map(p=>p.tick),[15360,19199,19200]);
-const app=read("app");
-const undo=Function("parse","source",`
-let model=parse(source),src=source,past=[],future=[],showA=false,ti=0,tr=model.tracks[0],
-  original="A",tick=0,editReadCache={},lastDrumEdit,callback,codexJob=null;
-const noop=()=>{},click=(id,fn)=>callback=fn,$=()=>({}),noteGroup={clear:noop},takeRail={changed:noop},
-  markSong=noop,songVolumeOnly=()=>false,mapPosition=()=>0,AudioLanes={clear:noop},persist=noop,draw=noop,refresh=noop;
-`+app.slice(app.indexOf("function update("),app.indexOf('click("redo"'))+`
-return rows=>{edit(lines=>lines.splice(tr.regions[0].row,1,...rows));const changed=src;callback();return [changed!==source,src===source,past.length]}`)(parse,source);
-for(const op of ["move","split","delete","duplicate","left","right"])
-  assert.deepEqual(undo(A.change(tm,r,op,960).map(x=>"  "+regionText(x))),[true,true,0]);
-
 // Hold only peak summaries during editing, just as the arrangement does.
 const large=require("./large-song.cjs"), base=large.longSong({trackText});
 const cache=new Map();

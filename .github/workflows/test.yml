@@ -1,6 +1,7 @@
 name: test
 
-# 枝へpushするたびに、三つのOSで作り、全部の画面試験を分けて流す。標準の実行環境だけを使う。
+# 途中のpushでは、Linuxで作り、変えた所の近くと、作る人の一連の操作だけを試す。
+# プルリクエストを開いた時と手で流した時は、三つのOSで全部を試す。標準の実行環境だけを使う。
 on:
   push:
     branches: ["claude/**"]
@@ -26,12 +27,10 @@ concurrency:
 
 jobs:
   build:
-    # このリポジトリの枝はpushで試すので、プルリクエストでは外からの物だけを試す。
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["windows-latest","ubuntu-24.04","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -88,13 +87,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
-        part: [1, 2, 3, 4]
-    name: screens (${{ matrix.os }}, ${{ matrix.part }}/4)
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04"]' || '["windows-latest","ubuntu-24.04","macos-latest"]') }}
+        part: ${{ fromJSON(github.event_name == 'push' && '["1/2","2/2"]' || '["1/4","2/4","3/4","4/4"]') }}
+    name: screens (${{ matrix.os }}, ${{ matrix.part }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           name: app-${{ matrix.os }}
@@ -113,4 +114,9 @@ jobs:
           brew install -q ffmpeg-full
           echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
       - run: npm install --no-save playwright
-      - run: node tests/run.cjs --part ${{ matrix.part }}/4
+      - if: github.event_name == 'push'
+        run: |
+          git fetch -q origin main
+          node tests/run.cjs --near origin/main ${{ matrix.part }}
+      - if: github.event_name != 'push'
+        run: node tests/run.cjs --part ${{ matrix.part }}
