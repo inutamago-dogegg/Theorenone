@@ -113,7 +113,7 @@ function rangeTitle(ref) {
   return ref.rangeName || stamp(ref.a)+"〜"+stamp(ref.b);
 }
 
-function referenceMarks(readout,canvas,key,save,refresh,recall) {
+function referenceMarks(readout,canvas,key,save,recall) {
   const wave=canvas.parentElement;
   const keep=document.createElement("button"), all=document.createElement("button");
   keep.id="keepRange";
@@ -136,12 +136,12 @@ function referenceMarks(readout,canvas,key,save,refresh,recall) {
     keep.setAttribute("aria-label",keep.textContent+(value ? "" : "（"+keep.title+"）"));
   }
   select(false);
-  const refs=()=>getList("references").filter(r=>key() && r.key===key());
+  const refs=()=>Moments.all().filter(r=>key() && r.key===key());
   function close(){if(menu.matches(":popover-open")) menu.hidePopover();}
   function show(rows,edit=false) {
     close();
     menu.replaceChildren();
-    for (const ref of rows) {
+    for (let ref of rows) {
       const row=document.createElement("div");
       menu.append(row);
       function button(text,action) {
@@ -150,17 +150,31 @@ function referenceMarks(readout,canvas,key,save,refresh,recall) {
         b.onclick=action;
         row.append(b);
       }
-      function update(change) {
-        if (!saveList("references",getList("references").flatMap(r=>r.uuid===ref.uuid ? change(r) : [r]))) return;
-        close();
-        refresh();
+      let saving=false;
+      async function update(input) {
+        if (saving) return;
+        saving=true;
+        for (const el of row.children) el.disabled=true;
+        try {
+          const name=input?.value.trim();
+          const result=input ? await Moments.rename(ref,name) : await Moments.remove(ref);
+          if ("conflict" in result) {
+            ref={...ref,mark:result.mark,rangeName:result.conflict};
+            notice("ほかで「"+result.conflict+"」に変わっています。もう一度決定すると「"+name+"」にします");
+          } else if (row.isConnected && menu.matches(":popover-open")) close();
+          else notice(input ? "名前を変えました" : "範囲を消しました");
+        } catch(e) {notice(e.message);}
+        finally {
+          saving=false;
+          for (const el of row.children) el.disabled=false;
+        }
       }
       if (edit) {
         const input=document.createElement("input");
         input.setAttribute("aria-label","範囲の名前");
         input.value=rangeTitle(ref);
         row.append(input);
-        const done=()=>update(r=>[{...r,rangeName:input.value.trim()}]);
+        const done=()=>update(input);
         input.onkeydown=e=>{
           e.stopPropagation();
           if (e.key==="Enter" && !e.isComposing) done();
@@ -172,7 +186,7 @@ function referenceMarks(readout,canvas,key,save,refresh,recall) {
         button("名前を変える",()=>show([ref],true));
       }
       button("消す",()=>{
-        if (confirm("「"+rangeTitle(ref)+"」の区間とメモを消しますか？ 元の音声は残ります。")) update(()=>[]);
+        if (confirm("「"+rangeTitle(ref)+"」の区間とメモを消しますか？ 元の音声は残ります。")) update();
       });
     }
     $("refOverflow").hidePopover();
@@ -184,11 +198,16 @@ function referenceMarks(readout,canvas,key,save,refresh,recall) {
   }
   all.onclick=()=>show(refs());
   keep.onclick=async()=>{
+    const expanded=$("refLane").classList.contains("expanded");
     busy=true;
     select(selected);
     try {
       const ref=await save(true);
-      if (ref) show([ref],true);
+      if (ref) {
+        if (canvas.isConnected && wave.getClientRects().length &&
+            (!expanded || $("refLane").classList.contains("expanded"))) show([ref],true);
+        else notice("範囲を残しました");
+      }
     } catch(e) { notice("範囲を残せませんでした。"+e.message); }
     finally {busy=false; select(selected);}
   };

@@ -21,6 +21,13 @@ exports.standalone = mod => {
 function fail(error) { console.error(error); process.exitCode = 1; }
 
 exports.run = async (files, args = []) => {
+  for (const name of ["moments-crash.cjs","moments.cjs","slow-reference.cjs","sound-index.cjs"]) {
+    const file=files.find(f=>path.basename(f)===name);
+    if (file && files.length>1) {
+      await exports.run(files.filter(f=>f!==file),args);
+      return exports.run([file],args);
+    }
+  }
   const takes = files.find(f => path.basename(f) === "takes-store.cjs");
   if (takes && files.length > 1) {
     await exports.run(files.filter(f => f !== takes),args);
@@ -56,7 +63,7 @@ exports.run = async (files, args = []) => {
       const file = path.join(dir, "round.theo");
       fs.writeFileSync(path.join(root,"recent-songs.json"), JSON.stringify([file]));
     }
-    if (!restart && !takes) {
+    if (!restart && !takes && !files.some(f=>path.basename(f)==="moments-crash.cjs")) {
       const server = {...env};
       if (process.platform === "win32" && env.THEORENONE_TEST_NO_FFMPEG === "1") {
         for (const key of Object.keys(server)) if (/^path$/i.test(key)) delete server[key];
@@ -85,7 +92,7 @@ exports.run = async (files, args = []) => {
       console.log("Running", label);
       child = spawn(process.execPath, [filename,...args], {env,windowsHide:true,stdio:["ignore","inherit","inherit","ipc"]});
       let expired = false;
-      const timer = setTimeout(() => { expired = true; child.kill(); }, 180000);
+      const timer = setTimeout(() => { expired = true; child.kill(); }, path.basename(filename)==="measure-moments.cjs" ? 630000 : 180000);
       const [code] = await once(child,"exit").finally(() => clearTimeout(timer));
       child = null;
       const status = expired ? "TIMEOUT" : code === 0 ? "PASS" : "FAIL";

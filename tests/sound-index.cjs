@@ -33,6 +33,7 @@ const { chromium } = require("playwright"),
             },
           ])),
       );
+      await p.evaluate(()=>Moments.refresh());
       await p.click("#sound");
 await p.click('[data-sound="1"]')
 

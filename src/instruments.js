@@ -1210,16 +1210,24 @@ function soundIndex(current, plugins) {
     visible = [],
     preview,
     db;
-  const compare = $("indexReference"),
-    references = getList("references").filter((r) => r.profile?.length === 4);
-  references.forEach((r, i) =>
-    compare.add(
-      new Option(
-        r.name + " " + (r.a / 44100).toFixed(2) + "秒 " + r.impression,
-        i,
-      ),
-    ),
-  );
+  const compare = $("indexReference");
+  let references = [];
+  function candidates(ids=[]) {
+    let selected = compare.value === "" ? null : references[+compare.value]?.uuid;
+    if (selected?.startsWith("legacy-")) selected=ids[+selected.slice(7)] ?? selected;
+    compare.options.length = 1;
+    references = Moments.all().filter(r => r.profile?.length === 4);
+    references.forEach((r,i) => {
+      compare.add(new Option(r.name+" "+(r.a/44100).toFixed(2)+"秒 "+r.impression,i));
+      if (r.uuid === selected) compare.value = String(i);
+    });
+  }
+  candidates();
+  Moments.subscribe(ids => {
+    if (box !== $("soundIndex")) return false;
+    candidates(ids);
+    refresh();
+  });
   compare.onchange = refresh;
   function store() {
     return (db ??= new Promise((resolve, reject) => {
