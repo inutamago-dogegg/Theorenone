@@ -920,6 +920,7 @@ fn html() -> &'static [u8] {
         embed!("project", "project.js");
         embed!("recent-songs", "recent-songs.js");
         embed!("assistant", "assistant.js");
+        embed!("song-reading", "song-reading.js");
         embed!("codex", "codex.js");
         embed!("review", "review.js");
         embed!("control", "control.js");

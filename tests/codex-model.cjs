@@ -1,6 +1,6 @@
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
 const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval});
-for (const name of ["language","pattern","functions","model","assistant","control","codex","review","clip-edit"])
+for (const name of ["language","pattern","functions","model","assistant","control","bar-names","chord-model","song-reading","codex","review","clip-edit"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+async function check(){
   assert.deepEqual(codexStages,{
@@ -21,6 +21,8 @@ vm.runInContext("("+async function check(){
   globalThis.model = parse(src);
   globalThis.tr = model.tracks[0];
   globalThis.c = tr.clips[0];
+  let range=null;
+  globalThis.repeatSelection={range:()=>range};
   const score = codexScore();
   assert(score.some(([,line])=>line.includes("C4")));
   for (const [n,line] of score) assert.equal(src.split("\n")[n-1],line);
@@ -39,6 +41,30 @@ vm.runInContext("("+async function check(){
   assert.equal(readIdeas(mix,{...job,lock:manual},score).length,1);
   assert.throws(()=>readIdeas(data(1,"tempo 140"),{...job,scope:{track:tr.name,field:"gain"}},score),/範囲/);
   assert.throws(()=>readIdeas(data(1,"tempo 140"),{...job,lock:{name:tr.name}},score),/固定/);
+  const limited={...job,where:{bars:[2,2]}};
+  for (const change of [pitch,mix,data(4,'  instrument "Pad"')])
+    assert.throws(()=>readIdeas(change,limited,score),/範囲外/);
+  const shared=src.replace("bars 4","bars 1").replace("at bar 1 use part1","at bar 1 use part1\n  at bar 2 use part1");
+  assert.throws(()=>readIdeas(pitch,{...job,base:shared,where:{bars:[1,1]}},codexScore(parse(shared))),/範囲外/);
+  const withFx=src.replace("  mix","  fx 22000 0 0 0 0 0\n  mix");
+  checkCodexBars(parse(withFx),parse("\n"+withFx),limited.where);
+  assert.throws(()=>checkCodexBars(parse(withFx),parse(withFx.replace("22000","12000")),limited.where),/範囲外/);
+  const fixed=JSON.parse(pitch).ideas[0];
+  fixed.changes[0].before[0]+="  ";
+  fixed.changes[0].after.push("","  ");
+  const bad=JSON.parse(data(note[0],note[1].replace("1/4","1/7"))).ideas[0];
+  const send=(...ideas)=>JSON.stringify({ideas});
+  assert.throws(()=>readIdeas(send(bad),job,score),/行目.*960/);
+  const good=readIdeas(send(bad,fixed),job,score);
+  assert.equal(good.length,1);
+  assert.deepEqual(good[0].changes[0].after,[note[1].replace("C4","D4")]);
+  const append={...fixed,changes:[{line:model.lines.length+1,before:[],after:trackText("Bass","Bass").split("\n")}]};
+  assert.equal(readIdeas(send(append),limited,score).length,1);
+  const parentJob={...limited,parent:good[0].changes};
+  const parentScore=codexScore(parse(applyScoreLines(src,parentJob.parent)));
+  const add={...fixed,changes:[{line:note[0],before:[],after:[note[1].replace("0/3840","3840/3840")]}]};
+  assert.equal(readIdeas(send(add),parentJob,parentScore).length,1);
+  assert.throws(()=>readIdeas(send({...fixed,changes:[{line:note[0],before:good[0].changes[0].after,after:[note[1].replace("C4","E4")]}]}),parentJob,parentScore),/範囲外/);
   src = "key D\n"+src;
   model = parse(src);
   assert.equal(rebaseIdea(job,idea).changes[0].line,6);
@@ -74,7 +100,7 @@ vm.runInContext("("+async function check(){
   assert.equal(requestDraft,"静かに");
   assert.doesNotMatch(body,/private/);
   assert.deepEqual(JSON.parse(body.split("\n").at(-1)),{
-    request:"静かに",scope:editScope,protected:manual,selection:{track:tr.name,clip:c.name,bar:1},instruments:voices.join("|"),score
+    request:"静かに",scope:editScope,protected:manual,openPart:tr.name,reading:JSON.parse(JSON.stringify(songReading(model))),instruments:voices.join("|"),score
   });
   for (const secret of [token,"C:\\private-song.theo"]) {
     body = null;
@@ -84,9 +110,36 @@ vm.runInContext("("+async function check(){
   }
   model = parse(src);
   automatic = true;
+  editScope=protection=null;
+  range=[2,4];
+  src=job.base+'\nbars_name 2 2 "サビ"';
+  model=parse(src);
+  const sent=[];
+  fetch=async (_,options)=>{
+    sent.push(JSON.parse(options.body.split("\n").at(-1)));
+    range=[1,2];
+    return {ok:true,text:async()=>sent.length===1?send(bad):send(JSON.parse(pitch).ideas[0],add)};
+  };
+  await askCodex("説明だけ","suggest");
+  assert.equal(sent.length,2);
+  for (const input of sent) {
+    assert.deepEqual(input.where,{bars:[2,3],names:["サビ"]});
+    assert(!("selection" in input || "openPart" in input));
+  }
+  assert.match(sent[1].correction,/行目.*960/);
+  assert.equal(lastExplanation,"案　説明");
+  range=null;
+  src=job.base;
+  model=parse(src);
   const operations = [];
   const realOperate = operate;
   operate = data=>operations.push(data.method);
+  range=[1,2];
+  saveCodexReply(draftKey,{...limited,key:draftKey,ideas:[idea]});
+  assert.equal(openIdeas({...codexReply(),restore:true}),false);
+  assert.deepEqual(operations,[]);
+  saved.clear();
+  range=null;
   for (const change of ["scope","lock","cancel"]) {
     editScope = protection = null;
     let reply;

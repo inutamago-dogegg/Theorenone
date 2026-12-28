@@ -1,6 +1,7 @@
 [
   "model",
   "codex-model",
+  "song-reading",
   "workflow",
   "save-server",
   "workflow-ui",
