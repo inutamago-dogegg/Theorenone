@@ -3,7 +3,7 @@ const picker = require("../src/sound-panel.js");
 
 async function modelOnly() {
   const data = new Map();
-  const store = {getItem:k => data.get(k), setItem:(k,v) => data.set(k,v)};
+  const store = {read:k => data.get(k) ?? [], save:(k,v) => data.set(k,v)};
   const rows = Array.from({length:20000}, (_,i) => ({
     key:String(i), name:"音" + i, source:"Ｐｉａｎｏ", kind:"built-in"
   }));
@@ -55,7 +55,7 @@ async function modelOnly() {
   assert.equal(data.get("soundRecent"), before);
   await Promise.all([player.accept(), player.accept()]);
   assert.equal(commits, 1);
-  assert.equal(JSON.parse(data.get("soundRecent"))[0], "4");
+  assert.equal(data.get("soundRecent")[0], "4");
   await player.choose(rows[5]);
   player.cancel();
   assert.equal(current, "4");
@@ -93,6 +93,8 @@ const {chromium} = require("playwright");
       await page.goto(require("./app.cjs").url);
       const before = await page.evaluate(() => {
         window.calls = [];
+        // Stars and recent sounds outlive a browser profile, so start each width empty.
+        for (const kind of ["soundStars","soundRecent"]) saveList(kind,[],getList(kind));
         update(blank.replace("bars 4","bars 4\n    C4:1/4"));
         Object.assign(soundCatalog, {async list(batch) {
           batch([{name:"Bell", key:"a", source:"Pad",kind:"built-in"},

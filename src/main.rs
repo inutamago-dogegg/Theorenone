@@ -753,6 +753,7 @@ impl Plan {
 }
 
 mod songs;
+mod records;
 mod takes;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if path == "/sounds" {
@@ -768,6 +769,9 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     }
     if let Some(action) = path.strip_prefix("/codex/") {
         return codex::handle(action, data);
+    }
+    if let Some(kind) = path.strip_prefix("/records/") {
+        return records::handle(kind, data).map_err(|e| e.to_string());
     }
     if let Some(action) = path.strip_prefix("/songs/") {
         return songs::handle(action, data).map_err(|e| e.to_string());
@@ -898,6 +902,7 @@ fn html() -> &'static [u8] {
         embed!("finish-tools", "finish-tools.js");
         embed!("song-volume", "song-volume.js");
         embed!("bounce", "bounce.js");
+        embed!("records", "records.js");
         embed!("instruments", "instruments.js");
         embed!("live-effects", "live-effects.js");
         embed!("sound-catalog", "sound-catalog.js");
@@ -1029,6 +1034,7 @@ fn serve(server: Server, host: &str) {
                         || path.starts_with("/keys/")
                         || path.starts_with("/control/")
                         || path.starts_with("/takes/")
+                        || path.starts_with("/records/")
                         || path.starts_with("/songs/"))
                         && (!req
                             .headers()
@@ -1057,6 +1063,7 @@ fn serve(server: Server, host: &str) {
                             if (path.starts_with("/codex/")
                                 || path.starts_with("/keys/")
                                 || path.starts_with("/takes/")
+                                || path.starts_with("/records/")
                                 || path.starts_with("/songs/") || path.starts_with("/separate/")
                                 || path.starts_with("/native/")
                                 || path.starts_with("/sf2")
@@ -1074,7 +1081,7 @@ fn serve(server: Server, host: &str) {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path.starts_with("/takes/") || path.starts_with("/songs/") || path.starts_with("/separate/start/")
+                            let limit = if path.starts_with("/records/") || path.starts_with("/takes/") || path.starts_with("/songs/") || path.starts_with("/separate/start/")
                                 || path == "/control/commit"
                                 || path == "/native/open"
                                 || path == "/sf2"

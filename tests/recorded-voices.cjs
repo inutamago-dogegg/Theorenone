@@ -66,7 +66,8 @@ for(let i=0;i<128;i++) assert.equal(imported(0,i),13+i);
 for(const [i,n] of [0,8,16,24,25,32,40,48].entries()) assert.equal(imported(9,n),141+i);
 assert.equal(imported(9,99),141);
 assert.equal(imported(0,null),13);
-const lib=soundPicker.library(storage,false);
+const records=new Map();
+const lib=soundPicker.library({read:k=>records.get(k) ?? [],save:(k,v)=>records.set(k,v)},false);
 soundCatalog.list(batch=>lib.add(batch)).then(()=>{
   assert.equal(lib.matches("ピアノ")[0].voice,13);
   assert.equal(lib.matches("Finger Bass")[0].voice,46);

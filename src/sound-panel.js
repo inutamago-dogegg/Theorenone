@@ -11,20 +11,9 @@ const soundPicker = (() => {
   const windows = () => /^Win/i.test(navigator.platform);
   function library(storage, allowPlugins) {
     const items = new Map();
-    function read(name) {
-      try {
-        const keys = JSON.parse(storage.getItem(name));
-        if (Array.isArray(keys)) return keys.filter(k => typeof k === "string");
-      } catch {}
-      return [];
-    }
-    const stars = new Set(read("soundStars"));
-    let recent = read("soundRecent");
+    const stars = new Set(storage.read("soundStars"));
     // Keep the next arrow key adjacent to the sound just heard.
-    const order = recent;
-    function save(name, keys) {
-      try { storage.setItem(name, JSON.stringify([...keys])); } catch {}
-    }
+    const order = storage.read("soundRecent");
     return {
       items, stars, recent:new Set(order),
       add(batch) {
@@ -34,12 +23,16 @@ const soundPicker = (() => {
         }
       },
       toggle(key) {
-        if (!stars.delete(key)) stars.add(key);
-        save("soundStars", stars);
+        const base = storage.read("soundStars"), next = new Set(base);
+        if (stars.has(key)) next.delete(key);
+        else next.add(key);
+        if (!storage.save("soundStars", [...next], base)) return;
+        stars.clear();
+        for (const id of storage.read("soundStars")) stars.add(id);
       },
       remember(key) {
-        recent = [key, ...recent.filter(k => k !== key)].slice(0, 24);
-        save("soundRecent", recent);
+        const recent = storage.read("soundRecent");
+        storage.save("soundRecent", [key, ...recent.filter(k => k !== key)], recent);
       },
       matches(query) {
         const q = fold(query), terms = [q, ...(words[q] ?? [])], result = [], top = new Set([...stars, ...order]);
@@ -218,7 +211,7 @@ const soundPicker = (() => {
     takeRail.close();
     if ($("refLane").classList.contains("expanded")) referencePanel(false);
     stopVoiceSample();
-    const root = $("soundPicker"), lib = library(localStorage, windows());
+    const root = $("soundPicker"), lib = library(personalRecords, windows());
     root.innerHTML = `
       <div><strong>楽器</strong><button id="soundDetails">音源・素材を開く</button><button id="soundClose">閉じる</button></div>
       <div><strong id="soundNow"></strong><span id="sampleOption"></span></div>

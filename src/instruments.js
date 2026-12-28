@@ -1044,8 +1044,8 @@ function voicePalette(target, current, index) {
     const name = $("soundName").value.trim();
     if (!name) throw Error("登録名を入力してください");
     const copy = [...library, { name, ...original }];
-    if (saveList("voiceLibrary", copy)) {
-      library = copy;
+    if (saveList("voiceLibrary", copy, library)) {
+      library = getList("voiceLibrary");
       search.value = "";
       refreshChoices();
       selected.value = choices().length - 1;
@@ -1057,8 +1057,8 @@ function voicePalette(target, current, index) {
     const i = +selected.value - voices.length;
     if (i < 0) throw Error("内蔵音色は削除できません。登録した音色を選んでください");
     const next = library.filter((_, j) => i !== j);
-    if (saveList("voiceLibrary", next)) {
-      library = next;
+    if (saveList("voiceLibrary", next, library)) {
+      library = getList("voiceLibrary");
       refreshChoices();
     }
   });
@@ -1291,9 +1291,11 @@ function soundIndex(current, plugins) {
           path: "音色 / " + sound.name + (sound.vst ? " / " + sound.vst.plugin : ""),
         }),
     );
-    for (const chain of getList("insertChains"))
+    const chains = getList("insertChains");
+    for (const chain of chains)
       add({
         chain,
+        chains,
         path: "FX / " + chain.name,
         summary: chain.effects
           .map((v) => v.plugin + (v.bypass ? " (無効)" : ""))
@@ -1395,11 +1397,14 @@ function soundIndex(current, plugins) {
     let done = 0,
       hit = 0,
       failed = 0;
+    const tags = await personalRecords.tags();
     for (const item of indexedSounds.values()) {
       if (task !== active || !box.isConnected) return;
       try {
         const cached = await record(item.key);
         if (cached) Object.assign(item, cached);
+        item.tags = tags.get(item.key) ?? (typeof cached?.tags === "string"
+          ? personalRecords.legacyTag(item.key, cached.tags) : "") ?? "";
         if (cached?.summary) hit++;
         else if (audio.test(item.path)) {
           if (playing) {
@@ -1441,7 +1446,7 @@ function soundIndex(current, plugins) {
           ].join(" · ");
           await record(item.key, {
             summary: item.summary,
-            tags: item.tags,
+            ...(cached && Object.hasOwn(cached, "tags") ? {tags:cached.tags} : {}),
             profile: item.profile,
           });
         }
@@ -1466,14 +1471,22 @@ function soundIndex(current, plugins) {
   });
   handle("indexSave", async (item) => {
     item = item.original ?? item;
-    item.tags = $("indexTags").value;
-    const old = await record(item.key);
-    await record(item.key, { ...old, tags: item.tags });
+    const tags = $("indexTags").value;
+    try { await personalRecords.setTags(item.key, tags); }
+    catch {
+      $("indexTags").value = item.tags ?? "";
+      throw Error(personalRecords.failure);
+    }
+    item.tags = tags;
     refresh();
   });
   handle("indexClear", async () => {
     stop();
-    for (const item of indexedSounds.values()) await record(item.key, null);
+    await personalRecords.clearTags(indexedSounds.values());
+    for (const item of indexedSounds.values()) {
+      const old = await record(item.key);
+      await record(item.key, old && Object.hasOwn(old, "tags") ? {tags:old.tags} : null);
+    }
     indexedSounds.clear();
     refresh();
     report.textContent = "選択したフォルダーの索引を解除しました";
@@ -1495,7 +1508,8 @@ function soundIndex(current, plugins) {
     if (
       saveList(
         "insertChains",
-        getList("insertChains").filter((c) => c.name !== item.chain.name),
+        item.chains.filter((c) => c !== item.chain),
+        item.chains,
       )
     )
       refresh();

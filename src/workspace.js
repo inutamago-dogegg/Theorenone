@@ -1152,20 +1152,18 @@ function layoutOptions() {
   const box = $("layoutOptions");
   box.innerHTML =
     '<summary>画面配置を管理</summary><input id="layoutName" maxlength="40" placeholder="配置の名前"><button id="storeLayout">保存</button><div></div>';
-  const presets = JSON.parse(localStorage.presets ?? "[]");
-  const save = () => {
-    localStorage.presets = JSON.stringify(presets);
-    layoutOptions();
+  const presets = getList("presets");
+  const save = next => {
+    if (saveList("presets", next, presets)) layoutOptions();
   };
   click("storeLayout", () => {
     const name = $("layoutName").value.trim();
     if (!name || presets.some((p) => p.name === name))
       return notice("新しい名前を指定してください");
-    presets.push({
+    save([...presets, {
       name,
       layout: JSON.parse(localStorage.layout || '{"name":"Arrange"}'),
-    });
-    save();
+    }]);
   });
   for (const [i, preset] of presets.entries()) {
     const row = document.createElement("p"),
@@ -1175,8 +1173,7 @@ function layoutOptions() {
     del.textContent = "削除";
     recall.onclick = () => restoreLayout(preset.layout);
     del.onclick = () => {
-      presets.splice(i, 1);
-      save();
+      save(presets.filter((_, j) => i !== j));
     };
     row.append(recall, del);
     box.querySelector("div").append(row);

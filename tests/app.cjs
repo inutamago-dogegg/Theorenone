@@ -77,6 +77,7 @@ exports.run = async (files, args = []) => {
     }
     for (const filename of files) {
       fs.rmSync(path.join(root, "draft.json"), {force:true});
+      fs.rmSync(path.join(root, "records"), {recursive:true,force:true});
       if (interrupted) break;
       if (failure) throw failure;
       if (path.basename(filename) === "save-server.cjs") fs.writeFileSync(path.join(dir, "round.theo"), "before");

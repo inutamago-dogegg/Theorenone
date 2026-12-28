@@ -1,13 +1,3 @@
-const getList = (k) => JSON.parse(localStorage.getItem(k) || "[]");
-function saveList(k, list) {
-  try {
-    localStorage.setItem(k, JSON.stringify(list));
-    return true;
-  } catch {
-    notice("保存容量を超えました。不要な登録を削除してください");
-    return false;
-  }
-}
 let audition = null;
 function analyzeClip(buffer, start, end, signal, harmony, method) {
   const worker = new Worker("/analysis.js");
@@ -1107,7 +1097,7 @@ function referencePanel(expanded = true) {
     for (const r of rows) {
       if (!r.archived || blocked(r)) continue;
       try {
-        const saved = await archive("readonly", (s) => s.get(r.uuid));
+        const saved = await personalRecords.getScore(r.uuid);
         if (
           ticket !== searchTicket ||
           !results.isConnected ||
@@ -1186,8 +1176,6 @@ function referencePanel(expanded = true) {
       results.textContent =
         "使用可能な明言と設定の組み合わせがありません。仮説・否定・反例は推薦に使用しません。";
   });
-  const archive = (mode, fn) =>
-    bookmarks(mode, fn, "theorenone-preference-scores");
   function prefs() {
     searchTicket++;
     $("recommendations").replaceChildren();
@@ -1210,7 +1198,7 @@ function referencePanel(expanded = true) {
             stop();
             unlock();
             const id = compareTicket;
-            const record = await archive("readonly", (s) => s.get(r.uuid));
+            const record = await personalRecords.getScore(r.uuid);
             if (!record) throw Error("記録時の版がありません");
             const plan = parse(record.text).plan;
             const tm = timeline(plan),
@@ -1246,12 +1234,13 @@ function referencePanel(expanded = true) {
             saveList(
               "preferences",
               rows.filter((x) => action !== "削除" || x !== r),
+              rows,
             ) &&
             action === "削除" &&
-            r.archived
+            r.archived && !getList("preferences").some(x => x.uuid === r.uuid)
           ) {
             stopSample();
-            archive("readwrite", (s) => s.delete(r.uuid)).catch((e) =>
+            personalRecords.deleteScore(r.uuid).catch((e) =>
               notice(e.message),
             );
           }
@@ -1282,9 +1271,9 @@ function referencePanel(expanded = true) {
         : $("title").value,
     };
     try {
-      if (archived) await archive("readwrite", (s) => s.put(record));
+      if (archived) await personalRecords.putScore(record);
       if (!saveList("preferences", [item, ...getList("preferences")])) {
-        if (archived) await archive("readwrite", (s) => s.delete(record.id));
+        if (archived) await personalRecords.deleteScore(record.id);
         return;
       }
     } catch (e) {

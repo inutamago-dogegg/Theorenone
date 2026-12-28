@@ -17,7 +17,7 @@ pub fn admit(
     path: &str,
 ) -> std::result::Result<Option<RwLockReadGuard<'static, ()>>, &'static str> {
     const LATE: &str = "Theorenoneを終了しています";
-    let writes = path.starts_with("/takes/") || path.starts_with("/songs/");
+    let writes = path.starts_with("/takes/") || path.starts_with("/songs/") || path.starts_with("/records/");
     let guard = if writes {
         Some(ACTIVE.try_read().map_err(|_| LATE)?)
     } else {
