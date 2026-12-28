@@ -44,6 +44,45 @@ fn latest(h: &History) -> Files {
 }
 
 #[test]
+fn before_change_keeps_the_previous_text() {
+    let (dir, s, h) = setup();
+    let mut other = open(&dir).unwrap();
+    let mut before = data(false);
+    before.insert("cards/1".into(), "直前".into());
+    other.save(before.clone()).unwrap();
+    let id = h.before_change(&s).unwrap();
+    other.save(data(true)).unwrap();
+    let entry = rows(&h).into_iter().find(|e| e.id == id).unwrap();
+    assert_eq!(entry.point.unwrap().reason, Reason::Auto);
+    assert_eq!(h.reader().unwrap().read(&id, None).unwrap(), body(&before));
+}
+
+#[test]
+fn before_change_write_failure_preserves_work() {
+    use crate::store::failures::inject;
+    let (dir, s, h) = setup();
+    let mut before = data(false);
+    before.insert("cards/1".into(), "未記録".into());
+    open(&dir).unwrap().save(before.clone()).unwrap();
+    inject(1);
+    let result = h.before_change(&s);
+    inject(0);
+    assert!(result.is_err());
+    assert_eq!(s.raw(), &data(false));
+    assert_eq!(open(&dir).unwrap().raw(), &before);
+}
+
+#[test]
+fn before_change_rejects_another_work() {
+    let (_dir, _s, h) = setup();
+    let (_other, s, other) = setup();
+    let ids = |h: &History| rows(h).into_iter().map(|e| e.id).collect::<Vec<_>>();
+    let before = [ids(&h), ids(&other)];
+    assert!(matches!(h.before_change(&s), Err(Error::Invalid(_))));
+    assert_eq!([ids(&h), ids(&other)], before);
+}
+
+#[test]
 fn writer_close_includes_the_other_window() {
     for edit_first in [false, true] {
         let (dir, mut a, h) = setup();
@@ -276,7 +315,8 @@ fn pressed_actions_wait_a_second_for_the_other_window() {
         file
     };
     type Act<'a> = Box<dyn Fn(&mut Store) -> Result<()> + 'a>;
-    let acts: [(&str, Act); 6] = [
+    let acts: [(&str, Act); 7] = [
+        ("変更前", Box::new(|s| h.before_change(s).map(drop))),
         ("名前", Box::new(|s| h.named(s, "後".into()).map(drop))),
         ("手動", Box::new(|s| h.saved(s).map(drop))),
         (
@@ -314,6 +354,13 @@ fn pressed_actions_wait_a_second_for_the_other_window() {
             waited >= Duration::from_secs(1) && waited < Duration::from_secs(5),
             "{name} {waited:?}"
         );
+        if *name == "変更前" {
+            // 競合を観測したら、次の試行の前に相手のロックを放す。
+            locking::RELEASE_ON_BUSY.set(Some(file));
+            act(&mut s).unwrap();
+            assert!(locking::RELEASE_ON_BUSY.take().is_none());
+            continue;
+        }
         let release = thread::spawn(move || {
             thread::sleep(Duration::from_millis(600));
             drop(file);

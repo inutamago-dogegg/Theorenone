@@ -397,6 +397,48 @@ fn prune_around_damage() {
 }
 
 #[test]
+fn unknown_point_survives_pruning_and_save() {
+    let dir = Temp::new();
+    let h = history(&dir.0);
+    h.open(&raw("初め"), None).unwrap();
+    let id = h.save(&raw("未来"), Reason::Auto, None).unwrap();
+    for text in ["古い", "次", "末尾"] {
+        h.save(&raw(text), Reason::Auto, None).unwrap();
+    }
+    let path = h.0.dir.join(format!("{id}.point"));
+    drop(h);
+    let mut point: serde_json::Value = decode(&path, "point").unwrap();
+    point["reason"] = serde_json::json!("future_edit");
+    point["future"] = serde_json::json!({"nested":[1,"未知"]});
+    fs::write(&path, encode("point", &point)).unwrap();
+    let later = History::new(
+        &dir.0.join("history"),
+        |_| false,
+        Options {
+            interval: 0,
+            now: Arc::new(|| 40 * 86_400_000),
+        },
+    );
+    let reason = || {
+        later
+            .reader()
+            .unwrap()
+            .list()
+            .into_iter()
+            .find(|e| e.id == id)
+            .unwrap()
+            .point
+            .unwrap()
+            .reason
+    };
+    assert_eq!(reason(), Reason::Other);
+    assert_eq!(later.prune(0).unwrap(), 1);
+    later.save(&raw("保存"), Reason::Saved, None).unwrap();
+    assert_eq!(reason(), Reason::Other);
+    assert_eq!(decode::<serde_json::Value>(&path, "point").unwrap(), point);
+}
+
+#[test]
 fn imported_points_prune_by_time() {
     let dir = Temp::new();
     let h = history(&dir.0);

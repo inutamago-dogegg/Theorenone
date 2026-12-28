@@ -19,6 +19,20 @@ impl Drop for Temp {
     }
 }
 #[test]
+fn missing_marker_keeps_restored_folder() {
+    let t = Temp::new();
+    let path = t.0.join("戻った作品");
+    fs::create_dir(&path).unwrap();
+    let text = path.join("本文");
+    fs::write(&text, b"draft").unwrap();
+    assert!(matches!(
+        bin::check_restored_folder(&path, &["work.json"]),
+        Err(MoveIssue::MissingMarker)
+    ));
+    assert_eq!(fs::read(text).unwrap(), b"draft");
+}
+
+#[test]
 fn names_and_limits() {
     for n in [
         "CON", "CON.txt", "con .txt", "prn", "AUX", "NUL", "CONIN$", "CONOUT$",

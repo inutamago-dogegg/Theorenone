@@ -44,6 +44,151 @@ impl Codex {
     }
 }
 thread_local! {pub(super) static CASE:std::cell::Cell<&'static str>=const{std::cell::Cell::new("normal")};}
+
+const NOTE: &str = "note-only-7dA9";
+const PRIVATE: [&str; 4] = ["skill-6aX", "memory-4bY", "user-2cZ", "work-9dW"];
+
+// 子が実際に受け取った物だけをメモリで調べる。環境の値はログに出さない。
+fn inspect_input(case: &str, input: &str) {
+    fn files(path: &Path, record: &mut Vec<u8>) {
+        for entry in fs::read_dir(path).unwrap() {
+            let path = entry.unwrap().path();
+            record.extend(path.as_os_str().as_encoded_bytes());
+            if path.is_dir() {
+                files(&path, record);
+            } else {
+                record.extend(fs::read(path).unwrap());
+            }
+        }
+    }
+    let mut record = input.as_bytes().to_vec();
+    let cwd = env::current_dir().unwrap();
+    record.extend(cwd.as_os_str().as_encoded_bytes());
+    for arg in env::args_os() {
+        record.extend(arg.as_encoded_bytes());
+    }
+    for (name, value) in env::vars_os() {
+        if case == "private-exec" {
+            // 親で用意した起動・一時領域・設定・偽引数のほか、Unixのシェルが
+            // 作り直す現在地と起動情報、macOSが起動時に足す文字コードの番号だけを許す。
+            // 値は全て下で調べる。子の表示は親に届かないので、名前だけを残す。
+            let known = matches!(
+                name.to_string_lossy().to_ascii_uppercase().as_str(),
+                "SYSTEMROOT"
+                    | "WINDIR"
+                    | "TEMP"
+                    | "TMP"
+                    | "TMPDIR"
+                    | "HOME"
+                    | "USERPROFILE"
+                    | "CODEX_HOME"
+                    | "THEO_FAKE_ARGS"
+                    | "PWD"
+                    | "SHLVL"
+                    | "_"
+                    | "__CF_USER_TEXT_ENCODING"
+            );
+            if !known {
+                fs::write(env::temp_dir().join("unexpected"), name.as_encoded_bytes()).unwrap();
+            }
+            assert!(known);
+        }
+        record.extend(name.as_encoded_bytes());
+        record.extend(value.as_encoded_bytes());
+    }
+    files(&cwd, &mut record);
+    let marks = if case == "private-exec" {
+        &PRIVATE[..]
+    } else {
+        &[NOTE][..]
+    };
+    for mark in marks {
+        assert!(
+            !record.windows(mark.len()).any(|w| w == mark.as_bytes()),
+            "混入: {mark}"
+        );
+    }
+}
+
+#[test]
+fn note_stays_out_of_app_server() {
+    let c = provider("note-server");
+    let mut r = request("hello");
+    r.note = Some(NOTE.into());
+    assert_eq!(run(&c, r).last(), Some(&Event::Finished));
+    assert!(c.trace().iter().any(|v| v["submitted"] == true));
+    c.shutdown();
+}
+
+fn checked_fallback(case: &'static str) {
+    let c = provider(case);
+    let mut r = request("fallback");
+    r.note = Some(NOTE.into());
+    r.work = PRIVATE[3].into();
+    r.schema = Some(json!({"type":"object"}));
+    r.images.push(Image {
+        format: Format::Jpeg,
+        bytes: vec![1, 2],
+    });
+    assert_eq!(run(&c, r).last(), Some(&Event::Finished));
+    let trace = c.trace();
+    let modes: Vec<_> = trace.iter().filter_map(|v| v["mode"].as_str()).collect();
+    assert_eq!(modes, ["app-server", "exec"]);
+}
+
+#[test]
+fn note_stays_out_of_exec() {
+    checked_fallback("note-exec");
+}
+
+#[test]
+fn fallback_excludes_personal_context() {
+    if env::var("USERNAME").as_deref() == Ok(PRIVATE[2]) {
+        checked_fallback("private-exec");
+        fs::write("checked", []).unwrap();
+        return;
+    }
+    let root = Folder::create(&settings()).unwrap();
+    let work = root.0.join(PRIVATE[3]);
+    let home = root.0.join("home");
+    let codex = home.join(".codex");
+    let skill = codex.join("skills").join(PRIVATE[0]);
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(skill.join("SKILL.md"), PRIVATE[0]).unwrap();
+    fs::create_dir(codex.join("memories")).unwrap();
+    fs::write(codex.join("memories/MEMORY.md"), PRIVATE[1]).unwrap();
+    fs::create_dir(&work).unwrap();
+    let mut cmd = std::process::Command::new(env::current_exe().unwrap());
+    cmd.args([
+        "--exact",
+        "assist::codex::tests::fallback_excludes_personal_context",
+    ])
+    .current_dir(&work)
+    .env_clear();
+    // OSの起動にSystemRootとWINDIR、一時領域にTEMP/TMP/TMPDIR、
+    // 偽の設定にHOME/USERPROFILE/CODEX_HOME。THEO_FAKE_ARGSは偽の子の引数。
+    for key in ["SystemRoot", "WINDIR"] {
+        if let Some(value) = env::var_os(key) {
+            cmd.env(key, value);
+        }
+    }
+    for key in ["TEMP", "TMP", "TMPDIR"] {
+        cmd.env(key, &root.0);
+    }
+    cmd.env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("CODEX_HOME", &codex);
+    for key in ["USER", "USERNAME", "LOGNAME"] {
+        cmd.env(key, PRIVATE[2]);
+    }
+    for key in ["PWD", "OLDPWD", "INIT_CWD"] {
+        cmd.env(key, &work);
+    }
+    let passed = cmd.status().unwrap().success();
+    let unexpected = fs::read_to_string(root.0.join("unexpected")).unwrap_or_default();
+    assert!(passed, "余分な環境変数: {unexpected}");
+    assert!(work.join("checked").is_file());
+}
 #[test]
 fn exec() {
     if !std::path::Path::new("test-transport").exists() {
@@ -96,6 +241,17 @@ fn stdio() {
         .lines()
         .map_while(std::result::Result::ok)
     {
+        if case.starts_with("note-") {
+            inspect_input(&case, &line);
+        }
+        if case == "private-exec" {
+            for (name, value) in env::vars() {
+                assert!(
+                    !PRIVATE[2..].iter().any(|m| value.contains(m)),
+                    "混入: {name}"
+                );
+            }
+        }
         let r: Value = serde_json::from_str(&line).unwrap();
         if case.starts_with("settle-") && settle_tests::rpc(&case, &r, count) {
             continue;
@@ -151,7 +307,8 @@ fn stdio() {
             "mcpServerStatus/list" => println!(
                 "{}",
                 match case.as_str() {
-                    "mismatch" => json!({"id":5,"error":{"code":-32601}}),
+                    "mismatch" | "note-exec" | "private-exec" =>
+                        json!({"id":5,"error":{"code":-32601}}),
                     "hook" => json!({"method":"hook/started"}),
                     "cursor" => json!({"id":5,"result":{"data":[],"nextCursor":"private"}}),
                     "tool" =>
@@ -764,8 +921,26 @@ fn fake() {
                 "--image --json --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check --model --output-schema resume",
             )
         }
-    } else if args[0] == "exec" && case == "exec-options" {
+    } else if args[0] == "exec"
+        && matches!(case.as_str(), "exec-options" | "note-exec" | "private-exec")
+    {
         let prompt = io::read_to_string(io::stdin()).unwrap();
+        if case != "exec-options" {
+            inspect_input(&case, &prompt);
+            assert_eq!(prompt, "fallback");
+        }
+        if case == "private-exec" {
+            for key in [
+                "--ignore-user-config",
+                "--ignore-rules",
+                "features.memories=false",
+                "features.skip_host_skill_discovery=true",
+                "skills.include_instructions=false",
+                "project_doc_max_bytes=0",
+            ] {
+                assert!(args.iter().any(|a| a == key), "{key}");
+            }
+        }
         assert!(
             args.windows(2)
                 .any(|a| a == ["--output-schema", "schema.json"])
@@ -776,7 +951,10 @@ fn fake() {
         );
         assert!(args.windows(2).any(|a| a == ["--image", "picture-0.jpeg"]));
         assert_eq!(fs::read("picture-0.jpeg").unwrap(), [1, 2]);
-        assert_eq!(args.iter().any(|a| a == "--ephemeral"), prompt == "once");
+        assert_eq!(
+            args.iter().any(|a| a == "--ephemeral"),
+            matches!(prompt.as_str(), "once" | "fallback")
+        );
         assert_eq!(
             args.windows(2).any(|a| a == ["resume", ID]),
             prompt == "resume"

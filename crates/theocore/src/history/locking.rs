@@ -4,6 +4,11 @@ use std::time::{Duration, Instant};
 const LIMIT: Duration = Duration::from_millis(600);
 static PREPARED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
+#[cfg(all(test, feature = "store"))]
+thread_local! {
+    pub(super) static RELEASE_ON_BUSY: std::cell::Cell<Option<File>> = const { std::cell::Cell::new(None) };
+}
+
 fn busy(path: &Path) -> Error {
     Error::Busy(path.into(), std::io::ErrorKind::WouldBlock.into())
 }
@@ -17,6 +22,8 @@ impl History {
         loop {
             match (self.0.lock)() {
                 Err(Error::Busy(..)) if start.elapsed() < limit => {
+                    #[cfg(all(test, feature = "store"))]
+                    drop(RELEASE_ON_BUSY.take());
                     std::thread::sleep(Duration::from_millis(10))
                 }
                 result => return result,
