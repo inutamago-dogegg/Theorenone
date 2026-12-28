@@ -12,6 +12,30 @@ function optionSummary(option) {
   return [...new Set(option?.changes.map(c => c.purpose).filter(Boolean))].join("、");
 }
 // Say before accepting which existing parts change and how, apart from new ones.
+// 案が触る所を、テキストの行番号ではなくパートとクリップの名前で示す。
+function changePlace(change) {
+  const added = change.after.join("\n").match(/^\s*track (\S+)/m);
+  if (added) return trackLabelFor(added[1]);
+  const base = parse(original), row = change.line-1;
+  const track = base.tracks.find(t => row >= t.row && row <= t.end);
+  const clip = track?.clips.find(c => row >= c.row && row <= c.end);
+  return track ? trackLabel(track)+(clip ? "　"+clip.name : "") : "曲全体";
+}
+function changedBars(base, proposal, name) {
+  const [before,after] = [base,proposal].map(song => {
+    const i = song.tracks.findIndex(t => t.name === name);
+    return new Map(song.plan.notes.filter(n => n.track === i)
+      .map(n => [[n.start,n.len,n.pitch,n.vel,n.offsetMs].join(),Math.floor(song.grid.number(n.start))]));
+  });
+  const bars = new Set();
+  for (const [a,b] of [[before,after],[after,before]])
+    for (const [key,bar] of a) if (!b.has(key)) bars.add(bar);
+  const runs = [];
+  for (const bar of [...bars].sort((a,b)=>a-b))
+    if (runs.at(-1)?.[1] === bar-1) runs.at(-1)[1] = bar;
+    else runs.push([bar,bar]);
+  return runs.length ? " "+runs.map(([a,b]) => a === b ? a : a+"〜"+b).join("、")+"小節" : "";
+}
 function trackChanges(base, proposal) {
   const added = [], changed = [], gone = [], same = [];
   const tracks = new Map([...base.tracks, ...proposal.tracks].map(t => [t.name,t]));
@@ -29,12 +53,12 @@ function trackChanges(base, proposal) {
   const before = content(base), after = content(proposal);
   for (const [name,track] of tracks) {
     const old = before.get(name), next = after.get(name), label = trackLabel(track);
-    if (!old) added.push(label);
+    if (!old) added.push(label+changedBars(base,proposal,name));
     else if (!next) gone.push(label);
     else {
       const parts = old.filter(([,value],i) => value !== next[i][1]).map(([kind]) => kind);
       const kinds = parts.filter(Boolean).join("と");
-      if (parts.length) changed.push(label + (kinds && "（" + kinds + "）"));
+      if (parts.length) changed.push(label + (kinds && "（" + kinds + "）") + changedBars(base,proposal,name));
       else same.push(label);
     }
   }
@@ -134,11 +158,9 @@ function proposalSummary() {
     list.append(menu);
     $("aiContent").prepend(list);
   }
-  if (review.changes.some((c) => c.group))
-    heading.append("同じグループは依存するため一括で切り替えます。");
   button("全画面", () => dialog.classList.toggle("reviewWide"));
   for (const flag of [true, false]) {
-    let b = button(flag ? "すべて含める" : "すべて除外", () => {
+    let b = button(flag ? "すべて使う" : "すべて外す", () => {
       try {
         const next = flag
           ? compileChanges(original, review.changes).result

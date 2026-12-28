@@ -8,7 +8,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict")
  await p.goto(require("./app.cjs").url)
  const click=k=>p.click('#'+k)
  await click('control')
+ await p.evaluate(()=>$("aiMore").open=true);
  await click('mode')
+ await p.evaluate(()=>$("aiMore").open=true);
  await p.selectOption("#engine",{index:0});
  await p.fill('#prompt','移調 +2、音色 Pad')
  await click('execute')
@@ -23,7 +25,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict")
  assert.equal(await p.evaluate(()=>tr.voice),13)
  await click('control')
  await p.evaluate(()=>{localMix=()=>new Promise(resolve=>window.replyMix=()=>resolve({values:{gain:56}}))})
+ await p.evaluate(()=>$("aiMore").open=true);
  await p.selectOption('#engine',{index:1})
+ await p.evaluate(()=>$("aiMore").open=true);
  await p.selectOption('#provider','local')
  await p.fill('#prompt','音量変更')
  await click('execute')
@@ -39,6 +43,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict")
  assert.equal(await p.evaluate(()=>tr.gain),80)
  await p.evaluate(()=>{localMix=async()=>({arrangement:{instrument:"Strings",transpose:2,velocity:85},values:{gain:71}})})
  await click('control')
+ await p.evaluate(()=>$("aiMore").open=true);
  await p.selectOption('#engine',{index:1})
  await p.fill('#prompt','配置と音色を比較')
  await click('suggest')

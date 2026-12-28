@@ -43,9 +43,9 @@ function watchCodexPanel() {
   }
   for (const type of ["focusin","click","change"]) panel.addEventListener(type,activate);
   function sync() {
-    const provider = $("provider");
+    const provider = $("provider"), field = $("prompt");
     const visible = requested && !document.hidden && !!$("engine")?.selectedIndex && provider?.value === "codex" &&
-      !!provider.getClientRects().length && getComputedStyle(provider).visibility === "visible";
+      !!field?.getClientRects().length && getComputedStyle(field).visibility === "visible";
     if (!visible) requested = false;
     if (visible === codexVisible) return;
     codexVisible = visible;

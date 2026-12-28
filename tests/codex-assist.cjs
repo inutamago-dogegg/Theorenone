@@ -23,10 +23,12 @@ const url = require("./app.cjs").url;
     await Promise.all([connection("prepare"),click("control")]);
     assert.deepEqual(connections,[["prepare",""]]);
     assert.equal(await page.inputValue("#provider"),"codex");
+    await page.evaluate(()=>$("aiMore").open=true);
     await Promise.all([connection("hide"),page.selectOption("#provider","local")]);
     await page.reload();
     assert.equal(await page.inputValue("#provider"),"local");
     assert.deepEqual(connections,[["prepare",""],["hide",""]]);
+    await page.evaluate(()=>$("aiMore").open=true);
     await Promise.all([connection("prepare"),page.selectOption("#provider","codex")]);
     assert.deepEqual(connections.at(-1),["prepare",""]);
     async function visibleInRail(...state) {
@@ -40,16 +42,15 @@ const url = require("./app.cjs").url;
           return !box.width || !box.height || box.left < left || box.top < top ||
             box.right > left + rail.clientWidth || box.bottom > top + rail.clientHeight;
         });
-      }, ["#engine","#provider","#codexInfo","#requestTrack","#prompt","#execute",...state]);
+      }, ["#codexInfo","#requestTrack","#prompt","#execute",...state]);
       assert.deepEqual(clipped,[]);
     }
+    await page.evaluate(()=>$("aiMore").open=false);
+    assert(!await page.isVisible("#engine") && !await page.isVisible("#provider"));
     await visibleInRail();
     const fits = async () => assert(await page.locator("#aiRail").evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await page.textContent("#execute"),"Codexに頼む");
     assert.match(await page.textContent("#codexInfo"),/送る物.*譜面/);
-    assert(await page.locator("#codexInfo").evaluate(el =>
-      el.getBoundingClientRect().top >= document.getElementById("provider").getBoundingClientRect().bottom &&
-      getComputedStyle(el).letterSpacing === "normal"));
     await fits();
     const requests=[];
     page.on("request",r=>{if (r.url()===url+"/codex/ask" && r.postData()!=="busy") requests.push(JSON.parse(r.postData().split("\n").at(-1)));});
@@ -77,9 +78,9 @@ const url = require("./app.cjs").url;
       assert.equal(await page.textContent("#aiContent > :first-child > span"),"two");
       assert.equal(await page.isVisible("#variant"),false);
       assert.equal(await page.locator(fields).evaluateAll(els=>els.every(el=>!el.getClientRects().length)),true);
-      assert(await page.isVisible("#changes"));
+      assert(!await page.isVisible("#changes"));
       assert.match(await cards.first().innerText(),/音量60.*伴奏の音量を60にします.*変わるパート　ピアノ 1（音量・効果）/s);
-      assert.doesNotMatch(await page.innerText("#changes"),/伴奏の音量/);
+      assert.doesNotMatch(await page.textContent("#changes"),/伴奏の音量/);
       const [a,b] = await cards.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()));
       assert(a.bottom <= b.top || a.right <= b.left);
       await fits();
@@ -115,6 +116,7 @@ const url = require("./app.cjs").url;
     await done();
     assert.equal(await cards.count(),3);
     assert.deepEqual(await gains(),[55,45,45]);
+    await page.evaluate(()=>$("partialUse").open=true);
     await page.locator("#changes input[type=checkbox]").last().uncheck();
     await click("accept");
     assert.deepEqual(await gains(),[55,45,initial[2]]);
@@ -180,7 +182,7 @@ const url = require("./app.cjs").url;
     await click("openCodex"); await reviewReady();
     assert.equal(await page.evaluate(()=>tr.gain),60);
     await click("cancel");
-    assert(await page.isVisible("#provider"));
+    assert(await page.isVisible("#codexInfo"));
     await page.evaluate(()=>{
       update(blank+"\n"+trackText("Melody"));
       const line=model.tracks[0].mix, before=model.lines[line];

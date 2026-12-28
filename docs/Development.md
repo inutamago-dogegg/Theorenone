@@ -38,7 +38,7 @@ py -3.12 -m venv .venv
 npm ci
 ```
 
-[ローカル操作API](../API.md) に Python・Node.js・MCP・HTTP の接続方法をまとめています。AI 画面で外部接続を開始し、表示されたセッション値を環境変数 THEORENONE_SESSION に入れてから `node tools/control.mjs` で状態を確認します。MCP の標準入出力には `npm run --silent mcp` を使います。セッション値は共有しないでください。
+[ローカル操作API](../API.md) に Python・Node.js・MCP・HTTP の接続方法をまとめています。AI編集の「詳しい設定」にある「ほかのAIからこの曲を編集」で「つなぐ」を押し、表示されたセッション値を環境変数 THEORENONE_SESSION に入れてから `node tools/control.mjs` で状態を確認します。MCP の標準入出力には `npm run --silent mcp` を使います。セッション値は共有しないでください。
 
 ## 検証
 

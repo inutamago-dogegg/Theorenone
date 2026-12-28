@@ -230,7 +230,14 @@ function assistantUI() {
   watchCodexPanel();
   const box = document.createElement("div");
   box.innerHTML =
-    '<select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select><div id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select><small id="codexInfo" title="依頼文、変えてよい範囲と残すもの、曲の譜面と小節の名前。長い曲は選択箇所を中心に抜粋">送る物　依頼文・譜面・小節の名前</small><div id="localSettings"><p><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p></div></div><div id="requestTrack" role="group"></div><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="'+shortcutLabel("Ctrl+Enterで変更案を作る")+'"></textarea><button class="hot" id="execute"></button></div><details class="examples"><summary>入力例</summary><button></button> <button></button> <button></button></details><p id="answer" role="status"></p><div id="codexState"></div>';
+    '<small id="codexInfo" title="依頼文、変えてよい範囲と残すもの、曲の譜面と小節の名前。長い曲は選択箇所を中心に抜粋">送る物　依頼文・譜面・小節の名前</small><div id="requestTrack" role="group"></div><div class="requestLine"><textarea rows="1" id="prompt" aria-label="編集内容" style="resize:none;min-width:0;flex:1;max-height:35vh" title="'+shortcutLabel("Ctrl+Enterで変更案を作る")+'"></textarea><button class="hot" id="execute"></button><button id="suggest">聴いてから決める</button></div><details class="examples"><summary>入力例</summary><button></button> <button></button> <button></button></details><p id="answer" role="status"></p><div id="codexState"></div>';
+  // 普段は変えない物。頼む欄と並べず、開いた時だけ見せる。
+  const more = document.createElement("details");
+  more.id = "aiMore";
+  more.innerHTML =
+    '<summary>詳しい設定</summary><p><select aria-label="頼み方" id="engine"><option>数値や名前で変える</option><option>文章でAIに頼む</option></select> <span id="modelSettings" hidden><select id="provider" aria-label="頼む先"><option value="codex">Codex</option><option value="local">このパソコンで動くAI</option></select></span></p><p id="localSettings"><label style="white-space:nowrap">モデル名 <input id="modelName"></label> <label style="white-space:nowrap">ポート <input type="number" id="port" value="1234"></label></p>';
+  $("aiContent").append(more);
+  more.append($("aiOptions"),$("scopeOptions"),$("handoff"),$("external"));
   const follow = review?.codex && localStorage.assistantProvider !== "local";
   box.hidden = !!review && !follow;
   box.classList.toggle("asking",!follow);
@@ -238,7 +245,7 @@ function assistantUI() {
   const selection = document.createElement("small");
   selection.syncTarget = () => {
     // Show one range, not "the whole song" beside "these bars only".
-    const row = $("requestTrack"), limit = row.querySelector("button");
+    const row = $("requestTrack"), limit = $("editScope");
     const range = repeatSelection.range();
     const codex = $("engine")?.selectedIndex && $("provider").value === "codex";
     if (codex && !follow) limit?.after(selection);
@@ -248,7 +255,7 @@ function assistantUI() {
     // Mixer values and the local model still act on the open part, not on the chosen bars.
     if (!codex) {
       const span = editScope?.range ?? [p.start,p.stop];
-      selection.textContent = trackLabel(tr)+"　"+Math.floor(model.grid.number(span[0]))+"〜"+
+      selection.textContent = "今のパート　"+trackLabel(tr)+"　"+Math.floor(model.grid.number(span[0]))+"〜"+
         (Math.ceil(model.grid.number(span[1]))-1)+"小節";
       return;
     }
@@ -263,23 +270,11 @@ function assistantUI() {
     clear.onclick = e => { e.stopPropagation(); repeatSelection.clear(); };
     selection.replaceChildren((section ? section.name+"("+bars+")" : bars)+"だけ ",clear);
   };
-  const scope = editScope ? trackLabelFor(editScope.track)+" "+(editScope.label || editScope.clip || "") : "曲全体";
-  for (const [label,value] of [["変えてよい範囲",scope],["残すもの",""]]) {
-    const heading = document.createElement("span"), detail = document.createElement(value ? "button" : "strong");
-    heading.textContent = label;
-    detail.textContent = value;
-    const cell = document.createElement("div");
-    cell.append(detail);
-    $("requestTrack").append(heading,value ? cell : detail);
-  }
+  $("requestTrack").innerHTML = '<span>範囲</span><div id="scopeCell"></div><span>残すもの</span><strong></strong>';
   selection.id = "requestSelection";
-  $("requestTrack").onclick = () => {
-    $("scopeOptions").open = true;
-    $("editScope").focus();
-  };
   $("aiOptions").insertAdjacentHTML(
     "beforeend",
-    ' <button id="explain">変更点を説明</button> <button id="suggest">変更案を聴き比べる</button>',
+    ' <button id="explain">曲を変えずに答えだけ聞く</button>',
   );
   if (assistantHistory.length) {
     const log = document.createElement("details");
@@ -290,12 +285,12 @@ function assistantUI() {
       entry.textContent = text;
       log.append(entry);
     }
-    $("aiContent").append(log);
+    more.before(log);
   }
   const field = $("prompt");
   if (!box.hidden) attachSpeech(field);
   if (follow) {
-    for (const el of box.querySelectorAll("#engine,#requestTrack,.examples")) el.style.display = "none";
+    for (const el of [...box.querySelectorAll("#requestTrack,.examples"),$("engine")]) el.style.display = "none";
     const label = document.createElement("label");
     label.htmlFor = "prompt";
     const room = codexMaxIdeas-review.options.length;
@@ -335,7 +330,7 @@ function assistantUI() {
       row.append("どのトラックか選んでください");
       for (const name of choices) add(name,true);
     }
-    if (!row.childNodes.length) row.textContent = editScope ? "範囲外" : "指定なし";
+    row.hidden = row.previousElementSibling.hidden = !row.childNodes.length;
   }
   field.value = requestDraft;
   field.oninput = () => {
@@ -367,10 +362,9 @@ function assistantUI() {
   const provider = $("provider");
   provider.value = localStorage.assistantProvider === "local" ? "local" : "codex";
   const syncInfo = () => box.classList.toggle("codexVisible",
-    !$("modelSettings").hidden && !$("codexInfo").hidden);
+    !($("codexInfo").hidden = $("modelSettings").hidden || provider.value === "local"));
   provider.onchange = () => {
-    $("localSettings").hidden = provider.value !== "local";
-    $("codexInfo").hidden = provider.value === "local";
+    $("localSettings").hidden = provider.value !== "local" || $("modelSettings").hidden;
     syncInfo();
     localStorage.assistantProvider = provider.value;
     selection.syncTarget();
@@ -382,6 +376,7 @@ function assistantUI() {
   function syncEngine() {
     const ai = !!engine.selectedIndex;
     $("modelSettings").hidden = follow || !ai;
+    $("localSettings").hidden = $("modelSettings").hidden || provider.value !== "local";
     box.classList.toggle("inWords",ai);
     syncInfo();
     selection.syncTarget();

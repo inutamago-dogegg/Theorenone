@@ -121,6 +121,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.evaluate(()=>{ send(70); send(70,0); });
     assert.equal((await notes()).length,3);
     await p.evaluate(()=>$("cancel").click());
+    await p.evaluate(()=>$("aiMore").open=true);
     await p.selectOption("#engine",{index:0});
     await p.fill("#prompt","音量を65");
     await p.click("#execute");

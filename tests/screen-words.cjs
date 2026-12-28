@@ -13,8 +13,9 @@ const states = {
   first: page=>page.evaluate(()=>setSong(blank,"new")),
   notes: ()=>{},
   drums: page=>page.evaluate(()=>{ setSong(blank.replace("Piano","Drums"),"new"); }),
-  numbers: page=>page.selectOption("#engine",{index:0}),
-  local: page=>page.selectOption("#provider","local"),
+  settings: page=>page.click("#aiMore > summary"),
+  numbers: async page=>{ await page.click("#aiMore > summary"); await page.selectOption("#engine",{index:0}); },
+  local: async page=>{ await page.click("#aiMore > summary"); await page.selectOption("#provider","local"); },
   playing: page=>page.click("#play"),
   asked: async page=>{
     await page.fill("#prompt","ベースを入れて");
@@ -49,7 +50,9 @@ function sentences() {
 (async()=>{
   const browser = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
   try {
-    const open = async()=>{ const page = await browser.newPage({viewport:{width:1366,height:800}}); page.setDefaultTimeout(8000); await page.goto(url); return page; };
+    const open = async()=>{ const page = await browser.newPage({viewport:{width:1366,height:800}}); page.setDefaultTimeout(8000);
+      // 話すボタンはWindowsでだけ出る。どのOSの写真にも写るようにする。
+      await page.route("**/speech/ready",r=>r.fulfill({body:"yes"})); await page.goto(url); return page; };
     const found = new Map();
     let page = await open();
     places.push(...await page.evaluate(()=>commandActions().map(a=>a.id).filter(id=>id.startsWith("panel."))),"asked");

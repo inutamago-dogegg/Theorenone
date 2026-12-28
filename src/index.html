@@ -1962,7 +1962,6 @@
       #aiRail .asking #execute { flex:1; min-height:36px; }
       #aiRail .asking #speakRequest { align-self:stretch; min-width:44px; }
       #aiRail .asking #requestTrack { margin-top:10px; }
-      #aiRail .asking #engine { float:none; align-self:flex-start; margin-top:6px; }
     }
     #aiRail #control { font-size:15px; }
     #refLane:not(.expanded) #refTrack { min-width:0; }
@@ -1975,21 +1974,20 @@
       body:not(.withDock) #aiRail #requestTrack { grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); margin:2px 0; }
       body:not(.withDock) #aiRail .requestLine { margin:3px 0; padding-top:0; }
       body:not(.withDock) #aiRail .examples { display:none; }
-      body:not(.withDock) #aiContent > div:not([hidden]):is(.codexVisible,#modelSettings:not([hidden]) #codexInfo:not([hidden])) {
+      body:not(.withDock) #aiContent > div:not([hidden]).codexVisible {
         grid-area:1 / 1 / 2 / -1;
         display:grid;
         grid-template-columns:1fr 1fr 1fr 50%;
         gap:2px 6px;
         align-items:start;
 
-        #modelSettings { display:contents; }
         > small { align-self:center; min-width:0; }
         #requestSelection { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
         #requestSelection.bars { white-space:normal; }
         #speechNotice { grid-column:1 / -1; }
         #codexInfo { grid-area:2 / 1 / 3 / 4; margin:0; line-height:1.4; }
-        #requestTrack { grid-area:1 / 4; margin:0; }
-        .requestLine { grid-area:2 / 4 / 4 / 5; margin:0; }
+        #requestTrack { grid-area:1 / 1 / 2 / 4; margin:0; }
+        .requestLine { grid-area:1 / 4 / 4 / 5; margin:0; }
         #answer, #codexState { grid-column:1 / 4; margin:0; line-height:1.3; }
         #codexState:empty { display:none; }
         .examples { display:block; grid-column:1 / -1; order:1; }
@@ -2194,7 +2192,12 @@
     .tools #part {padding-right:10px;border-right:1px solid var(--edge);}
     #aiRail #control,.listenTitle b {color:var(--ink);font-size:15px;}
     #aiRail #requestTrack {display:inline-block;font-size:13px;margin:4px 6px 5px 0;overflow-wrap:anywhere;}
-    #aiRail #engine {float:right;}
+    #aiRail #partialUse .proposalHeader { position:static; }
+    #aiRail #aiMore { margin-top:6px; }
+    #aiRail #aiMore > * + * { margin-top:8px; }
+    #scopeCell { display:flex; flex-wrap:wrap; gap:4px; align-items:center; min-width:0; }
+    #scopeCell select { flex:1; min-width:0; }
+    #requestTrack :is(span,strong)[hidden] { display:none; }
     #aiRail .requestLine {clear:both;padding-top:6px;}
     #aiRail details:not(#listenHistory) {padding:7px 0;}
     #aiRail details.examples {border:0;color:var(--muted);}
@@ -2294,7 +2297,7 @@
     #aiRail #prompt::placeholder { color:var(--muted); opacity:1; white-space:pre-wrap; }
     #aiRail #prompt:placeholder-shown { overflow:hidden; }
     #aiRail #requestTrack { display:grid; grid-template-columns:auto minmax(0,1fr); width:100%; gap:3px 8px; clear:both; }
-    #requestTrack span { white-space:nowrap; }
+    #requestTrack span { white-space:nowrap; align-self:center; }
     #requestTrack strong { font:inherit; text-wrap:pretty; }
     #requestTrack strong:last-child { display:flex; gap:4px; align-items:center; white-space:nowrap; overflow-x:auto; scrollbar-width:thin; }
     #requestTrack > button, #requestTrack strong button { flex:none; font:inherit; padding:2px 6px; min-height:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
