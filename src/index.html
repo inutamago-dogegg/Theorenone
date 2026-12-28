@@ -16,7 +16,7 @@
       display: grid;
       height: 100vh;
       grid-template-rows:
-        40px 36px 50px var(--compareHeight) var(--songSize,33vh) var(--toolsHeight,40px) minmax(
+        48px var(--compareHeight) var(--songSize,33vh) var(--toolsHeight,40px) minmax(
           180px,
           1fr
         )
@@ -1414,7 +1414,7 @@
     }
     body {
       --compareHeight: 0px;
-      --dockTop: calc(126px + var(--compareHeight));
+      --dockTop: calc(48px + var(--compareHeight));
     }
     body.comparing {
       --compareHeight: 44px;
@@ -1822,10 +1822,10 @@
         calc(100vh - var(--dockTop) - 310px)
       );
       grid-template-rows:
-        40px 36px 50px var(--compareHeight) minmax(90px, 18vh)
+        48px var(--compareHeight) minmax(90px, 18vh)
         var(--toolsHeight,40px) minmax(80px, 1fr) var(--bottomSize) 30px;
       & > footer {
-        grid-row: 9;
+        grid-row: 7;
       }
     }
     .dockEdge {
@@ -1967,8 +1967,8 @@
     #refLane:not(.expanded) #refTrack { min-width:0; }
     #refLane:not(.expanded) #pinReference { flex-shrink:0; }
     @media(max-width:1000px) {
-      body:not(.withDock) { --assistantWidth:0px; grid-template-rows:40px 36px 50px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) var(--railBottom,116px) 30px; }
-      body:not(.withDock) #aiRail { position:static; width:auto; grid-row:8; padding:4px 10px; display:flex; gap:12px; border-top:1px solid var(--edge); }
+      body:not(.withDock) { --assistantWidth:0px; grid-template-rows:48px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) var(--railBottom,116px) 30px; }
+      body:not(.withDock) #aiRail { position:static; width:auto; grid-row:6; padding:4px 10px; display:flex; gap:12px; border-top:1px solid var(--edge); }
       body:not(.withDock) #aiContent { flex:1; display:grid; grid-template-columns: minmax(300px,1fr) 1fr; align-items:start; gap:6px; }
       body:not(.withDock) #aiContent > div:first-child { grid-row:1 / span 4; }
       body:not(.withDock) #aiRail #requestTrack { grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); margin:2px 0; }
@@ -2195,6 +2195,7 @@
     #aiRail #partialUse .proposalHeader { position:static; }
     #aiRail #aiMore { margin-top:6px; }
     #aiRail #aiMore > * + * { margin-top:8px; }
+    #scopeCell #requestSelection.bars { padding:4px 6px; border:1px solid #28ad92; border-radius:3px; background:#36b99d35; color:var(--ink); }
     #scopeCell { display:flex; flex-wrap:wrap; gap:4px; align-items:center; min-width:0; }
     #scopeCell select { flex:1; min-width:0; }
     #requestTrack :is(span,strong)[hidden] { display:none; }
@@ -2217,6 +2218,50 @@
       #transport #countIn:not([hidden]) ~ #tempoMap {padding-inline:2px;}
     }
 
+    /* 一番上の帯は一本。曲の出し入れはメニュー、再生と速さはいつも見える。 */
+    header {gap:8px;padding:0 12px;border-bottom:1px solid var(--edge);}
+    header strong {flex:none;}
+    header #transport {display:flex;align-items:center;padding:0;gap:4px;background:transparent;color:inherit;margin-left:14px;border:0;}
+    header #transport :is(button,input,select) {height:30px;min-width:30px;padding:0 6px;color:var(--ink);background:var(--raised);border-color:var(--edge);color-scheme:inherit;}
+    header #transport button:hover:not(:disabled) {background:var(--surface);color:var(--ink);}
+    header #transport button svg {width:16px;height:16px;fill:currentColor;display:block;margin:auto;}
+    header #transport button:is(.on,[aria-pressed=true]) {background:var(--accent);color:var(--on);}
+    header #transport #play {width:48px;background:var(--accent);color:var(--on);}
+    header #transport #play.on {background:#f9cd86;color:#092d36;}
+    header #transport #pos {color:var(--ink);background:transparent;font-size:18px;padding:0 10px;}
+    header #transport #tempo {width:62px;text-align:right;}
+    header #transport :is(#home,#loop) {margin-left:8px;}
+    header #transport .meterField {display:flex;align-items:center;gap:3px;margin-left:12px;}
+    header #transport #meter {width:40px;margin:0;text-align:center;}
+    header #transport small {color:var(--muted);}
+    header #title {width:170px;}
+    header #dirty {width:10px;}
+    .menu[popover] {position:fixed;margin:0;inset:auto;padding:5px;min-width:190px;border:1px solid var(--edge);border-radius:5px;background:var(--panel);color:var(--ink);box-shadow:0 6px 22px #0004;}
+    .menu[popover]:popover-open {display:grid;}
+    :root .menu[popover] button {display:block;width:100%;height:30px;margin:0;padding:0 12px;border:0;background:transparent;text-align:left;font-size:13px;font-weight:400;color:inherit;}
+    :root .menu[popover] button:is(:hover,:focus-visible):not(:disabled) {background:var(--accent);color:var(--on);}
+    .menu[popover] button:disabled {opacity:.45;}
+    :root .menu[popover] button[hidden] {display:none;}
+    .menu hr {width:100%;margin:4px 0;border:0;border-top:1px solid var(--edge);}
+    .tools #workspace {align-self:stretch;margin:0 10px 0 -14px;padding:0;border:0;gap:0;background:transparent;}
+    .tools #workspace button {margin:0;padding:0 14px;font-size:13px;}
+    .tools #workspace button[aria-pressed=true] {background:var(--panel);}
+    .tools #clipMenuButton {font-size:13px;}
+    .tools #clipMenuButton #part {border:0;padding:0;}
+    .mixView .tools > :not(#workspace,.spacer) {display:none;}
+    /* 押せば分かる物は、近づいた時だけ出す。 */
+    .clip:not(:hover,:focus-within) > .intent.empty {opacity:0;}
+    .tools #otherParts {margin-left:10px;}
+    .tools #feel {margin-left:14px;}
+    :root .tools #otherParts.on {background:transparent;color:var(--accent);border-color:var(--accent);}
+    #count {display:none;}
+    #addReference {position:sticky;left:112px;margin:10px 0;}
+    #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);}
+    #inspect #openSoundList {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    :root .volumeToggle svg {width:15px;height:13px;display:block;fill:none;stroke:currentColor;stroke-width:2;}
+    #partMore > summary {cursor:pointer;color:var(--muted);font-size:13px;}
+    #partMore > * + * {margin-top:8px;}
+    #refLane:is(.idle):not(.expanded) {display:none;}
     #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
     #roll {flex:1;min-height:0;}
     .mixView #rollDesk,.mixView #explore {display:none;}
@@ -2303,56 +2348,43 @@
     #requestTrack > button, #requestTrack strong button { flex:none; font:inherit; padding:2px 6px; min-height:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   </style>
   <header>
-    <strong><i></i>Theorenone</strong>
-    <div class="spacer"></div>
-    <button id="appearance">設定</button
-    ><button id="recovery">プロジェクト</button
-    ><input id="title" value="Untitled" aria-label="曲名" /><span id="dirty"></span><button id="fresh">
-      新規</button
-    ><button id="open">開く</button><button id="recent">最近の曲</button><dialog id="recentList" aria-labelledby="recentHeading"><div class="recentTop"><h2 id="recentHeading">最近の曲</h2><button id="closeRecent">閉じる</button></div><div id="recentRows"></div></dialog
-    ><input
+    <strong title="Theorenone"><i></i></strong>
+    <button id="songMenuButton" popovertarget="songMenu">ファイル</button>
+    <div id="songMenu" class="menu" popover>
+      <button id="fresh">新規</button><button id="open">開く</button><button id="recent">最近の曲</button><hr>
+      <button id="saveAs">別名で保存</button><hr>
+      <button id="wav">WAV 書き出し</button><button id="midi">MIDI 書き出し</button><hr>
+      <button id="code" data-view="Code">曲をテキストで編集</button><button id="recovery">素材をまとめて保存・復旧</button><button data-view="All">すべてのパネル</button><button id="appearance">設定</button>
+    </div>
+    <input id="title" value="Untitled" aria-label="曲名" /><span id="dirty"></span><button id="save">保存</button>
+    <dialog id="recentList" aria-labelledby="recentHeading"><div class="recentTop"><h2 id="recentHeading">最近の曲</h2><button id="closeRecent">閉じる</button></div><div id="recentRows"></div></dialog
+    >
+    <input
       hidden
       id="file"
       type="file"
       accept=".musicxml,.xml,.theo,.theopack,.dawproject,.txt,.mid,.midi"
-    /><button id="save">保存</button><button id="saveAs">別名で保存</button><button id="midi">MIDI 書き出し</button
-    ><button id="wav">WAV 書き出し</button>
-  </header>
-  <div id="workspace" role="group" aria-label="作業画面">
-    <button data-view="Arrange">ピアノロール</button
-    ><button data-view="Mix">ミキサー</button><button id="effectsTab" onclick="fxPanel()">エフェクト</button><span id="focusSummary"></span>
-    <button id="code" data-view="Code">曲をテキストで編集</button>
-    <button data-view="All">ツール</button>
-  </div>
-  <nav id="transport" aria-label="再生とテンポ">
-    <button id="undo" title="元に戻す">↶</button><button id="redo" title="やり直す">↷</button
-    ><button id="home" title="曲の先頭へ">|◀</button><button id="play">▶</button
-    ><button id="stop" title="停止">■</button
-    ><button id="metronome" title="再生中に拍を鳴らす">メトロノーム</button
-    ><button id="countIn" title="1小節分の拍を鳴らしてから始める" hidden>1小節数えてから</button
-    ><button id="loop">区間ループ</button><output id="pos">001.01.000</output
-    ><span id="turnStatus" role="status"></span
-    ><small>BPM</small
-    ><input id="tempo" type="number" min="15" max="600" step="any" /><select
-      id="beatUnit"
-      title="テンポの基準音価"
-    >
-      <option value="1/8">♪</option>
-      <option value="1/4" selected>♩</option>
-      <option value="1/4.">♩.</option></select
-    ><select id="keepTempo" title="基準の音符を変えたときに保つもの">
-      <option value="speed">速さを保つ</option>
-      <option value="number">BPMを保つ</option></select
-    ><input id="meter" type="number" min="1" max="12" />/
-    <select id="den">
-      <option>2</option>
-      <option>4</option>
-      <option>8</option>
-      <option>16</option></select
-    ><button id="tempoMap">テンポ変化</button>
+    />
+    <nav id="transport" aria-label="再生とテンポ">
+      <button id="undo" title="元に戻す">↶</button><button id="redo" title="やり直す">↷</button
+      ><button id="home" title="曲の先頭へ">|◀</button><button id="play">▶</button
+      ><button id="stop" title="停止">■</button
+      ><button id="loop" title="区間ループ" aria-label="区間ループ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5H16V2L22 6.5 16 11V8H6V13H3V7ZM19 19H8V22L2 17.5 8 13V16H18V11H21V17Z"/></svg></button
+      ><button id="metronome" title="再生中に拍を鳴らす" aria-label="メトロノーム"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2H15L17 9 15.4 10.6 13.6 4H9.5L6.6 17H12.5L20 7.5 21.6 8.8 15 17H17L16.6 15 18.3 13 20 22H3Z"/></svg></button
+      ><button id="countIn" title="1小節分の拍を鳴らしてから始める" hidden>1小節数えてから</button
+      ><output id="pos">001.01.000</output
+      ><span id="turnStatus" role="status"></span
+      ><input id="tempo" type="number" min="15" max="600" step="any" aria-label="テンポ" /><small id="tempoUnit">BPM</small
+      ><span class="meterField"><input id="meter" type="number" min="1" max="12" aria-label="1小節の拍の数" />/<select id="den" aria-label="拍の音符">
+        <option>2</option>
+        <option>4</option>
+        <option>8</option>
+        <option>16</option></select></span
+      ><button id="tempoMap" title="テンポと拍子を曲の途中で変える" aria-label="テンポと拍子">▾</button>
+    </nav>
     <div class="spacer"></div>
     <button id="compare" hidden>今の曲を残して比較を始める</button>
-  </nav>
+  </header>
   <div id="comparison" role="group" aria-label="A/B 比較">
     <span id="compareState" role="status"></span><button id="a">A 変更前</button
     ><button id="b">B 変更案</button>
@@ -2396,14 +2428,11 @@
     <div id="timeline"><div id="arr"></div></div>
   </section>
   <div class="tools">
-    <b id="part"></b><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="locate">再生位置へ</button
-    ><button id="steps">ステップ入力</button><button id="structure">構成</button
-    ><button id="add">＋ クリップ</button><button id="link" title="片方を直すと、もう片方も変わります">連動コピー</button
-    ><button id="copy">複製</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">連動を解除</button
-    ><button id="remove">クリップを削除</button>
+    <div id="workspace" role="group" aria-label="作業画面"><button data-view="Arrange">ピアノロール</button
+    ><button data-view="Mix">ミキサー</button><button id="effectsTab" onclick="fxPanel()">エフェクト</button></div>
+    <button id="clipMenuButton" popovertarget="clipActions"><b id="part"></b> ▾</button><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="steps">ステップ入力</button>
+    <div id="clipActions" class="menu" popover><button id="add">新しいクリップ</button><button id="copy">複製</button><button id="link" title="片方を直すと、もう片方も変わります">連動コピー</button><button id="structure">構成</button><button id="locate">再生位置へ</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">連動を解除</button><button id="remove">クリップを削除</button></div>
     <div class="spacer"></div>
-    <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
-    <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
     グリッド<select id="snap" style="field-sizing:content" aria-label="グリッド">
       <option>1/4</option>
       <option>1/8</option>
@@ -2412,8 +2441,10 @@
       <option value="1/12">1/12(八分三連)</option>
       <option value="1/24">1/24(十六分三連)</option></select
     ><label>音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
-    横<button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
-    縦<button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
+    <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
+    <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
+    <span title="横の拡大">↔</span><button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
+    <span title="縦の拡大">↕</span><button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
   </div>
   <section id="rollArea">
     <div id="rack"></div>
@@ -2442,6 +2473,13 @@
   </footer>
   <dialog id="map">
     <h3>テンポと拍子</h3>
+    <p><b>基準</b> <select id="beatUnit" aria-label="テンポの基準音価">
+      <option value="1/8">♪</option>
+      <option value="1/4" selected>♩</option>
+      <option value="1/4.">♩.</option></select>
+      <select id="keepTempo" title="基準の音符を変えたときに保つもの">
+      <option value="speed">速さを保つ</option>
+      <option value="number">BPMを保つ</option></select></p>
     <p><input id="atBar" type="number" min="1" aria-label="変える小節" /> 小節目から変える</p>
     <p>
       <b>速さ</b>
@@ -2567,6 +2605,7 @@
     <div id="keyNotice" role="status" style="min-height:1.6em"></div>
     <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
   </dialog>
+  <script src="/menus.js"></script>
   <script src="/selection.js"></script>
   <script src="/theo-keys.js"></script>
   <script src="/commands.js"></script>

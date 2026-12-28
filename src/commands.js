@@ -166,7 +166,7 @@ function commandActions() {
       run: () => revealTile(name),
     });
   FinishTools.actions(actions);
-  for (const option of $("workspace").querySelectorAll("[data-view]"))
+  for (const option of document.querySelectorAll("button[data-view]"))
     actions.push({
       title: "画面 " + option.textContent,
       id: "workspace." + option.dataset.view,

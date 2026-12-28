@@ -94,6 +94,7 @@ function createSongLanes() {
     badge.onpointerdown = e => e.stopPropagation();
     badge.onclick = () => {
       select(i,j);
+      $("partMore").open = true;
       $("phraseIntent").focus();
     };
     clip.append(badge);
@@ -162,7 +163,12 @@ function createSongLanes() {
     if (!rows.length || !selectionOnly) {
       if (!arr.querySelector("#newtrack")) {
         arr.innerHTML =
-      '<button id="newtrack">＋ トラックを追加</button><div class="head" id="songHead"></div>';
+      '<button id="newtrack">＋ トラック</button><button id="addReference">＋ 参考曲</button><div class="head" id="songHead"></div>';
+        click("addReference", () => {
+          $("refLane").classList.remove("idle");
+          if ($("refList").options.length) $("refList").focus();
+          else $("refFile").click();
+        });
         click("newtrack", () => {
           const tracks = model.tracks;
           let n = tracks.length + 1;

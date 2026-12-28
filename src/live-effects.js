@@ -214,7 +214,7 @@ const liveEffects = (() => {
       $("inspect").after(box);
       $("rollArea").classList.add("effectsVisible");
       $("effectsTab").setAttribute("aria-pressed", "true");
-      for (const b of $("workspace").querySelectorAll("[data-view]"))
+      for (const b of document.querySelectorAll("button[data-view]"))
         b.setAttribute("aria-pressed", "false");
     }
     const box = $("liveEffects");

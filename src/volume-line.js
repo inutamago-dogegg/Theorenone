@@ -217,7 +217,8 @@ function volumeLine(el, track, index) {
   const row = el.firstChild;
   const toggle = document.createElement("button");
   toggle.className = "volumeToggle";
-  toggle.textContent = "線";
+  toggle.innerHTML = '<svg viewBox="0 0 16 14" aria-hidden="true"><path d="M1 11L5 4 10 8 15 2"/></svg>';
+  toggle.setAttribute("aria-label","線で変える");
   toggle.title = title();
   toggle.setAttribute("aria-pressed", open);
   row.classList.toggle("volumeOpen", open);

@@ -352,6 +352,7 @@ function referencePanel(expanded = true) {
  <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
  <div id="recommendations"></div><div id="prefs"></div></div></div>`;
   click("library", () => referencePanel(!lane.classList.contains("expanded")));
+  lane.classList.add("idle");
   let buffer = null,
     key = null,
     fileName = "",
@@ -1501,6 +1502,7 @@ function referencePanel(expanded = true) {
     if (!ref) $("refList").value = "";
     $("impression").value = ref?.impression ?? "";
     desk.classList.add("loaded");
+    lane.classList.remove("idle");
     $("refTrack").textContent = "原音　"+fileName;
     $("refTrack").title = fileName;
     $("refHint").hidden = true;

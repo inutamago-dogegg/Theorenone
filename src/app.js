@@ -1261,16 +1261,13 @@ function draw(selectionOnly = false, geometryOnly = false) {
   }
   gridNotes=gridClip.notes;
   liveEffects.follow();
-  $("focusSummary").textContent = [trackLabel(tr), p.name,
-    Math.floor(model.grid.number(p.start)) + "–" + (Math.ceil(model.grid.number(p.stop))-1) + " 小節",
-    tr.vst?.plugin ?? voiceLabel(tr.voice), original === null ? "" : showA ? "A 原案" : "B 変更案"].filter(Boolean).join("　/　");
   if ($("aiContent").dataset.target !== controlTarget()) controlPanel(selectionOnly);
   $("tempo").value = model.displayBpm;
   $("beatUnit").value = model.beatUnit;
   $("meter").value = plan.beats;
   $("den").value = plan.denominator;
-  $("tempoMap").textContent =
-    "テンポと拍子" + ((model.tempoPoints.length + plan.meters.length) ? " (" + (model.tempoPoints.length + plan.meters.length) + ")" : "");
+  $("tempoUnit").textContent = model.beatUnit === "1/4" ? "BPM" : $("beatUnit").selectedOptions[0].textContent + " BPM";
+  $("tempoMap").textContent = (model.tempoPoints.length + plan.meters.length || "") + "▾";
   $("undo").disabled = !past.length || showA;
   $("redo").disabled = !future.length || showA;
   for (let id of ["a", "b", "accept", "cancel"])
@@ -1367,8 +1364,7 @@ ${
     : ""
 }
 <div class="inspectBlock">
-<div class="inspectHead">トラック ${String(ti + 1).padStart(2, "0")}<button id="metaEdit">名前と色</button></div>
-<div class="trackFields"><input id="rename" aria-label="トラック名"><button id="openSoundList" aria-controls="soundPicker">楽器</button></div>
+<div class="trackFields"><input id="rename" aria-label="トラック名"><button id="openSoundList" aria-controls="soundPicker" title="楽器を変える"></button></div>
 ${["gain", "pan"]
   .map(
     (
@@ -1379,8 +1375,10 @@ ${["gain", "pan"]
 <input type="number" id="${key}Value" aria-label="${i ? "パン" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
   )
   .join("")}
-<div class="trackActions"><button id="sound">音源・素材</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div></div>
-<div class="inspectBlock trackFooter"><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div>`;
+</div><details class="inspectBlock" id="partMore"${localStorage.partMore==="open" ? " open" : ""}><summary>詳細</summary>
+<div class="trackActions"><button id="sound">音源・素材</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div>
+<div class="trackFooter"><button id="metaEdit">名前と色</button><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div></details>`;
+    $("partMore").ontoggle = e => { localStorage.partMore = e.target.open ? "open" : "closed"; };
   } else inspector.querySelector(".noteEditor")?.remove();
   const clipHTML = `<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
 <div class="clipFields"><label>開始小節<input type="number" id="bar" value=""></label><label>長さ (小節)<input type="number" id="bars" value=""></label></div>
@@ -1397,7 +1395,8 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   $("bar").defaultValue = $("bar").value = Math.floor(p.bar);
   $("bars").defaultValue = $("bars").value = c.bars;
   $("rename").value = trackLabel(tr);
-  if (!reuseTrack) $("rename").closest(".trackFields").after(Object.assign(document.createElement("div"), {
+  $("openSoundList").textContent = (tr.vst?.plugin ?? (tr.zones ? "Sampler" : voiceLabel(tr.voice))) + " ▾";
+  if (!reuseTrack) inspector.querySelector(".trackActions").after(Object.assign(document.createElement("div"), {
     innerHTML: '<div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
   }));
   quickIntent();

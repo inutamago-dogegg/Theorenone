@@ -30,7 +30,7 @@ const repeatSelection = (() => {
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
-    button.hidden = !!range;
+    button.hidden = !!range || !model.plan.notes.length;
     if (!range) {
       band.remove();
       actions.group.remove();

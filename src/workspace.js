@@ -99,6 +99,7 @@ function logStatus(message, level) {
   ).length;
   $("console").textContent =
     "ログ" + (logs.length ? " " + logs.length : "") + (warnings ? " ⚠ " + warnings : "");
+  $("console").hidden = !warnings;
   if ($("logEntries") && $("studio")?.open) renderLog();
 }
 function renderLog() {
@@ -910,7 +911,7 @@ function allPanels() {
 function markView(name) {
   const group = $("workspace");
   group.value = group.dataset.active = name;
-  for (const button of group.querySelectorAll("[data-view]"))
+  for (const button of document.querySelectorAll("button[data-view]"))
     button.setAttribute(
       "aria-pressed",
       String(
@@ -1038,7 +1039,7 @@ function initWorkspace() {
   });
   navigator.mediaDevices?.addEventListener("devicechange", checkSpeakers);
   markView(baseView());
-  for (const button of $("workspace").querySelectorAll("[data-view]"))
+  for (const button of document.querySelectorAll("button[data-view]"))
     button.onclick = () =>
       workspace(
         button.dataset.view === $("workspace").value
@@ -1067,7 +1068,7 @@ function initWorkspace() {
       let group = [
         $("workspace").querySelector("[aria-pressed=true]"),
         $("play"),
-        $("add"),
+        $("clipMenuButton"),
         $("console"),
       ];
       group[
