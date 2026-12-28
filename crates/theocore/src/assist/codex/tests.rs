@@ -558,6 +558,8 @@ fn discovery_uses_the_same_restrictions_as_startup() {
     ] {
         assert!(args.contains(&format!("features.{key}=false").as_str()));
     }
+    // 使う人のスキルの名前、説明、場所を依頼に載せない。
+    assert!(args.contains(&"skills.include_instructions=false"));
 }
 
 mod tree_tests {
