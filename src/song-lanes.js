@@ -165,9 +165,10 @@ function createSongLanes() {
         arr.innerHTML =
       '<button id="newtrack">＋ トラック</button><button id="addReference">＋ 参考曲</button><div class="head" id="songHead"></div>';
         click("addReference", () => {
+          // 先頭は見出しなので、選べる曲が無ければ、すぐファイルを選ぶ。
           $("refLane").classList.remove("idle");
-          if ($("refList").options.length) $("refList").focus();
-          else $("refFile").click();
+          if ($("refList").options.length > 1) return $("refList").focus();
+          $("refFile").click();
         });
         click("newtrack", () => {
           const tracks = model.tracks;

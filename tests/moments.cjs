@@ -48,6 +48,7 @@ async function delay(page,action,begin,interrupt){
     assert.equal(await p.locator("#refList option").count(),3);
     const opened=await p.evaluate(r=>Moments.open(r),first);
     for(const [key,value] of Object.entries(JSON.parse(raw)[0])) assert.deepEqual(opened[key],value);
+    await p.click("#addReference");
     await p.selectOption("#refList",first.uuid);
     await p.waitForFunction(()=>$("impression").value==="広い");
     await p.waitForFunction(()=>$("refHarmony").value==="C G");
