@@ -133,7 +133,8 @@ struct Session {
     last: Mutex<Option<LastRecord>>,
     pending: Mutex<Option<Point>>,
     /// 記録できなかった形と、そのときの案。
-    deferred: Mutex<Option<(Option<String>, Files)>>,
+    /// ロックを取れずに後回しにした形。案ごとに、一番新しい物を一つ持つ。
+    deferred: Mutex<Vec<(Option<String>, Files)>>,
 }
 
 struct LastRecord {
@@ -213,7 +214,7 @@ impl History {
             branch: Mutex::new(None),
             last: Mutex::new(None),
             pending: Mutex::new(None),
-            deferred: Mutex::new(None),
+            deferred: Mutex::new(Vec::new()),
         }))
     }
     #[cfg(feature = "store")]
@@ -373,16 +374,26 @@ impl History {
     /// 編集後に間隔を見て自動で記録する。
     /// ロックや自動記録に失敗すると Err。
     pub fn auto(&self, raw: &Files) -> Result<String> {
-        let result = self.auto_inner(raw);
+        self.auto_with(raw, || None)
+    }
+    pub(crate) fn auto_with(
+        &self,
+        raw: &Files,
+        read: impl FnOnce() -> Option<Files>,
+    ) -> Result<String> {
+        let result = self.auto_inner(raw, read);
         if matches!(result, Err(Error::Busy(..))) {
-            *self.0.deferred.lock().unwrap() = Some((self.branch(), raw.clone()));
+            let branch = self.branch();
+            let mut deferred = self.0.deferred.lock().unwrap();
+            deferred.retain(|(b, _)| *b != branch);
+            deferred.push((branch, raw.clone()));
         }
         result
     }
-    fn auto_inner(&self, raw: &Files) -> Result<String> {
+    fn auto_inner(&self, raw: &Files, read: impl FnOnce() -> Option<Files>) -> Result<String> {
         self.check_busy()?;
         let branch = self.branch();
-        if self.0.pending.lock().unwrap().is_none() && self.0.deferred.lock().unwrap().is_none() {
+        if self.0.pending.lock().unwrap().is_none() && self.0.deferred.lock().unwrap().is_empty() {
             let mut last = self.0.last.lock().unwrap();
             if let Some(record) = last.as_mut()
                 && Some(&record.branch) == branch.as_ref()
@@ -394,38 +405,61 @@ impl History {
                 }
             }
         }
-        self.capture(raw, Reason::Auto, None, true)
+        self.capture(raw, Reason::Auto, None, true, read)
     }
 
     /// 間隔によらず今の形を残す。名前があれば時点に付ける。
     /// ロック、時点や名前の書き込みに失敗すると Err。
     pub fn save(&self, raw: &Files, reason: Reason, name: Option<String>) -> Result<String> {
-        self.capture(raw, reason, name, false)
+        self.capture(raw, reason, name, false, || None)
     }
     fn flush_deferred(&self, d: &mut Disk) -> Result<()> {
-        let deferred = self.0.deferred.lock().unwrap().take();
-        if let Some((branch, raw)) = deferred
-            && let Err(e) = self.record_in(
-                d,
-                branch.clone().or_else(|| self.branch()),
-                &raw,
-                Reason::Auto,
-                None,
-            )
-        {
-            self.0.deferred.lock().unwrap().get_or_insert((branch, raw));
-            return Err(e);
+        // 書けた物から外す。途中で失敗しても、残りは次の機会まで持ち続ける。
+        loop {
+            let Some((branch, raw)) = self.0.deferred.lock().unwrap().first().cloned() else {
+                return Ok(());
+            };
+            let to = branch.clone().or_else(|| self.branch());
+            self.record_in(d, to, &raw, Reason::Auto, None)?;
+            self.0
+                .deferred
+                .lock()
+                .unwrap()
+                .retain(|(b, files)| *b != branch || *files != raw);
         }
-        Ok(())
     }
-    fn capture(
+    /// 後回しにした形があるか。
+    #[cfg(feature = "store")]
+    pub(crate) fn has_deferred(&self) -> bool {
+        !self.0.deferred.lock().unwrap().is_empty()
+    }
+    /// 後回しにした形だけを、ロックを持ったまま残す。
+    #[cfg(feature = "store")]
+    pub(crate) fn record_deferred(&self, _lock: File) -> Result<()> {
+        let mut d = self.load(false)?;
+        self.flush_deferred(&mut d)
+    }
+    pub(crate) fn capture(
         &self,
         raw: &Files,
         reason: Reason,
         name: Option<String>,
         use_interval: bool,
+        read: impl FnOnce() -> Option<Files>,
     ) -> Result<String> {
-        let _lock = self.lock()?;
+        let lock = self.lock()?;
+        self.capture_locked(lock, raw, reason, name, use_interval, read)
+    }
+    /// `read` もロックを持ったまま呼ぶ。Store につないだ履歴のロックは、作品の保存と同じ物。
+    pub(crate) fn capture_locked(
+        &self,
+        _lock: File,
+        raw: &Files,
+        reason: Reason,
+        name: Option<String>,
+        use_interval: bool,
+        read: impl FnOnce() -> Option<Files>,
+    ) -> Result<String> {
         let mut d = self.load(false)?;
         self.flush_deferred(&mut d)?;
         if use_interval && self.0.pending.lock().unwrap().is_none() {
@@ -459,7 +493,8 @@ impl History {
                 return Ok(p.id.clone());
             }
         }
-        self.record(&mut d, raw, reason, name)
+        let current = read();
+        self.record(&mut d, current.as_ref().unwrap_or(raw), reason, name)
     }
 
     fn store_pack(&self, d: &mut Disk, id: &str, files: &Files, raw: &Files) -> Result<()> {

@@ -753,12 +753,17 @@ impl Plan {
 }
 
 mod songs;
+mod records;
+mod moments;
 mod takes;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if path == "/sounds" {
         return Ok(recorded::status(recorded::bank()));
     }
     let _active = takes::admit(path)?;
+    if let Some(action) = path.strip_prefix("/moments/") {
+        return moments::handle(action, data);
+    }
     if let Some(action) = path.strip_prefix("/takes/") {
         let root = library::root();
         return takes::handle(root.parent().unwrap(), action, data);
@@ -768,6 +773,9 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     }
     if let Some(action) = path.strip_prefix("/codex/") {
         return codex::handle(action, data);
+    }
+    if let Some(kind) = path.strip_prefix("/records/") {
+        return records::handle(kind, data).map_err(|e| e.to_string());
     }
     if let Some(action) = path.strip_prefix("/songs/") {
         return songs::handle(action, data).map_err(|e| e.to_string());
@@ -898,11 +906,13 @@ fn html() -> &'static [u8] {
         embed!("finish-tools", "finish-tools.js");
         embed!("song-volume", "song-volume.js");
         embed!("bounce", "bounce.js");
+        embed!("records", "records.js");
         embed!("instruments", "instruments.js");
         embed!("live-effects", "live-effects.js");
         embed!("sound-catalog", "sound-catalog.js");
         embed!("sound-preview", "sound-preview.js");
         embed!("studio", "studio.js");
+        embed!("moments", "moments.js");
         embed!("slow-reference", "slow-reference.js");
         embed!("melody", "melody.js");
         embed!("reference", "reference.js");
@@ -1029,6 +1039,8 @@ fn serve(server: Server, host: &str) {
                         || path.starts_with("/keys/")
                         || path.starts_with("/control/")
                         || path.starts_with("/takes/")
+                        || path.starts_with("/records/")
+                        || path.starts_with("/moments/")
                         || path.starts_with("/songs/"))
                         && (!req
                             .headers()
@@ -1057,6 +1069,8 @@ fn serve(server: Server, host: &str) {
                             if (path.starts_with("/codex/")
                                 || path.starts_with("/keys/")
                                 || path.starts_with("/takes/")
+                                || path.starts_with("/records/")
+                                || path.starts_with("/moments/")
                                 || path.starts_with("/songs/") || path.starts_with("/separate/")
                                 || path.starts_with("/native/")
                                 || path.starts_with("/sf2")
@@ -1074,7 +1088,7 @@ fn serve(server: Server, host: &str) {
                                 continue;
                             }
                             let mut data = vec![];
-                            let limit = if path.starts_with("/takes/") || path.starts_with("/songs/") || path.starts_with("/separate/start/")
+                            let limit = if path.starts_with("/records/") || path.starts_with("/moments/") || path.starts_with("/takes/") || path.starts_with("/songs/") || path.starts_with("/separate/start/")
                                 || path == "/control/commit"
                                 || path == "/native/open"
                                 || path == "/sf2"
@@ -1102,6 +1116,7 @@ fn serve(server: Server, host: &str) {
                                 continue;
                             }
                             match api(&path, &data) {
+                                Ok(bytes) if path.starts_with("/moments/") && path != "/moments/audio" => ("application/json", bytes),
                                 Ok(bytes) => ("application/octet-stream", bytes),
                                 Err(e) => {
                                     let _ =

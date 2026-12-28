@@ -1,13 +1,3 @@
-const getList = (k) => JSON.parse(localStorage.getItem(k) || "[]");
-function saveList(k, list) {
-  try {
-    localStorage.setItem(k, JSON.stringify(list));
-    return true;
-  } catch {
-    notice("保存容量を超えました。不要な登録を削除してください");
-    return false;
-  }
-}
 let audition = null;
 function analyzeClip(buffer, start, end, signal, harmony, method) {
   const worker = new Worker("/analysis.js");
@@ -306,6 +296,7 @@ function referencePanel(expanded = true) {
   const lane = $("refLane");
   lane.classList.toggle("expanded", expanded);
   if ($("referenceDesk")) {
+    if (!expanded && $("rangeNames")?.matches(":popover-open")) $("rangeNames").hidePopover();
     if (expanded && $("studio").matches("[open]:not(.docked)")) $("studio").close();
     $("library").textContent = expanded ? "閉じる" : "詳細";
     $("library").setAttribute("aria-expanded", expanded);
@@ -404,7 +395,7 @@ function referencePanel(expanded = true) {
     fitReference();
     return buffer;
   });
-  const marks = referenceMarks(readout, canvas, () => key, saveRange, list, ref => {
+  const marks = referenceMarks(readout, canvas, () => key, saveRange, ref => {
     rememberRange();
     $("refEnd").dispatchEvent(new Event("change"));
     setBounds(ref.a,ref.b);
@@ -743,6 +734,7 @@ function referencePanel(expanded = true) {
   canvas.cleanup = () => {
     speed.reset();
     marks.dispose();
+    unsubscribe();
     stopSample();
     task?.abort();
     wholeTask?.abort();
@@ -1040,10 +1032,11 @@ function referencePanel(expanded = true) {
     marks.draw();
     fitReference();
     let query = $("searchRef").value.toLowerCase();
+    const selected = $("refList").value;
     $("refList").replaceChildren(new Option("保存済みの参考曲", ""));
     const shelf = $("refShelf");
     shelf.replaceChildren();
-    let refs = getList("references");
+    let refs = Moments.all();
     if (typeof distance === "function")
       refs.sort((a, b) => distance(a) - distance(b));
     for (let ref of refs.filter((r) =>
@@ -1073,7 +1066,18 @@ function referencePanel(expanded = true) {
         ),
       );
     }
+    if (selected) {
+      $("refList").value = selected;
+      if ($("refList").selectedIndex<0) $("refList").selectedIndex=0;
+    }
   }
+  const unsubscribe = Moments.subscribe(ids => {
+    if (canvas !== $("waveform")) return false;
+    const previous=$("refList").value;
+    list();
+    if (previous.startsWith("legacy-") && ids[+previous.slice(7)])
+      $("refList").value=ids[+previous.slice(7)];
+  });
   list();
   $("searchRef").oninput = list;
   const memoryKey = () => "memory:" + $("title").value;
@@ -1107,7 +1111,7 @@ function referencePanel(expanded = true) {
     for (const r of rows) {
       if (!r.archived || blocked(r)) continue;
       try {
-        const saved = await archive("readonly", (s) => s.get(r.uuid));
+        const saved = await personalRecords.getScore(r.uuid);
         if (
           ticket !== searchTicket ||
           !results.isConnected ||
@@ -1186,8 +1190,6 @@ function referencePanel(expanded = true) {
       results.textContent =
         "使用可能な明言と設定の組み合わせがありません。仮説・否定・反例は推薦に使用しません。";
   });
-  const archive = (mode, fn) =>
-    bookmarks(mode, fn, "theorenone-preference-scores");
   function prefs() {
     searchTicket++;
     $("recommendations").replaceChildren();
@@ -1210,7 +1212,7 @@ function referencePanel(expanded = true) {
             stop();
             unlock();
             const id = compareTicket;
-            const record = await archive("readonly", (s) => s.get(r.uuid));
+            const record = await personalRecords.getScore(r.uuid);
             if (!record) throw Error("記録時の版がありません");
             const plan = parse(record.text).plan;
             const tm = timeline(plan),
@@ -1246,12 +1248,13 @@ function referencePanel(expanded = true) {
             saveList(
               "preferences",
               rows.filter((x) => action !== "削除" || x !== r),
+              rows,
             ) &&
             action === "削除" &&
-            r.archived
+            r.archived && !getList("preferences").some(x => x.uuid === r.uuid)
           ) {
             stopSample();
-            archive("readwrite", (s) => s.delete(r.uuid)).catch((e) =>
+            personalRecords.deleteScore(r.uuid).catch((e) =>
               notice(e.message),
             );
           }
@@ -1282,9 +1285,9 @@ function referencePanel(expanded = true) {
         : $("title").value,
     };
     try {
-      if (archived) await archive("readwrite", (s) => s.put(record));
+      if (archived) await personalRecords.putScore(record);
       if (!saveList("preferences", [item, ...getList("preferences")])) {
-        if (archived) await archive("readwrite", (s) => s.delete(record.id));
+        if (archived) await personalRecords.deleteScore(record.id);
         return;
       }
     } catch (e) {
@@ -1396,7 +1399,7 @@ function referencePanel(expanded = true) {
       }
     }
     if (version !== loadId || canvas !== $("waveform")) return;
-    if (whole && rhythm.accept(controller.signal,data)) {
+    if (whole && !saved?.excerptOnly && rhythm.accept(controller.signal,data)) {
       showBeat();
       if (serial !== job) paintReference();
     }
@@ -1628,16 +1631,26 @@ function referencePanel(expanded = true) {
     }
   };
   const selectedRef = () =>
-    getList("references").find((r) => r.uuid === $("refList").value);
+    Moments.all().find((r) => r.uuid === $("refList").value);
   $("refList").onchange = async () => {
     try {
       let ref = selectedRef();
       if (ref) {
         const version = ++loadId;
         stopSample();
-        const bytes = await request("asset/" + ref.key, {});
-        if (version === loadId && canvas === $("waveform"))
+        ref = await Moments.open(ref);
+        let bytes, warning;
+        try { bytes = await request("asset/" + ref.key, {}); }
+        catch (error) {
+          if (!ref.excerpt) throw error;
+          try { bytes = await Moments.audio(ref.uuid); } catch { throw error; }
+          warning = Moments.rebase(ref);
+          ref.excerptOnly=true;
+        }
+        if (version === loadId && canvas === $("waveform")) {
           await load(bytes, ref.name, ref, version);
+          if (warning && version===loadId && canvas.isConnected) notice(warning);
+        }
       }
     } catch (e) {
       notice(e.message);
@@ -1763,23 +1776,15 @@ function referencePanel(expanded = true) {
     });
   run("saveRef", () => saveRange(false));
   async function saveRange(quick) {
-    let [a, b] = range();
+    const [a, b] = range();
     if (!analysis && !quick) throw Error("再解析してから登録してください");
-    const source=buffer, id=key ?? await storeAudio(buffer);
-    if (source!==buffer || !canvas.isConnected) return;
-    key=id;
-    if (range().some((v,i)=>v!==[a,b][i])) throw Error("範囲が変わりました。もう一度残してください");
-    if (quick) {
-      const existing=getList("references").find(r=>r.key===key && r.a===a && r.b===b);
-      if (existing) return existing;
-    }
+    const source=buffer, version=loadId;
     const data=analysis ?? {};
-    let item = {
+    const item = {
       key,
       name: fileName,
       a,
       b,
-      uuid: crypto.randomUUID(),
       impression: $("impression").value,
       bpm: $("refTempo").value,
       root: $("refRoot").value,
@@ -1800,18 +1805,17 @@ function referencePanel(expanded = true) {
       rms: data.rms,
       width: data.width,
     };
-    if (saveList("references", [item, ...getList("references")])) {
-      list();
-      if (!quick) notice("原音の位置と区間を登録しました");
-      return item;
-    }
+    item.key ??= await storeAudio(source);
+    if (source===buffer && version===loadId) key=item.key;
+    const existing=quick && Moments.all().find(r=>r.key===item.key && r.a===a && r.b===b);
+    const saved=existing || await Moments.keep(item);
+    if (!quick) notice("原音の位置と区間を登録しました");
+    if (source===buffer && version===loadId && canvas.isConnected) return saved;
+    notice("範囲を残しました");
   }
-  run("deleteRef", () => {
-    saveList(
-      "references",
-      getList("references").filter((r) => r.uuid !== $("refList").value),
-    );
-    list();
+  run("deleteRef", async () => {
+    const ref=selectedRef();
+    if (ref) await Moments.remove(ref);
   });
   run("refGuess", guessHarmony);
   async function guessHarmony() {

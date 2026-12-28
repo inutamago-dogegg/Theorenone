@@ -90,15 +90,14 @@ function inspect(root) {
         if (id==="draftWarning") {
           await page.evaluate(()=>{
             workspace("Arrange");
-            const before=localStorage.getItem("draft");
+            const before=sourceDraft();
             try {
-              localStorage.draft=src+"\n// window fit";
+              personalRecords.write("source","active",{text:src+"\n// window fit",base:src});
               $("render").click();
               $("bounce").onclick=e=>{e.preventDefault();throw Error("下書きの確認が開きません")};
               $("bounce").click();
             } finally {
-              if (before===null) localStorage.removeItem("draft");
-              else localStorage.draft=before;
+              personalRecords.write("source","active",before);
             }
           });
           await check(id,"dialog[open]:has(#inspectDraft)");

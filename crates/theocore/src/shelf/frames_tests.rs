@@ -232,15 +232,43 @@ fn existing() {
 }
 
 #[test]
+fn a_refused_finish_can_be_tried_again() {
+    let t = Temp::new("again");
+    let r = request(A, 3);
+    for i in 0..3_u16 {
+        let mut part = r.clone();
+        if i > 0 {
+            part["frame"] = json!(i);
+        }
+        stream::chunk(&t.0, &part, &i.to_le_bytes()).unwrap();
+    }
+    // 行き先の名前がふさがっている間は断られる。届いた絵は残る。
+    fs::create_dir(t.0.join(A)).unwrap();
+    for _ in 0..2 {
+        assert!(matches!(stream::finish(&t.0, &r), Err(Error::Exists(_))));
+    }
+    fs::remove_dir(t.0.join(A)).unwrap();
+    stream::finish(&t.0, &r).unwrap();
+    verify(&t.0, A, false, &r["info"]);
+}
+
+#[test]
 fn stop_during_copy() {
     let t = Temp::new("stop");
     let s = t.shelf();
     send(&t.0, request(A, 3));
-    for cancel in [true, false] {
+    // 消すのは最後に写す一枚。間の一枚に時間がかかると、消えたと分かる前にもう一度知らせが来る。
+    for (cancel, slow) in [(true, false), (true, true), (false, true), (false, false)] {
+        let missing = t.0.join(A).join("frames/000002.png");
+        let kept = fs::read(&missing).unwrap();
+        let mut told = Vec::new();
         let mut tell = |done, total| {
-            assert_eq!((done, total), (2, 6));
-            if !cancel {
-                fs::remove_file(t.0.join(A).join("frames/000002.png")).unwrap();
+            told.push((done, total));
+            if told.len() == 1 && !cancel {
+                fs::remove_file(&missing).unwrap();
+            }
+            if slow {
+                std::thread::sleep(std::time::Duration::from_millis(120));
             }
             !cancel
         };
@@ -252,7 +280,14 @@ fn stop_during_copy() {
         } else {
             assert!(matches!(result, Err(Error::Missing(_))));
         }
+        assert_eq!(told[0], (2, 6));
+        if cancel {
+            assert_eq!(told.len(), 1);
+        } else if slow || told.len() > 1 {
+            assert_eq!(told[1..], [(4, 6)]);
+        }
         assert!(!s.dir.join(B).exists() && !s.dir.join(format!(".{B}.part")).exists());
+        fs::write(&missing, kept).unwrap();
     }
 }
 

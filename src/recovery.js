@@ -1,4 +1,4 @@
-let rescueInPlace = false;
+let rescueInPlace = false, restoredDiskSong = false, newerDiskSong = false;
 let diskVersion = 0, draftVersion = Number(localStorage.draftVersion) || 0;
 function diskDraft(data = "", path = "/songs/draft") {
   const req = new XMLHttpRequest();
@@ -24,7 +24,8 @@ function saveDraft(score, pending) {
   }
   mirrorDraft(score, pending, version);
 }
-function mirrorDraft(score, pending, version) {
+function mirrorDraft(score, pending, version, restoring = false) {
+  if (!restoring && version === diskVersion) recordTitle();
   localStorage.score = score;
   if (pending) localStorage.pendingComparison = pending;
   else localStorage.removeItem("pendingComparison");
@@ -37,15 +38,17 @@ function restoreScore() {
   try {
     const draft = JSON.parse(diskDraft());
     diskVersion = draft.version ?? 0;
+    restoredDiskSong = !!diskVersion && diskVersion === draftVersion && draft.score === localStorage.score;
     if (diskVersion > draftVersion) {
       parse(draft.score);
+      restoredDiskSong = newerDiskSong = true;
       draftVersion = diskVersion;
       try {
         if (localStorage.score) {
           try { parse(localStorage.score); }
           catch { localStorage.rejectedSource = localStorage.score; }
         }
-        mirrorDraft(draft.score, draft.pending, diskVersion);
+        mirrorDraft(draft.score, draft.pending, diskVersion, true);
       } catch {
         rescueInPlace = true;
       }
@@ -133,7 +136,7 @@ function recoveryTools(song) {
     };
   }
   async function list() {
-    let items = await bookmarks("readonly", (s) => s.getAll());
+    let items = await personalRecords.points();
     holder.replaceChildren();
     for (let item of items.sort((a, b) => b.time - a.time)) {
       let row = document.createElement("p"),
@@ -146,14 +149,16 @@ function recoveryTools(song) {
         "　" +
         new Date(item.time).toLocaleString();
       open.disabled = original !== null;
-      open.onclick = () => {
-        setSong(item.text, item.title);
-        $("studio").close();
+      open.onclick = async () => {
+        try {
+          const saved = await personalRecords.point(item.id);
+          if (saved && setSong(saved.text, saved.title)) $("studio").close();
+        } catch { notice("復旧点を読み込めませんでした"); }
       };
       remove.textContent = "削除";
       remove.onclick = async () => {
-        await bookmarks("readwrite", (s) => s.delete(item.id));
-        await list();
+        try { await personalRecords.removePoint(item.id); await list(); }
+        catch { notice(personalRecords.failure); }
       };
       row.append(open, remove);
       holder.append(row);
@@ -170,9 +175,9 @@ function recoveryTools(song) {
       time: Date.now(),
       id: crypto.randomUUID(),
     };
-    await bookmarks("readwrite", (s) => s.add(item));
-    await list();
-    notice("名前付き復旧点を保存しました");
+    const ok = await personalRecords.savePoint(item);
+    try { await list(); } catch { return notice("復旧点を読み込めませんでした"); }
+    notice(ok ? "名前付き復旧点を保存しました" : personalRecords.failure);
   };
   list().catch((e) => notice(e.message));
 }

@@ -36,7 +36,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  assert.equal(await p.locator('#recommendations button').count(),0)
  await p.locator('#prefs button').last().click()
  assert.equal(await p.evaluate(()=>getList('preferences').length),0)
- assert.equal(await p.evaluate(id=>bookmarks('readonly',s=>s.get(id),'theorenone-preference-scores'),uuid),undefined)
+ await p.waitForFunction(async id => !(await personalRecords.getScore(id)), uuid)
  console.log('preferences OK')
  }finally{await b.close()}
 })()

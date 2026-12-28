@@ -80,10 +80,15 @@ fn worker() {
         v[mode.as_str()] = json!(true);
         fs::write(dir.join(&mode), []).unwrap();
         wait(&dir.join("go"));
-        match s.update(ID, &seen, v) {
-            Ok(_) => (),
-            Err(Error::Changed(_)) => std::process::exit(71),
-            Err(e) => panic!("{e:?}"),
+        // 混んだPCでは、相手の番が長引くことがある。使用中なら、同じ印のままやり直す。
+        let start = Instant::now();
+        loop {
+            match s.update(ID, &seen, v.clone()) {
+                Ok(_) => break,
+                Err(Error::Changed(_)) => std::process::exit(71),
+                Err(Error::Busy(_)) if start.elapsed() < Duration::from_secs(30) => (),
+                Err(e) => panic!("{e:?}"),
+            }
         }
     } else {
         v["memo"] = json!("後".repeat(1000));
@@ -327,7 +332,9 @@ fn readers_during_changes() {
                         .and_then(|(_, mark)| s.update(ID, &mark, version(n)));
                     match result {
                         Ok(_) => break,
-                        Err(Error::Missing(_)) => thread::sleep(Duration::from_millis(1)),
+                        Err(Error::Missing(_) | Error::Busy(_)) => {
+                            thread::sleep(Duration::from_millis(1))
+                        }
                         Err(e) => panic!("{e:?}"),
                     }
                 }
@@ -336,8 +343,13 @@ fn readers_during_changes() {
         scope.spawn(|| {
             barrier.wait();
             for _ in 0..20 {
-                s.hide(ID).unwrap();
-                s.show(ID).unwrap();
+                // 混んだパソコンでは、部品の約束どおり「使用中」が返る。
+                while let Err(e) = s.hide(ID) {
+                    assert!(matches!(e, Error::Busy(_)), "{e:?}");
+                }
+                while let Err(e) = s.show(ID) {
+                    assert!(matches!(e, Error::Busy(_)), "{e:?}");
+                }
                 thread::sleep(Duration::from_millis(2));
             }
         });

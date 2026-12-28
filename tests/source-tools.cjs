@@ -54,7 +54,7 @@ await p.click("#close")
 await p.click("#midi")
 const [download]=await Promise.all([p.waitForEvent("download"),p.click("#exportApplied")])
 assert(download.suggestedFilename().endsWith(".mid"))
-assert(await p.evaluate(()=>localStorage.draft.endsWith("invalid")))
+assert(await p.evaluate(()=>sourceDraft().text.endsWith("invalid")))
 console.log("source tools OK")
 }finally{await b.close()}
 })()

@@ -22,7 +22,7 @@ async function modelOnly() {
   for (const name of ["language","pattern","functions","model","sound-catalog","sound-preview","sound-panel"])
     run(fs.readFileSync("src/"+name+".js","utf8"));
   const {catalog,preview,picker}=run("({catalog:soundCatalog,preview:soundPreview,picker:soundPicker})");
-  const lib=picker.library(env.localStorage,true);
+  const lib=picker.library({read:k=>data.get(k) ?? [], save:(k,v)=>data.set(k,v)},true);
   const listing=catalog.list(batch=>lib.add(batch));
   const bass=lib.items.get("built-in:3"), sine=lib.items.get("built-in:1");
   assert.equal(bass.name,"Bass");
@@ -79,7 +79,7 @@ async function modelOnly() {
   await player.accept();
   assert.equal(catalog.current(env.tr),bass.key);
   assert.equal(history.at(-1),score);
-  assert.equal(JSON.parse(data.get("soundRecent"))[0],bass.key);
+  assert.equal(data.get("soundRecent")[0],bass.key);
   console.log("choose-sound model OK");
 }
 

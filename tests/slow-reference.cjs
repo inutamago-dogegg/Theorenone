@@ -81,12 +81,14 @@ const {chromium}=require("playwright");
       const name=page.getByLabel("範囲の名前",{exact:true});
       await name.fill("戻る所");
       await name.press("Enter");
+      await name.waitFor({state:"hidden"});
       await (await control("keepRange")).click();
       assert.equal(await name.inputValue(),"戻る所");
       await name.press("Enter");
+      await name.waitFor({state:"hidden"});
       const uuid=await page.evaluate(()=>{
-        if (getList("references").length!==1) throw Error("duplicate");
-        return getList("references")[0].uuid;
+        if (Moments.all().length!==1) throw Error("duplicate");
+        return Moments.all()[0].uuid;
       });
       await page.click(".refMark");
       assert(await page.evaluate(()=>audition.loop && $("refSpeed").value==="50" &&
@@ -110,6 +112,7 @@ const {chromium}=require("playwright");
       assert.equal(await page.innerText(".refMark"),"戻る所");
       assert(await page.evaluate(()=>audition.loop && $("refSpeed").value==="100"));
       assert.deepEqual(errors,[]);
+      await page.evaluate(()=>Moments.remove(Moments.all()[0]));
       await page.close();
     }
   } finally {await browser.close();}

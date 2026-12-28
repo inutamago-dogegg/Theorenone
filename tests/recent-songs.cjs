@@ -134,7 +134,7 @@ if (require("./app.cjs").standalone(module)) return;
     await listen.click();
     await p.keyboard.press("Escape");
     await p.waitForFunction(()=>!$("recentList").open);
-    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.songDrafts).length),3);
+    assert.equal(await p.evaluate(()=>songDrafts().length),3);
     await p.setViewportSize({width:980,height:768});
     const songs = Array.from({length:1000},(_,i)=>({id:String(i),name:"曲".repeat(70)+i+".theo",missing:i===1}));
     await p.route("**/songs/*",route=>{

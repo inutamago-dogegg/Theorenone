@@ -2,7 +2,7 @@
   "name": "theorenone",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "scripts": {
     "test": "cargo build --release --locked && node tests/model.cjs && cargo test --release --locked",
     "mcp": "node tools/control.mjs --mcp"

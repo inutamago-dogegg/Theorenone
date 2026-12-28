@@ -1,6 +1,15 @@
 use super::*;
 use crate::assist::{End, reopen};
 
+/// つなぎ直さないことを確かめる場面。混んだ機械の遅れで待ちが切れないよう、長く待つ。
+/// 本来の待ちの長さは、片付かない場面の試験で確かめる。
+pub(in crate::assist::codex) fn reuses(case: &str) -> bool {
+    matches!(
+        case,
+        "settle-ok" | "settle-late" | "settle-search" | "settle-hold" | "settle-stale-tool"
+    )
+}
+
 pub(super) fn rpc(case: &str, r: &Value, count: usize) -> bool {
     let turn = format!("turn-{count}");
     let notify =

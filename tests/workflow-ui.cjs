@@ -160,39 +160,32 @@ const root = require("./app.cjs").url;
     await click("fresh");
     await page.fill("#title","容量不足");
     await addNote();
-    await page.evaluate(()=>{
-      const storage=window.localStorage;
-      Object.defineProperty(window,"localStorage",{configurable:true,value:new Proxy(storage,{
-        get(target,key){
-          const value=target[key];
-          return typeof value==="function" ? value.bind(target) : value;
-        },
-        set(target,key,value){
-          if (key==="songDrafts") throw new DOMException("full","QuotaExceededError");
-          target[key]=value;
-          return true;
-        }
-      })});
+    await page.route("**/records/songDrafts",route=>{
+      if (route.request().postDataJSON().put) return route.fulfill({status:500,body:"full"});
+      return route.continue();
     });
     await click("fresh");
     assert.equal(await page.inputValue("#title"),"Untitled");
-    assert.match(await page.innerText("#status"),/保存容量が不足.*最近の曲/);
+    assert.match(await page.innerText("#status"),/保存できませんでした。ディスクの空き.*最近の曲/);
     await recent();
     assert(await page.evaluate(()=>!!temporaryDrafts));
     await drafts.filter({hasText:"容量不足"}).click();
     assert.equal(await page.inputValue("#title"),"容量不足");
     assert.equal(await score(),melody);
+    await page.unroute("**/records/songDrafts");
     await page.evaluate(()=>{localStorage.clear()});
     await page.reload();
     await click("fresh");
     await page.evaluate(text=>{
+      songDrafts();
+      if (!storeDrafts([])) throw Error("下書きを初期化できません");
       const old={name:"以前の下書き",text,time:1234567890000};
       localStorage.songDrafts=JSON.stringify([old,old,old,{...old,name:"空の曲",text:blank}]);
     },melody);
     await recent();
     assert.equal(await drafts.count(),1);
     assert.equal(await rows.filter({hasText:"空の曲"}).count(),0);
-    assert(await page.evaluate(()=>JSON.parse(localStorage.songDrafts).some(d=>d.name==="空の曲" && d.text===blank)));
+    assert(await page.evaluate(()=>songDrafts().some(d=>d.name==="空の曲" && d.text===blank)));
     await drafts.first().click();
     assert.equal(await score(),melody);
     await recent();
@@ -202,7 +195,7 @@ const root = require("./app.cjs").url;
     await click("fresh");
     await recent();
     assert.equal(await drafts.count(),1);
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.songDrafts).filter(d=>d.name==="以前の下書き").length),1);
+    assert.equal(await page.evaluate(()=>songDrafts().filter(d=>d.name==="以前の下書き").length),1);
     await click("closeRecent");
     const roll=await page.locator("#roll").boundingBox();
     assert.match(await page.locator("label:has(#noteLength)").innerText(),/音の長さ/);

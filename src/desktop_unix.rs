@@ -67,7 +67,7 @@ pub fn activate() -> bool {
     stream.write_all(b"1").is_ok() && stream.read_exact(&mut answer).is_ok() && answer == *b"1"
 }
 pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let events = EventLoopBuilder::<()>::with_user_event().build();
+    let events = EventLoopBuilder::<bool>::with_user_event().build();
     let data = folder().join("Desktop");
     std::fs::create_dir_all(&data)?;
 
@@ -76,10 +76,11 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket)?;
     let proxy = events.create_proxy();
+    let close = events.create_proxy();
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(500)));
-            if stream.read_exact(&mut [0]).is_ok() && proxy.send_event(()).is_ok() {
+            if stream.read_exact(&mut [0]).is_ok() && proxy.send_event(false).is_ok() {
                 let _ = stream.write_all(b"1");
             }
         }
@@ -141,7 +142,7 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
         let _ = (&view, &context);
         *flow = ControlFlow::Wait;
         match event {
-            Event::UserEvent(()) => {
+            Event::UserEvent(false) => {
                 window.set_visible(true);
                 window.set_minimized(false);
                 window.set_focus();
@@ -151,6 +152,20 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
                 window_id,
                 ..
             } if window_id == window.id() => {
+                let done = close.clone();
+                let late = close.clone();
+                // A stuck page must not keep the window open.
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    let _ = late.send_event(true);
+                });
+                if view.evaluate_script_with_callback("window.flushSourceDraft?.() || true", move |_| {
+                    let _ = done.send_event(true);
+                }).is_err() {
+                    let _ = close.send_event(true);
+                }
+            }
+            Event::UserEvent(true) => {
                 crate::takes::shutdown();
                 crate::codex::shutdown();
                 let _ = std::fs::remove_file(&socket);

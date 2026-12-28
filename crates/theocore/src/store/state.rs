@@ -191,10 +191,9 @@ impl Store {
         })
     }
 
-    // 別の書き手による追加も検出する。原文が同じなら照合値を再利用する。
-    pub(super) fn disk_hashes(&self) -> Result<Files> {
-        let mut hashes = self.stamps.hashes.clone();
-        let mut names: BTreeSet<_> = hashes.keys().cloned().collect();
+    // ロック中に別の書き手が追加した名前も含めて読む。
+    fn scan_disk(&self, mut visit: impl FnMut(String, Option<String>)) -> Result<()> {
+        let mut names: BTreeSet<_> = self.stamps.hashes.keys().cloned().collect();
         for dir in ["", self.layout.workspace]
             .into_iter()
             .chain(self.layout.dirs.iter().copied())
@@ -225,7 +224,44 @@ impl Store {
         let names: Vec<_> = names.into_iter().collect();
         let found = self.read_all(&names);
         for (k, disk) in names.into_iter().zip(found) {
-            let disk = disk?;
+            visit(k, disk?);
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "history")]
+    pub(super) fn record_files(&self, raw: &Files) -> Option<Files> {
+        // 書き込みの途中で落ちた作品は、開き直すまで新旧が混ざっている。
+        if local(&self.path(&self.internal("commit.json")).ok()?)
+            .ok()?
+            .is_some()
+        {
+            return None;
+        }
+        let mut files: Files = raw
+            .iter()
+            .filter(|(k, _)| (self.layout.ephemeral)(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        self.scan_disk(|k, disk| {
+            if let Some(v) = disk {
+                files.insert(k, v);
+            }
+        })
+        .ok()?;
+        if &files == raw {
+            return None;
+        }
+        let valid = match &self.record_check {
+            Some(check) => check(&mut files) && &files != raw,
+            None => raw.keys().all(|k| files.contains_key(k)),
+        };
+        valid.then_some(files)
+    }
+
+    pub(super) fn disk_hashes(&self) -> Result<Files> {
+        let mut hashes = self.stamps.hashes.clone();
+        self.scan_disk(|k, disk| {
             if disk.as_ref() != self.raw.get(&k) {
                 if let Some(v) = disk {
                     hashes.insert(k, hex(Sha256::digest(v)));
@@ -233,7 +269,7 @@ impl Store {
                     hashes.remove(&k);
                 }
             }
-        }
+        })?;
         Ok(hashes)
     }
 
