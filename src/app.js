@@ -1123,18 +1123,20 @@ function clock() {
   }
   let pad = (n, k) => String(Math.floor(n)).padStart(k, "0");
   const position = model.grid.position(tick);
+  const songX = trackWidth + (tick / model.bar) * barWidth;
+  const partX = 54 + ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom;
+  // 左へ送った線は、パートの名前や鍵盤の上に出さない。
+  const songAway = songX < $("timeline").scrollLeft + trackWidth, partAway = partX < $("roll").scrollLeft + 54;
   $("pos").textContent =
     pad(position.bar, 3) +
     "." +
     pad(position.beat, 2) +
     "." +
     pad(position.tick, 3);
-  $("songHead").style.left = trackWidth + (tick / model.bar) * barWidth + "px";
-  $("partHead").style.left =
-    54 +
-    ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom +
-    "px";
-  $("partHead").hidden = tick < p.start || tick >= p.stop;
+  $("songHead").style.left = songX + "px";
+  $("songHead").hidden = songAway;
+  $("partHead").style.left = partX + "px";
+  $("partHead").hidden = partAway || tick < p.start || tick >= p.stop;
   if (listeningRange) $("listening").clock(tick);
   updateSoundingTracks();
   requestAnimationFrame(clock);

@@ -18,6 +18,9 @@ const repeatSelection = (() => {
       button.style.maxWidth = trackWidth - 20 + "px";
       return;
     }
+    // 横へ送っても、選んだ色をパートの名前の上へ重ねない。
+    const under = $("timeline").scrollLeft + trackWidth - x(range[0]);
+    band.style.clipPath = under > 0 ? "inset(0 0 0 " + under + "px)" : "";
     actions.position();
   }
   function draw() {
