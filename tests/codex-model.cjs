@@ -72,6 +72,15 @@ vm.runInContext("("+async function check(){
   model = parse(src);
   assert.throws(()=>rebaseIdea(job,idea),/conflict/);
 
+  // Bar names are not shown as score lines, so "the end" is the line after the last one shown.
+  const named=text+'\nbars_name 1 2 "サビ"\n';
+  src=named; model=parse(src); tr=model.tracks[0]; c=tr.clips[0];
+  const shown=codexScore(), tail=shown.at(-1)[0]+1;
+  assert(tail<named.split("\n").length);
+  const addAt=line=>JSON.stringify({ideas:[{name:"案",summary:"説明",changes:[{line,before:[],after:trackText("Bass").split("\n")}]}]});
+  const [added]=readIdeas(addAt(tail),{base:named,scope:null,lock:null},shown);
+  assert.equal(parse(applyScoreLines(named,added.changes)).tracks.at(-1).name,"Bass");
+  assert.throws(()=>readIdeas(addAt(tail+1),{base:named,scope:null,lock:null},shown),/行番号/);
   // Exercise the real request and response handlers without a server or WebView.
   const saved = new Map(), answer = {};
   Object.assign(globalThis,{

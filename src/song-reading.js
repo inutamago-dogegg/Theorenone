@@ -92,7 +92,14 @@ function songReading(song,{bars,track}={}) {
       if (pitches.length) {
         const tones=[...new Set(pitches.map(p=>label(p).replace(/-?\d+$/,"")))];
         const root=name==="—"?undefined:name.match(/^[A-G][b#]?/)[0];
-        harmony={root,tones,low:label(pitches[0])};
+        // C6 and Am7 share every tone. Without a bass part nothing decides between
+        // them, so name the other root instead of settling it here.
+        const or=tones.filter(t=>t!==root && name!=="—").filter(t=>{
+          const low=pitches.find(p=>label(p).replace(/-?\d+$/,"")===t)%12;
+          const other=ChordModel.held([...pitches,low],key);
+          return other!=="—" && !other.includes("/");
+        });
+        harmony={root,...(or.length && {or}),tones,low:label(pitches[0])};
       }
       chords.push({beat:beat(tick),...harmony});
     }

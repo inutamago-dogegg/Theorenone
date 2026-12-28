@@ -32,6 +32,8 @@ vm.runInContext("("+function check(){
   const loose=songReading(parse(header+trackText("Chords","Piano").replace("bars 4","bars 2\n"+played)));
   assert.deepEqual(loose.bars[0].chords.map(c=>c.root),["C","C","F","F"]);
   assert.equal(loose.bars[1].chords[0].root,"G");
+  const either=songReading(parse(header+part("Chords",[[0,"G3"],[0,"B3"],[0,"D4"],[0,"E4"]])));
+  assert.deepEqual([either.bars[0].chords[0].root,either.bars[0].chords[0].or],["G",["E"]]);
   const unknown=songReading(parse(header+part("Chords",[[0,"C4"],[0,"C#4"],[0,"D4"]])));
   assert.equal(unknown.bars[0].chords[0].root,undefined);
   assert.deepEqual(unknown.bars[0].chords[0].tones,["C","C#","D"]);
