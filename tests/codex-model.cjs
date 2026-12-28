@@ -81,6 +81,12 @@ vm.runInContext("("+async function check(){
   const [added]=readIdeas(addAt(tail),{base:named,scope:null,lock:null},shown);
   assert.equal(parse(applyScoreLines(named,added.changes)).tracks.at(-1).name,"Bass");
   assert.throws(()=>readIdeas(addAt(tail+1),{base:named,scope:null,lock:null},shown),/行番号/);
+  // An unasked change to an existing part is allowed, but it must be named before accepting.
+  globalThis.trackLabel ??= t=>t.name;
+  const two=text+"\n"+trackText("Pad");
+  const touched=two.replace("C4:1/4","D4:1/4").replace(/instrument "[^"]*"/,'instrument "Finger Bass"')+"\n"+trackText("Bass");
+  assert.equal(trackChanges(parse(two),parse(touched)),"足すパート　Bass\n変わるパート　"+parse(text).tracks[0].name+"（音符と音色）\nそのまま　Pad");
+  assert.equal(trackChanges(parse(two),parse(text)),"消えるパート　Pad\nそのまま　"+parse(text).tracks[0].name);
   // Exercise the real request and response handlers without a server or WebView.
   const saved = new Map(), answer = {};
   Object.assign(globalThis,{

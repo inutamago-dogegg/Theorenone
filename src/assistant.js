@@ -230,20 +230,21 @@ function assistantUI() {
   $("changes").before(box);
   const selection = document.createElement("small");
   selection.syncTarget = () => {
+    // Show one range, not "the whole song" beside "these bars only".
+    const row = $("requestTrack"), limit = row.querySelector("button");
+    const range = repeatSelection.range();
+    const codex = $("engine")?.selectedIndex && $("provider").value === "codex";
+    if (codex && !follow) limit?.after(selection);
+    else row.before(selection);
+    if (limit) limit.hidden = !!(codex && range && !editScope);
     // Mixer values and the local model still act on the open part, not on the chosen bars.
-    if (!$("engine")?.selectedIndex || $("provider").value !== "codex") {
+    if (!codex) {
       const span = editScope?.range ?? [p.start,p.stop];
       selection.textContent = trackLabel(tr)+"　"+Math.floor(model.grid.number(span[0]))+"〜"+
         (Math.ceil(model.grid.number(span[1]))-1)+"小節";
       return;
     }
-    const range = repeatSelection.range();
-    if (!range) {
-      selection.textContent = review ? "" : editScope
-        ? trackLabelFor(editScope.track)+"　"+(editScope.label || editScope.clip || "")
-        : "曲全体　開いているパート "+trackLabel(tr);
-      return;
-    }
+    if (!range) return selection.replaceChildren();
     const [first,end] = range;
     const bars = first + (end === first+1 ? "" : "〜"+(end-1)) + "小節";
     const section = model.arrangement.barNames?.find(n => n.first === first && n.last === end) ??
@@ -251,19 +252,19 @@ function assistantUI() {
     const clear = document.createElement("button");
     clear.textContent = "×";
     clear.setAttribute("aria-label","小節の選択を外す");
-    clear.onclick = repeatSelection.clear;
+    clear.onclick = e => { e.stopPropagation(); repeatSelection.clear(); };
     selection.replaceChildren((section ? section.name+"("+bars+")" : bars)+"だけ ",clear);
   };
-  selection.syncTarget();
   const scope = editScope ? trackLabelFor(editScope.track)+" "+(editScope.label || editScope.clip || "") : "曲全体";
   for (const [label,value] of [["変えてよい範囲",scope],["残すもの",""]]) {
     const heading = document.createElement("span"), detail = document.createElement(value ? "button" : "strong");
     heading.textContent = label;
     detail.textContent = value;
-    $("requestTrack").append(heading,detail);
+    const cell = document.createElement("div");
+    cell.append(detail);
+    $("requestTrack").append(heading,value ? cell : detail);
   }
   selection.id = "requestSelection";
-  $("requestTrack").after(selection);
   $("requestTrack").onclick = () => {
     $("scopeOptions").open = true;
     $("editScope").focus();
@@ -291,7 +292,7 @@ function assistantUI() {
     label.htmlFor = "prompt";
     const room = codexMaxIdeas-review.options.length;
     label.textContent = !room ? "案は"+codexMaxIdeas+"つまでです。採用するか元に戻すと、また頼めます。" :
-      src !== review.expected ? "手で直した分を元に戻すと、また頼めます。" :
+      src !== review.expected ? "手で直した所を残して続けて頼むには、先に「変更案を採用」を押してください。" :
       "選んだ案をもう少し変える（あと"+room+"案）";
     field.parentElement.before(label);
   }

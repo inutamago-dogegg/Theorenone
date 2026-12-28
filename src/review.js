@@ -11,24 +11,35 @@ function optionSummary(option) {
   if (option?.summary) return String(option.summary);
   return [...new Set(option?.changes.map(c => c.purpose).filter(Boolean))].join("、");
 }
+// Say before accepting which existing parts change and how, apart from new ones.
 function trackChanges(base, proposal) {
-  const changed = [], same = [];
+  const added = [], changed = [], gone = [], same = [];
   const tracks = new Map([...base.tracks, ...proposal.tracks].map(t => [t.name,t]));
   function content(song) {
     const notes = song.tracks.map(() => []);
     for (const n of song.plan.notes)
       notes[n.track].push([n.start, n.len, n.pitch, n.vel, n.offsetMs]);
-    return new Map(song.tracks.map((t, i) => [
-      t.name, JSON.stringify([song.lines.slice(t.row, t.end + 1), t.harmony, notes[i]]),
-    ]));
+    return new Map(song.tracks.map((t, i) => [t.name, [
+      ["音符",[t.harmony, notes[i]]],
+      ["音色",[t.voice, t.vst, t.instrument == null ? null : song.lines[t.instrument]]],
+      ["音量・効果",[t.gain, t.pan, t.mute, t.solo, t.fx && {...t.fx, row:0}]],
+      ["",song.lines.slice(t.row, t.end + 1)],
+    ].map(([label,value]) => [label,JSON.stringify(value)])]));
   }
   const before = content(base), after = content(proposal);
   for (const [name,track] of tracks) {
-    const list = before.get(name) === after.get(name) ? same : changed;
-    list.push(trackLabel(track));
+    const old = before.get(name), next = after.get(name), label = trackLabel(track);
+    if (!old) added.push(label);
+    else if (!next) gone.push(label);
+    else {
+      const parts = old.filter(([,value],i) => value !== next[i][1]).map(([kind]) => kind);
+      const kinds = parts.filter(Boolean).join("と");
+      if (parts.length) changed.push(label + (kinds && "（" + kinds + "）"));
+      else same.push(label);
+    }
   }
-  return "変更　" + (changed.join("、") || "なし") +
-    "\nそのまま　" + (same.join("、") || "なし");
+  return [["足すパート",added],["変わるパート",changed],["消えるパート",gone],["そのまま",same]]
+    .filter(([,names]) => names.length).map(([label,names]) => label + "　" + names.join("、")).join("\n");
 }
 const optionTracks = new WeakMap();
 function chooseReviewOption(index) {
