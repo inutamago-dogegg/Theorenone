@@ -38,6 +38,10 @@ theocore = { path = "crates/theocore", features = ["store", "works"] }
 
 新しい時点から順に結果を表示するには `Reader::recent` を使います。同じ中身が出た全時点を一件にまとめるには `Reader::search` を使います。
 
+### AIに頼む時に載る物
+
+`assist` は、使う人のスキル、覚え書き、外部接続を依頼に載せません。Codex の設定フォルダに置いた `AGENTS.md` の中身は、Codex に止める設定がないため載ります。全部の一覧は [AIへの依頼の約束](https://github.com/inutamago-dogegg/theoreate/blob/main/docs/tasks/theocore-4-assist-format.md) にあります。
+
 ### 棚の一件を直す
 
 `Shelf::inspect(id)` で情報と印を受け取り、情報を編集して `update(id, seen, info)` に全文を渡します。成功時は次の印が返ります。`Changed` なら読み直して変更を合わせ、`Busy` なら時間を置いて再試行します。別のパソコンや、一時フォルダの場所が違うツールどうしでは同時更新を防げません。
