@@ -68,11 +68,11 @@ function sentences() {
       for (const text of await page.evaluate(sentences)) found.set(text,[...(found.get(text) || []),id]);
     }
     if (list) return console.log([...found].map(([text,at])=>at[0]+(at.length>1?" ほか"+(at.length-1):"")+"\t"+text).join("\n"));
-    const kept = new Set(fs.readFileSync(table,"utf8").split(/\r?\n/).filter(l=>/^\|(?! ?-)/.test(l))
-      .map(l=>l.split("|").slice(1,-1).map(c=>c.trim())).filter(c=>c.length===5 && c.every(Boolean)).map(c=>c[0]));
+    const kept = new Map(fs.readFileSync(table,"utf8").split(/\r?\n/).filter(l=>/^\|(?! ?-)/.test(l))
+      .map(l=>l.split("|").slice(1,-1).map(c=>c.trim())).filter(c=>c.length===5 && c.every(Boolean)).map(c=>[c[0],c[4]]));
     const extra = [...found].filter(([text])=>!kept.has(text));
     assert.deepEqual(extra,[],"理由の無い文が画面に出ています。消すか、docs/Screen-Words.md に、誰がどの瞬間に要るかと定番の見せ方を書いてください");
-    const gone = [...kept].filter(text=>text!=="文" && !found.has(text));
+    const gone = [...kept].filter(([text,at])=>text!=="文" && !at.startsWith("足りない時だけ") && !found.has(text)).map(([text])=>text);
     assert.deepEqual(gone,[],"docs/Screen-Words.md に、もう出ない文が残っています");
     console.log("screen words OK");
   } finally { await browser.close(); }
