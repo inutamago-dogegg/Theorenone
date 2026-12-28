@@ -54,13 +54,17 @@ assert.throws(()=>ctx.applyComparison(lines,track,"gain",13));
 assert.throws(()=>ctx.applyComparison(lines,track,"pitch",2,{section:"A"}));
 assert.throws(()=>ctx.applyComparison(lines,{inserts:Array(16)},"gain",2));
 Object.assign(fields,{source:{value:"draft",oninput(){}},error:{},restoreDraft:{}});
-Object.assign(ctx,{draftBase:"song",localStorage:{},clearDraft(){},click:(id,f)=>ctx[id]=f});
+let retired;
+Object.assign(ctx,{draftBase:"song",personalRecords:{
+  value:()=>retired,write:(_,id,v)=>{retired=v;return true;},
+  failure:"保存できませんでした。ディスクの空きを確かめてください",
+},clearDraft(){},click:(id,f)=>ctx[id]=f});
 run(slice(app,"function keepSource",'click("close"'));
 ctx.revert();
 assert.equal(fields.source.value,"song");
 ctx.restoreDraft();
 assert.equal(fields.source.value,"draft");
-ctx.localStorage=new Proxy({},{set(){throw Error("full")}});
+ctx.personalRecords.write=()=>false;
 ctx.revert();
 assert.equal(fields.source.value,"draft");
 assert.match(fields.error.textContent,/下書きを別に残せません/);

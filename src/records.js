@@ -36,6 +36,7 @@ const personalRecords = (() => {
     return text.length + ":" + a + ":" + b;
   }
   function identity(kind, v) {
+    if (kind === "songDrafts") return v.key;
     if (kind === "preferences") return v?.uuid;
     if (kind === "voiceLibrary") return voices.get(v) ?? crypto.randomUUID();
     if (kind === "insertChains" || kind === "presets") return v?.name;
@@ -67,6 +68,18 @@ const personalRecords = (() => {
     if (!Array.isArray(values)) return [];
     const counts = new Map(), rows = [];
     for (const value of values) {
+      if (kind === "songDrafts") {
+        const broken = !value || typeof value !== "object" || Array.isArray(value);
+        const item = broken ? {unreadable:value} : value;
+        const hash = stamp(JSON.stringify(broken ? value : [item.name,item.text,item.draft]));
+        const n = counts.get(hash) ?? 0;
+        counts.set(hash, n + 1);
+        if (!item.key && !item.file && !broken && rows.some(r =>
+          r.value.name === item.name && r.value.text === item.text && r.value.draft === item.draft)) continue;
+        item.key ||= item.file?.id || "old:" + hash + ":" + (broken ? n : 0);
+        rows.push({id:item.key, value:item});
+        continue;
+      }
       let id = identity(kind, value);
       if (kind === "voiceLibrary") {
         const hash = stamp(JSON.stringify(value)), n = counts.get(hash) ?? 0;
@@ -78,7 +91,7 @@ const personalRecords = (() => {
     return rows;
   }
   function load(kind) {
-    if (cache.has(kind)) return cache.get(kind);
+    if (cache.has(kind) && kind !== "songDrafts") return cache.get(kind);
     const doc = send(kind);
     let raw;
     try { if (kind !== "tags") raw = localStorage.getItem(kind); } catch {}
@@ -146,12 +159,13 @@ const personalRecords = (() => {
       };
     });
   }
-  async function score(key, body = {}) {
-    const res = await fetch("/records/scores", {method:"POST", headers:{"X-Theorenone":"1"},
+  async function archived(kind, key, body = {}) {
+    const res = await fetch("/records/" + kind, {method:"POST", headers:{"X-Theorenone":"1"},
       body:JSON.stringify({key, ...body})});
     if (!res.ok) throw Error(failure);
     return receive(await res.json());
   }
+  const score = (key, body) => archived("scores", key, body);
   const oldScores = fn => legacy("theorenone-preference-scores", "named", fn);
   async function migrateScore(key, doc) {
     if (doc.source || doc.version !== 1) return doc;
@@ -217,10 +231,134 @@ const personalRecords = (() => {
     const rows = changed("tags", send("tags", {source:doc.source, legacy:[{id,value}]}));
     return rows.find(r => r.id === id)?.value;
   }
-  async function migrate() {
-    for (const kind of ["preferences","voiceLibrary","insertChains","presets","soundStars","soundRecent"]) {
-      try { if (localStorage.getItem(kind)) load(kind); } catch { notice(failure); }
+  const pending = new Map();
+  function oldCodex(key) {
+    const legacy = [];
+    for (const id of ["draft","reply"]) {
+      const raw = localStorage.getItem("codex."+id+"."+key);
+      if (raw == null) continue;
+      try { legacy.push({id,value:id === "reply" ? JSON.parse(raw) : raw}); } catch {}
     }
+    return legacy.length ? {key,legacy,source:key} : {key};
+  }
+  function rowsFor(kind, key) {
+    const name = key ? kind+":"+key : kind;
+    if (cache.has(name)) return cache.get(name);
+    const body = key ? oldCodex(key) : {};
+    if (kind === "source") {
+      const legacy = [];
+      if (localStorage.draft != null)
+        legacy.push({id:"active",value:{text:localStorage.draft,base:localStorage.base ?? src}});
+      if (localStorage.retiredDraft) {
+        try { legacy.push({id:"retired",value:JSON.parse(localStorage.retiredDraft)}); } catch {}
+      }
+      if (legacy.length) Object.assign(body,{legacy,source:"source"});
+    }
+    try {
+      const doc = send(kind,body);
+      cache.set(name,doc.rows);
+      return doc.rows;
+    } catch { notice(failure); return null; }
+  }
+  function value(kind,id,key) {
+    const name = key ? kind+":"+key : kind;
+    if (pending.get(name)?.has(id)) return pending.get(name).get(id);
+    return rowsFor(kind,key)?.find(r=>r.id===id)?.value;
+  }
+  function write(kind,id,value,key) {
+    const name = key ? kind+":"+key : kind;
+    try {
+      const rows = rowsFor(kind,key);
+      if (!rows) throw Error(failure);
+      const put = value == null ? [] : [{id,value}];
+      const remove = value == null ? rows.filter(r=>r.id===id) : [];
+      if (put.length || remove.length) changed(name,send(kind,{key,put,remove}));
+      pending.get(name)?.delete(id);
+      return true;
+    } catch {
+      if (!pending.has(name)) pending.set(name,new Map());
+      pending.get(name).set(id,value);
+      notice(failure);
+      return false;
+    }
+  }
+  function sendSourceOnExit(value,expected) {
+    // Chromium may refuse synchronous XHR during page dismissal.
+    fetch("/records/source",{method:"POST",keepalive:true,headers:{"X-Theorenone":"1"},
+      body:JSON.stringify({expected,put:[{id:"active",value}]})}).catch(()=>notice(failure));
+  }
+  function session(key,title) {
+    try {
+      const doc = send("session",{...oldCodex(key),title});
+      cache.set("codex:"+key,receive(doc.codex).rows);
+      cache.set("title",receive(doc.title).rows);
+      return doc.title.rows[0]?.value;
+    } catch {
+      // Do not retry the bootstrap synchronously for each field.
+      cache.set("codex:"+key,null);
+      setTimeout(()=>cache.delete("codex:"+key),0);
+      notice(failure);
+    }
+  }
+  const unsavedPoints = new Map();
+  let importingPoints;
+  async function importPoints() {
+    const read = fn => legacy("theorenone-bookmarks","named",fn);
+    for (const key of await read(s=>s.getAllKeys()) || []) {
+      if ((await archived("bookmarks",key,{probe:true})).source) continue;
+      const item = await read(s=>s.get(key));
+      if (item) {
+        try { await archived("bookmarks",key,{source:key,legacy:[{id:key,value:item}]}); }
+        catch { notice(failure); }
+      }
+    }
+  }
+  async function points() {
+    await (importingPoints ??= importPoints().catch(e=>{ importingPoints = null; throw e; }));
+    const {items} = await archived("bookmarkList","");
+    return [...items.filter(i=>!unsavedPoints.has(i.id)),...unsavedPoints.values()];
+  }
+  async function point(id) {
+    return unsavedPoints.get(id) ?? (await archived("bookmarks",id)).rows[0]?.value;
+  }
+  async function savePoint(item) {
+    const id = item.id;
+    try { await archived("bookmarks",id,{source:id,put:[{id,value:item}]}); }
+    catch { unsavedPoints.set(id,item); return false; }
+    return true;
+  }
+  async function removePoint(id) {
+    const value = await point(id);
+    if (value) await archived("bookmarks",id,{source:id,remove:[{id,value}]});
+    unsavedPoints.delete(id);
+  }
+  // Unchanged old records need no reading at startup. Using a kind still checks
+  // its file, so a missing mark or a lost file only costs another import.
+  function importOnce(kind, raw, work) {
+    if (!raw) return;
+    const mark = "records." + kind, now = stamp(raw);
+    try {
+      if (localStorage.getItem(mark) === now) return;
+      if (work()) localStorage.setItem(mark, now);
+    } catch {}
+  }
+  function migrateList(kind) {
+    importOnce(kind, localStorage.getItem(kind), () => {
+      try { load(kind); return true; } catch { notice(failure); }
+    });
+  }
+  async function migrate() {
+    migrateList("songDrafts");
+    const {draft, base, retiredDraft} = localStorage;
+    if (draft != null || retiredDraft)
+      importOnce("source", JSON.stringify([draft, base, retiredDraft]), () => rowsFor("source"));
+    for (const k of Object.keys(localStorage)) {
+      const match = /^codex\.(?:draft|reply)\.(.+)$/.exec(k);
+      if (match) importOnce(k, localStorage[k], () => rowsFor("codex",match[1]));
+    }
+    importingPoints ??= importPoints().catch(()=>{ importingPoints = null; notice(failure); });
+    for (const kind of ["preferences","voiceLibrary","insertChains","presets","soundStars","soundRecent"])
+      migrateList(kind);
     try { await tags(); } catch { notice(failure); }
     const keys = await oldScores(s => s.getAllKeys());
     if (!keys?.length) return;
@@ -235,7 +373,8 @@ const personalRecords = (() => {
     if (complete) try { localStorage.setItem(marker, source); } catch {}
   }
   requestAnimationFrame(() => setTimeout(() => migrate().catch(() => notice(failure)), 0));
-  return {read, save, getScore, putScore, deleteScore, tags, setTags, clearTags, legacyTag, failure};
+  return {read, save, getScore, putScore, deleteScore, tags, setTags, clearTags, legacyTag, failure,
+    value, write, session, points, point, savePoint, removePoint, sendSourceOnExit};
 })();
 
 function getList(k) {

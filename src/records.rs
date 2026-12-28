@@ -24,6 +24,8 @@ struct Records {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Change {
+    expected: Option<String>,
+    title: Option<Row>,
     probe: bool,
     key: String,
     put: Vec<Row>,
@@ -44,9 +46,12 @@ fn location(root: &Path, kind: &str, key: &str) -> io::Result<PathBuf> {
         "soundRecent" => "soundRecent",
         "presets" => "presets",
         "tags" => "tags",
-        "scores" if !key.is_empty() && key.len() <= 100 => {
+        "songDrafts" => "songDrafts",
+        "source" => "source",
+        "title" => "title",
+        "scores" | "bookmarks" | "codex" if !key.is_empty() && key.len() <= 100 => {
             let encoded = key.bytes().map(|b| format!("{b:02x}")).collect::<String>();
-            return Ok(root.join("scores").join(format!("s-{encoded}.json")));
+            return Ok(root.join(kind).join(format!("s-{encoded}.json")));
         }
         _ => return Err(invalid()),
     };
@@ -71,6 +76,17 @@ fn valid(kind: &str, key: &str, row: &Row) -> bool {
                 row.id == key && matches("id") && v["text"].is_string() && v["start"].is_number()
             }
             "tags" => v.is_string(),
+            "songDrafts" => matches("key") && v.is_object(),
+            "source" => matches!(row.id.as_str(), "active" | "retired")
+                && v["text"].is_string() && v["base"].is_string(),
+            "title" => row.id == "title" && v["version"].is_u64() && v["name"].is_string(),
+            "codex" => match row.id.as_str() {
+                "draft" => v.is_string(),
+                "reply" => v["prompt"].is_string() && v["ideas"].is_array() && v["base"].is_string(),
+                _ => false,
+            },
+            "bookmarks" => row.id == key && matches("id") && v["name"].is_string()
+                && v["title"].is_string() && v["time"].is_number() && v["text"].is_string(),
             _ => false,
         }
 }
@@ -108,13 +124,14 @@ impl Records {
                 changed = true;
             }
         }
-        if matches!(kind, "soundRecent" | "preferences" | "insertChains") {
+        if matches!(kind, "soundRecent" | "preferences" | "insertChains" | "songDrafts") {
             c.put.reverse()
         }
         for row in c.put {
             changed = true;
             let pos = self.rows.iter().position(|r| r.id == row.id);
             if kind == "soundRecent"
+                || kind == "songDrafts"
                 || kind == "insertChains"
                 || (kind == "preferences" && pos.is_none())
             {
@@ -173,10 +190,87 @@ fn load(path: &Path, kind: &str, key: &str) -> io::Result<Option<(Records, Vec<u
     }
     Ok(None)
 }
-fn update(root: &Path, kind: &str, c: Change) -> io::Result<Vec<u8>> {
+// The first line is a complete JSON member. It is replaced with the body,
+// so a crash cannot leave a separately maintained index out of date.
+fn record_bytes(kind: &str, doc: &Records) -> io::Result<Vec<u8>> {
+    let bytes = serde_json::to_vec(doc)?;
+    if kind != "bookmarks" {
+        return Ok(bytes);
+    }
+    let item = doc.rows.first().map(|r| {
+        let v = &r.value;
+        json!({"id":r.id,"name":v["name"],"title":v["title"],"time":v["time"]})
+    });
+    let mut header = format!("{{\"item\":{},\n", json!(item)).into_bytes();
+    header.extend_from_slice(&bytes[1..]);
+    Ok(header)
+}
+fn bookmark_header(path: &Path, key: &str) -> Option<Value> {
+    use std::io::{BufRead, BufReader};
+    let mut line = String::new();
+    BufReader::new(fs::File::open(path).ok()?).read_line(&mut line).ok()?;
+    let item: Value = serde_json::from_str(line.strip_prefix("{\"item\":")?.strip_suffix(",\n")?).ok()?;
+    (item.is_null() || (item["id"] == key && item["name"].is_string()
+        && item["title"].is_string() && item["time"].is_number())).then_some(item)
+}
+fn bookmark_list(root: &Path) -> io::Result<Vec<u8>> {
+    let dir = root.join("bookmarks");
+    fs::create_dir_all(&dir)?;
+    let mut keys = HashSet::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if !matches!(path.extension().and_then(|s| s.to_str()), Some("json" | "bak")) {
+            continue;
+        }
+        let Some(hex) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("s-")) else {
+            continue;
+        };
+        if !hex.is_ascii() || hex.len() % 2 != 0 {
+            continue;
+        }
+        let bytes = (0..hex.len()).step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i+2], 16).map_err(|_| invalid()))
+            .collect::<io::Result<Vec<_>>>()?;
+        keys.insert(String::from_utf8(bytes).map_err(|_| invalid())?);
+    }
+    let mut items = Vec::new();
+    let mut restored = false;
+    for key in keys {
+        if let Some(item) = bookmark_header(&location(root, "bookmarks", &key)?, &key) {
+            if !item.is_null() {
+                items.push(item);
+            }
+            continue;
+        }
+        let doc: Value = serde_json::from_slice(&update(root, "bookmarks", Change { key, probe:true, ..Change::default() })?)?;
+        restored |= doc["restored"] == true;
+        if !doc["item"].is_null() {
+            items.push(doc["item"].clone());
+        }
+    }
+    Ok(serde_json::to_vec(&json!({"items":items,"restored":restored}))?)
+}
+fn update(root: &Path, kind: &str, mut c: Change) -> io::Result<Vec<u8>> {
+    if kind == "bookmarkList" {
+        return bookmark_list(root);
+    }
+    if kind == "session" {
+        let change = Change { put:c.title.take().into_iter().collect(), ..Change::default() };
+        let title: Value = serde_json::from_slice(&update(root, "title", change)?)?;
+        let codex: Value = serde_json::from_slice(&update(root, "codex", c)?)?;
+        return Ok(serde_json::to_vec(&json!({"title":title,"codex":codex}))?);
+    }
     static WRITER: Mutex<()> = Mutex::new(());
     let path = location(root, kind, &c.key)?;
+    if kind == "bookmarks" && c.probe && bookmark_header(&path, &c.key).is_some() {
+        return Ok(serde_json::to_vec(&json!({"source":c.key,"version":1}))?);
+    }
     let _guard = WRITER.lock().map_err(|_| invalid())?;
+    // Looking for something never kept must not leave a file behind.
+    if !c.probe && c.put.is_empty() && c.remove.is_empty() && c.legacy.is_empty() && c.source.is_none()
+        && !path.try_exists()? && !path.with_extension("bak").try_exists()? {
+        return Ok(serde_json::to_vec(&json!({"rows":[],"source":"","restored":false,"version":1}))?);
+    }
     fs::create_dir_all(path.parent().unwrap())?;
     let lock = fs::OpenOptions::new()
         .create(true)
@@ -216,15 +310,32 @@ fn update(root: &Path, kind: &str, c: Change) -> io::Result<Vec<u8>> {
     };
     let key = c.key.clone();
     if c.probe {
+        let item = doc.rows.first().filter(|_| kind == "bookmarks").map(|r| {
+            let v = &r.value;
+            json!({"id":r.id,"name":v["name"],"title":v["title"],"time":v["time"]})
+        });
         return Ok(serde_json::to_vec(
-            &json!({"source":doc.source,"restored":restored,"version":doc.version}),
+            &json!({"source":doc.source,"restored":restored,"version":doc.version,"item":item}),
         )?);
+    }
+    if kind == "source" && let Some(expected) = &c.expected {
+        let current = doc.rows.iter().find(|r| r.id == "active")
+            .and_then(|r| r.value["edit"].as_str()).unwrap_or("");
+        if current != expected.as_str() {
+            return Err(io::ErrorKind::WouldBlock.into());
+        }
+    }
+    // A name holds from its draft version onward, so an unchanged name needs no write.
+    if kind == "title" && let (Some(old), Some(new)) = (doc.rows.first(), c.put.first())
+        && old.value["name"] == new.value["name"]
+        && old.value["version"].as_u64() <= new.value["version"].as_u64() {
+        c.put.clear();
     }
     if doc.merge(kind, &key, c)? {
         if doc.version != 1 {
             return Err(invalid());
         }
-        let next = serde_json::to_vec(&doc)?;
+        let next = record_bytes(kind, &doc)?;
         let prior = load(&backup, kind, &key)?;
         if prior.as_ref().is_some_and(|(d, _)| d.version > 1) {
             return Err(invalid());
@@ -297,6 +408,43 @@ mod tests {
     }
     fn row(s: &str) -> Value {
         json!({"id":"a","value":s})
+    }
+    #[test]
+    fn draft_shapes_and_bookmark_files() {
+        let t = temp();
+        let call = |kind: &str, body: Value| {
+            update(&t.0, kind, serde_json::from_value(body).unwrap())
+                .map(|bytes| serde_json::from_slice::<Value>(&bytes).unwrap())
+        };
+        for (kind, id, value) in [
+            ("source", "active", json!({"text":"text","base":"base"})),
+            ("source", "retired", json!({"text":"text","base":"base"})),
+            ("title", "title", json!({"name":"song","version":7})),
+            ("songDrafts", "a", json!({"key":"a","text":"text"})),
+            ("codex", "draft", json!("prompt")),
+            ("codex", "reply", json!({"base":"base","prompt":"prompt","ideas":[]})),
+        ] {
+            let row = json!({"id":id,"value":value});
+            let import = json!({"key":"a","source":"test","legacy":[row]});
+            assert!(call(kind, import.clone()).unwrap()["rows"].as_array().unwrap().contains(&row));
+            assert!(call(kind, json!({"key":"a","put":[{"id":id,"value":{}}]})).is_err());
+            call(kind, json!({"key":"a","remove":[row]})).unwrap();
+            assert_eq!(call(kind, import).unwrap()["rows"], json!([]));
+        }
+        for key in ["p1","p2"] {
+            let item = json!({"id":key,"name":"example","time":4,"title":"song","text":"large"});
+            call("bookmarks", json!({"key":key,"put":[{"id":key,"value":item}]})).unwrap();
+            assert!(location(&t.0,"bookmarks",key).unwrap().is_file());
+        }
+        let list = call("bookmarkList", json!({})).unwrap();
+        assert_eq!(list["items"].as_array().unwrap().len(), 2);
+        assert!(list["items"][0].get("text").is_none());
+        let active = json!({"id":"active","value":{"text":"latest","base":"song","edit":"v2"}});
+        call("source", json!({"put":[active]})).unwrap();
+        assert!(call("source", json!({"expected":"v1","put":[{
+            "id":"active","value":{"text":"late","base":"song","edit":"v1"}
+        }]})).is_err());
+        assert_eq!(call("source", json!({})).unwrap()["rows"], json!([active]));
     }
     #[test]
     fn import_and_edit() {

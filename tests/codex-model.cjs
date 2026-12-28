@@ -51,7 +51,10 @@ vm.runInContext("("+async function check(){
   Object.assign(globalThis,{
     src:job.base,model:parse(job.base),original:null,songIdentity:1,draftKey:"private/song.theo",
     p:{name:c.name,bar:1},$:id=>id==="answer"?answer:null,
-    localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},
+    personalRecords:{
+      value:(_,id,key)=>saved.get(id+key),
+      write:(_,id,v,key)=>{ if (v==null) saved.delete(id+key); else saved.set(id+key,v); return true; },
+    },
   });
   controlPanel = ()=>{};
   token = "private-key";
@@ -107,6 +110,19 @@ vm.runInContext("("+async function check(){
       saved.clear();
     }
   }
+  const write = personalRecords.write;
+  personalRecords.failure = "保存できませんでした。ディスクの空きを確かめてください";
+  personalRecords.write = (...args)=>{ write(...args); return false; };
+  assert.equal(saveCodexReply(draftKey,{prompt:"temporary",ideas:[],base:src}),false);
+  assert.equal(lastExplanation,personalRecords.failure);
+  assert.equal(codexReply().prompt,"temporary");
+  moveCodexReply(draftKey,"other");
+  assert.equal(codexReply().prompt,"temporary");
+  personalRecords.write = write;
+  moveCodexReply(draftKey,"other");
+  assert.equal(codexReply(),null);
+  assert.equal(personalRecords.value("codex","reply","other").key,"other");
+  saved.clear();
   operate = realOperate;
   Object.assign(globalThis,{document:{querySelector:()=>null},showA:false,playing:false,
     persist(){},msg(){},update(next){src=next;model=parse(src);return true;},

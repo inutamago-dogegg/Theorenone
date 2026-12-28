@@ -161,18 +161,21 @@ function rebaseIdea(job, idea) {
   return {...idea,changes};
 }
 
-const replyKey = key => "codex.reply." + key;
 function codexReply() {
-  return JSON.parse(localStorage.getItem(replyKey(draftKey)) || "null");
+  return personalRecords.value("codex","reply",draftKey) ?? null;
+}
+function saveCodexReply(key,job) {
+  // Jobs also carry transient callbacks. Preserve only the old JSON payload.
+  const value = job && JSON.parse(JSON.stringify(job));
+  const ok = personalRecords.write("codex","reply",value,key);
+  if (!ok) lastExplanation = personalRecords.failure;
+  return ok;
 }
 function moveCodexReply(from,to) {
   if (from === to) return;
   if (codexJob?.key === from) codexJob.key = to;
-  const data = localStorage.getItem(replyKey(from));
-  if (data) {
-    localStorage.setItem(replyKey(to),data);
-    localStorage.removeItem(replyKey(from));
-  }
+  const data = personalRecords.value("codex","reply",from);
+  if (data && saveCodexReply(to,{...data,key:to})) saveCodexReply(from,null);
 }
 function openIdeas(job, preview = true) {
   const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
@@ -195,8 +198,7 @@ function openIdeas(job, preview = true) {
   operate({method:"propose",base:revision,preview,namedProposal:preview,
     prompt:job.prompt,name:first.name,summary:first.summary,changes:first.changes,alternatives});
   if (review) { review.target = job.target; review.codex = true; persist(); }
-  if (blocked.length) localStorage.setItem(replyKey(job.key),JSON.stringify({...job,ideas:blocked}));
-  else localStorage.removeItem(replyKey(job.key));
+  saveCodexReply(job.key,blocked.length ? {...job,ideas:blocked} : null);
   assistantHistory.length = Math.min(assistantHistory.length,29);
   assistantHistory.unshift(job.prompt + "　" + valid.map(o=>o.name+"　"+o.summary).join(" / "));
   if (requestDraft.trim() === job.prompt && !blocked.length) requestDraft = "";
@@ -308,7 +310,7 @@ async function askCodex(prompt,action) {
         original !== job.base || src !== session.expected || job.key !== draftKey ||
         JSON.stringify([editScope,protection]) !== JSON.stringify([job.scope,job.lock]))) job.conflict = true;
     if (job.key !== draftKey || job.conflict) {
-      localStorage.setItem(replyKey(job.key),JSON.stringify(job));
+      saveCodexReply(job.key,job);
       return;
     }
     if (action === "explain" || /説明だけ|説明のみ|変更しない/.test(prompt)) {
@@ -319,23 +321,22 @@ async function askCodex(prompt,action) {
       const index = session.options.length;
       session.options.push(...job.ideas);
       if (requestDraft.trim() === prompt) requestDraft = "";
-      localStorage.removeItem(replyKey(job.key));
+      saveCodexReply(job.key,null);
       persist();
       if (job.moved) lastExplanation = job.ideas.length+"案を追加しました。";
       else chooseReviewOption(index);
       return;
     }
     job.conflict = true;
-    localStorage.setItem(replyKey(job.key),JSON.stringify(job));
-    openIdeas(job,preview || identity !== songIdentity || epoch !== approvalEpoch || !automatic || job.base !== src);
+    if (saveCodexReply(job.key,job))
+      openIdeas(job,preview || identity !== songIdentity || epoch !== approvalEpoch || !automatic || job.base !== src);
   } catch (e) {
-    const message = e.name === "QuotaExceededError" ? "保存容量が足りず案を保存できません。" :
-      codexFailure(e.message);
+    const message = e.name === "QuotaExceededError" ? personalRecords.failure : codexFailure(e.message);
     if (job.key === draftKey) {
       if (!requestDraft) requestDraft = job.prompt;
       lastExplanation = message + " 依頼文は残っています。";
     }
-    else localStorage.setItem("codex.draft."+job.key,job.prompt);
+    else personalRecords.write("codex","draft",job.prompt,job.key);
   } finally {
     clearInterval(timer); codexJob = null;
     controlPanel();

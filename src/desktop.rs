@@ -15,6 +15,8 @@ thread_local! {
     static SAVES:RefCell<Vec<(ICoreWebView2DownloadStartingEventArgs,ICoreWebView2Deferral)>>=const { RefCell::new(Vec::new()) };
 }
 const SAVE: u32 = WM_APP + 1;
+const CLOSE: u32 = WM_APP + 2;
+const CLOSE_TIMER: usize = 1;
 pub fn documents() -> Option<std::path::PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     use windows::Win32::UI::Shell::{FOLDERID_Documents, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
@@ -171,6 +173,31 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
                     }
                     let _ = done.Complete();
                 }
+                return LRESULT(0);
+            }
+            WM_CLOSE => {
+                // Finish synchronous record writes while takes::admit is still open.
+                if let Some(view) = VIEW.with(|v| v.borrow().clone())
+                    && let Ok(web) = view.CoreWebView2()
+                {
+                    let done = ExecuteScriptCompletedHandler::create(Box::new(move |_, _| {
+                        PostMessageW(Some(hwnd), CLOSE, WPARAM(0), LPARAM(0))?;
+                        Ok(())
+                    }));
+                    // A stuck page or an open question must not keep the window open.
+                    if SetTimer(Some(hwnd), CLOSE_TIMER, 1500, None) != 0
+                        && web.ExecuteScript(w!("window.flushSourceDraft?.()"), &done).is_ok()
+                    {
+                        return LRESULT(0);
+                    }
+                }
+            }
+            WM_TIMER if w.0 == CLOSE_TIMER => {
+                let _ = DestroyWindow(hwnd);
+                return LRESULT(0);
+            }
+            CLOSE => {
+                let _ = DestroyWindow(hwnd);
                 return LRESULT(0);
             }
             WM_DESTROY => {

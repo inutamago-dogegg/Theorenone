@@ -41,7 +41,19 @@ const color = (i) => model.tracks[i]?.meta?.color || colors[i % colors.length],
   step = () => 3840 / Number($("snap").value.slice(2));
 const clamp = (v, l, h) => Math.max(l, Math.min(h, v));
 $("title").value = localStorage.title || "Untitled";
-$("title").oninput = () => (localStorage.title = $("title").value);
+let recordedTitle, titleTimer;
+// The file holds the name from this draft version onward, so edits do not rewrite it.
+function recordTitle() {
+  clearTimeout(titleTimer);
+  const name = $("title").value;
+  if (name === recordedTitle || !diskVersion || diskVersion !== draftVersion) return;
+  if (personalRecords.write("title","title",{version:diskVersion,name})) recordedTitle = name;
+}
+$("title").oninput = () => {
+  clearTimeout(titleTimer);
+  titleTimer = setTimeout(recordTitle,300);
+  localStorage.title = $("title").value;
+};
 function persist() {
   if (rescueInPlace) {
     msg(
@@ -265,8 +277,9 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   past = []; future = [];
   stop();
   $("refLane").resetSong?.();
-  requestDraft = codexReply()?.prompt ?? localStorage.getItem("codex.draft."+draftKey) ?? "";
-  localStorage.removeItem("codex.draft."+draftKey);
+  requestDraft = codexReply()?.prompt ?? personalRecords.value("codex","draft",draftKey) ?? "";
+  if (personalRecords.value("codex","draft",draftKey) != null)
+    personalRecords.write("codex","draft",null,draftKey);
   assistantHistory.length = 0;
   $("inspect").removeAttribute("data-target");
   $("aiContent").replaceChildren();
@@ -297,7 +310,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   } catch {
     msg("曲名を自動保存できません。ファイルに保存してください");
   }
-  if (!persisted) msg("保存容量が不足しています。下書きはこの画面を閉じるまで「最近の曲」に残ります");
+  if (!persisted) msg("保存できませんでした。ディスクの空きを確かめてください。下書きはこの画面を閉じるまで「最近の曲」に残ります");
   return true;
 }
 click("fresh", () => setSong(blank, "Untitled"));
@@ -450,36 +463,26 @@ function download(data, ext, title = $("title").value) {
 }
 let songIdentity = 0, activeFile = JSON.parse(localStorage.activeSong || "null"), saving = false;
 let draftKey = localStorage.songDraftKey || activeFile?.id || crypto.randomUUID();
-requestDraft = codexReply()?.prompt ?? localStorage.getItem("codex.draft."+draftKey) ?? "";
+const savedTitle = personalRecords.session(draftKey,
+  restoredDiskSong && localStorage.title != null && !newerDiskSong
+    ? {id:"title",value:{version:diskVersion,name:localStorage.title}} : undefined);
+if (savedTitle?.version <= diskVersion) {
+  recordedTitle = savedTitle.name;
+  if (restoredDiskSong && localStorage.title == null) $("title").value = savedTitle.name;
+}
+requestDraft = codexReply()?.prompt ?? personalRecords.value("codex","draft",draftKey) ?? "";
 let temporaryDrafts;
 function songDrafts() {
-  if (temporaryDrafts) return temporaryDrafts;
-  const drafts = [], saved = JSON.parse(localStorage.songDrafts || "[]");
-  const migrate = saved.some(d => !d?.key);
-  const keys = new Set();
-  for (const d of saved) {
-    if (!d || typeof d !== "object" || Array.isArray(d)) { drafts.push(d); continue; }
-    if (!d.key && !d.file && drafts.some(x => x && x.name === d.name && x.text === d.text && x.draft === d.draft)) continue;
-    d.key ??= d.file?.id || crypto.randomUUID();
-    if (!keys.has(d.key)) drafts.push(d);
-    keys.add(d.key);
-  }
-  if (migrate) storeDrafts(drafts);
-  return drafts;
+  return temporaryDrafts ?? personalRecords.read("songDrafts");
 }
 function storeDrafts(drafts) {
-  try {
-    localStorage.songDrafts = JSON.stringify(drafts);
-    temporaryDrafts = null;
-    return true;
-  } catch {
-    temporaryDrafts = drafts;
-    return false;
-  }
+  const ok = personalRecords.save("songDrafts",drafts);
+  temporaryDrafts = ok ? null : drafts;
+  return ok;
 }
 function keepSongDraft() {
-  const draft = $("editor").open ? $("source").value : localStorage.draft;
-  const base = $("editor").open ? draftBase : localStorage.base;
+  const saved = $("editor").open ? {text:$("source").value,base:draftBase} : sourceDraft();
+  const draft = saved?.text, base = saved?.base;
   const pending = draft != null && draft !== src;
   if (!songChanged() && !pending && !(codexJob?.key === draftKey && !activeFile)) return true;
   const history = songDrafts(), name = $("title").value;
@@ -575,49 +578,59 @@ recentBox.onclick = e => {
 installRecentSongs(recentBox, d => {
       if (setSong(d.text,d.name,null,d.file,d.key) && d.draft != null) {
         openSource();
-        draftBase = d.base;
+        draftBase = d.base ?? d.text;
         $("source").value = d.draft;
         $("source").oninput();
         if (draftBase !== src) $("error").textContent = "下書き後に曲が変更されています";
       }
 });
-let draftBase;
+let draftBase, sourceTimer, pendingSource, sourceExpected;
+function sourceDraft() {
+  return pendingSource ?? personalRecords.value("source","active");
+}
 function openSource() {
-  draftBase = localStorage.base ?? src;
-  $("source").value = localStorage.draft ?? src;
+  const saved = sourceDraft();
+  draftBase = saved?.base ?? src;
+  $("source").value = saved?.text ?? src;
   $("error").textContent =
     draftBase === src
       ? ""
       : "下書き後に曲が変更されています。再読込してください";
-  $("restoreDraft").hidden = !localStorage.retiredDraft;
+  $("restoreDraft").hidden = !personalRecords.value("source","retired");
   showPanel($("editor"));
 }
 $("source").oninput = () => {
-  try {
-    localStorage.base = draftBase;
-    localStorage.draft = $("source").value;
-  } catch {
-    clearDraft();
-    $("error").textContent =
-      "下書きを保存できません。画面を閉じる前に内容をコピーしてください";
-  }
+  if (!pendingSource) sourceExpected = personalRecords.value("source","active")?.edit ?? "";
+  pendingSource = {text:$("source").value,base:draftBase,edit:crypto.randomUUID()};
+  clearTimeout(sourceTimer);
+  sourceTimer = setTimeout(flushSourceDraft,300);
 };
+function flushSourceDraft() {
+  if (titleTimer) recordTitle();
+  clearTimeout(sourceTimer);
+  if (!pendingSource) return;
+  if (personalRecords.write("source","active",pendingSource)) pendingSource = null;
+  else $("error").textContent = personalRecords.failure;
+}
+$("editor").addEventListener("close",flushSourceDraft);
+document.addEventListener("visibilitychange",()=>{ if (document.hidden) flushSourceDraft(); });
+window.addEventListener("pagehide",()=>{
+  flushSourceDraft();
+  if (pendingSource) personalRecords.sendSourceOnExit(pendingSource,sourceExpected);
+});
 function clearDraft() {
-  delete localStorage.draft;
-  delete localStorage.base;
+  clearTimeout(sourceTimer);
+  pendingSource = null;
+  personalRecords.write("source","active",null);
 }
 function keepSource() {
-  try {
-    localStorage.retiredDraft = JSON.stringify({text:$("source").value,base:draftBase});
-    $("restoreDraft").hidden = false;
-    return true;
-  } catch {
-    $("error").textContent = "下書きを別に残せません。内容はそのままです。閉じる前にコピーしてください";
-    return false;
-  }
+  const ok = personalRecords.write("source","retired",{text:$("source").value,base:draftBase});
+  $("restoreDraft").hidden = false;
+  if (!ok) $("error").textContent = "下書きを別に残せません。内容はそのままです。閉じる前にコピーしてください";
+  return ok;
 }
 click("restoreDraft", () => {
-  const saved = JSON.parse(localStorage.retiredDraft || "null");
+  const saved = personalRecords.value("source","retired");
   if (!saved || !keepSource()) return;
   draftBase = saved.base;
   $("source").value = saved.text;
@@ -630,7 +643,7 @@ click("revert", () => {
   $("source").value = draftBase = src;
   $("error").textContent = "";
 });
-click("close", () => $("editor").close());
+click("close", () => { flushSourceDraft(); $("editor").close(); });
 click("apply", () => {
   try {
     if (src !== draftBase)

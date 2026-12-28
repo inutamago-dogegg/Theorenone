@@ -42,8 +42,8 @@ function sourceTools() {
       const button = event.target.closest?.("button");
       if (!button || !exportsWithScore.has(button.id) || button === approved)
         return;
-      const draft = localStorage.draft;
-      if (draft == null || draft === src || draft === localStorage.base) return;
+      const saved = sourceDraft(), draft = saved?.text;
+      if (draft == null || draft === src || draft === saved.base) return;
       event.stopImmediatePropagation();
       event.preventDefault();
       const before = src;
@@ -67,7 +67,7 @@ function sourceTools() {
         if (
           !button.isConnected ||
           before !== src ||
-          draft !== localStorage.draft
+          draft !== sourceDraft()?.text
         )
           return msg("内容が変更されました。書き出しを選び直してください");
         approved = button;
