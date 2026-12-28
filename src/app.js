@@ -1372,7 +1372,8 @@ ${["gain", "pan"]
       i,
     ) => `<div class="fader"><label for="${key}">${i ? "パン" : "音量"}</label>
 <input type="range" id="${key}" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}">
-<input type="number" id="${key}Value" aria-label="${i ? "パン" : "音量"}の数値" min="${i ? -100 : 0}" max="${i ? 100 : 150}" value="${tr[key]}"></div>`,
+${i ? `<input type="number" id="panValue" aria-label="パンの数値" min="-100" max="100" value="${tr.pan}">` :
+  `<input id="gainValue" aria-label="音量の数値 (dB)" title="dB" value="${volumeDb(tr.gain)}">`}</div>`,
   )
   .join("")}
 </div><details class="inspectBlock" id="partMore"${localStorage.partMore==="open" ? " open" : ""}><summary>詳細</summary>
@@ -1517,12 +1518,14 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     FinishTools.bind(slider, field, ti, k);
     field.disabled = slider.disabled;
     field.onchange = () => {
-      if (!field.value || !field.checkValidity()) {
-        field.value = slider.value;
+      const value = k === "gain" ? volumePercent(field.value) : field.valueAsNumber;
+      if (Number.isNaN(value) || value < +slider.min || value > +slider.max) {
+        field.value = k === "gain" ? volumeDb(tr.gain) : slider.value;
         return;
       }
-      slider.value = field.value;
-      mix(tr, { [k]: +field.value });
+      slider.value = value;
+      if (value === tr[k]) field.value = k === "gain" ? volumeDb(value) : value;
+      else mix(tr, { [k]: value });
     };
     field.onkeydown = (e) => {
       if (e.key === "Enter") field.blur();

@@ -15,7 +15,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   function position() {
     if (!get()) return;
     del.title=commandHint("全部のパートから選んだ小節を消して詰める","delete");
-    const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth;
+    const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-8;
     const [a,b] = get();
     group.style.bottom = "";
     group.style.top = Math.min($("newtrack").offsetTop,timeline.scrollTop+timeline.clientHeight-group.offsetHeight-4)+"px";

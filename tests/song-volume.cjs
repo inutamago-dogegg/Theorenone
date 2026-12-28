@@ -100,9 +100,9 @@ const { chromium } = require("playwright");
     await p.waitForFunction(() => $("songVolume").textContent.includes("音が大きすぎます"));
     const ticket = await p.evaluate(() => generation);
     const box = await p.locator("#songVolume input").boundingBox();
-    await p.mouse.move(box.x + box.width * 0.65, box.y + box.height / 2);
+    await p.mouse.move(box.x + box.width / 2, box.y + box.height * 0.35);
     await p.mouse.down();
-    await p.mouse.move(box.x, box.y + box.height / 2, {steps:6});
+    await p.mouse.move(box.x + box.width / 2, box.y + box.height, {steps:6});
     await p.waitForFunction(() => [...document.querySelectorAll("#songVolume meter")]
       .every(m => m.value === -60));
     assert.equal(await p.evaluate(() => src), old);

@@ -100,8 +100,11 @@ const FinishTools = (() => {
       }
     }
     slider.title = "Shiftで細かく調整" + (send ? "" : "、ダブルクリックかBackspaceで初期値に戻す");
+    const loudness = master || key === "gain", vertical = slider.matches(".stripFader input");
+    const along = (event, rect) => vertical ? rect.bottom - event.clientY : event.clientX - rect.left;
     function show(value) {
-      output.value = slider.value = value;
+      slider.value = value;
+      output.value = loudness ? volumeDb(value) : value;
       paintFader(slider);
     }
     show(initial);
@@ -137,9 +140,9 @@ const FinishTools = (() => {
       drag?.cancel();
       if (master) native.start();
       slider.focus({preventScroll:true});
-      const id = e.pointerId, width = slider.getBoundingClientRect().width;
+      const id = e.pointerId, box = slider.getBoundingClientRect(), width = vertical ? box.height : box.width;
       slider.setPointerCapture(id);
-      let x = e.clientX, value = initial, pending, busy = false, live = false;
+      let x = along(e, box), value = initial, pending, busy = false, live = false;
       const valid = () => drag === session && song === model && !locked() && slider.isConnected;
       const session = drag = { song, cancel: () => finish(false) };
       async function listen() {
@@ -189,9 +192,9 @@ const FinishTools = (() => {
         if (event.pointerId !== id) return;
         if (!valid()) return finish(false);
         const rect = slider.getBoundingClientRect();
-        value = event.shiftKey ? move(value, event.clientX - x, width, +slider.min, +slider.max, true)
-          : move(+slider.min, event.clientX - rect.left - 7, width, +slider.min, +slider.max, false);
-        x = event.clientX;
+        value = event.shiftKey ? move(value, along(event, rect) - x, width, +slider.min, +slider.max, true)
+          : move(+slider.min, along(event, rect) - 7, width, +slider.min, +slider.max, false);
+        x = along(event, rect);
         if (Math.round(value) === +slider.value) return;
         show(Math.round(value));
         if (master) return native.input();

@@ -282,7 +282,7 @@ function renderDiagnostics() {
   renderLog();
 }
 function stripVolumeRows(value, prefix = "") {
-  return `<p class="stripSound"></p><div class="stripMeters"><meter aria-label="${prefix}左ピーク" min="-60" max="6" value="-60" high="0"></meter><meter aria-label="${prefix}右ピーク" min="-60" max="6" value="-60" high="0"></meter></div><p class="stripFader"><input aria-label="${prefix}音量" type="range" min="0" max="150" value="${value}"><output>${value}</output></p>`;
+  return `<p class="stripSound"></p><div class="stripMeters"><meter aria-label="${prefix}左ピーク" min="-60" max="6" value="-60" high="0"></meter><meter aria-label="${prefix}右ピーク" min="-60" max="6" value="-60" high="0"></meter></div><p class="stripFader"><input aria-label="${prefix}音量" type="range" min="0" max="150" value="${value}"><output>${volumeDb(value)}</output><span class="volumeScaleMarks" aria-hidden="true">${[[141,"+3"],[100,"0"],[50,"−6"],[25,"−12"],[0,"−∞"]].map(([at,text])=>`<i style="--at:${at/150}">${text}</i>`).join("")}</span></p>`;
 }
 function selectMixerPart(i) {
   if (ti !== i) select(i, 0, true);
@@ -1072,7 +1072,7 @@ function initWorkspace() {
         $("workspace").querySelector("[aria-pressed=true]"),
         $("play"),
         $("clipMenuButton"),
-        $("console"),
+        $("commands"),
       ];
       group[
         (group.indexOf(document.activeElement) + (e.shiftKey ? 3 : 1)) % 4
