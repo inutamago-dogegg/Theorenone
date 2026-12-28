@@ -1965,6 +1965,18 @@
     #aiRail #speakRequest { align-self:flex-start; }
     #aiRail #execute { margin-left:auto; }
     #aiRail #requestTrack { margin-top:3px; }
+    @media(min-width:1001px) {
+      /* 何をしたいかを先に書き、その下で範囲と送る物を見る。 */
+      #aiRail .asking { display:flex; flex-direction:column; }
+      #aiRail .asking[hidden] { display:none; }
+      #aiRail .asking > .requestLine { order:-2; flex-wrap:wrap; margin:0; }
+      #aiRail .asking > #speechNotice { order:-1; margin-top:4px; }
+      #aiRail .asking .requestLine #prompt { flex:1 0 100% !important; min-height:84px; }
+      #aiRail .asking #execute { flex:1; min-height:36px; }
+      #aiRail .asking #speakRequest { align-self:stretch; min-width:44px; }
+      #aiRail .asking #requestTrack { margin-top:10px; }
+      #aiRail .asking #engine { float:none; align-self:flex-start; margin-top:6px; }
+    }
     #aiRail #control { font-size:15px; }
     #refLane:not(.expanded) #refTrack { min-width:0; }
     #refLane:not(.expanded) #pinReference { flex-shrink:0; }
