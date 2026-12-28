@@ -204,10 +204,16 @@ pub fn finish(root: &Path, req: &Value) -> Result<Vec<u8>> {
     }
     #[cfg(test)]
     tests::interrupt(root, "original");
-    stage::record(&temp, false, &data)?;
-    #[cfg(test)]
-    tests::interrupt(root, "info");
-    stage::rename(&temp, &root.join(id))?;
+    let result = stage::record(&temp, false, &data).and_then(|()| {
+        #[cfg(test)]
+        tests::interrupt(root, "info");
+        stage::rename(&temp, &root.join(id))
+    });
+    if result.is_err() {
+        // 届いた分は残し、もう一度確定できる形に戻す。
+        let _ = fs::remove_file(temp.join(names(false)));
+    }
+    result?;
     #[cfg(test)]
     tests::interrupt(root, "published");
     Ok(b"{}".to_vec())

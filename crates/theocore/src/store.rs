@@ -23,6 +23,8 @@ pub use crate::shared::{Error, Files, Result, replace_file};
 mod history_link;
 mod writer;
 pub use writer::{Receipt, Writer};
+#[cfg(all(test, feature = "history"))]
+mod deferred_tests;
 #[cfg(test)]
 pub(crate) mod failures;
 
@@ -38,7 +40,9 @@ pub struct Layout {
     pub ephemeral: fn(&str) -> bool,
 }
 
-type Hook = Box<dyn FnMut(&Files) -> Result<()> + Send>;
+#[cfg(feature = "history")]
+type RecordCheck = Box<dyn Fn(&mut Files) -> bool + Send + Sync>;
+type Hook = Box<dyn FnMut(&Store, &Files) -> Result<()> + Send>;
 /// 作品を開いた時点の原文と、再出力した場合の基準。
 pub struct Store {
     root: PathBuf,
@@ -51,6 +55,8 @@ pub struct Store {
     hook: Option<Hook>,
     #[cfg(feature = "history")]
     history: Option<history::History>,
+    #[cfg(feature = "history")]
+    record_check: Option<RecordCheck>,
     queued: bool,
     notify: bool,
     displaced: Option<Files>,
@@ -73,6 +79,8 @@ impl Store {
             hook: None,
             #[cfg(feature = "history")]
             history: None,
+            #[cfg(feature = "history")]
+            record_check: None,
             queued: false,
             notify: false,
             displaced: None,
@@ -118,7 +126,8 @@ impl Store {
     /// Writer は返事の後に直近の確定原文をまとめて通知する。単独では保存処理の最後に呼ぶ。
     /// 別プロセスが書いても手元の原文は変わらないため、作品のロックは持たない。
     pub fn on_commit(&mut self, f: impl FnMut(&Files) -> Result<()> + Send + 'static) {
-        self.hook = Some(Box::new(f));
+        let mut f = f;
+        self.hook = Some(Box::new(move |_, raw| f(raw)));
     }
     /// 保存ごとに1から数えた段階を通知する。3は確定直後。失敗時は保存を中断する。
     #[cfg(any(test, feature = "fault"))]
@@ -168,8 +177,9 @@ impl Store {
         }
         let old = self.displaced.take();
         let raw = old.as_ref().unwrap_or(&self.raw);
-        if let Some(f) = &mut self.hook {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(raw)));
+        if let Some(mut f) = self.hook.take() {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self, raw)));
+            self.hook = Some(f);
             if let Err(e) = result.unwrap_or(Err(Error::Stopped)) {
                 self.warn(e);
             }
@@ -183,7 +193,10 @@ impl Store {
         result
     }
     fn resume(&mut self) -> Result<File> {
-        let lock = self.lock()?;
+        self.resume_with(self.acquire()?)
+    }
+    fn resume_with(&mut self, file: File) -> Result<File> {
+        let lock = self.recover_locked(file)?;
         if let Some((patch, next)) = self.pending.take() {
             self.finish(patch, next);
         }
@@ -191,10 +204,13 @@ impl Store {
     }
     /// 基準から変わったファイルだけをまとめて保存する。
     pub fn save(&mut self, next: Files) -> Result<()> {
-        self.run(|s| s.save_locked(next))
+        self.run(|s| {
+            let lock = s.acquire()?;
+            s.save_locked(lock, next)
+        })
     }
-    fn save_locked(&mut self, next: Files) -> Result<()> {
-        let _lock = self.resume()?;
+    fn save_locked(&mut self, lock: File, next: Files) -> Result<()> {
+        let _lock = self.resume_with(lock)?;
         let mut patch = self.changes(&next)?;
         if patch.is_empty() {
             return Ok(());

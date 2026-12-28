@@ -634,7 +634,8 @@ fn locked_app_answers_only_the_key() {
     // 既定の4 MiBより長い依頼と返事。
     let mut long = w.change();
     long["input"]["value"] = json!("雪".repeat(2_000_000));
-    assert_eq!(edit(KEY, long)["stamp"], "1");
+    let reply = edit(KEY, long);
+    assert_eq!(reply["stamp"], "1", "{}", reply["error"]);
     assert_eq!(status(Some(KEY))["status"], "applied");
     let text = read(Some(KEY));
     assert_eq!(text["data"]["text"].as_str().unwrap().len(), 6_000_000);

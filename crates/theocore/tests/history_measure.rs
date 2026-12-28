@@ -37,6 +37,74 @@ fn edit(raw: &mut Files, mark: &str, i: usize) {
         );
     }
 }
+#[test]
+#[ignore = "1,000枚の作品を読み直す時間を含めて測る"]
+fn connected_record_times() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    };
+    let dir = Temp::new("読み直し");
+    let mut raw = Files::from([("head.json".into(), "{}".into())]);
+    for i in 0..1000 {
+        raw.insert(format!("cards/{i}.md"), format!("{i} {}", "あ".repeat(340)));
+    }
+    let mut store = Store::create(&dir.0, LAYOUT, raw.clone()).unwrap();
+    let time = Arc::new(AtomicU64::new(0));
+    let clock = time.clone();
+    let (h, _) = store.history(Options {
+        interval: 600_000,
+        now: Arc::new(move || clock.load(Ordering::Relaxed)),
+    });
+    let (mut ordinary, mut due, mut close) = (Vec::new(), Vec::new(), Vec::new());
+    for i in 0..5 {
+        let mut save = |mark: &str, times: &mut Vec<Duration>| {
+            raw.insert(
+                "cards/0.md".into(),
+                format!("{mark}{i} {}", "あ".repeat(340)),
+            );
+            let next = raw.clone();
+            timed(times, || store.save(next)).unwrap();
+            assert!(store.take_warning().is_none());
+        };
+        save("通常", &mut ordinary);
+        time.fetch_add(600_001, Ordering::Relaxed);
+        save("自動", &mut due);
+        save("閉じる前", &mut ordinary);
+        timed(&mut close, || h.close(&store)).unwrap();
+    }
+    assert_eq!(h.reader().unwrap().list().len(), 11);
+    // 相手の窓の保存が、閉じる時の記録をどれだけ待つか。
+    store.check_record(|_| true);
+    let other =
+        Writer::start(Store::open(&dir.0, LAYOUT, |_| Ok((raw.clone(), raw.clone()))).unwrap())
+            .unwrap();
+    let (mut alone, mut waiting, mut held) = (Vec::new(), Vec::new(), Vec::new());
+    for i in 0..10 {
+        raw.insert("cards/1.md".into(), format!("相手{i}"));
+        let next = raw.clone();
+        let save = || other.save_latest(move || Ok(next)).unwrap().wait().unwrap();
+        if i % 2 == 0 {
+            timed(&mut alone, save);
+            continue;
+        }
+        std::thread::scope(|s| {
+            let waiting = &mut waiting;
+            s.spawn(move || {
+                std::thread::sleep(Duration::from_millis(20));
+                timed(waiting, save)
+            });
+            timed(&mut held, || h.close(&store)).unwrap();
+        });
+    }
+    show("相手の窓の保存（重なりなし）", alone);
+    show("相手の窓の保存（閉じる記録と重なる）", waiting);
+    show("その時の閉じる記録（控えの書き込みあり）", held);
+    show("通常の保存（全件読み直しなし）", ordinary);
+    show("間隔経過後の保存（全件読み直しあり）", due);
+    show("閉じる時の記録（全件読み直しあり）", close);
+}
+
 fn every(interval: u64) -> Options {
     Options {
         interval,

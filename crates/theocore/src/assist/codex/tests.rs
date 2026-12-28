@@ -1,5 +1,5 @@
 #[path = "settle_tests.rs"]
-mod settle_tests;
+pub(super) mod settle_tests;
 
 fn settings() -> Settings {
     Settings {

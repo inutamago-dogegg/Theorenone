@@ -63,6 +63,14 @@ impl Progress {
 }
 
 impl Codex {
+    pub(super) fn patience(&self, limit: Duration) -> Duration {
+        #[cfg(test)]
+        if tests::settle_tests::reuses(self.case) {
+            return Duration::from_secs(20);
+        }
+        limit
+    }
+
     pub(super) fn settle(&self, mut server: Server, generation: u64, cleanup: (Value, Progress)) {
         let mut state = self.connections.lock().unwrap();
         if state.generation != generation {
@@ -76,7 +84,7 @@ impl Codex {
             let w = Wait {
                 cancelled: &|| c.connections.lock().unwrap().generation != generation,
                 start,
-                limit: SETTLE_LIMIT,
+                limit: c.patience(SETTLE_LIMIT),
             };
             let mut session = Session::new(&mut server, &w, None);
             (session.thread, session.progress) = cleanup;

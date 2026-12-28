@@ -461,22 +461,25 @@ fn writer() {
         )
         .unwrap();
         for i in 0..50 {
-            k.assign(
-                &format!("item{i}"),
-                vec![key(&format!(
-                    "{}F{}",
-                    if i < 24 {
-                        ""
-                    } else if i < 48 {
-                        "Shift+"
-                    } else {
-                        "Mod+"
-                    },
-                    i % 24 + 1
-                ))],
-                Replace::Take,
-            )
-            .unwrap();
+            let value = key(&format!(
+                "{}F{}",
+                if i < 24 {
+                    ""
+                } else if i < 48 {
+                    "Shift+"
+                } else {
+                    "Mod+"
+                },
+                i % 24 + 1
+            ));
+            // 休まず書き合うと、遅い機械では片方がロックを取れず Busy になる。やり直して全部残ることを見る。
+            let start = Instant::now();
+            loop {
+                match k.assign(&format!("item{i}"), vec![value.clone()], Replace::Take) {
+                    Err(Error::Busy) if start.elapsed() < Duration::from_secs(60) => {}
+                    r => break r.unwrap(),
+                }
+            }
         }
     }
 }

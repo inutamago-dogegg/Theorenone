@@ -695,6 +695,40 @@ fn deferred_stays_in_its_branch() {
 }
 
 #[test]
+fn deferred_forms_of_two_branches_are_both_kept() {
+    let dir = Temp::new();
+    let h = history(&dir.0);
+    h.open(&raw("開始"), None).unwrap();
+    let first = h.branch().unwrap();
+    let p = h
+        .prepare_fork(&raw("開始"), None, None, "別".into())
+        .unwrap();
+    let second = p.restored.after.clone();
+    busy(h.auto(&raw("古い")));
+    busy(h.auto(&raw("一の案")));
+    p.done().unwrap();
+    // 前の案の形を書けないうちに、次の案でも重なる。
+    let other = locking::Reservation::new(&h.0.dir).unwrap();
+    busy(h.auto(&raw("二の案")));
+    drop(other);
+    h.save(&raw("次"), Reason::Auto, None).unwrap();
+    let mut r = h.reader().unwrap();
+    let mut texts = |branch: &str| -> Vec<_> {
+        let ids: Vec<_> = r
+            .list()
+            .into_iter()
+            .filter(|e| e.point.as_ref().unwrap().branch == branch)
+            .map(|e| e.id)
+            .collect();
+        ids.iter()
+            .map(|id| r.read(id, None).unwrap()["draft"].clone())
+            .collect()
+    };
+    assert_eq!(texts(&first), ["開始", "一の案"]);
+    assert_eq!(texts(&second), ["開始", "二の案", "次"]);
+}
+
+#[test]
 fn add_with_broken_points() {
     let dir = Temp::new();
     let h = history(&dir.0);
