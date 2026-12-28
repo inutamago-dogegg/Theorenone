@@ -2,7 +2,7 @@ const soundCatalog = (() => {
   const windows = /^Win/i.test(navigator.platform);
   const id = /^[a-f0-9]{32}$/;
   const font = /^sf2:\d+:\d+$/;
-  const failed = "音を読み込めませんでした。詳しい設定で音源を確認してください。曲は変わっていません。";
+  const failed = "音を読み込めませんでした。詳しい設定で音源を確認してください。";
   const stopped = "試聴を中止しました。";
   const isolated = "前回の異常終了で使用を停止しています。詳しい設定で確認してください。";
   const missing = "音源が見つかりません。詳しい設定で確認してください。";
@@ -202,7 +202,7 @@ const soundCatalog = (() => {
         try { await metadata("adopt", candidate); }
         catch {
           await discard(candidate);
-          throw Error("音の設定を残せませんでした。曲は変わっていません。");
+          throw Error("音の設定を残せませんでした。");
         }
         const assigned = identity({voice, vst, zones});
         save("origin." + assigned, key);

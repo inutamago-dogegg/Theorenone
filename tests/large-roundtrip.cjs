@@ -17,7 +17,7 @@ module.exports = async function roundtrip(cli) {
     const source = songs.largeSong(songs.engine());
     await timed("open", () => page.evaluate(text =>
       openProjectFile(new File([text],"large.theo")),source));
-    for (const selector of ["#control","#external summary","#bridge"]) await page.click(selector);
+    for (const selector of ["#control","#aiMore > summary","#external > summary","#bridge"]) await page.click(selector);
     const token = await page.textContent("#token");
     await page.keyboard.press("Escape");
     async function call(method, args = {}, refusal = false) {

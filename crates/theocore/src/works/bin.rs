@@ -60,11 +60,15 @@ impl Ticket {
                 _ => Err(MoveIssue::MissingMarker),
             };
         }
-        if markers.iter().any(|m| self.path.join(m).is_file()) {
-            Ok(())
-        } else {
-            Err(MoveIssue::MissingMarker)
-        }
+        check_restored_folder(&self.path, markers)
+    }
+}
+
+pub(super) fn check_restored_folder(path: &Path, markers: &[&str]) -> Result<(), MoveIssue> {
+    if markers.iter().any(|m| path.join(m).is_file()) {
+        Ok(())
+    } else {
+        Err(MoveIssue::MissingMarker)
     }
 }
 /// ごみ箱への移動結果。控えが取れない場合は None。

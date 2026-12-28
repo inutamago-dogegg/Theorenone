@@ -237,22 +237,20 @@ function soundPanel() {
  </details></div>
 <div data-page="1"><p><input id="chainName" maxlength="80" placeholder="チェーン名"><button id="saveChain">チェーンを保存</button></p><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">チェーンを有効化</button><div id="insertList"></div><small>試奏時は挿入FXをバイパス</small><details><summary>素材に適用</summary><p><select id="fxSource"></select> <button id="fxRegion">素材にエフェクトをかける</button></p></details></div>
 <div data-page="3"><details id="soundIndex"><summary>素材ライブラリ</summary>
- <label>フォルダー追加 <input id="indexFiles" type="file" webkitdirectory multiple></label>
- <small>先頭15秒を解析。測定値とタグは端末に保存。</small>
+ <label title="先頭15秒を解析。測定値とタグはこのパソコンに保存">フォルダー追加 <input id="indexFiles" type="file" webkitdirectory multiple></label>
  <button id="indexAnalyze">解析を再開</button><button id="indexStop">解析・試聴停止</button><button id="indexClear">追加した索引とタグを解除</button><output id="indexReport"></output>
  <p>比較 <select id="indexReference"><option value="">全件表示</option></select> <small>低・中・高域と広がりの差が小さい順</small></p><p>検索 <input id="indexSearch" placeholder="音色・ファイル名・タグ・BPM"></p>
  <select size="5" id="indexMatches" style="width:100%"></select><p id="indexInfo"></p>
  <input id="indexTags" maxlength="240" placeholder="タグ・評価"><button id="indexSave">タグ保存</button>
  <button id="indexListen">素材を聴く</button><button id="indexUse">選択</button><button id="chainRemove">チェーン登録解除</button></details>
- <details id="voicePalette"><summary>保存した音色</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 変更前</button><button id="soundCandidate">B 変更案</button><button id="stopSound">停止</button><button id="chooseSound">この音色にする</button><button id="deleteSound">音色の登録を解除</button><small>試聴は30秒まで。音声ファイルとオートメーションは登録対象外。</small></details>
+ <details id="voicePalette"><summary>保存した音色</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 変更前</button><button id="soundCandidate">B 変更案</button><button id="stopSound">停止</button><button id="chooseSound">この音色にする</button><button id="deleteSound">音色の登録を解除</button></details>
  <details id="sharedVoice"><summary>共有音色</summary>
 <input id="definitionName" placeholder="共有音色の名前" maxlength="64"><button id="storeDefinition">今の音色を共有する</button>
-<select id="voiceDefinition"></select><button id="useDefinition">共有音色を使う</button>
-<small>個別に編集すると共有が解除されます。</small></details></div>
+<select id="voiceDefinition"></select><button id="useDefinition" title="個別に編集すると共有が解除されます">共有音色を使う</button></details></div>
 <div data-page="4"><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> </p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>MIDI書き出しにも適用</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を調べる</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
-<p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes">このトラックからも受信</button>
+<p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes" title="受信元の演奏も残ります。送信だけにするには元トラックの音量を0に">このトラックからも受信</button>
 音声出力番号（0始まり）<input id="returnBus" type="number" min="0" max="63" value="1" style="width:60px"><button id="routeAudio">このトラックへ返す</button></p>
-<small>受信元の演奏も残ります。送信だけにする場合は元トラックの音量を0にします。フリーズ中は解除後に配線を変更できます。</small><div id="instrumentRoutes"></div></details><p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
+<div id="instrumentRoutes"></div></details><p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
 <p>位置（四分音符＝960目盛）<input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
@@ -947,18 +945,17 @@ function renderPanel() {
  <select aria-label="書き出す対象" id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
  <h3>形式とサンプルレート</h3>
  <div class="taskRow"><select id="format" aria-label="書き出す形式" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の形式と全形式 ZIPにはFFmpegが必要です" : "WAV以外の書き出しにはFFmpegが必要です"}"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
- <label><input type="checkbox" id="tail">響きが消えるまで残す（最長10秒、オフで余韻なし）</label>
+ <label><input type="checkbox" id="tail">余韻（最長10秒）</label>
  <div class="taskRow"><button id="bounce" class="hot">書き出し ↓</button><button id="stopOutput">中止</button></div><div id="exportMessage" role="status"></div>
  <details id="outputOptions"><summary>細かい設定<small></small></summary>
- <label><input type="checkbox" id="monitorBounce">実時間で試聴して書き出す</label>
- <label><input type="checkbox" id="dry">ミキサーのFXとバスを通す前の音を書き出す</label>
+ <label><input type="checkbox" id="monitorBounce">聴きながら書き出す</label>
+ <label><input type="checkbox" id="dry">ミキサーを通す前の音</label>
  <label><input type="checkbox" id="batch">全形式 ZIP</label><button id="saveOutput">書き出し設定を保存</button> <button id="loadOutput">書き出し設定を読み込む</button> <button id="markers" title="マーカーをJSON形式で保存">マーカーを保存 ↓</button></details>
  <details id="gameOptions"><summary>ゲーム用<small></small></summary>
  <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻はループの後に残します">ゲーム用 ZIP ↓</button></details>
  <details id="exchangeOptions"><summary>ほかの作曲ソフトや楽譜へ<small></small></summary>
  <p><button id="mpeExport" title="全トラックを1ゾーンに統合。ペダルは音長へ変換。その他の制御値とSysExを除外">MPE 微調律・同時15音まで ↓</button><button id="midi0">MIDI 形式0 ↓</button><button id="musicxml">MusicXML ↓</button>　演奏ノート・拍子・テンポを出力</p><hr><h3>DAWproject 1.0</h3>
-<p>曲全体の演奏ノートとミックス値を保存します。音色と処理結果も残すにはステムを含めます。ミュート・ソロの選択が反映されます。</p>
-<label><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw">DAWproject ↓</button></details>
+<label title="音色とエフェクトを通した音も残す"><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw" title="曲全体の演奏ノートとミックス値。ミュートとソロも反映">DAWproject ↓</button></details>
  </section>`,
   );
   const message = $("exportMessage");
@@ -1342,9 +1339,8 @@ function harmonyPanel() {
  <div>曲頭　${model.displayBpm} BPM　${model.plan.beats}/${model.plan.denominator}　キー ${model.key}
  <p>比較範囲　<input id="designFirst" type="number" required min="1" max="100000" aria-label="開始小節"> 〜
  <input id="designLast" type="number" required min="1" max="100000" aria-label="終了小節"> 小節</p></div>
- <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>区間と設計</th><th>発音　拍＋目盛（長さ / 強さ）</th></tr></thead><tbody id="designRows"></tbody></table></div>
- <small>四分音符＝960目盛。ドラムは楽器別に小節.拍で表示。ミュートを含む。</small>
- <h4>選択パートの設計　/　演奏は変わりません</h4>
+ <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>区間と設計</th><th title="四分音符＝960目盛。ドラムは楽器別に小節.拍。ミュートを含む">発音　拍＋目盛（長さ / 強さ）</th></tr></thead><tbody id="designRows"></tbody></table></div>
+ <h4>選択パートの設計</h4>
  <div id="designFields"></div>
  <p><button class="hot" id="designSave">区間に記録</button> <button id="designDelete">記録を削除</button> <span id="designMessage"></span></p>
  ${hasSteps() ? '<button id="designSteps">ドラムのステップ入力</button> <small>トラックのパターンを編集</small>' : ''}
@@ -1354,8 +1350,7 @@ function harmonyPanel() {
  <textarea id="chords" placeholder="コード名・ローマ数字（小節の区切りは | ）"></textarea>
  <p><select id="chordIndex"></select><input id="singleChord" size="10"><button id="swapChord">置換</button></p><p>表示 <select id="chordView"><option value="symbol">コード名</option><option value="roman">ローマ数字</option><option value="number">度数</option><option value="tones">構成音</option></select>
  音域 <input id="chordRange" placeholder="C3..C6" size="10"></p><div id="chordPreview"></div><small id="chordUsers"></small>
- <p>共有先も更新します。手入力の音符は保持します。</p>
- <button id="follow" class="hot">進行を適用</button> <button id="duplicate">複製して適用</button> <button id="detach">リンク解除</button></details>`,
+ <button id="follow" class="hot" title="共有先も変わります。手で入れた音符はそのまま">進行を適用</button> <button id="duplicate">複製して適用</button> <button id="detach">リンク解除</button></details>`,
   );
   designPanel();
   for (let name of [...names, "Db", "Eb", "Gb", "Ab", "Bb"])
@@ -1393,6 +1388,8 @@ function harmonyPanel() {
     );
     if (menu.length) menu.selectedIndex = clamp(prev, 0, menu.length - 1);
     selectChord();
+    $("chordPreview").textContent = "";
+    if (!$("chords").value.trim()) return;
     try {
       const list = progression(
         $("chords").value,
@@ -1509,9 +1506,9 @@ function fxPanel(lane = 0, relative = false) {
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
 <p>サイドチェイン <select id="sideKey"><option value="-">なし</option></select>
 減衰 % <input id="duckDepth" type="number" min="0" max="100"></p>
-<p id="routeInfo"></p><details><summary>追加センド ／ リターン</summary>出力先バスの手前で分岐します。送信先のFXは「音源・素材」で設定できます。<p><select id="auxBus"></select>センド量 % <input type="number" id="auxAmount" min="0" max="100" value="25"><button id="setAux">センドを追加・更新</button></p><div id="auxRows"></div></details><button id="routeApply">経路を反映</button></details>
+<p id="routeInfo"></p><details><summary>追加センド ／ リターン</summary><p title="出力先バスの手前で分岐。送信先のFXは「音源・素材」で設定"><select id="auxBus"></select>センド量 % <input type="number" id="auxAmount" min="0" max="100" value="25"><button id="setAux">センドを追加・更新</button></p><div id="auxRows"></div></details><button id="routeApply">経路を反映</button></details>
 <div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
- <p><button id="removeFx" title="響き、EQ、コンプレッサーを外します。出力経路、オートメーション、変調、挿入プラグインは残ります">響き・EQ・コンプレッサーを外す</button> 挿入した効果、出力経路、オートメーション、変調は残ります</p>
+ <p><button id="removeFx" title="響き、EQ、コンプレッサーを外します。出力経路、オートメーション、変調、挿入プラグインは残ります">響き・EQ・コンプレッサーを外す</button></p>
  <details id="modTools"><summary>マクロ・周期変調</summary>
 <p>トラックのマクロ <select id="macroName"></select> <input id="macroAmount" type="range" min="0" max="100"><output id="macroReadout"></output><button id="writeMacro">マクロ反映</button><button id="dropMacro">解除</button></p>
 <p>選択レーンに適用</p>

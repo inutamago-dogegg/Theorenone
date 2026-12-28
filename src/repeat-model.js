@@ -78,7 +78,7 @@ function writeBars(source, first, last, parts, repeat = false) {
   const count = last - first, begin = grid.at(first), end = grid.at(last);
   const width = end - begin;
   function stop(reason) {
-    throw Error(reason + "。曲は変更していません");
+    throw Error(reason + "");
   }
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || count <= 0)
     stop("もう一度小節を選んでください");

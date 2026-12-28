@@ -37,11 +37,13 @@ const {url} = require("./app.cjs");
         localStorage.getItem("requestEngine"),localStorage.getItem("requestEngineChosen")]),[index,engine,chosen]);
       assert.equal(prepares,0);
     }
+    await page.evaluate(()=>$("aiMore").open=true);
     await page.selectOption("#engine",{index:0});
     assert.equal(await page.evaluate(()=>localStorage.requestEngineChosen),"1");
     assert.deepEqual(await page.locator(".examples button").allTextContents(),["音量を65","移調 +2","音色 Pad"]);
     await page.reload();
     assert.equal(await page.evaluate(()=>$("engine").selectedIndex),0);
+    await page.evaluate(()=>$("aiMore").open=true);
     await Promise.all([page.waitForRequest("**/codex/prepare"),page.selectOption("#engine",{index:1})]);
     assert.deepEqual(await page.locator(".examples button").allTextContents(),
       ["サビ前で跳ねる感じのベース","この4小節にドラム","ここの和音をもっと切なく"]);
@@ -69,7 +71,7 @@ const {url} = require("./app.cjs");
     await mic.click();
     assert.equal(await mic.getAttribute("aria-label"),"話して入力");
     assert.equal(await mic.getAttribute("title"),"話して入力");
-    assert.match(await note.innerText(),/話した声は、Windowsの音声入力を通してMicrosoftへ送られ、文字になって返ります。費用はかかりません。Theorenoneは音声を受け取りません。/);
+    assert.match(await note.innerText(),/話した声はMicrosoftへ送られ/);
     await fits();
     assert(await note.evaluate(el=>{
       const r=el.getBoundingClientRect(), rail=$("aiRail").getBoundingClientRect();
@@ -79,9 +81,11 @@ const {url} = require("./app.cjs");
     assert.equal(starts,0);
     assert.deepEqual(await page.evaluate(()=>[...repeatSelection.range()]),[1,3]);
     await page.click("#requestSelection button");
-    assert.match(await page.innerText("#requestTrack"),/変えてよい範囲\s+曲全体/);
+    assert(await page.isVisible("#editScope"));
+    await page.evaluate(()=>$("aiMore").open=true);
     await page.selectOption("#engine",{index:0});
-    assert.equal(await page.innerText("#requestSelection"),"ピアノ 1　1〜4小節");
+    assert.equal(await page.innerText("#requestSelection"),"今のパート　ピアノ 1　1〜4小節");
+    await page.evaluate(()=>$("aiMore").open=true);
     await page.selectOption("#engine",{index:1});
     await page.evaluate(()=>update(barNameChange(src,{first:1,count:2,name:"サビ",action:"name_bars"})));
     await ruler.scrollIntoViewIfNeeded();

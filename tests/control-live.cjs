@@ -7,7 +7,8 @@ const {url}=require("./app.cjs");
 (async()=>{
 const browser=await chromium.launch({channel:"msedge"});
 const connect=async page=>{
-  await page.click("#control");await page.click("#external summary");await page.click("#bridge");
+  await page.evaluate(()=>$("aiMore").open=true);
+  await page.click("#control");await page.click("#external > summary");await page.click("#bridge");
   const token=await page.textContent("#token");
   await page.keyboard.press("Escape");
   return token;

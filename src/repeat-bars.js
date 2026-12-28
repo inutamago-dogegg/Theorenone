@@ -62,9 +62,9 @@ const repeatSelection = (() => {
   }
   function commit(change,op) {
     if ($("pinReference")?.getAttribute("aria-pressed") === "true")
-      return msg("参考曲の固定を解除してから小節を編集してください。曲は変更していません");
+      return msg("参考曲の固定を解除してから小節を編集してください");
     if (alternate || listeningRange)
-      return msg("聴き比べを終えてから小節を編集してください。曲は変更していません");
+      return msg("聴き比べを終えてから小節を編集してください");
     if (showA) return msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
     const bounds = op==="shift" && loop ? SongTools.loop() : null;
     const phase = tick - p.start;

@@ -13,7 +13,9 @@ const deadline = setTimeout(()=>{ console.error("150秒で中断",step); process
     assert.equal(await page.evaluate(()=>codexPost("test").catch(()=>"")),"fake","THEORENONE_TEST_CODEX=1 で起動してください");
     await page.evaluate(()=>update(blank.replace("Track_01","Melody")+"\n"+trackText("Bass")+"\n"+trackText("Piano1")+"\n"+trackText("Piano2")));
     await page.click("#control");
+    await page.evaluate(()=>$("aiMore").open=true);
     await page.selectOption("#engine",{index:1});
+    await page.evaluate(()=>$("aiMore").open=true);
     await page.selectOption("#provider","codex");
     const fill = text=>page.fill("#prompt",text);
     const kept = ()=>page.evaluate(()=>protection?.keep ?? []);
@@ -31,8 +33,10 @@ const deadline = setTimeout(()=>{ console.error("150秒で中断",step); process
       assert.deepEqual(await kept(),[],text);
     }
     step = "手動固定と複数指定";
+    await page.evaluate(()=>$("aiMore").open=true);
     await page.click("#scopeOptions summary");
     await page.getByRole("button",{name:"このトラックの音符・時間を固定",exact:true}).click();
+    await page.evaluate(()=>$("aiMore").open=true);
     await page.click("#scopeOptions summary");
     await page.evaluate(()=>document.querySelector("#aiRail").scrollTop=0);
     const prompt = "メロディーはそのままで、伴奏を変えて";

@@ -245,7 +245,7 @@ impl Tool for Editor {
             Error::Denied => DENIED,
             Error::Pending { .. } => "返事が途切れました。同じ操作番号で結果を確認しています",
             Error::Timeout => "画面から応答がありません。接続を確認してください",
-            Error::AppRequired => "Theorenone で対象の曲を開き、外部接続を開始してください",
+            Error::AppRequired => "Theorenone で対象の曲を開き、AI編集の「詳しい設定」から「つなぐ」を押してください",
             Error::Reused => "同じ操作番号で内容が違います。元の依頼を確認してください",
             Error::Unsupported => "この反映方法は使えません。変更案を送ってください",
             Error::Tool { message, .. } => return message.clone(),

@@ -187,7 +187,7 @@ function installRecentSongs(box,openDraft) {
       row.className = "recentSong";
       button.className = "recentOpen";
       button.disabled = !!error;
-      for (const text of [name+(current ? "　開いています" : ""),time === "live" ? "編集中" : recentTime(time,now),[detail,error].filter(Boolean).join("　")]) {
+      for (const text of [name+(current ? "　開いている曲" : ""),time === "live" ? "編集中" : recentTime(time,now),[detail,error].filter(Boolean).join("　")]) {
         const span = document.createElement("span");
         span.textContent = text;
         button.append(span);

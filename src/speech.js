@@ -8,7 +8,7 @@ const speechInput = (() => {
   let ready;
   return {
     ready: () => ready ??= post("ready").catch(() => false),
-    disclosure: "話した声は、Windowsの音声入力を通してMicrosoftへ送られ、文字になって返ります。費用はかかりません。Theorenoneは音声を受け取りません。",
+    disclosure: "話した声はMicrosoftへ送られ、文字になって返ります。",
     failure: "Windowsの音声入力を開けませんでした。Windowsキー+Hでも開けます。",
     start(field) {
       field.focus();

@@ -1188,7 +1188,7 @@ function referencePanel(expanded = true) {
     }
     if (!results.childElementCount)
       results.textContent =
-        "使用可能な明言と設定の組み合わせがありません。仮説・否定・反例は推薦に使用しません。";
+        "使用可能な明言と設定の組み合わせがありません。";
   });
   function prefs() {
     searchTicket++;
@@ -1597,7 +1597,7 @@ function referencePanel(expanded = true) {
       if (!await saveRange(true)) throw Error("参考曲を保存できません。保存先を確認してください");
       if (current()) commitMelody(score,suffix);
     } catch (error) {
-      if (!signal.aborted) notice(error.message+suffix+"。曲には入れていません");
+      if (!signal.aborted) notice(error.message+suffix);
     } finally {
       progress.remove();
     }
@@ -2433,7 +2433,7 @@ function setupParts(getAudio, range, run, stopSample, monitor, commitMelody) {
         cache.polyphonic && !cache.corrected.some((n,i) => n !== cache.notes[i]));
       commitMelody(score,suffix);
     } catch (error) {
-      notice(error.message+suffix+"。曲には入れていません");
+      notice(error.message+suffix);
     }
   });
   run("partMidi", async () => {

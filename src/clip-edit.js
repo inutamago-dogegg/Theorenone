@@ -82,7 +82,7 @@ function clipChange(song,track,place,action,at,copy,name,keepTranspose=false) {
     if (why) throw Error(why);
   }
   const notice = cross && (copy.snapshot.automation?.length || copy.snapshot.parameters?.length ||
-    copy.clip.automation?.length) ? "音符を貼り付けました。元のオートメーションは含みません" : "";
+    copy.clip.automation?.length) ? "音符を貼り付けました。オートメーションは元のクリップだけにあります" : "";
   const extra = [];
   const names = new Set(track.clips.map(c=>c.name));
   const placeholder = copy && track.places.length===1 && /\/\/ empty$/.test(song.lines[place.row]) &&

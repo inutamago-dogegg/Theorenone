@@ -258,16 +258,15 @@ async function recoveryPanel() {
     "プロジェクト・復旧",
     `
  <section class="taskPane"><h3>保存</h3>
- <button id="pack" class="hot">素材を含めて保存</button>
- <p>パッケージには配置済み素材の全長と作成済みの音声を含みます。個人メモ、未使用の参考曲、プラグイン本体は含みません。</p>
- <label><input id="packStates" type="checkbox">再配布できるVST3の設定も含める</label>
- <label><input type="checkbox" id="packBanks">再配布できるSF2も含める</label>
- <label><input type="checkbox" id="packMix">音源なしで試聴できる現在のミックスも同梱</label>
- <p>設定内のパスやライセンスを確認してください。読み込んだ設定は有効化するまで実行されません。</p><div id="includedMix"></div>
- <details><summary>この曲で未使用の素材と定義</summary><p>素材ファイルは削除しません。</p><ul id="unusedInSong"></ul></details><details><summary>曲のテキストを分ける・まとめる（.music）</summary><p>project.music を含むフォルダーから、共有の clip・chords・pattern をまとめて読み込みます。書き出しでは共有定義を library に分けます。音声は別途梱包してください。</p><input id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><p>チェックした範囲を相対パスに分割します。指定がなければ共有定義を分けます。</p><div id="fileChoices"></div></details><button id="splitFiles">曲のテキストを分けてZIPに保存</button></details>
+ <button id="pack" class="hot" title="配置した素材の全長と作成済みの音声が入ります">素材を含めて保存</button>
+ <label title="人に渡すときは、設定内のパスと再配布の条件を確かめてください"><input id="packStates" type="checkbox">VST3の設定も含める</label>
+ <label title="人に渡すときは、再配布の条件を確かめてください"><input type="checkbox" id="packBanks">SF2も含める</label>
+ <label><input type="checkbox" id="packMix">今のミックスの音声も含める</label>
+ <div id="includedMix"></div>
+ <details><summary>この曲で未使用の素材と定義</summary><ul id="unusedInSong"></ul></details><details><summary>曲のテキストを分ける・まとめる（.music）</summary><input title="project.music を含むフォルダー" id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><div id="fileChoices"></div></details><button id="splitFiles" title="指定がなければ共有定義を library に分けます">ZIPに保存</button></details>
  </section><section class="taskPane"><h3>見つからない素材を探す</h3>
  <button id="checkFiles">不足素材を確認</button>
- <label>フォルダーから探す <input type="file" id="mediaFolder" webkitdirectory multiple></label><small>同じ内容の音声だけを再接続します。変更は一度で取り消せます。</small>
+ <label title="中身が同じ音声だけをつなぎ直します">フォルダーから探す <input type="file" id="mediaFolder" webkitdirectory multiple></label>
  <p id="fileReport"></p></section>
  <section class="taskPane"><h3>前の状態へ戻す</h3>
  <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>

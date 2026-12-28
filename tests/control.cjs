@@ -8,7 +8,8 @@ p.setDefaultTimeout(20000)
 p.on('pageerror',e=>console.error(e))
 await p.goto(require("./app.cjs").url)
 let click=id=>p.click('#'+id)
-await click('control');await p.click('#external summary');await click('bridge')
+await p.evaluate(()=>$("aiMore").open=true);
+await click('control');await p.click('#external > summary');await click('bridge')
 let token=await p.textContent('#token')
 await p.keyboard.press('Escape')
 const run=async data=>{
@@ -101,6 +102,7 @@ edit.base=(await run({method:'inspect'})).revision
 assert.equal((await run(edit)).pending,false)
 assert.equal(await p.inputValue('#meter'),'3')
 await click('control')
+await p.evaluate(()=>$("aiMore").open=true);
 await p.selectOption("#engine",{index:0});
 await p.fill('#prompt','音量を65、残響を10')
 await click('explain')

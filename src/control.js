@@ -184,7 +184,7 @@ function applyControlProposal(next, proposal, ticket) {
     $("compare").click();
     review = proposal;
     update(next.result, true, false, committed);
-    msg("AI編集で変更項目を選べます");
+    msg("変更案が届きました");
     return { pending: true, revision };
   }
   lastAutomatic = { before: src, after: next.result };
@@ -222,7 +222,7 @@ function controlPanel(selectionOnly = false) {
   heldCaret = null;
   host.innerHTML =
     `
-<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>変えてよい範囲と残すもの</summary></details><details id="handoff"><summary>ChatGPT 用にコピー</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続先は編集範囲の外も含め、曲のテキストをすべて読めます。切断するとキーは無効になります。</p></details><details><summary>JSON で操作</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`;
+<div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>小節や要素を絞る、パートを残す</summary></details><details id="handoff"><summary>曲の概要をコピー</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>ほかのAIからこの曲を編集</summary><button id="bridge"></button> <code id="token"></code><p>渡す物　曲のテキスト全部</p><details><summary>命令を直接送る</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details></details>`;
   const level = $("shareLevel"),
     preview = $("contextPreview"),
     copy = $("copyContext");
@@ -297,6 +297,7 @@ function controlPanel(selectionOnly = false) {
     }
   }
   scopePanel();
+  if (opened.includes("partialUse") && $("partialUse")) $("partialUse").open = true;
   proposalSummary();
   if (review?.target) {
     const target = review.target;
@@ -334,9 +335,9 @@ function controlPanel(selectionOnly = false) {
     controlPanel();
   };
   $("scopeOptions").append(lock);
-  $("external").open ||= !!token;
+  if (token) $("aiMore").open = $("external").open = true;
   function showMode() {
-    $("mode").textContent = automatic ? "自動反映 オン" : "自動反映 オフ";
+    $("mode").textContent = automatic ? "聴かずにすぐ曲へ入れる　オン" : "聴かずにすぐ曲へ入れる　オフ";
     $("mode").setAttribute("aria-pressed", String(automatic));
     updateExecute();
     $("suggest").hidden = !automatic || !!review?.codex;
@@ -350,7 +351,7 @@ function controlPanel(selectionOnly = false) {
     showMode();
   });
   $("bridge").title = token ? "接続キーを無効にします" : "接続キーを発行し、接続先から曲のテキスト全体を読めるようにします";
-  $("bridge").textContent = token ? "切断" : "CLI / MCPで接続";
+  $("bridge").textContent = token ? "切断" : "つなぐ";
   $("token").textContent = token ?? "";
   click("bridge", () => {
     if (token) disconnectControl();
@@ -422,11 +423,10 @@ function controlPanel(selectionOnly = false) {
       };
       summary.append(
         input,
-        (change.group ? "[" + change.group + " 一括] " : "") +
+        (change.group ? "まとめて　" : "") +
           (change.before.length ? (change.after.length ? "↔ " : "− ") : "＋ ") +
           (change.purpose === description ? "" : String(change.purpose ?? "変更")) +
-          "　行 " +
-          change.line,
+          changePlace(change),
       );
       pre.textContent = change.before
         .map((s) => "− " + s)
@@ -595,24 +595,23 @@ function enforceScope(before, after, scope = editScope) {
 function scopePanel() {
   const select = document.createElement("select");
   select.id = "editScope";
-  select.add(new Option("対象　曲全体", "all"));
+  select.add(new Option("曲全体", "all"));
   select.add(new Option("トラック　" + trackLabel(tr), "track"));
   select.add(new Option("共有クリップ　" + c.name, "clip"));
   select.add(new Option("音量のみ", "gain"));
   select.add(new Option("パンのみ", "pan"));
   const picked = selectedNotes();
   if (picked.length && !p.overrides && !c.generated)
-    select.add(new Option("選択音符の独立行のみ", "rows"));
+    select.add(new Option("選んだ音符だけ", "rows"));
   if (!p.overrides && !c.generated) {
-    select.add(new Option("現在の配置区間内の音符行", "range"));
+    select.add(new Option("このクリップの音符だけ", "range"));
     for (const [i, s] of model.arrangement.sections.entries())
-      select.add(new Option("区間 " + s.name + " 内の音符行", "section" + i));
+      select.add(new Option(s.name + " の音符だけ", "section" + i));
   }
   if (editScope)
     select.add(
       new Option(
-        "固定中　" +
-          trackLabelFor(editScope.track) +
+        trackLabelFor(editScope.track) +
           " " +
           (editScope.clip ?? "") +
           " " +
@@ -644,7 +643,8 @@ function scopePanel() {
     revision = crypto.randomUUID();
     controlPanel();
   };
-  $("aiOptions").prepend(select);
+  $("scopeCell").append(select);
+  $("requestSelection").syncTarget();
   if (!p.overrides && !c.generated) {
     const controls = document.createElement("div");
     controls.innerHTML =
@@ -696,11 +696,12 @@ function scopePanel() {
       update(lastAutomatic.before);
       msg("A は現在の確定版、B は自動反映前です。B の採用で戻せます");
     };
-    select.after(compareButton);
+    $("requestTrack").after(compareButton);
   }
   if (review) {
     const filter = document.createElement("input");
-    filter.placeholder = "目的・グループ・変更行を検索";
+    filter.placeholder = "変更を検索";
+    filter.hidden = review.changes.length < 8;
     filter.oninput = () => {
       for (const item of $("changes").children)
         item.hidden = !item.textContent
@@ -708,6 +709,14 @@ function scopePanel() {
           .includes(filter.value.toLowerCase());
     };
     $("changes").before(filter);
+    // 案の中身は、音で聴いて決める。一部だけ使いたい時に開く。
+    const part = document.createElement("details");
+    part.id = "partialUse";
+    part.innerHTML = "<summary>一部だけ使う</summary>";
+    part.open = !review.options;
+    part.hidden = !!review.options && review.changes.length < 2;
+    filter.before(part);
+    part.append(filter,$("changes"));
   }
 }
 

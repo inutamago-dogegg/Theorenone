@@ -354,6 +354,7 @@ const ChordPanel = (() => {
     // 開いた「ほかの和音」と選んだ種類は、次の場所でもそのまま使う。
     const roots = Array.from({length:12},(_,i)=>ChordModel.choice(session,i,""));
     $("chordRoot").replaceChildren(...roots.map((c,i)=>new Option(c.tones[0],i)));
+    $("chordChoices").title = "下線は、今鳴っている音と同じ音";
     $("chordChoices").replaceChildren(...choices.slice(0,6).map(c=>{
       const el = document.createElement("button");
       const name = document.createElement("strong");
@@ -368,11 +369,6 @@ const ChordPanel = (() => {
       el.onclick = ()=>listen(c);
       return el;
     }));
-    const {a,b} = session.range;
-    const others = model.plan.notes.some(n=>n.track !== ti && !model.tracks[n.track].mute && n.start < b && n.start+n.len > a);
-    $("chordHelp").textContent = others || $("chordRef").textContent
-      ? "押すと、ほかのパートと一緒に聴けます" : "ほかの音がないので、和音だけで聴けます";
-    if (choices.some(c=>c.common.length)) $("chordHelp").textContent += "　下線は、今鳴っている音と同じ音";
     $("chordNotice").textContent = wording(notice);
     reflect();
     fitChoices(true);
@@ -397,7 +393,7 @@ const ChordPanel = (() => {
     button.disabled=!status && !!reason;
     button.title=status ? "叩くのをやめる" : wording(reason || "1小節数えてから、鍵盤で刻みを付けます");
     button.setAttribute("aria-pressed",String(!!status));
-    if (status) say(status);
+    if (status) say(status === true ? "" : status);
   }
   function tapRhythm() {
     if (ChordTap.state()) return ChordTap.end();
@@ -501,7 +497,7 @@ const ChordPanel = (() => {
     lastScroll = $("timeline").scrollTop;
     panel.prepend(feel);
     paint(model,ti,pi,zoom/960);
-    say("和音を試す場所を選んでください");
+    say("");
     drawStrip(true);
     revealTrack();
   }
@@ -515,7 +511,7 @@ const ChordPanel = (() => {
       cancel();
       session = selection = anchorCell = cursor = null;
       sheet.hidden = true;
-      say("和音を試す場所を選んでください");
+      say("");
     }
     view = {song,index,place,origin,unit,identity:songIdentity};
     entry.hidden = entry.disabled = !available(track);
@@ -599,7 +595,7 @@ const ChordPanel = (() => {
           if (!update(next,true,true,null,parsed)) return;
           if (anchorCell) choose(anchorCell,cursor,false);
           if (playing) start(null,true);
-          msg("Bass に入れました。AI編集で「2小節目だけ動かして」のように続けて直せます");
+          msg("Bass に入れました");
         } catch (e) { msg(e.message); }
         finally { saving=false; }
       };
@@ -629,7 +625,7 @@ const ChordPanel = (() => {
         <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
       </div>
       <div id="chordSheet" hidden>
-        <div class="chordLine"><span id="chordHelp"></span><span id="chordRef"></span><span id="chordNotice"></span></div>
+        <div class="chordLine"><span id="chordRef"></span><span id="chordNotice"></span></div>
         <div id="chordBody"><div class="chordCards"><div id="chordChoices"></div>
           <div id="chordFamily" role="group" aria-label="ルート音が同じ和音"></div></div>
           <div class="chordLine">
@@ -675,7 +671,6 @@ const ChordPanel = (() => {
       body.chordOpen {--toolsHeight:40px!important}
       body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 690px),200px)!important}
       body.chordOpen #rollDesk #listening {max-height:max(46px,calc(100% - 314px))}
-      body.chordOpen #emptyGridHint {display:none}
       body.chordOpen #feelPanel:not([hidden]) {max-height:none;overflow:visible}
       #chordPanel {flex:none;position:relative;overflow:auto;max-height:var(--chordLimit,30vh);scrollbar-width:thin;
         font-size:12px;line-height:1.35;background:var(--panel);color:var(--ink);scroll-padding-top:82px;scroll-padding-bottom:34px}

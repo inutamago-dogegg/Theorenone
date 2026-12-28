@@ -170,14 +170,10 @@ async function screen() {
     const page=await browser.newPage({viewport:{width:980,height:800}});
     await page.goto(require("./app.cjs").url);
     await page.evaluate(()=>{update(blank);select(0,0)});
-    assert.match(await page.innerText("#emptyGridHint"),/A、W、S/);
     await page.evaluate(()=>{update(blank.replace('"Piano"','"Drums"'));select(0,0)});
     assert.equal(await page.locator(".key").first().innerText(),"ライド");
-    assert.equal(await page.locator("#emptyGridHint").count(),0);
     await page.evaluate(()=>{update(blank);select(0,0)});
-    assert.equal(await page.locator("#emptyGridHint").count(),1);
     await page.evaluate(text=>{update(text);select(0,0)},score);
-    assert.equal(await page.locator("#emptyGridHint").count(),0);
     await page.dblclick("#gain");
     assert.equal(await page.inputValue("#gainValue"),"80");
     await page.dblclick("#pan");
@@ -223,7 +219,6 @@ async function screen() {
     assert.equal(await page.locator("#songVolume button").count(),1);
     await page.click('[data-view="Arrange"]');
     await page.click("#fx");
-    assert.match(await page.locator("#removeFx").evaluate(el=>el.parentNode.textContent),/挿入した効果/);
     await page.click("#removeFx");
     assert.ok(await page.evaluate(()=>!tr.fx && tr.inserts.length===1));
     await page.evaluate(()=>{liveEffects.close();$("undo").click()});

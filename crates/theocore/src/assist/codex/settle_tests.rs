@@ -215,6 +215,7 @@ fn discard_incomplete_turns() {
                     .iter()
                     .find_map(|v| v["wait_ms"].as_u64())
                     .unwrap();
+            // 再利用を待つ期限は500ms。混雑時に待機スレッドが再開するまでの遅れを見込む。
             assert!(elapsed < 1200, "片付け待ち {elapsed}ms");
         }
         f.c.shutdown();

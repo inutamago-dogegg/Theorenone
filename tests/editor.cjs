@@ -29,7 +29,6 @@ const { chromium } = require("playwright"),
     }
 
     assert.equal(await page.isVisible("#comparison"),false);
-    assert.match(await page.textContent("#emptyPlayback"),/音は鳴りません/);
     const tools = page.locator('[data-view="All"]');
     const boardStart = page.locator("#boardTrack + #resetBoard + #boardCompare");
     const score = () => page.evaluate(() => model.lines.join("\n"));
@@ -79,7 +78,6 @@ const { chromium } = require("playwright"),
     let r = await page.locator("#roll").boundingBox();
     await page.mouse.click(r.x + 62, r.y + r.height / 2);
     assert.equal((await state()).length, 1);
-    assert.equal(await page.textContent("#emptyPlayback"),"");
     await click("link");
     assert.deepEqual(await state(), [
       [0, 960],

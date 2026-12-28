@@ -433,6 +433,49 @@ fn held() {
 }
 
 #[test]
+fn abort_removes_only_one_partial_transfer() {
+    let t = Temp::new("abort");
+    t.seed();
+    let root = t.refs();
+    let part = |id: &str, offset: u64| json!({"id":id,"offset":offset,"info":{"id":id,"version":1,"size":3,"ext":"txt"}});
+    for id in [B, C] {
+        stream::chunk(&root, &part(id, 0), b"x").unwrap();
+    }
+    let partial = root.join(format!(".{B}.part"));
+    assert!(partial.is_dir());
+    stream::abort(&root, B).unwrap();
+    assert!(!partial.try_exists().unwrap());
+    stream::chunk(&root, &part(C, 1), b"yz").unwrap();
+    stream::finish(&root, &part(C, 1)).unwrap();
+    assert_eq!(load(&root, C, false).unwrap().1, b"xyz");
+    assert_eq!(load(&root, ID, false).unwrap().1, b"abc");
+}
+
+#[test]
+fn transfer_with_cancel_keeps_shelf_and_cleans_destination() {
+    let t = Temp::new("cancel-transfer");
+    t.seed();
+    let s = t.shelf();
+    let refs = t.refs();
+    s.add(&refs, ID, B, None).unwrap();
+    let before = load(&s.dir, B, true).unwrap();
+    let names = |dir: &Path| {
+        fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let original = [names(&refs), names(&s.dir)];
+    let req = json!({"op":"copy","clip":true,"id":B,"newId":C});
+    let result = transfer_with(&refs, &s.dir, req, vec![], "筆", &mut |done, total| {
+        done < total
+    });
+    assert_eq!(result, Err(Error::Cancelled));
+    assert_eq!(load(&s.dir, B, true).unwrap(), before);
+    assert_eq!([names(&refs), names(&s.dir)], original);
+}
+
+#[test]
 fn progress_and_cancel() {
     const SIZE: usize = 5 * 1024 * 1024 + 3;
     let t = Temp::new("progress");

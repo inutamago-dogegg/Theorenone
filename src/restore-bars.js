@@ -24,7 +24,7 @@ function restoreBars(current,previous,first,last) {
   edit(source,"copy",first,last);
   const before = take.before = parse(source);
   if (before.grid.at(last-1)>=before.plan.end)
-    throw Error("前の形には"+(last-1)+"小節目がありません。範囲を短くしてください。曲は変更していません");
+    throw Error("前の形には"+(last-1)+"小節目がありません。範囲を短くしてください");
   if (current.replace(/\r\n/g,"\n")===source) return {source:current,first,last};
   const result = edit(current.replace(/\r\n/g,"\n"),"restore",first,last,first);
   // Rewriting a split again can allocate new clip identifiers and blank rows.

@@ -26,7 +26,6 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal((await require("./save-request.cjs")(p)).toString(),score);
     assert.equal(await p.locator("#noteLayer .note").count(),7);
     assert(await p.isVisible("#steps"));
-    assert.equal(await p.locator("#grid.emptyClip").count(),0);
     await p.locator(".note.loud").last().click();
     assert.deepEqual(await p.evaluate(()=>[tr.apply??null,c.notes.length,model.tracks[1].apply,tr.places[2].clip.notes.length]),[null,6,"beat",3]);
     await p.keyboard.press("ControlOrMeta+z");
