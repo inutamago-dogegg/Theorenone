@@ -429,5 +429,6 @@ async function askCodex(prompt,action) {
   } finally {
     clearInterval(timer); codexJob = null;
     controlPanel();
+    requestVoice = false;
   }
 }

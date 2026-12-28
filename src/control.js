@@ -197,6 +197,7 @@ function controlTarget() {
   return JSON.stringify([ti, pi, tr.name, trackLabel(tr), p.name, p.bar, !!review, showA,
     review && src !== review.expected, selected, [...noteGroup]]);
 }
+let heldCaret = null;
 function controlPanel(selectionOnly = false) {
   const host = $("aiContent");
   // Keep the request and settings mounted when only the placement changes.
@@ -215,7 +216,10 @@ function controlPanel(selectionOnly = false) {
   const settings = ["port","modelName","operation"].map(id => [id, $(id)?.value]);
   const opened = [...host.querySelectorAll("details[open][id]")].map(e => e.id);
   const writing = document.activeElement?.id === "prompt" && document.activeElement;
-  const caret = writing && [writing.selectionStart,writing.selectionEnd];
+  // The box is hidden for a moment while ideas open. Give the caret back once it returns.
+  const caret = writing ? [writing.selectionStart,writing.selectionEnd] :
+    document.activeElement === document.body ? heldCaret : null;
+  heldCaret = null;
   host.innerHTML =
     `
 <div id="changes"></div><div id="aiOptions"><button id="mode"></button> </div><details id="scopeOptions"><summary>変えてよい範囲と残すもの</summary></details><details id="handoff"><summary>ChatGPT 用にコピー</summary><select id="shareLevel" aria-label="共有範囲"><option value="song">曲の概要</option><option value="track">選択トラックの設定</option><option value="clip">選択クリップの概要</option></select><button id="copyContext">コピー</button><textarea id="contextPreview" aria-label="共有するテキスト" readonly style="display:block;width:100%;height:100px"></textarea></details><details id="external"><summary>外部接続</summary><button id="bridge"></button> <code id="token"></code><p>接続先は編集範囲の外も含め、曲のテキストをすべて読めます。切断するとキーは無効になります。</p></details><details><summary>JSON で操作</summary><textarea id="operation" style="height:150px"></textarea><button id="submitOp">実行</button><pre style="white-space:pre-wrap" id="result"></pre></details>`;
@@ -285,9 +289,12 @@ function controlPanel(selectionOnly = false) {
   for (const [id,value] of settings) if (value != null) $(id).value = value;
   for (const id of opened) if ($(id)) $(id).open = true;
   // The next request may be half spoken or typed when an answer rebuilds this panel.
-  if (writing && requestDraft && !$("prompt").closest("[hidden]")) {
-    $("prompt").focus({preventScroll:true});
-    $("prompt").setSelectionRange(...caret);
+  if (caret && (requestDraft || requestVoice)) {
+    if ($("prompt").closest("[hidden]")) heldCaret = caret;
+    else {
+      $("prompt").focus({preventScroll:true});
+      $("prompt").setSelectionRange(...caret);
+    }
   }
   scopePanel();
   proposalSummary();

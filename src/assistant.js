@@ -117,6 +117,8 @@ function mixProposal(t, values, reason) {
 }
 const assistantHistory = [];
 let requestDraft = "";
+// Voice typing was opened while an answer is on its way, so words may still arrive.
+let requestVoice = false;
 const excludedTracks = new Set(), chosenTracks = new Set();
 const trackAliases = [
   ["melody","メロディ","メロディー","主旋律","旋律","メロ"],
@@ -197,7 +199,10 @@ async function attachSpeech(field) {
     note.replaceChildren();
     mic.disabled = true;
     try {
-      if (await speechInput.start(field)) return;
+      if (await speechInput.start(field)) {
+        requestVoice = !!codexJob;
+        return;
+      }
     } catch {} finally {
       mic.disabled = false;
     }

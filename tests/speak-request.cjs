@@ -126,6 +126,15 @@ const {url} = require("./app.cjs");
     assert.equal(await field.evaluate(el=>el===document.activeElement),true);
     assert.equal(await note.innerText(),"");
     await fits();
+    // Words spoken just after the ideas arrive still land in the box.
+    await field.fill("two");
+    await page.click("#execute");
+    await page.waitForFunction(()=>!!codexJob);
+    await speak();
+    await page.waitForFunction(()=>!codexJob);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"prompt");
+    await page.keyboard.insertText("もう少し");
+    assert.match(await field.inputValue(),/もう少し$/);
     available = false;
     await Promise.all([page.waitForResponse("**/speech/ready"),page.reload()]);
     await page.evaluate(()=>speechInput.ready());
