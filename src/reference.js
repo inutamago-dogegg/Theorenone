@@ -2030,7 +2030,7 @@ function referencePanel(expanded = true) {
     while (model.progressions.some((g) => g.name === "reference" + i)) i++;
     const name = "reference" + i;
     if (edit((l) => l.push("chords " + name + " {", "  " + text, "}")))
-      notice(name + " を追加しました。楽曲設計のコード進行で使えます");
+      notice(name + " を追加しました。コード進行・役割のコード進行で使えます");
   });
   run("bringTempo", () => {
     if (!$("refTempo").value) throw Error("BPMを入力してください");

@@ -669,7 +669,7 @@ const ChordPanel = (() => {
     const style = document.createElement("style");
     style.textContent = `
       body.chordOpen {--toolsHeight:40px!important}
-      body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 690px),200px)!important}
+      body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 630px),200px)!important}
       body.chordOpen #rollDesk #listening {max-height:max(46px,calc(100% - 314px))}
       body.chordOpen #feelPanel:not([hidden]) {max-height:none;overflow:visible}
       #chordPanel {flex:none;position:relative;overflow:auto;max-height:var(--chordLimit,30vh);scrollbar-width:thin;

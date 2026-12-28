@@ -1184,7 +1184,7 @@ function quickIntent() {
   click("recordIntent", () => {
     const values = d ? [...d.values] : Array(6).fill("");
     values[2] = field.value.trim();
-    if (!values.some(Boolean)) return notice("設計の削除は楽曲設計で行えます");
+    if (!values.some(Boolean)) return notice("設計の削除はコード進行・役割で行えます");
     const line = "design " + JSON.stringify([from,to,...values]);
     edit(lines => {
       if (d) {
@@ -1377,7 +1377,7 @@ ${i ? `<input type="number" id="panValue" aria-label="パンの数値" min="-100
   )
   .join("")}
 </div><details class="inspectBlock" id="partMore"${localStorage.partMore==="open" ? " open" : ""}><summary>詳細</summary>
-<div class="trackActions"><button id="sound">音源・素材</button><button id="harmony">楽曲設計</button></div>
+<div class="trackActions"><button id="sound">音源・素材</button><button id="harmony">コード進行・役割</button></div>
 <div class="trackFooter"><button id="metaEdit">名前と色</button><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div></details>`;
     $("partMore").ontoggle = e => { localStorage.partMore = e.target.open ? "open" : "closed"; };
   } else inspector.querySelector(".noteEditor")?.remove();

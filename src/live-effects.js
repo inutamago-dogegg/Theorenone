@@ -270,8 +270,8 @@ const liveEffects = (() => {
     const knobs = $("knobs");
     knobs.innerHTML = `
       <div id="effectSound"><strong>響き</strong></div>
-      <div id="effectEq"><strong>EQ</strong> <button id="eqReset">EQ を解除</button></div>
-      <div id="effectComp"><strong>コンプレッサー</strong> <button id="compReset">圧縮を解除</button></div>`;
+      <div id="effectEq"><strong>EQ</strong> <button id="eqReset">EQをリセット</button></div>
+      <div id="effectComp"><strong>コンプレッサー</strong> <button id="compReset">コンプレッサーをリセット</button></div>`;
     function source(kind, index, value) {
       return replaceLine(kind, effectLine(kind, kind === "fx" ? fx : eq, index, value));
     }

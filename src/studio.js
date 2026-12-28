@@ -7,7 +7,7 @@ function panel(title, body) {
     .replace("配置の変換", "移調・変換")
     .replace("AI 操作・外部連携", "AI編集")
     .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
-    .replace(/^和声/, "楽曲設計");
+    .replace(/^和声/, "コード進行・役割");
   const grid = d.querySelector(".boardGrid");
   if (grid && d.open) {
     const name = ["ログ", "音声・MIDI機器"].includes(title) ? "コンソール" : title.split(/　[／/]/)[0];
@@ -1505,7 +1505,7 @@ function fxPanel(lane = 0, relative = false) {
     `
 
  <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button></div>
- <button id="partInserts">挿入した効果</button>
+ <button id="partInserts">インサート</button>
  <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
