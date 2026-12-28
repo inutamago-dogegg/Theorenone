@@ -17,6 +17,17 @@ const states = {
   numbers: async page=>{ await page.click("#aiMore > summary"); await page.selectOption("#engine",{index:0}); },
   local: async page=>{ await page.click("#aiMore > summary"); await page.selectOption("#provider","local"); },
   playing: page=>page.click("#play"),
+  songMenu: page=>page.click("#songMenuButton"),
+  clipMenu: page=>page.click("#clipMenuButton"),
+  partMore: page=>page.click("#partMore > summary"),
+  mixer: page=>page.click('[data-view="Mix"]'),
+  bars: async page=>{
+    const r = await page.locator("#arr .ruler").boundingBox(), [left,w] = await page.evaluate(()=>[trackWidth,barWidth]);
+    await page.mouse.move(r.x+left+w+4,r.y+12);
+    await page.mouse.down();
+    await page.mouse.move(r.x+left+3*w-4,r.y+12,{steps:5});
+    await page.mouse.up();
+  },
   asked: async page=>{
     await page.fill("#prompt","ベースを入れて");
     await page.keyboard.press("ControlOrMeta+Enter");

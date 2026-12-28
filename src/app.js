@@ -28,6 +28,7 @@ let past = [],
   showA = false,
   historyA,
   zoom = 80,
+  rowsForDrums = false,
   rowHeight = Math.max(1,Math.min(36,parseInt(localStorage.rowHeight)||20)),
   tick = 0,
   loop = false;
@@ -1736,7 +1737,7 @@ function zoomRows(direction, y) {
   const offset=y ?? (roll.clientHeight-25)/2;
   const top=(roll.scrollTop+offset)*next/rowHeight-offset;
   if(next===rowHeight) return;
-  localStorage.rowHeight=rowHeight=next;
+  localStorage[drumRows ? "drumRowHeight" : "rowHeight"]=rowHeight=next;
   draw();
   roll.scrollTop=top;
   paintParts();
@@ -1884,6 +1885,12 @@ function piano(ruler, explicit) {
     model.tracks.filter(drumTrack).flatMap(t=>(t.performance??[]).map(n=>n.pitch)),gridNotes.map(n=>n.pitch),
     otherPlace?.clip.notes.map(n=>n.pitch+(otherPlace.transpose??0)-(p.transpose??0))??[]
   ))].sort((a,b)=>b-a) : null;
+  // ドラムは段が少ないので、縦に余った所を使う。縦の拡大を選んだ後は、その大きさのまま。
+  if (isDrums!==rowsForDrums) {
+    rowsForDrums=isDrums;
+    rowHeight=isDrums ? parseInt(localStorage.drumRowHeight) || clamp(Math.floor((($("roll").clientHeight||200)-60)/drumRows.length),20,36) :
+      Math.max(1,Math.min(36,parseInt(localStorage.rowHeight)||20));
+  }
   g.classList.toggle("drums",isDrums);
   g.classList.toggle("thin",step()*unit<8);
   $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);

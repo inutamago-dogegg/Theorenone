@@ -231,7 +231,7 @@ function soundPanel() {
 <div data-page="0 1"><div class="pluginPick"><input aria-label="VST3 を検索" id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins" aria-label="VST3"></select> <button id="retryPlugin" hidden>選択した音源を再び使う</button></div></div>
 <div data-page="0"><button id="probe">楽器を読み込む</button> <button id="editorVst">音色を編集</button> <button id="freeze">フリーズ</button> <button id="resumeInstrument">フリーズを解除</button> <button id="unfreeze">内蔵音源に戻す</button>
  
-<p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div>
+<p id="vstStatus"></p><button id="loadControls">音源のつまみ</button><div id="vstPoints"></div>
  <details><summary>VST3 プリセット</summary><p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセットを読み込む</button> <button id="savePreset">プリセットを保存</button></p></details>
 <details><summary>SoundFont 2</summary><select id="bankLibrary" aria-label="登録音源"><option value="">登録音源</option></select><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SoundFontでトラックを音声にする</button>
  </details></div>
@@ -687,7 +687,12 @@ function soundPanel() {
           "　音源が見つかりません。代替音源を選択できます";
       }
     })
-    .catch((e) => notice(e.message));
+    .catch((e) => {
+      // VST3を使わない人には出さない。選ぼうとした時に、使えるようにする手順を出す。
+      if (!select.isConnected) return;
+      select.add(new Option("VST3は準備をすると使えます", ""));
+      for (const el of [select,$("findPlugin")]) el?.addEventListener("focus",() => notice(e.message));
+    });
   for (let [id, action] of Object.entries({
     loadPreset: "load_preset",
     savePreset: "save_preset",
