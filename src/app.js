@@ -1290,7 +1290,6 @@ function draw(selectionOnly = false, geometryOnly = false) {
   $("unlink").disabled =
     showA || tr.places.filter((x) => x.name === c.name).length < 2;
   $("remove").disabled = showA;
-  $("part").textContent = c.name + ($("unlink").disabled ? "" : " • 連動コピー");
   $("count").textContent =
     tracks.length + " トラック　" + plan.notes.length + " 音";
   let bars = Math.max(12, Math.ceil(plan.end / bar) + 1),
@@ -1376,7 +1375,7 @@ ${["gain", "pan"]
   )
   .join("")}
 </div><details class="inspectBlock" id="partMore"${localStorage.partMore==="open" ? " open" : ""}><summary>詳細</summary>
-<div class="trackActions"><button id="sound">音源・素材</button><button id="fx">エフェクト</button><button id="harmony">楽曲設計</button></div>
+<div class="trackActions"><button id="sound">音源・素材</button><button id="harmony">楽曲設計</button></div>
 <div class="trackFooter"><button id="metaEdit">名前と色</button><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div></details>`;
     $("partMore").ontoggle = e => { localStorage.partMore = e.target.open ? "open" : "closed"; };
   } else inspector.querySelector(".noteEditor")?.remove();
@@ -1388,7 +1387,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     if (p.overrides || inspector.hadOverrides) $("clipLinks").replaceChildren();
   } else {
     if (reuseTrack) $("clipName").closest(".inspectBlock").remove();
-    inspector.querySelector(".trackFooter").insertAdjacentHTML("beforebegin",clipHTML);
+    $("partMore").insertAdjacentHTML("beforebegin",clipHTML);
     inspector.clipHTML = clipHTML;
   }
   inspector.hadOverrides = !!p.overrides;
@@ -1490,7 +1489,6 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("metaEdit", metaPanel);
   click("sound", () => workspace("Sound"));
   click("harmony", () => workspace("Compose"));
-  click("fx", fxPanel);
   click("render", renderPanel);
   soundPicker.attach();
   $("rename").onchange = (e) => {

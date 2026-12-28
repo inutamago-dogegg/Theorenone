@@ -17,15 +17,15 @@ try{await unpack(new Blob([bytes]))}catch{blocked=true}
 return [await contentId(data)===await contentId(original),blocked]
 })
 assert.deepEqual(result,[true,true])
-await p.click("#recovery")
+await require("./menu.cjs").press(p,"recovery")
 await p.waitForFunction(()=>document.querySelector("#includedMix audio")?.duration>0)
 await p.evaluate(()=>document.querySelector("#includedMix audio").play())
 await p.keyboard.press("Escape")
 await p.evaluate(()=>update(src+"\noutput_fx 0 insert missing.vst3 "+"1".repeat(32)+" 0"))
-await p.click("#recovery");await p.click("#checkFiles")
+await require("./menu.cjs").press(p,"recovery");await p.click("#checkFiles")
 await p.waitForFunction(()=>$("fileReport").textContent.includes("Master FX 1"))
 await p.keyboard.press("Escape")
-await p.click("#fresh")
+await require("./menu.cjs").press(p,"fresh")
 assert.equal(await p.evaluate(()=>packageAudio),null)
 console.log("portable mix OK")
 }finally{await browser.close()}

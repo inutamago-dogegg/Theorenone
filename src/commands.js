@@ -25,7 +25,7 @@ const actionNames = {
   copy: "クリップを複製",
   commands: "コマンド検索",
   console: "ログ",
-  fx: "エフェクトとバス",
+  effectsTab: "エフェクトとバス",
 };
 function macShortcuts() {
   return /^Mac/i.test(globalThis.navigator?.platform);
@@ -196,6 +196,9 @@ function commandPalette() {
       const alias = ({
         console:"コンソール ログ・音声機器の復旧", deviceSettings:"音声・MIDI機器 音声機器の復旧",
         link:"共有コピー", unlink:"共有を解除", applyRamp:"適用", feelRoll:"もう一度ふる", bridge:"CLI / MCP を接続",
+        recovery:"プロジェクト", "workspace.All":"ツール", tempoMap:"テンポと拍子 基準の音符 速さを保つ BPMを保つ",
+        newtrack:"トラックを追加", addReference:"参考曲を開く 音声ファイル", openSoundList:"楽器 音色",
+        add:"＋ クリップ", structure:"構成", locate:"再生位置へ",
         undo:"取り消し", redo:"やり直し", 
         code:"楽曲ソース ソースを編集 曲のテキスト", "workspace.Code":"楽曲ソース ソースを編集 曲のテキスト",
         dualCode:"＋ ソース − ソース 楽曲ソース", remove:"配置を削除 消す",
@@ -217,7 +220,7 @@ function commandPalette() {
         "panel.構成と配置":"SECTIONS セクション",
         "panel.区間・ステム書き出し":"マーカー JSON ↓ マーカーを保存",
         "panel.音源・素材":"FX エフェクト 音量だけ 選んだ小節だけ",
-        fx:"tick 目盛 オートメーション",
+        effectsTab:"tick 目盛 オートメーション",
         feel:"ノリ スウィング クオンタイズ はねる 揺らす グルーヴ",
         chordButton:"和音 コード",
         "panel.配置の変換":"時刻の丸め幅 tick",

@@ -10,7 +10,7 @@ await p.evaluate(async()=>{
 const key=await storeAudio(new AudioBuffer({numberOfChannels:2,length:44100,sampleRate:44100}))
 edit(lines=>lines.splice(tr.end,0,"  region "+key+" 0 0 44100","  vst placeholder.vst3 "+"1".repeat(32)+" "+key))
 })
-await p.click("#sound")
+await require("./menu.cjs").press(p,"sound")
 await p.click("#resumeInstrument")
 assert.equal(await p.evaluate(()=>tr.vst.freeze),"-")
 assert.equal(await p.evaluate(()=>model.plan.regions.length),0)

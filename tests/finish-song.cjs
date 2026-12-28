@@ -7,7 +7,7 @@ const fs = require("node:fs/promises");
 const bar = 3840, end = 8 * bar, seconds = 16;
 
 async function wav(page) {
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#wav")]);
+  const [file] = await Promise.all([page.waitForEvent("download"), require("./menu.cjs").press(page,"wav")]);
   const bytes = await fs.readFile(await file.path());
   assert.equal(bytes.toString("ascii", 8, 16), "WAVEfmt ");
   assert.equal(bytes.readUInt16LE(20), 1);

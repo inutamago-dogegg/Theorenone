@@ -24,7 +24,7 @@ const { chromium } = require("playwright"),
       return src;
     });
     await p.evaluate(() => { seek(0); loop = true; });
-    await p.click("#fx");
+    await require("./menu.cjs").press(p,"effectsTab");
     for (const [id, mode] of [
       ["beforeEffect", "dry"],
       ["afterEffect", "wet"],

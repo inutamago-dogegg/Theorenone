@@ -74,7 +74,7 @@ const { chromium } = require("playwright");
     const p = await browser.newPage({ viewport: { width: 1366, height: 800 } });
     await p.goto(require("./app.cjs").url);
     const save = async selector => {
-      const [d] = await Promise.all([p.waitForEvent("download"), p.click(selector)]);
+      const [d] = await Promise.all([p.waitForEvent("download"), require("./menu.cjs").press(p,selector.slice(1))]);
       const bytes = fs.readFileSync(await d.path());
       assert.ok((await p.textContent("#status")).includes(d.suggestedFilename()));
       return bytes;
@@ -99,7 +99,7 @@ const { chromium } = require("playwright");
     };
     assert.ok(peak(wet.subarray(dry.length)) > peak(wet.subarray(-441 * 4)));
     await p.setViewportSize({ width: 980, height: 800 });
-    await p.click("#render");
+    await require("./menu.cjs").press(p,"render");
     await p.click("#whole");
     assert.ok(await p.isChecked("#tail"));
     await p.uncheck("#tail");

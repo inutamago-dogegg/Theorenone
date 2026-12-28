@@ -328,7 +328,7 @@ const {chromium} = require("playwright");
     assert(await page.evaluate(()=>$("liveEffects").scrollWidth <= $("liveEffects").clientWidth));
     await page.click("#beforeEffect");
     await page.click('[data-view="Arrange"]');
-    await page.click("#fx");
+    await require("./menu.cjs").press(page,"effectsTab");
     assert(await page.isVisible("#liveEffects"));
     assert.equal(await page.getAttribute("#afterEffect","aria-pressed"),"true");
   } finally { await browser.close(); }

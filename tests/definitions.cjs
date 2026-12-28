@@ -55,7 +55,7 @@ const { chromium } = require("playwright"),
         ),
       ),
     );
-    await p.click("#sound");
+    await require("./menu.cjs").press(p,"sound");
 await p.click('[data-sound="3"]')
 
     await p.click("#sharedVoice summary");

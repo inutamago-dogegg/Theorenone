@@ -62,7 +62,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await beat(),off);
     // 楽器の一覧や設定の窓を閉じた直後のSpaceも再生。開いたボタンをもう一度押さない。
     for (const [open,panel] of [["#openSoundList","#soundPicker"],["#appearance","#themeSettings"]]) {
-      await page.locator(open).click();
+      await require("./menu.cjs").press(page,open.slice(1));
       await page.locator(panel+" button:visible",{hasText:/閉じる|キャンセル/}).first().click();
       await key.press("Space");
       await page.waitForFunction(()=>playing);

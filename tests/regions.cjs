@@ -15,7 +15,7 @@ const assert=require('node:assert/strict')
    return wav.byteLength
  })
  assert(size>44100*4)
- await p.click('#sound')
+ await require("./menu.cjs").press(p,"sound")
 await p.click('[data-sound="2"]')
 
  await p.getByText('再生位置で分割',{exact:true}).click()
@@ -35,7 +35,7 @@ await p.click('[data-sound="2"]')
  assert.deepEqual(await p.evaluate(()=>tr.regions.slice(-2).map(r=>r.start)),[720,720])
  await p.keyboard.press('Escape'); await p.click('#undo')
  await p.waitForFunction(()=>tr.regions.length===2)
- await p.click('#sound')
+ await require("./menu.cjs").press(p,"sound")
 await p.click('[data-sound="2"]')
 
  async function select(){

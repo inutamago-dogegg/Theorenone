@@ -13,7 +13,7 @@ const { chromium } = require("playwright"),
     p.setDefaultTimeout(25000);
     await p.goto(require("./app.cjs").url);
     const original = await p.evaluate(() => src);
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     await p.click("#midiSource summary");
     await p.setInputFiles(
       "#refMidi",

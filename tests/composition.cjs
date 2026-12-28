@@ -12,8 +12,8 @@ const assert = require("node:assert/strict");
     await p.evaluate(() => update(blank + "\n" + trackText("Bass") + "\n" + trackText("Drums")));
     for (const [width,height] of [[1440,900],[1280,720]]) {
       await p.setViewportSize({width,height});
-      for (const id of ["openSoundList","prompt","waveform","trackActions","roll"]) {
-        const el = p.locator(id === "trackActions" ? ".trackActions" : "#" + id);
+      for (const id of ["openSoundList","prompt","roll"]) {
+        const el = p.locator("#" + id);
         const box = await el.boundingBox();
         assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, id);
       }
@@ -25,8 +25,9 @@ const assert = require("node:assert/strict");
     await p.fill("#prompt","音量を65");
     await p.locator(".row b").nth(1).click();
     assert.equal(await p.inputValue("#prompt"),"音量を65");
+    await require("./menu.cjs").reveal(p,"phraseIntent");
     await p.fill("#phraseIntent","キックと同期");
-    await p.click("#recordIntent");
+    await require("./menu.cjs").press(p,"recordIntent");
     await require("./sound-steps.cjs").choose(p,"Bass");
     assert.equal(await p.evaluate(() => voices[tr.voice]),"Bass");
     await p.click("#execute");
@@ -45,12 +46,13 @@ const assert = require("node:assert/strict");
     await p.click("#a");
     assert.equal(await p.locator(".priorNote").count(),1);
     await p.click("#b");
+    await require("./menu.cjs").reveal(p,"phraseIntent");
     await p.fill("#phraseIntent","裏拍");
-    await p.click("#recordIntent");
+    await require("./menu.cjs").press(p,"recordIntent");
     assert(await p.locator("#changes input").first().isDisabled());
     await p.click("#accept");
     assert.equal(await p.evaluate(() => tr.designs[0].values[2]),"裏拍");
-    await p.click("#sound");
+    await require("./menu.cjs").press(p,"sound");
     assert(await p.evaluate(() => {
       const dock = $("studio").getBoundingClientRect();
       return dock.right <= $("aiRail").getBoundingClientRect().left + 1 &&

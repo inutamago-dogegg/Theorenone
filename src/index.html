@@ -39,7 +39,7 @@
       color: #eeede8;
     }
     strong {
-      font: 700 19px Arial;
+      font: 700 19px "Segoe UI","Yu Gothic UI",sans-serif;
       letter-spacing: 0.6px;
     }
     strong i {
@@ -111,7 +111,7 @@
       min-width: 39px;
     }
     small {
-      font: 700 12px Arial;
+      font: 700 12px "Segoe UI","Yu Gothic UI",sans-serif;
       letter-spacing: 1px;
       color: var(--muted, #6b6860);
     }
@@ -119,7 +119,7 @@
       width: 62px;
     }
     #pos {
-      font: 21px Consolas;
+      font: 21px "Segoe UI","Yu Gothic UI",sans-serif;
       background: #172635;
       color: #8af1db;
       padding: 6px 14px;
@@ -242,7 +242,7 @@
       background: var(--panel, #c8c5bc);
       cursor: pointer;
       border-bottom: 1px solid var(--edge, #929088);
-      font: 12px Consolas;
+      font: 12px "Segoe UI","Yu Gothic UI",sans-serif;
     }
     /* 横に送った時、小節の番号がトラックの見出しの上へ出ないように覆う。 */
     #arr .ruler::before {
@@ -271,7 +271,7 @@
       z-index: 3;
       text-align: right;
       padding-right: 5px;
-      font: 11px/19px Consolas;
+      font: 11px/19px "Segoe UI","Yu Gothic UI",sans-serif;
       cursor: pointer;
     }
     .black .key {
@@ -342,7 +342,7 @@
       height: 19px;
       border-radius: 3px;
       color: white;
-      font: 11px/19px Consolas;
+      font: 11px/19px "Segoe UI","Yu Gothic UI",sans-serif;
       background: var(--color);
       cursor: grab;
       overflow: hidden;
@@ -394,7 +394,7 @@
       background: #292a28;
       color: #f0eee4;
       padding: 15px;
-      font: 14px/1.5 Consolas;
+      font: 14px/1.5 Consolas,monospace;
       tab-size: 2;
     }
     /* 暗い面は、曲のテキストの編集だけに使う。 */
@@ -2062,7 +2062,7 @@
     .listenLine,#listenActions { display:flex; align-items:center; justify-content:space-between; gap:4px; }
     #listenScope { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     #listenKind { flex:1; }
-    #listenAmount { font:600 14px Consolas,monospace; color:var(--accent); padding:0 7px; }
+    #listenAmount { font:600 14px "Segoe UI","Yu Gothic UI",sans-serif; color:var(--accent); padding:0 7px; }
     #listenPlot { position:relative; overflow:hidden; background:#112c3c; margin-top:7px; border-radius:4px; }
     #listenPlot svg { display:block; width:100%; height:clamp(52px,9vh,94px); }
     #listenPlot .candidate {fill:#76ded1;}
@@ -2123,7 +2123,7 @@
     #transport :is(button,input,select) {color:inherit;background:#203d4c;border-color:transparent;font-size:13px;color-scheme:dark;}
     #transport button:hover:not(:disabled) {background:#345768;color:white;}
     body nav :is(#play,button.on,button[aria-pressed=true]) {background:#79e2ce;color:#092d36;}
-    body nav #pos {background:transparent;color:#91efda;font:600 21px Consolas,monospace;padding:0 12px;}
+    body nav #pos {background:transparent;color:#91efda;font:600 21px "Segoe UI","Yu Gothic UI",sans-serif;padding:0 12px;}
     body nav small {color:#bed1dd;}
     body nav :is(#home,#meter) {margin-left:8px;}
     body nav #tempo {font-weight:bold;}
@@ -2141,7 +2141,6 @@
       #workspace button {padding-inline:min(var(--tabPadding,14px),8px);white-space:nowrap;}
       body .tools {padding-inline:4px;gap:1px;}
       body .tools button {padding-inline:2px;font-size:12px;white-space:nowrap;}
-      .tools #part {padding-right:4px;}
       dialog.docked .dockHandle button {padding-inline:3px;white-space:nowrap;}
       #studio .dockHandle button.dockPosition {min-width:24px;}
       #inspect :is(#resync,#independent), #soundPicker #soundDetails, #takeRail #takeRows button:last-child {font-size:12px;padding-inline:4px;white-space:nowrap;}
@@ -2189,7 +2188,6 @@
     #transport #play.on {background:#f9cd86;}
     #transport #tempoMap:hover {background:#345768;}
     @media(max-width:1200px){#transport {gap:3px;padding-inline:6px;}#transport :is(button,input,select){padding-inline:5px;font-size:12px;}}
-    .tools #part {padding-right:10px;border-right:1px solid var(--edge);}
     #aiRail #control,.listenTitle b {color:var(--ink);font-size:15px;}
     #aiRail #requestTrack {display:inline-block;font-size:13px;margin:4px 6px 5px 0;overflow-wrap:anywhere;}
     #aiRail #partialUse .proposalHeader { position:static; }
@@ -2236,6 +2234,7 @@
     header #transport small {color:var(--muted);}
     header #title {width:170px;}
     header #dirty {width:10px;}
+    @media(max-width:1100px) {header {gap:4px;padding:0 6px;}header #title {width:100px;}header #transport {gap:3px;margin-left:4px;}header #transport #countIn {width:52px;min-width:0;padding:0 1px;}}
     .menu[popover] {position:fixed;margin:0;inset:auto;padding:5px;min-width:190px;border:1px solid var(--edge);border-radius:5px;background:var(--panel);color:var(--ink);box-shadow:0 6px 22px #0004;}
     .menu[popover]:popover-open {display:grid;}
     :root .menu[popover] button {display:block;width:100%;height:30px;margin:0;padding:0 12px;border:0;background:transparent;text-align:left;font-size:13px;font-weight:400;color:inherit;}
@@ -2243,12 +2242,30 @@
     .menu[popover] button:disabled {opacity:.45;}
     :root .menu[popover] button[hidden] {display:none;}
     .menu hr {width:100%;margin:4px 0;border:0;border-top:1px solid var(--edge);}
-    .tools #workspace {align-self:stretch;margin:0 10px 0 -14px;padding:0;border:0;gap:0;background:transparent;}
+    .tools #workspace {align-self:stretch;margin:0 8px 0 0;padding:0;border:0;gap:0;background:transparent;}
     .tools #workspace button {margin:0;padding:0 14px;font-size:13px;}
     .tools #workspace button[aria-pressed=true] {background:var(--panel);}
     .tools #clipMenuButton {font-size:13px;}
-    .tools #clipMenuButton #part {border:0;padding:0;}
-    .mixView .tools > :not(#workspace,.spacer) {display:none;}
+    :is(.mixView,.effectView) :is(.tools,.feelBar) > :not(#workspace,.spacer,.feelBar) {display:none;}
+    /* ミキサーは縦のつまみ。目盛りと並べて、パートどうしの高さを見比べる。 */
+    .mixView #rack .strip {display:grid;grid-template:20px 16px 28px minmax(100px,1fr) 18px 54px / 1fr 1fr;grid-template-areas:"name name" "sound sound" "pan pan" "fader meter" "value value" "tools tools";gap:4px 8px;box-sizing:border-box;width:112px;min-width:112px;padding:8px;border-right:1px solid var(--edge);justify-items:center;}
+    #rack .strip > b {grid-area:name;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    #rack .stripSound {grid-area:sound;max-width:100%;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--muted);}
+    #rack .stripPan {grid-area:pan;width:100%;}
+    #rack .stripPan output {font-size:11px;}
+    :is(#pan,.stripPan input)::-webkit-slider-runnable-track {background:linear-gradient(to right,var(--edge) 49%,var(--ink) 49% 51%,var(--edge) 51%) !important;}
+    #rack .stripFader {display:contents;}
+    #rack .stripFader input::-webkit-slider-runnable-track {width:4px;height:100%;background:linear-gradient(to top,var(--accent) var(--fill),var(--edge) var(--fill));margin:auto;}
+    :root body #rack .stripFader input::-webkit-slider-thumb {margin:0 0 0 -5px;}
+    :root body #rack .stripFader input {grid-area:fader;writing-mode:vertical-lr;direction:rtl;width:22px;height:100%;min-height:0;justify-self:end;}
+    #rack .stripFader output {grid-area:value;font-size:12px;}
+    #rack .stripMeters {grid-area:meter;justify-self:start;display:flex;gap:2px;height:100%;min-height:0;}
+    #rack .stripMeters meter {writing-mode:vertical-lr;direction:rtl;width:7px;height:100%;}
+    #rack .stripTools {grid-area:tools;display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;}
+    #rack .stripTools button, #rack #songVolume > button {margin:0;padding:3px 2px;font-size:12px;width:100%;}
+    #rack #songVolume > button {grid-area:tools;}
+    #rack #songVolume > button:nth-of-type(n+2) {grid-area:auto;grid-column:1/-1;}
+    #rack .stripSends {grid-column:1/-1;width:100%;font-size:11px;}
     /* 押せば分かる物は、近づいた時だけ出す。 */
     .clip:not(:hover,:focus-within) > .intent.empty {opacity:0;}
     .tools #otherParts {margin-left:10px;}
@@ -2259,6 +2276,9 @@
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);}
     #inspect #openSoundList {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     :root .volumeToggle svg {width:15px;height:13px;display:block;fill:none;stroke:currentColor;stroke-width:2;}
+    #inspect .trackActions {grid-template-columns:1fr 1fr;}
+    #inspect .trackFooter {display:grid;grid-template-columns:1fr;gap:0;}
+    #inspect .trackFooter button {text-align:left;}
     #partMore > summary {cursor:pointer;color:var(--muted);font-size:13px;}
     #partMore > * + * {margin-top:8px;}
     #refLane:is(.idle):not(.expanded) {display:none;}
@@ -2430,16 +2450,16 @@
   <div class="tools">
     <div id="workspace" role="group" aria-label="作業画面"><button data-view="Arrange">ピアノロール</button
     ><button data-view="Mix">ミキサー</button><button id="effectsTab" onclick="fxPanel()">エフェクト</button></div>
-    <button id="clipMenuButton" popovertarget="clipActions"><b id="part"></b> ▾</button><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="steps">ステップ入力</button>
+    <button id="clipMenuButton" popovertarget="clipActions">クリップ ▾</button><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="steps">ステップ入力</button>
     <div id="clipActions" class="menu" popover><button id="add">新しいクリップ</button><button id="copy">複製</button><button id="link" title="片方を直すと、もう片方も変わります">連動コピー</button><button id="structure">構成</button><button id="locate">再生位置へ</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">連動を解除</button><button id="remove">クリップを削除</button></div>
     <div class="spacer"></div>
-    グリッド<select id="snap" style="field-sizing:content" aria-label="グリッド">
+    <label>グリッド<select id="snap" style="field-sizing:content">
       <option>1/4</option>
       <option>1/8</option>
       <option selected>1/16</option>
       <option>1/32</option>
       <option value="1/12">1/12(八分三連)</option>
-      <option value="1/24">1/24(十六分三連)</option></select
+      <option value="1/24">1/24(十六分三連)</option></select></label
     ><label>音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
@@ -2473,7 +2493,7 @@
   </footer>
   <dialog id="map">
     <h3>テンポと拍子</h3>
-    <p><b>基準</b> <select id="beatUnit" aria-label="テンポの基準音価">
+    <p><b>基準</b> 曲全体 <select id="beatUnit" aria-label="テンポの基準音価">
       <option value="1/8">♪</option>
       <option value="1/4" selected>♩</option>
       <option value="1/4.">♩.</option></select>

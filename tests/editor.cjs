@@ -14,7 +14,7 @@ const { chromium } = require("playwright"),
     let errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(require("./app.cjs").url);
-    let click = (id) => page.click("#" + id),
+    let click = (id) => require("./menu.cjs").press(page,id),
       state = () =>
         page.evaluate(() => model.plan.notes.map((n) => [n.start, n.len]));
 
@@ -33,6 +33,7 @@ const { chromium } = require("playwright"),
     const boardStart = page.locator("#boardTrack + #resetBoard + #boardCompare");
     const score = () => page.evaluate(() => model.lines.join("\n"));
     const before = await score();
+    await page.click("#songMenuButton");
     await tools.click();
     assert.equal(await boardStart.textContent(),label);
     await boardStart.click();
@@ -47,6 +48,7 @@ const { chromium } = require("playwright"),
     await click("b");
     assert.equal(await page.inputValue("#tempo"),"96");
 
+    await page.click("#songMenuButton");
     await tools.click();
     assert(await boardStart.isDisabled());
     await click("commands");
@@ -62,6 +64,7 @@ const { chromium } = require("playwright"),
     assert(await boardStart.isDisabled());
     await click("cancel");
     assert(await boardStart.isEnabled());
+    await page.click("#songMenuButton");
     await tools.click();
     assert.equal(await page.isVisible("#studio"),false);
 
@@ -78,13 +81,13 @@ const { chromium } = require("playwright"),
     let r = await page.locator("#roll").boundingBox();
     await page.mouse.click(r.x + 62, r.y + r.height / 2);
     assert.equal((await state()).length, 1);
-    await click("link");
+    await require("./menu.cjs").press(page,"link");
     assert.deepEqual(await state(), [
       [0, 960],
       [15360, 960],
     ]);
     await startComparison();
-    await click("unlink");
+    await require("./menu.cjs").press(page,"unlink");
     let box = await page.locator(".note").boundingBox();
     await page.mouse.move(box.x + box.width - 3, box.y + 8);
     await page.mouse.down();

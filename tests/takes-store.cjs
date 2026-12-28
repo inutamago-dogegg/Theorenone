@@ -140,7 +140,7 @@ const {setTimeout:wait} = require("node:timers/promises");
       {channel:"msedge",args:["--mute-audio"]});
     const page=context.pages()[0];
     await page.goto(runner.url);
-    await page.waitForSelector("#earlierTakes");
+    await page.waitForSelector("#earlierTakes",{state:"attached"});
     return page;
   }
   async function close() {
@@ -169,7 +169,7 @@ const {setTimeout:wait} = require("node:timers/promises");
     const id=await page.evaluate(async()=>(await theoTakes.list())[0].id);
     const next=await page.evaluate(()=>{update(src.replace("tempo 120","tempo 85"));return src;});
     assert.notEqual(next,played);
-    await page.click("#earlierTakes");
+    await require("./menu.cjs").press(page,"earlierTakes");
     await page.locator("#takeRows>div>button:first-child").first().click();
     await page.waitForFunction(s=>showA && takeRail.previous===s,played);
     await page.click("#play");

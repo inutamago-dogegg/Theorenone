@@ -2,7 +2,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   const edit = rangeEditor();
   const timeline = document.getElementById("timeline");
   const group = document.createElement("div");
-  group.style.cssText = "position:absolute;display:flex;gap:3px;top:0;z-index:2;white-space:nowrap";
+  group.style.cssText = "position:absolute;display:flex;gap:3px;bottom:10px;z-index:6;white-space:nowrap";
   const del = document.createElement("button");
   del.id = "deleteRange";
   del.textContent = "消して詰める";
@@ -17,7 +17,10 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     del.title=commandHint("全部のパートから選んだ小節を消して詰める","delete");
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth;
     const [a,b] = get();
-    group.style.left = Math.max(left,Math.min(right,x(b)<=right?x(b):x(a)-group.offsetWidth))+"px";
+    group.style.bottom = "";
+    group.style.top = Math.min($("newtrack").offsetTop,timeline.scrollTop+timeline.clientHeight-group.offsetHeight-4)+"px";
+    // 選んだ帯の真下、トラックを足すボタンと同じ段。小節の番号も音も隠さない。
+    group.style.left = Math.max(left+trackWidth,Math.min(right,x(a)))+"px";
   }
   new ResizeObserver(position).observe(timeline);
   function run(op,at,size) {
@@ -112,7 +115,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     closeMenu();
     if (group.contains(e.target) || e.target===button) return;
     // The chosen bars are what "この小節だけ戻す" brings back, so keep them while using that column. The loop and export buttons read them too.
-    if (e.target.closest("#aiRail,#takeRail,#loop,#render,#commands,#palette,#shiftDown,#shiftUp,#chordButton,#chordPanel")) return;
+    if (e.target.closest("#aiRail,#takeRail,#loop,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#chordButton,#chordPanel")) return;
     const ruler = e.target.closest("#arr .ruler");
     // Let the original clip or piano-roll handler receive this same press.
     if (!ruler) return clear();
@@ -141,6 +144,14 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
       choose(first,Math.max(first+1,Math.ceil(Math.max(pos,drag.start))));
     }
   });
+  // 選んだ所をそのまま直せるよう、同じパートのマス目と再生の始まりも選んだ小節へ動かす。
+  function showBars() {
+    const [first,last] = get(), at = model.grid.at(first), until = model.grid.at(last);
+    const j = tr.places.findIndex(q=>q.stop>at && q.start<until);
+    if (j>=0 && j!==pi) select(ti,j,true);
+    seek(at,false);
+    if (j>=0) $("roll").scrollLeft = Math.max(0,(at-p.start)/p.factor/960*zoom);
+  }
   function endDrag() {
     const before = drag;
     drag = null;
@@ -169,6 +180,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (d.song!==model) return;
     if (d.moved) {
       if (d.moving) run("move",d.at);
+      else if (!playing) showBars();
     } else {
       if (d.old) seek(model.grid.at(Math.floor(d.start)));
       else {

@@ -9,11 +9,11 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
  await p.goto(require("./app.cjs").url)
  const state=await require('./own-layers.cjs')(p,short)
  const save=async(k,file)=>{
-   const [dl]=await Promise.all([p.waitForEvent("download"),p.click(k)])
+   const [dl]=await Promise.all([p.waitForEvent("download"),require("./menu.cjs").press(p,k.slice(1))])
    await dl.saveAs(path.join(dir,file))
  }
  require('node:fs').writeFileSync(path.join(dir,'layers.theo'),await require('./save-request.cjs')(p))
- await p.click('#fresh')
+ await require("./menu.cjs").press(p,"fresh")
  await p.setInputFiles('#file',path.join(dir,'layers.theo'))
  await p.waitForFunction(()=>model.tracks.length===16)
  await save('#wav','layers.wav')

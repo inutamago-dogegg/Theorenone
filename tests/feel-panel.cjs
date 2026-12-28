@@ -180,7 +180,7 @@ async function screen() {
     assert.equal(await page.inputValue("#feel_bounce"),"100");
     // 混在している時は、見えている値と同じ所を押しても、選んだクリップが全部その値になる。
     const single=await source();
-    await page.click("#add");
+    await require("./menu.cjs").press(page,"add");
     const clips=page.locator("#arr .clip");
     await clips.first().click({position:{x:60,y:28}});
     await clips.last().click({position:{x:60,y:28},modifiers:["Shift"]});
@@ -195,7 +195,7 @@ async function screen() {
     await page.click("#undo");
     assert.equal(await source(),single);
     await page.evaluate(()=>update(src.replace("use part1","use part1 swing=60 timing=12 seed=7")));
-    await page.click("#transform");
+    await require("./menu.cjs").press(page,"transform");
     await page.fill("#place_scale","200");
     await page.fill("#place_transpose","2");
     const prior=await source();
@@ -203,7 +203,7 @@ async function screen() {
     assert.equal(await source(),prior);
     await page.click("#commitTransform");
     assert(await page.evaluate(()=>p.scale===50 && p.transpose===2 && p.swing===60 && p.seed===7));
-    await page.click("#transform");
+    await require("./menu.cjs").press(page,"transform");
     await page.click("#clearTransform");
     assert(await page.evaluate(()=>!p.transpose && (p.scale??100)===100 && p.swing===60 && p.seed===7 && p.feelMap.length));
     await page.locator("#feelOld button").filter({hasText:"はねる"}).click();

@@ -122,7 +122,7 @@ if (require("./app.cjs").standalone(module)) return;
   try {
     const page = await browser.newPage();
     await page.goto(require("./app.cjs").url);
-    await page.waitForSelector("#earlierTakes");
+    await page.waitForSelector("#earlierTakes",{state:"attached"});
     const beforeAi = await page.evaluate(() => {
       update(blank.replace("tempo 120","tempo 103"));
       const before = src;
@@ -131,7 +131,7 @@ if (require("./app.cjs").standalone(module)) return;
       $("accept").click();
       return before;
     });
-    await page.click("#earlierTakes");
+    await require("./menu.cjs").press(page,"earlierTakes");
     await page.locator("#takeRows>div>button:first-child").first().click();
     await page.waitForFunction(s=>takeRail.previous===s,beforeAi);
     await page.click("#takeRestore");
@@ -162,7 +162,7 @@ if (require("./app.cjs").standalone(module)) return;
     });
     const initial = await state();
     const row = page.locator("#takeRows>div>button:first-child");
-    await page.click("#earlierTakes");
+    await require("./menu.cjs").press(page,"earlierTakes");
     await row.first().waitFor();
     await page.waitForFunction(()=>$("takeRows").textContent.includes("テンポ"));
     for (const width of [980,1366]) {
@@ -190,7 +190,7 @@ if (require("./app.cjs").standalone(module)) return;
     await row.first().click();
     await page.keyboard.press("Escape");
     assert.deepEqual(await state(),initial);
-    await page.click("#earlierTakes");
+    await require("./menu.cjs").press(page,"earlierTakes");
     await page.locator("#takeRows button:last-child").first().click();
     const field = page.locator("#takeRows input");
     await field.fill("サビ");

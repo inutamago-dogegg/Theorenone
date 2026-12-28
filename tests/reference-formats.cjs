@@ -20,7 +20,7 @@ clips.push(await response.arrayBuffer())
 return contentId(wav)
 },mp3)
 for(const [i,ext] of (mp3?["wav","mp3"]:["wav"]).entries()){
-await p.click("#library")
+await require("./menu.cjs").press(p,"library")
 await p.evaluate(({i,ext})=>{
 // 前の音の推定が残っている間に、次へ進まない。
 $("estimates").textContent=""

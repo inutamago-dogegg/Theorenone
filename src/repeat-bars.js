@@ -42,7 +42,7 @@ const repeatSelection = (() => {
       return;
     }
     arr.append(band);
-    arr.querySelector(".ruler").append(actions.group);
+    arr.append(actions.group);
     position();
   }
   function choose(first, last) {

@@ -218,11 +218,11 @@ async function screen() {
     await page.getByText("ミュートを全部外す",{exact:true}).click();
     assert.equal(await page.locator("#songVolume button").count(),1);
     await page.click('[data-view="Arrange"]');
-    await page.click("#fx");
+    await require("./menu.cjs").press(page,"effectsTab");
     await page.click("#removeFx");
     assert.ok(await page.evaluate(()=>!tr.fx && tr.inserts.length===1));
     await page.evaluate(()=>{liveEffects.close();$("undo").click()});
-    await page.click("#appearance");
+    await require("./menu.cjs").press(page,"appearance");
     await page.click("#deviceSettings");
     for (const id of ["speaker","scanKeyboard","keyboardInput"]) assert.ok(await page.isVisible("#"+id));
     await page.evaluate(()=>workspace("Arrange"));
@@ -245,7 +245,7 @@ async function screen() {
     await page.mouse.down();
     await page.mouse.move(ruler.x+left+width*.8,ruler.y+10,{steps:5});
     await page.mouse.up();
-    await page.click("#render");
+    await require("./menu.cjs").press(page,"render");
     assert.equal(await page.inputValue("#toFrame"),"88200");
     await page.click("#frameOptions summary");
     await page.fill("#toFrame","22050");

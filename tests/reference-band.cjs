@@ -13,7 +13,7 @@ const { chromium } = require("playwright"),
     p.on("pageerror", (e) => console.log("ERROR", e.message));
     p.setDefaultTimeout(20000);
     await p.goto(require("./app.cjs").url);
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     await p.setInputFiles("#refFile", process.env.THEO_REFERENCE);
     await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));
     await p.fill("#refEnd", "60");
@@ -97,7 +97,7 @@ const { chromium } = require("playwright"),
       );
       const [dl] = await Promise.all([
         p.waitForEvent("download"),
-        p.click("#wav"),
+        require("./menu.cjs").press(p,"wav"),
       ]);
       await dl.saveAs(
         path.join(process.env.THEO_OUTPUT, "Title-Instruments.wav"),

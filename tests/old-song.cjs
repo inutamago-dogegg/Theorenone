@@ -21,7 +21,7 @@ const fs=require("node:fs"), path=require("node:path"), {createHash}=require("no
     const {source,plan}=await page.evaluate(()=>({source:src,plan:JSON.parse(JSON.stringify(model.plan))}));
     assert.equal(source,fs.readFileSync(song,"utf8"));
     for (let i=0;i<3;i++) assert(plan.notes.some(n=>n.track===i));
-    const [download]=await Promise.all([page.waitForEvent("download"),page.click("#wav")]);
+    const [download]=await Promise.all([page.waitForEvent("download"),require("./menu.cjs").press(page,"wav")]);
     const wav=fs.readFileSync(await download.path());
     assert.equal(wav.toString("ascii",0,4),"RIFF");
     assert(wav.length>44);

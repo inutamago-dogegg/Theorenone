@@ -16,7 +16,7 @@ const url = require("./app.cjs").url;
       "Start the headless application with THEORENONE_TEST_CODEX=1");
     for (const headers of [{Origin:url},{"X-Theorenone":"1"},{"X-Theorenone":"1",Origin:"https://invalid.example"}])
       assert.equal((await page.request.post(url+"/codex/ask",{headers})).status(),403);
-    const click = id=>page.click("#"+id);
+    const click = id=>require("./menu.cjs").press(page,id);
     assert.equal(await page.evaluate(()=>$("engine").selectedIndex),1);
     assert.deepEqual(connections,[]);
     const connection = action=>page.waitForRequest(r=>r.url()===url+"/codex/"+action);

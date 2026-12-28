@@ -44,7 +44,7 @@ const buttons=[...html.matchAll(/<button\s+id="([^"]+)"/g)].map(([,id])=>({id,te
 const fields={workspace:{querySelectorAll:()=>[]},listening:{backstep:()=>backstep}};
 const old=JSON.stringify({undo:"Ctrl+KeyZ",redo:"Ctrl+KeyR",del:"F7",saveAs:"F8",copy:"F9"});
 let backstep=true, removed=0;
-const env={localStorage:{shortcuts:old},document:{querySelectorAll:()=>buttons,querySelector:()=>null},
+const env={localStorage:{shortcuts:old},document:{querySelectorAll:s=>s.includes("data-view") ? [] : buttons,querySelector:()=>null},
   $:id=>fields[id],releaseKeys(){},boardCommands:["テスト"],model:{tracks:[{}],lines:[]},ti:0,
   TheoKeys:vm.runInNewContext("(()=>{"+core+";return {chord,find,focus,label}})()")};
 const run=s=>vm.runInNewContext(s,env);

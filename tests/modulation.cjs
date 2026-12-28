@@ -10,7 +10,7 @@ const { chromium } = require("playwright"),
     const p = await browser.newPage();
     p.setDefaultTimeout(6000);
     await p.goto(require("./app.cjs").url);
-    await p.click("#fx");
+    await require("./menu.cjs").press(p,"effectsTab");
     await p.click("#modTools summary");
     await p.fill("#macroAmount", "100");
     await p.click("#writeMacro");

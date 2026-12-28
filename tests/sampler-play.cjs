@@ -9,7 +9,7 @@ await p.goto(require("./app.cjs").url)
 await songs.open(p,short);
 await p.uncheck("#playIn")
 const before=await p.evaluate(async()=>contentId(await request("audio/0/8000",model.plan)))
-await p.click("#library")
+await require("./menu.cjs").press(p,"library")
 await p.setInputFiles("#refFile",wave.file)
 await p.waitForFunction(()=>$("metrics").textContent.includes("RMS"))
 await p.fill("#refStart","8");await p.fill("#refEnd","9")

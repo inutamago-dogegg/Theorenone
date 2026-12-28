@@ -18,7 +18,7 @@ const { chromium } = require("playwright"),
       selected = noteKey(c.notes[0]);
       draw();
     });
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     await p.setInputFiles(
       "#refFile",
       wave.file,

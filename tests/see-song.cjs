@@ -6,7 +6,7 @@ const bar = 3840, parts = ["ピアノ","Bass","Drums"];
 
 async function wav(page) {
   assert.equal(await page.inputValue("#title"),"Untitled");
-  const [file] = await Promise.all([page.waitForEvent("download"),page.click("#wav")]);
+  const [file] = await Promise.all([page.waitForEvent("download"),require("./menu.cjs").press(page,"wav")]);
   const data = await fs.readFile(await file.path());
   assert.equal(data.toString("ascii",0,4),"RIFF");
   assert.equal(data.toString("ascii",8,16),"WAVEfmt ");
@@ -131,7 +131,7 @@ async function controls(items) {
       if (i>=4) await hit("スネア",i*4+2);
     }
     await page.click("#home");
-    await page.click("#locate");
+    await require("./menu.cjs").press(page,"locate");
     async function halves() {
       return page.evaluate(bar=>{
         if (model.plan.end!==8*bar) throw Error("8小節ではありません");
@@ -235,7 +235,7 @@ async function controls(items) {
       for (const width of [980,1366]) {
         await page.setViewportSize({width,height:800});
         for (const theme of ["urban","indigo","fire","moon"]) {
-          await page.click("#appearance");
+          await require("./menu.cjs").press(page,"appearance");
           const choice = page.locator("#themeChoice");
           // Macの選択欄は、矢印キーでOSの一覧が開き、外から操れない。
           if (process.platform==="darwin") await choice.selectOption(theme);
@@ -283,11 +283,11 @@ async function controls(items) {
     assert(await page.isDisabled("#redo"));
     await bands();
 
-    await page.click("#fresh");
+    await require("./menu.cjs").press(page,"fresh");
     assert.equal(await score(),history[0]);
     // 音のない下書きを一度退避し、別の空の曲を編集中にする。
     await page.click("#newtrack");
-    await page.click("#fresh");
+    await require("./menu.cjs").press(page,"fresh");
     await page.click("#newtrack");
     await page.click("#newtrack");
     await page.click("#undo");
@@ -299,7 +299,7 @@ async function controls(items) {
     const live = rows.filter({hasText:"開いている曲"});
     const listen = draft.locator(".recentListen");
     async function recent() {
-      await Promise.all([page.waitForResponse("**/songs/list"),page.click("#recent")]);
+      await Promise.all([page.waitForResponse("**/songs/list"),require("./menu.cjs").press(page,"recent")]);
       await draft.waitFor();
       // 保存した曲の行が後から増えると、窓が動く。並び終わるまで待つ。
       await page.locator('#recentRows > [aria-busy="false"]').waitFor();

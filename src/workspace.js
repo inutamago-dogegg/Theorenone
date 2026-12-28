@@ -282,7 +282,7 @@ function renderDiagnostics() {
   renderLog();
 }
 function stripVolumeRows(value, prefix = "") {
-  return `<p></p><div class="stripMeters"><meter aria-label="${prefix}左ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter><meter aria-label="${prefix}右ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter></div><small>音量</small><p><input aria-label="${prefix}音量" type="range" min="0" max="150" value="${value}"><output>${value}</output></p>`;
+  return `<p class="stripSound"></p><div class="stripMeters"><meter aria-label="${prefix}左ピーク" min="-60" max="6" value="-60" high="0"></meter><meter aria-label="${prefix}右ピーク" min="-60" max="6" value="-60" high="0"></meter></div><p class="stripFader"><input aria-label="${prefix}音量" type="range" min="0" max="150" value="${value}"><output>${value}</output></p>`;
 }
 function selectMixerPart(i) {
   if (ti !== i) select(i, 0, true);
@@ -301,7 +301,7 @@ function mixView() {
       "<b>" +
       t.name +
       "</b>" + stripVolumeRows(t.gain) +
-      '<small>パン</small><p><input aria-label="パン" type="range" min="-100" max="100" value="' +
+      '<p class="stripPan"><input aria-label="パン" title="パン" type="range" min="-100" max="100" value="' +
       t.pan +
       '"><output>' +
       t.pan +
@@ -316,6 +316,9 @@ function mixView() {
       FinishTools.bind(slider, slider.nextSibling, i, k ? "pan" : "gain");
     });
     FinishTools.sends(strip, i);
+    const tools = document.createElement("div");
+    tools.className = "stripTools";
+    strip.append(tools);
     for (let [text, fn, on] of [
       ["M", () => mix(t, { mute: 1 - t.mute }), t.mute],
       ["S", () => mix(t, { solo: 1 - t.solo }), t.solo],
@@ -341,7 +344,7 @@ function mixView() {
       button.onclick = fn;
       if (text === "M" || text === "S") button.disabled = FinishTools.locked();
       button.classList.toggle("on", !!on);
-      strip.append(button);
+      tools.append(button);
     }
     rack.append(strip);
   });

@@ -10,11 +10,16 @@ const { chromium } = require("playwright"),
     const p = await b.newPage();
     p.setDefaultTimeout(15000);
     await p.goto(require("./app.cjs").url);
-    await p.selectOption("#beatUnit", "1/4.");
+    const beat = async (id, value) => {
+      await p.click("#tempoMap");
+      await p.selectOption("#" + id, value);
+      await p.click("#map button:text-is('閉じる')");
+    };
+    await beat("beatUnit", "1/4.");
     assert.equal(await p.inputValue("#tempo"), "80");
     assert.equal(await p.evaluate(() => model.plan.bpm), 120);
-    await p.selectOption("#keepTempo", "number");
-    await p.selectOption("#beatUnit", "1/8");
+    await beat("keepTempo", "number");
+    await beat("beatUnit", "1/8");
     assert.equal(await p.evaluate(() => model.plan.bpm), 40);
     const result = await p.evaluate(() => {
       const test = blank
@@ -89,8 +94,8 @@ const { chromium } = require("playwright"),
       ),
     );
     const original = await p.evaluate(() => model.plan.tempos);
-    await p.selectOption("#keepTempo", "speed");
-    await p.selectOption("#beatUnit", "1/4.");
+    await beat("keepTempo", "speed");
+    await beat("beatUnit", "1/4.");
     assert.deepEqual(
       await p.evaluate(() => model.plan.tempos.map((t) => [t.tick, t.us])),
       original.map((t) => [t.tick, t.us]),

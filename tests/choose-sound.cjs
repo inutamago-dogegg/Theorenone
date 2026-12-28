@@ -105,13 +105,13 @@ const {choose,open}=require("./sound-steps.cjs");
       for (const key of keys) await press(key);
     }
     async function score() {
-      await page.click("#code");
+      await require("./menu.cjs").press(page,"code");
       const text=await page.inputValue("#source");
       await page.click("#close");
       return text;
     }
     async function wav() {
-      const [file]=await Promise.all([page.waitForEvent("download"),page.click("#wav")]);
+      const [file]=await Promise.all([page.waitForEvent("download"),require("./menu.cjs").press(page,"wav")]);
       const bytes=fs.readFileSync(await file.path());
       assert.equal(bytes.toString("ascii",0,4),"RIFF");
       assert(bytes.length>44);
@@ -177,7 +177,7 @@ const {choose,open}=require("./sound-steps.cjs");
     for (const width of [1366,980]) {
       await page.setViewportSize({width,height:800});
       for (const theme of ["urban","indigo","fire","moon"]) {
-        await page.click("#appearance");
+        await require("./menu.cjs").press(page,"appearance");
         await page.selectOption("#themeChoice",theme);
         await page.click("#applyTheme");
         await open(page);

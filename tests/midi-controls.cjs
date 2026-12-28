@@ -7,7 +7,7 @@ try{
 const p=await b.newPage()
 p.setDefaultTimeout(20000)
 await p.goto(require("./app.cjs").url)
-await p.click("#sound")
+await require("./menu.cjs").press(p,"sound")
 await p.click('[data-sound="4"]')
 
 await p.click("#midiEvents summary")

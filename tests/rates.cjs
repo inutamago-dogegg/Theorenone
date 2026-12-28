@@ -6,7 +6,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  const p=await b.newPage()
  p.setDefaultTimeout(20000)
  await p.goto(require("./app.cjs").url)
- await p.click('#render')
+ await require("./menu.cjs").press(p,"render")
  await p.click("#frameOptions summary");
  await p.click("#outputOptions summary");
  await p.click("#gameOptions summary");

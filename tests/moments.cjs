@@ -57,7 +57,7 @@ async function delay(page,action,begin,interrupt){
     await other.goto(runner.url);
     await other.waitForFunction(()=>Moments.all()[0]?.mark);
     // 比べる相手の欄は、音源・素材を開いた時にできる。
-    await other.click("#sound");
+    await require("./menu.cjs").press(other,"sound");
     assert.equal(await other.locator("#indexReference option").count(),2);
     await other.evaluate(()=>{$("indexReference").value="0";});
     await p.locator(".refMark").filter({hasText:"頭"}).click({button:"right"});

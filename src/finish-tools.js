@@ -208,11 +208,15 @@ const FinishTools = (() => {
       label.textContent = "バス" + bus + "へのセンド量（%）";
       row.innerHTML = '<input type="range" min="0" max="100"><output></output>';
       row.firstChild.setAttribute("aria-label", label.textContent);
-      strip.append(label, row);
+      const box = document.createElement("div");
+      box.className = "stripSends";
+      box.append(label, row);
+      strip.append(box);
       bind(row.firstChild, row.lastChild, i, bus);
     }
     for (const slider of strip.querySelectorAll("input")) {
       const row = slider.parentElement;
+      if (row.matches(".stripFader")) continue;
       row.style.cssText = "display:flex;align-items:center;gap:4px;white-space:nowrap";
       slider.style.flex = "1 1 95px";
       slider.nextSibling.style.cssText = "min-width:3ch;text-align:right";

@@ -187,6 +187,7 @@ const liveEffects = (() => {
     cancel?.();
     if (dry) compare(false);
     $("rollArea").classList.remove("effectsVisible");
+    document.body.classList.remove("effectView");
     $("liveEffects").remove();
     $("effectsTab").setAttribute("aria-pressed", "false");
     markView(baseView());
@@ -213,6 +214,7 @@ const liveEffects = (() => {
       box.id = "liveEffects";
       $("inspect").after(box);
       $("rollArea").classList.add("effectsVisible");
+      document.body.classList.add("effectView");
       $("effectsTab").setAttribute("aria-pressed", "true");
       for (const b of document.querySelectorAll("button[data-view]"))
         b.setAttribute("aria-pressed", "false");
