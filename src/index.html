@@ -1960,8 +1960,8 @@
     #speechNotice { grid-column:4; line-height:1.5; overflow-wrap:anywhere; }
     #speechNotice:empty { display:none; }
     #speechNotice button { margin:3px; }
-    #aiRail .requestLine:has(#speakRequest) { flex-wrap:wrap; }
-    #aiRail .requestLine #prompt:has(+ #speakRequest) { flex-basis:155px !important; }
+    #aiRail .requestLine.speaks { flex-wrap:wrap; }
+    #aiRail .requestLine.speaks #prompt { flex-basis:155px !important; }
     #aiRail #speakRequest { align-self:flex-start; }
     #aiRail #execute { margin-left:auto; }
     #aiRail #requestTrack { margin-top:3px; }
@@ -1986,7 +1986,7 @@
         #modelSettings { display:contents; }
         > small { align-self:center; min-width:0; }
         #requestSelection { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
-        #requestSelection:has(button) { white-space:normal; }
+        #requestSelection.bars { white-space:normal; }
         #speechNotice { grid-column:1 / -1; }
         #codexInfo { grid-area:2 / 1 / 3 / 4; margin:0; line-height:1.4; }
         #requestTrack { grid-area:1 / 4; margin:0; }

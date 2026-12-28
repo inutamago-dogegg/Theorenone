@@ -192,6 +192,7 @@ async function attachSpeech(field) {
   mic.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>';
   field.after(mic);
   const note = document.createElement("div");
+  field.parentElement.classList.add("speaks");
   note.id = "speechNotice";
   note.setAttribute("role","status");
   field.parentElement.after(note);
@@ -242,6 +243,7 @@ function assistantUI() {
     if (codex && !follow) limit?.after(selection);
     else row.before(selection);
     if (limit) limit.hidden = !!(codex && range && !editScope);
+    selection.classList.toggle("bars",!!(codex && range));
     // Mixer values and the local model still act on the open part, not on the chosen bars.
     if (!codex) {
       const span = editScope?.range ?? [p.start,p.stop];
