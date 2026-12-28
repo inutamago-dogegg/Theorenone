@@ -80,10 +80,15 @@ fn worker() {
         v[mode.as_str()] = json!(true);
         fs::write(dir.join(&mode), []).unwrap();
         wait(&dir.join("go"));
-        match s.update(ID, &seen, v) {
-            Ok(_) => (),
-            Err(Error::Changed(_)) => std::process::exit(71),
-            Err(e) => panic!("{e:?}"),
+        // 混んだPCでは、相手の番が長引くことがある。使用中なら、同じ印のままやり直す。
+        let start = Instant::now();
+        loop {
+            match s.update(ID, &seen, v.clone()) {
+                Ok(_) => break,
+                Err(Error::Changed(_)) => std::process::exit(71),
+                Err(Error::Busy(_)) if start.elapsed() < Duration::from_secs(30) => (),
+                Err(e) => panic!("{e:?}"),
+            }
         }
     } else {
         v["memo"] = json!("後".repeat(1000));

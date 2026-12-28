@@ -13,6 +13,7 @@ on:
       - "tools/package.*"
       - "tools/fetch-sounds.mjs"
       - "tools/mac-window.swift"
+      - "src/desktop.rs"
       - "src/desktop_unix.rs"
   workflow_dispatch:
 
@@ -118,6 +119,18 @@ jobs:
           kill "$pid"
           trap - EXIT
           wait "$pid" || true
+      # 閉じる前に書きかけを書き切るので、窓を閉じて本当に終わることを確かめる。
+      - name: 窓を開いて閉じる(Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $env:LOCALAPPDATA = "$env:RUNNER_TEMP/theo-window"
+          $env:THEORENONE_PORT = '17946'
+          $app = Start-Process target/check/Theorenone-win-x64/theorenone.exe -PassThru
+          $end = (Get-Date).AddSeconds(30)
+          do { Start-Sleep -Milliseconds 500; $app.Refresh() } until ($app.MainWindowHandle -ne 0 -or (Get-Date) -gt $end)
+          Start-Sleep 5
+          if (-not $app.CloseMainWindow()) { $app.Kill(); throw '窓が開きません' }
+          if (-not $app.WaitForExit(10000)) { $app.Kill(); throw '窓を閉じても終わりません' }
       # Macは手元で試せないので、操作画面が出たことを画面の文字で確かめる。
       - name: 窓を開いて画面を確かめる(Mac)
         if: runner.os == 'macOS'

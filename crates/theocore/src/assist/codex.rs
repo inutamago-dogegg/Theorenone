@@ -373,7 +373,10 @@ impl Codex {
                             .is_none_or(|v| v.research != r.research)
                     {
                         let since = waiting.get_or_insert_with(Instant::now);
-                        if let Some(left) = settle::REUSE_WAIT.checked_sub(since.elapsed()) {
+                        if let Some(left) = self
+                            .patience(settle::REUSE_WAIT)
+                            .checked_sub(since.elapsed())
+                        {
                             drop(state);
                             #[cfg(test)]
                             self.trace.lock().unwrap().push(json!({"reuse_wait":true}));

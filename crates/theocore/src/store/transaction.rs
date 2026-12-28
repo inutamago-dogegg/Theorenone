@@ -92,6 +92,9 @@ impl Store {
         abreast(names, |k| read(root, layout, k.as_ref()))
     }
     pub(super) fn acquire(&self) -> Result<File> {
+        self.acquire_with_retries(20)
+    }
+    pub(super) fn acquire_with_retries(&self, retries: usize) -> Result<File> {
         if !fs::metadata(&self.root).at(&self.root)?.is_dir() {
             return Err(Error::Missing(
                 self.root.clone(),
@@ -111,10 +114,10 @@ impl Store {
             .truncate(false)
             .open(&p)
             .at(&p)?;
-        for i in 0..=20 {
+        for i in 0..=retries {
             match file.try_lock() {
                 Ok(()) => return Ok(file),
-                Err(fs::TryLockError::WouldBlock) if i < 20 => {
+                Err(fs::TryLockError::WouldBlock) if i < retries => {
                     thread::sleep(std::time::Duration::from_millis(10))
                 }
                 Err(e @ fs::TryLockError::WouldBlock) => return Err(Error::Busy(p, e.into())),
@@ -124,7 +127,9 @@ impl Store {
         unreachable!()
     }
     pub(super) fn lock(&self) -> Result<File> {
-        let file = self.acquire()?;
+        self.recover_locked(self.acquire()?)
+    }
+    pub(super) fn recover_locked(&self, file: File) -> Result<File> {
         let log = self.internal("commit.json");
         let path = self.root.join(&log);
         let patch = if local(&path)?.is_some() {
@@ -221,6 +226,15 @@ impl Store {
     pub(super) fn backup(&self) -> Result<Option<Files>> {
         Ok(self.backup_parts()?.map(|(files, _)| files))
     }
+    #[cfg(feature = "history")]
+    pub(super) fn replace_backup(&self, files: &Files) -> Result<()> {
+        let path = self.path(&self.previous_name())?;
+        let old = match fs::read(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            r => Some(r.at(&path)?),
+        };
+        replace_file(&path, old.as_deref(), json(files).as_bytes())
+    }
     fn backup_parts(&self) -> Result<Option<(Files, Option<String>)>> {
         let n = self.previous_name();
         let Some(data) = optional(&self.path(&n)?)? else {
@@ -239,14 +253,16 @@ impl Store {
     }
     /// 控えと現行の先頭を検証し、ツールが指定した現行名と控えを入れ替える。
     /// 戻り値は作品から外す名前。扱うファイルは、控えになくても全て退避する。
+    /// check は控えにない現行のファイルを加えるなど、戻す内容を変更できる。
     pub fn restore(
         root: &Path,
         layout: Layout,
-        check: impl FnOnce(&Files, Option<&[u8]>) -> Result<Vec<String>>,
+        check: impl FnOnce(&mut Files, Option<&[u8]>) -> Result<Vec<String>>,
     ) -> Result<PathBuf> {
         let mut s = Self::empty(root, layout)?;
-        let _lock = s.lock()?;
-        let (prev, state) = s
+        // 人が押した操作なので、ほかの窓の保存を1秒ほど待つ。
+        let _lock = s.recover_locked(s.acquire_with_retries(100)?)?;
+        let (mut prev, state) = s
             .backup_parts()?
             .ok_or_else(|| Error::Corrupt(s.previous_name()))?;
         let head = s.path(layout.head)?;
@@ -254,7 +270,8 @@ impl Store {
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             r => Some(r.at(&head)?),
         };
-        let current = check(&prev, bytes.as_deref())?;
+        let current = check(&mut prev, bytes.as_deref())?;
+        s.validate(&prev)?;
         let mut patch: Patch = prev.into_iter().map(|(k, v)| (k, Some(v))).collect();
         if let Some(data) = state {
             s.check_state_version()?;

@@ -5,6 +5,7 @@ use crate::store::{RequestStatus, Store, Writer};
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
+use std::time::{Duration, Instant};
 
 const DAY: u64 = 86_400_000;
 fn options(time: &Arc<AtomicU64>) -> Options {
@@ -33,6 +34,376 @@ fn body(raw: &Files) -> Files {
 }
 fn view() -> String {
     format!("{}/view.json", L.workspace)
+}
+
+fn latest(h: &History) -> Files {
+    h.reader()
+        .unwrap()
+        .read(&rows(h).last().unwrap().id, None)
+        .unwrap()
+}
+
+#[test]
+fn writer_close_includes_the_other_window() {
+    for edit_first in [false, true] {
+        let (dir, mut a, h) = setup();
+        let mut b = open(&dir).unwrap();
+        let mut expected = data(false);
+        if edit_first {
+            expected.insert("cards/1".into(), "A".into());
+            a.save(expected.clone()).unwrap();
+        }
+        let writer = Writer::start(a).unwrap();
+        let mut next = data(false);
+        next.insert("cards/2".into(), "B".into());
+        b.save(next).unwrap();
+        expected.insert("cards/2".into(), "B".into());
+        writer.close().unwrap();
+        assert_eq!(latest(&h), body(&expected));
+    }
+}
+
+#[test]
+fn explicit_points_and_conflicts_keep_the_local_baseline() {
+    let (dir, mut a, h) = setup();
+    let mut b = open(&dir).unwrap();
+    let mut other = data(false);
+    other.insert("cards/1".into(), "B".into());
+    b.save(other.clone()).unwrap();
+    for id in [
+        h.named(&a, "記録".into()).unwrap(),
+        h.saved(&a).unwrap(),
+        h.before_ai(&a).unwrap(),
+    ] {
+        assert_eq!(h.reader().unwrap().read(&id, None).unwrap(), body(&other));
+    }
+    let mut mine = data(false);
+    mine.insert("cards/1".into(), "A".into());
+    assert!(matches!(a.save(mine.clone()), Err(Error::Changed(_))));
+    h.close(&a).unwrap();
+    assert_eq!(latest(&h), body(&other));
+    assert_eq!(a.raw(), &data(false));
+    assert_eq!(a.canonical(), &data(false));
+    assert!(matches!(a.save(mine), Err(Error::Changed(_))));
+}
+
+#[test]
+fn additions_and_checked_deletions() {
+    let (dir, mut a, h) = setup();
+    let mut b = open(&dir).unwrap();
+    let mut other = data(false);
+    other.insert("cards/3".into(), "追加".into());
+    b.save(other.clone()).unwrap();
+    h.close(&a).unwrap();
+    assert_eq!(latest(&h), body(&other));
+    a.check_record(|_| false);
+    h.close(&a).unwrap();
+    assert_eq!(latest(&h), body(a.raw()));
+    other.remove("cards/2");
+    b.save(other.clone()).unwrap();
+    a.check_record(|f| f.contains_key("cards/3"));
+    h.close(&a).unwrap();
+    assert_eq!(latest(&h), body(&other));
+}
+
+#[test]
+fn missing_or_unreadable_card_keeps_local_text() {
+    let (dir, mut a, h) = setup();
+    a.check_record(|_| panic!("同じ原文を検査した"));
+    h.close(&a).unwrap();
+    fs::write(dir.join("cards/2"), [255]).unwrap();
+    h.close(&a).unwrap();
+    assert_eq!(latest(&h), body(a.raw()));
+    assert_eq!(fs::read(dir.join("cards/2")).unwrap(), [255]);
+
+    let (dir, a, h) = setup();
+    fs::remove_file(dir.join("cards/2")).unwrap();
+    h.close(&a).unwrap();
+    assert_eq!(latest(&h), body(a.raw()));
+    assert!(!dir.join("cards/2").exists());
+}
+
+#[test]
+fn closing_updates_the_backup_only_with_a_checked_whole_work() {
+    // 0は検査なし。1から順に、使える形、検査に通らない形、読めないカード、消えたカード。
+    for case in 0..5 {
+        let (dir, mut a, h) = setup();
+        let mut mine = data(false);
+        mine.insert("cards/1".into(), "A".into());
+        a.save(mine).unwrap();
+        let path = dir.join(L.workspace).join("previous.json");
+        let before = fs::read(&path).unwrap();
+        let mut b = open(&dir).unwrap();
+        let mut other = a.raw().clone();
+        other.insert("cards/2".into(), "B".into());
+        b.save(other.clone()).unwrap();
+        // B の保存でも控えは変わるので、A の控えに戻してから閉じる。
+        fs::write(&path, &before).unwrap();
+        if case > 0 {
+            a.check_record(move |f| case != 2 && f.contains_key("cards/2"));
+        }
+        match case {
+            3 => fs::write(dir.join("cards/2"), [255]).unwrap(),
+            4 => fs::remove_file(dir.join("cards/2")).unwrap(),
+            _ => (),
+        }
+        Writer::start(a).unwrap().close().unwrap();
+        if case == 1 {
+            assert_eq!(Store::previous(&dir, L).unwrap(), other);
+        } else {
+            assert_eq!(fs::read(&path).unwrap(), before);
+        }
+        let known = if case < 2 { "B" } else { "前" };
+        assert_eq!(latest(&h)["cards/2"], known);
+    }
+}
+
+#[test]
+fn records_and_backups_never_mix_two_versions() {
+    use std::sync::atomic::AtomicBool;
+    fn numbered(n: u64) -> Files {
+        let mut raw = data(false);
+        raw.insert("cards/1".into(), n.to_string());
+        raw.insert("cards/2".into(), n.to_string());
+        raw
+    }
+    fn whole(raw: &Files) {
+        assert_eq!(raw["cards/1"], raw["cards/2"], "二つの版が混ざった");
+    }
+    let (dir, mut a, h) = setup();
+    a.save(numbered(0)).unwrap();
+    a.check_record(|f| f.contains_key("cards/1") && f.contains_key("cards/2"));
+    let done = Arc::new(AtomicBool::new(false));
+    let saves = Arc::new(AtomicU64::new(0));
+    let other = {
+        let mut b = open(&dir).unwrap();
+        let (done, saves) = (done.clone(), saves.clone());
+        thread::spawn(move || {
+            while !done.load(Ordering::Relaxed) {
+                match b.save(numbered(saves.load(Ordering::Relaxed) + 1)) {
+                    Ok(_) => {
+                        saves.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Err(Error::Busy(..)) => (),
+                    Err(e) => panic!("{e:?}"),
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+        })
+    };
+    let start = Instant::now();
+    let (mut recorded, mut seen) = (0, 0);
+    while recorded < 40 && start.elapsed() < Duration::from_secs(60) && !other.is_finished() {
+        // 毎回、相手が次の版を書いてから記録し、続く保存と重ねる。
+        let now = saves.load(Ordering::Relaxed);
+        if now == seen {
+            thread::sleep(Duration::from_millis(1));
+            continue;
+        }
+        seen = now;
+        let result = if recorded % 2 == 0 {
+            h.close(&a)
+        } else {
+            h.saved(&a).map(|_| ())
+        };
+        match result {
+            Ok(()) => recorded += 1,
+            Err(Error::Busy(..)) => (),
+            Err(e) => panic!("{e:?}"),
+        }
+        // 相手が控えを入れ替えている途中は、読めないことがある。
+        if let Ok(previous) = Store::previous(&dir, L) {
+            whole(&previous);
+        }
+    }
+    done.store(true, Ordering::Relaxed);
+    other.join().unwrap();
+    assert!(recorded >= 20, "{recorded}");
+    let mut reader = h.reader().unwrap();
+    let ids: Vec<_> = reader.list().into_iter().map(|e| e.id).collect();
+    assert!(ids.len() >= 10, "{}", ids.len());
+    for id in ids {
+        whole(&reader.read(&id, None).unwrap());
+    }
+    whole(&Store::previous(&dir, L).unwrap());
+}
+
+#[test]
+fn closing_waits_a_second_for_the_other_window() {
+    let (dir, mut a, h) = setup();
+    let mut mine = data(false);
+    mine.insert("cards/1".into(), "A".into());
+    a.save(mine).unwrap();
+    a.check_record(|_| true);
+    let backup = dir.join(L.workspace).join("previous.json");
+    let before = fs::read(&backup).unwrap();
+    let hold = || {
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .open(dir.join(L.workspace).join("lock"))
+            .unwrap();
+        file.lock().unwrap();
+        file
+    };
+    fs::write(dir.join("cards/2"), "相手").unwrap();
+    let file = hold();
+    let start = Instant::now();
+    assert!(matches!(h.close(&a), Err(Error::Busy(..))));
+    let waited = start.elapsed();
+    assert!(waited >= Duration::from_secs(1) && waited < Duration::from_secs(5));
+    assert_eq!(fs::read(&backup).unwrap(), before);
+    let release = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(600));
+        drop(file);
+    });
+    h.close(&a).unwrap();
+    release.join().unwrap();
+    assert_eq!(latest(&h)["cards/2"], "相手");
+    assert_eq!(Store::previous(&dir, L).unwrap()["cards/2"], "相手");
+}
+
+#[test]
+fn pressed_actions_wait_a_second_for_the_other_window() {
+    let (dir, mut s, h) = setup();
+    let first = h.named(&s, "先".into()).unwrap();
+    s.save(data(true)).unwrap();
+    let home = h.branch().unwrap();
+    let lock = dir.join(L.workspace).join("lock");
+    let hold = || {
+        let file = File::options().read(true).write(true).open(&lock).unwrap();
+        file.lock().unwrap();
+        file
+    };
+    type Act<'a> = Box<dyn Fn(&mut Store) -> Result<()> + 'a>;
+    let acts: [(&str, Act); 6] = [
+        ("名前", Box::new(|s| h.named(s, "後".into()).map(drop))),
+        ("手動", Box::new(|s| h.saved(s).map(drop))),
+        (
+            "分ける",
+            Box::new(|s| {
+                let seen = s.stamp();
+                h.fork(s, &seen, None, "別".into()).map(drop)
+            }),
+        ),
+        (
+            "切り替え",
+            Box::new(|s| {
+                let seen = s.stamp();
+                h.switch(s, &seen, &home).map(|r| assert!(r.is_some()))
+            }),
+        ),
+        (
+            "戻す",
+            Box::new(|s| {
+                let seen = s.stamp();
+                h.restore(s, &seen, &first).map(drop)
+            }),
+        ),
+        (
+            "控え",
+            Box::new(|_| Store::restore(&dir, L, |_, _| Ok(vec![])).map(drop)),
+        ),
+    ];
+    for (name, act) in &acts {
+        let file = hold();
+        let start = Instant::now();
+        assert!(matches!(act(&mut s), Err(Error::Busy(..))), "{name}");
+        let waited = start.elapsed();
+        assert!(
+            waited >= Duration::from_secs(1) && waited < Duration::from_secs(5),
+            "{name} {waited:?}"
+        );
+        let release = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(600));
+            drop(file);
+        });
+        act(&mut s).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        release.join().unwrap();
+    }
+}
+
+#[test]
+fn a_change_from_the_other_window_is_refused_without_waiting() {
+    let (dir, mut s, h) = setup();
+    let first = h.named(&s, "先".into()).unwrap();
+    let seen = s.stamp();
+    fs::write(dir.join("cards/2"), "相手").unwrap();
+    let start = Instant::now();
+    assert!(matches!(
+        h.restore(&mut s, &seen, &first),
+        Err(Error::Stale { .. })
+    ));
+    assert!(start.elapsed() < Duration::from_millis(900));
+}
+
+#[test]
+fn unused_files_and_unfinished_writes_are_left_out() {
+    let (dir, mut a, h) = setup();
+    fs::write(dir.join("cards/9"), "使っていない").unwrap();
+    a.check_record(|f| f.remove("cards/9").is_some());
+    let count = rows(&h).len();
+    h.close(&a).unwrap();
+    assert_eq!(rows(&h).len(), count);
+    fs::write(dir.join("cards/2"), "書きかけ").unwrap();
+    let log = dir.join(L.workspace).join("commit.json");
+    fs::write(&log, "{}").unwrap();
+    h.close(&a).unwrap();
+    assert_eq!(latest(&h), body(a.raw()));
+    fs::remove_file(log).unwrap();
+    h.close(&a).unwrap();
+    assert_eq!(latest(&h)["cards/2"], "書きかけ");
+}
+
+#[test]
+fn missing_work_is_not_recreated() {
+    let dir = Folder::new();
+    let root = dir.join("work");
+    let mut a = Store::create(&root, L, data(false)).unwrap();
+    let (h, _) = a.history(Options::default());
+    fs::rename(&root, dir.join("moved")).unwrap();
+    assert!(matches!(h.close(&a), Err(Error::Missing(..))));
+    assert!(!root.exists());
+}
+
+#[test]
+fn connected_auto_reads_only_when_due() {
+    let dir = Folder::new();
+    let mut a = Store::create(&dir, L, data(false)).unwrap();
+    let mut b = open(&dir).unwrap();
+    let time = Arc::new(AtomicU64::new(DAY));
+    let checks = Arc::new(AtomicU64::new(0));
+    let count = checks.clone();
+    a.check_record(move |files| {
+        count.fetch_add(1, Ordering::Relaxed);
+        files[&view()] == "前"
+    });
+    let (h, _) = a.history(Options {
+        interval: 100,
+        ..options(&time)
+    });
+    let mut other = data(false);
+    other.insert("cards/2".into(), "B".into());
+    other.insert(view(), "別の視点".into());
+    b.save(other.clone()).unwrap();
+    let mut mine = data(false);
+    mine.insert("cards/1".into(), "A".into());
+    a.save(mine.clone()).unwrap();
+    assert_eq!(rows(&h).len(), 1);
+    assert_eq!(checks.load(Ordering::Relaxed), 0);
+    time.fetch_add(101, Ordering::Relaxed);
+    mine.insert("cards/1".into(), "続き".into());
+    a.save(mine.clone()).unwrap();
+    assert_eq!(checks.load(Ordering::Relaxed), 1);
+    other.insert("cards/1".into(), "続き".into());
+    assert_eq!(latest(&h), body(&other));
+    assert_eq!(a.raw(), &mine);
+    assert_eq!(Store::previous(&dir, L).unwrap()["cards/2"], "前");
+    time.fetch_add(101, Ordering::Relaxed);
+    h.auto(&mine).unwrap();
+    assert_eq!(latest(&h), body(&mine));
+    h.save(&data(false), Reason::Named, None).unwrap();
+    assert_eq!(latest(&h), body(&data(false)));
 }
 
 #[test]

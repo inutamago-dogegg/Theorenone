@@ -2347,10 +2347,11 @@ dependencies = [
 
 [[package]]
 name = "theorenone"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "base64",
  "hound",
+ "libc",
  "libloading 0.9.1",
  "midly",
  "muda",
