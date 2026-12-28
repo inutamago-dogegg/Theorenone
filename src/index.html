@@ -2007,7 +2007,8 @@
     #refLane.expanded { position:fixed; inset:var(--dockTop) var(--assistantWidth) 30px 0; z-index:18; overflow:auto; padding:0 14px 18px; }
     #refLane.expanded #library { position:sticky; top:0; z-index:5; }
     #refLane.expanded .refSource { position:sticky; top:0; z-index:4; background:var(--panel); }
-    .row .voiceTag { color:inherit; font-size:11px; max-width:72px; overflow:hidden; text-overflow:ellipsis; }
+    .row .voiceTag { color:inherit; font-size:11px; max-width:72px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .row .voiceTag[hidden] { display:none; }
     .clip .intent { position:absolute; inset:0 0 auto auto; max-width:72%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; background:var(--panel); color:var(--accent); font-size:11px; padding:1px 4px; cursor:pointer; }
     #intentLine { display:flex; align-items:center; gap:5px; }
     #intentLine input { width:0; flex:1; }

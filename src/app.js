@@ -1811,7 +1811,8 @@ function syncParts(explicit = false) {
   function collectParts(stop) {
     let center;
     const include = model.tracks.map((t,i) => i !== ti && drumTrack(t) === !!drumRows);
-    let first = Infinity;
+    // 空のパートは、鍵盤で弾く高さに近い音の所を見せる。最初に鳴る低いベースには合わせない。
+    let nearest = Infinity;
     for (const n of model.plan.notes) {
       if (!include[n.track] || n.start >= stop || n.start+n.len <= p.start) continue;
       let pitch = n.pitch - (p.transpose ?? 0);
@@ -1820,7 +1821,8 @@ function syncParts(explicit = false) {
       const start = Math.max(n.start,p.start), end = Math.min(n.start+n.len,stop);
       if (!partRows.has(pitch)) partRows.set(pitch, []);
       partRows.get(pitch).push({start,end,track:n.track});
-      if (start < first) { first = start; center = pitch; }
+      const far = Math.abs(pitch-64);
+      if (far < nearest) { nearest = far; center = pitch; }
     }
     for (const row of partRows.values()) {
       row.sort((a,b) => a.start-b.start);

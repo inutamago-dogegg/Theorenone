@@ -75,6 +75,8 @@ function createSongLanes() {
     tag.className = "voiceTag";
     tag.textContent = t.vst?.plugin ?? voiceLabel(t.voice);
     tag.title = tag.textContent;
+    // 名前が楽器のままの間は、同じ言葉を二度出さない。
+    tag.hidden = trackLabel(t).startsWith(tag.textContent);
     el.querySelector(".spacer").after(tag);
     volumeLine(el,t,i);
     AudioLanes.draw(el,t,i);
