@@ -624,7 +624,8 @@ const ChordPanel = (() => {
       <div id="chordHead">
         <div class="chordLine"><select aria-label="和音の区切り" id="chordUnit"><option>小節ごと</option><option>拍ごと</option></select>
           <label>目印 <select id="chordGuide"></select></label><span id="chordGuideLabel"></span>
-          <span id="chordStatus" role="status"></span><span id="chordFocus"></span></div>
+          <span id="chordStatus" role="status"></span><span id="chordFocus"></span>
+          <div class="chordLine" id="bassShortcut" role="group" aria-label="ベース"><strong>ベース</strong><span id="bassBars"></span></div></div>
         <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
       </div>
       <div id="chordSheet" hidden>
@@ -644,9 +645,6 @@ const ChordPanel = (() => {
           </div>
         </div>
         <div id="chordFoot"><button id="chordAccept" disabled>この和音にする</button><button id="chordBack">戻す</button></div>
-      </div>
-      <div class="chordLine" id="bassShortcut" role="group" aria-label="ベース">
-        <strong>ベース</strong><span id="bassBars"></span>
       </div>`;
     $("roll").before(panel);
     bindBass();
@@ -698,7 +696,7 @@ const ChordPanel = (() => {
       #chordFoot > button {margin-inline:3px;flex:none}
       .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
       .chordLine label {white-space:nowrap}
-      #bassShortcut {gap:3px 5px;font-size:12px}
+      #bassShortcut {gap:3px 5px;padding:0;font-size:12px;margin-left:auto}
       #chordPanel #bassShortcut strong {font-size:12px;letter-spacing:normal}
       #bassShortcut button {white-space:nowrap;padding:3px;font-size:12px}
       #chordGuide,#chordGuideLabel {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
