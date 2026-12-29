@@ -116,6 +116,7 @@ const root = require("./app.cjs").url;
     failure=false;
     const count=writes.length;
     await asked.locator("button").first().click();
+    for (let i=0;i<40 && writes.length===count;i++) await page.waitForTimeout(50);
     await page.waitForFunction(()=>!saving);
     assert.equal(writes.length,count+1);
     assert.equal(writes.at(-1).id,"a");
