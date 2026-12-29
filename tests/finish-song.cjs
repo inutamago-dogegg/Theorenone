@@ -7,7 +7,7 @@ const fs = require("node:fs/promises");
 const bar = 3840, end = 8 * bar, seconds = 16;
 
 async function wav(page) {
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#wav")]);
+  const [file] = await Promise.all([page.waitForEvent("download"), require("./menu.cjs").press(page,"wav")]);
   const bytes = await fs.readFile(await file.path());
   assert.equal(bytes.toString("ascii", 8, 16), "WAVEfmt ");
   assert.equal(bytes.readUInt16LE(20), 1);
@@ -127,7 +127,7 @@ async function layout(page, view, panel) {
     await hit("スネア", 15);
     assert.deepEqual(await hits(), [...pattern(8), [end-960,38]]);
 
-    await melody.locator(".voiceTag").click();
+    await melody.locator(".row b").click();
     assert(await page.evaluate(() => model.plan.notes.some(n => n.track === ti && n.start + n.len === model.plan.end)));
     await page.click("#effectsTab");
     await layout(page, "effects", page.locator("#liveEffects"));

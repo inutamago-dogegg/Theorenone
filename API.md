@@ -67,11 +67,24 @@ inspect と export_status 以外は、直前の inspect で取得した revision
 |compare|side に A または B を渡して比較。候補の採用・破棄と権限変更は画面から行う|
 |transport|tick で移動。play の真偽で再生・停止。音声出力の初期化には画面での操作が必要|
 |undo、redo|自動反映モードで許可範囲内の履歴を1段移動する|
-|export|現在の曲から書き出しを開始し id を取得。[設定](docs/Manual.md#編集と交換の詳細) は画面と共通。保存先はブラウザーの設定による|
+|export|現在の曲から書き出しを開始し id を取得。引数は下表を参照。保存先はブラウザーの設定による|
 |export_status|直近の処理の state、completed、total、files、失敗時の error を取得。done はダウンロードへの引き渡し完了を示す|
 |export_cancel|id が一致した実行中の書き出しを処理の区切りで中止する|
 
 changes は元の版を基準とする1〜500件の配列。各要素は1始まりの line、置換前後の行配列 before と after、目的を示す purpose、任意の group を持つ。挿入は before が空、削除は after が空。複数行にまたがる変更は同じ group でまとめて採否を連動できる。行番号は大きい順に処理される。
+
+**export の引数**
+
+|引数|値|
+|---|---|
+|`base`|直前の inspect の revision。中止時は export_cancel に base と処理の id を渡す|
+|`rate`|44100（既定）、48000、88200、96000 Hz。MP3 は 48000 以下|
+|`from`、`to`|rate に応じた整数のサンプル番号。既定は曲頭の 0 から曲末まで。0 ≤ from < to ≤ 曲末。to は含めない|
+|`stem`|−1 は全体（既定）、−2 は全トラックを個別に出す。個別指定はトラックが 0 始まり、使用中のバス番号 n は −2−n|
+|`formats`|wav、flac、mp3、ogg、aiff、aac、m4a から選ぶ配列（1〜7 件）。既定は `["wav"]`|
+|`dry`、`tail`|それぞれ true でミキサーの FX とバスを通す前の音を出す、余韻を付ける。既定はどちらも false|
+|`game`|true で全体と各トラックをゲーム用 ZIP にまとめる（400 MB まで）。stem は −1、formats は `["wav"]`、dry は false にする|
+|`intro`、`master`|game が true の時だけ使う。intro は曲頭から from の手前までを追加。master は全曲 WAV と確認用 MP3 を追加（48 kHz 以下、FFmpeg または Windows の MP3 変換器が必要）。game、intro、master の既定は false|
 
 ### 比較案と許可範囲
 
@@ -100,3 +113,7 @@ propose の標準入力例は次のとおり。版と変更行は inspect に合
     {"base":"版","request":"edit-1","input":{"changes":[{"line":1,"before":["旧行"],"after":["新行"],"purpose":"冒頭を調整"}]}}
 
 入出力とも約16 MBまで。画面が8秒以内に受け取れば、最長30秒待つ。変更は一件ずつ送り、propose、unfreeze、undo、redo だけが再照会できる。既存の HTTP、Node、Python の形式はそのまま使える。
+
+## MusicXML
+
+非圧縮の score-partwise の演奏情報を扱う。拍子変更とタイに対応する。同時刻にパートごとに異なる拍子、小節途中の属性変更、譜面の配置や奏法は対象外。

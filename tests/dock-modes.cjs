@@ -6,7 +6,7 @@ try{
 const p=await browser.newPage()
 p.setDefaultTimeout(10000)
 await p.goto(require("./app.cjs").url)
-await p.click('#harmony')
+await require("./menu.cjs").press(p,"harmony")
 await p.click("#dualCode")
 const text=await p.inputValue("#source")
 await p.selectOption("#studio .dockMode","source")

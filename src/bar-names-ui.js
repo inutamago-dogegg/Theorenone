@@ -85,10 +85,14 @@ function barNamesUI(arr,group,get,choose,x,commit) {
       ruler.before(row);
       ruler.style.top = "23px";
       for (const n of names.slice().sort((a,b)=>a.first-b.first)) {
-        const b = create("button","position:absolute;top:0;height:23px;box-sizing:border-box;min-width:0;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:12px");
+        const b = create("button","position:absolute;top:0;height:23px;box-sizing:border-box;min-width:0;padding:0 3px;overflow:clip;white-space:nowrap;text-align:left;font-size:12px");
         b.style.left = x(n.first)+"px";
         b.style.width = (x(n.last)-x(n.first))+"px";
-        b.title = b.textContent = n.name;
+        b.title = n.name;
+        // 名前の途中から見ても、どこの小節か読める。
+        const label = create("span","position:sticky;left:"+(trackWidth+3)+"px");
+        label.textContent = n.name;
+        b.append(label);
         b.onclick = e=>{ e.stopPropagation(); choose(n.first,n.last); };
         b.ondblclick = e=>{ e.stopPropagation(); open(b); };
         b.oncontextmenu = e=>{

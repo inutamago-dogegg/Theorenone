@@ -50,7 +50,7 @@ const { chromium } = require("playwright"),
       ];
     });
     assert.deepEqual(result, [true, 0.6, 1, 1, 32]);
-    await p.click("#sound");
+    await require("./menu.cjs").press(p,"sound");
 await p.click('[data-sound="1"]')
 
     await p.click(".busPorts summary");

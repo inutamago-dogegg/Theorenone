@@ -38,7 +38,7 @@ const assert = require("node:assert/strict");
     assert.equal(await page.textContent("#monoRef"), "モノラル");
     assert.equal(await page.textContent("#tapTempo"), "拍に合わせて押す");
     await page.keyboard.press("Escape");
-    await page.click("#render");
+    await require("./menu.cjs").press(page,"render");
     await page.click("#outputOptions summary");
     assert.equal(await page.textContent("#markers"), "マーカーを保存 ↓");
     assert.match(await page.getAttribute("#markers", "title"), /JSON/);

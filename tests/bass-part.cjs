@@ -16,10 +16,10 @@ vm.runInContext("("+function check(){
     assert.deepEqual(outside(parse(next)),outside(song));
     return next;
   }
-  const bass=text=>parse(text).tracks.find(t=>t.name==="Bass");
+  const bass=text=>parse(text).tracks.find(t=>["ベース","Bass"].includes(t.name));
   for (const id of Object.keys(BassLine.patterns)) {
     const text=edit(base,id,[2,3]), t=bass(text);
-    assert.deepEqual(parse(text).tracks.map(t=>t.name),["Chords","Bass","Melody"]);
+    assert.deepEqual(parse(text).tracks.map(t=>t.name),["Chords","ベース","Melody"]);
     assert.equal(voices[t.voice],"Finger Bass");
     assert.equal(t.places[0].stop-t.places[0].start,7680);
     assert(t.performance.length && t.performance.every(n=>n.len>0 && n.vel>0 && n.start>=3840 && n.start<11520));
@@ -50,8 +50,8 @@ vm.runInContext("("+function check(){
   assert.equal(replaced.tracks[3].performance.find(n=>n.start===3840).pitch,29);
   const gaps=header+part("Chords",[[0,"C4 E4 G4",960],[1920,"C4 E4 G4",960]]);
   assert.deepEqual(bass(edit(gaps,"kick",[1,1])).performance.map(n=>n.start),[0,1920]);
-  const collision=base+"\n"+part("Bass",[[0,"C2",120]],4,"Drums");
-  assert.equal(parse(edit(collision)).tracks[1].name,"Bass2");
+  const collision=base+"\n"+part("ベース",[[0,"C2",120]],4,"Drums");
+  assert.equal(parse(edit(collision)).tracks[1].name,"ベース2");
   const text=base+"\n"+old;
   for (const [vst,reason] of [[{freeze:"f"},/フリーズ/],[{freeze:"-"},/外部/]]) {
     const song=parse(text);

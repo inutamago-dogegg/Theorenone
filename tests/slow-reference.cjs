@@ -107,6 +107,7 @@ const {chromium}=require("playwright");
       await page.waitForFunction(()=>playing && !alternate?.reference);
       await page.click("#stopRef");
       await page.reload();
+      await require("./menu.cjs").reveal(page,"refList");
       await page.selectOption("#refList",uuid);
       await page.locator(".refMark").click();
       assert.equal(await page.innerText(".refMark"),"戻る所");

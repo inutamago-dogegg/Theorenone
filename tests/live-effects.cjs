@@ -301,15 +301,27 @@ const {chromium} = require("playwright");
     }
     for (const id of ["lowpass","drive","send","delay","eqLow","eqMid","eqHigh","compressThreshold","compressRatio"]) {
       const value = await page.inputValue("#"+id);
-      const field = page.locator("#"+id+"Value");
+      const field = page.locator("#"+id+"Value"), shown = await field.inputValue();
       const next = id==="lowpass" ? "2000" : id==="compressThreshold" ? "-22" : "7";
       await field.fill(next);
-      assert.equal(await page.inputValue("#"+id),next);
+      // 周波数のつまみは、2000 Hz が右端近くに押し込められず、一オクターブが同じ幅になる。
+      if (id==="lowpass") {
+        const at=+await page.inputValue("#lowpass");
+        assert(at>500 && at<800);
+      } else assert.equal(await page.inputValue("#"+id),next);
       await field.press("Escape");
-      assert.equal(await field.inputValue(),value);
+      assert.equal(await field.inputValue(),shown);
       assert.equal(await page.inputValue("#"+id),value);
       assert.equal(await page.evaluate(()=>src),before[0]);
     }
+    await page.locator("#lowpass").focus();
+    await page.keyboard.press("End");
+    assert.equal(await page.inputValue("#lowpassValue"),"22000");
+    if (await page.evaluate(b=>src!==b,before[0])) await page.click("#undo");
+    await page.locator("#eqLow").dblclick();
+    assert.equal(await page.evaluate(()=>tr.tone.eq[0]),0);
+    await page.click("#undo");
+    assert.equal(await page.evaluate(()=>src),before[0]);
     for (const [id,expected] of [
       ["eqReset","tone 0 0 0 -14 4 12 140 2"],
       ["compReset","tone 1 2 3 -18 1 10 120 0"],
@@ -328,7 +340,7 @@ const {chromium} = require("playwright");
     assert(await page.evaluate(()=>$("liveEffects").scrollWidth <= $("liveEffects").clientWidth));
     await page.click("#beforeEffect");
     await page.click('[data-view="Arrange"]');
-    await page.click("#fx");
+    await require("./menu.cjs").press(page,"effectsTab");
     assert(await page.isVisible("#liveEffects"));
     assert.equal(await page.getAttribute("#afterEffect","aria-pressed"),"true");
   } finally { await browser.close(); }

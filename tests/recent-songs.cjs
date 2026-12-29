@@ -7,6 +7,7 @@ for (const name of ["language","pattern","functions","model","recent-songs"])
 const app = fs.readFileSync("src/app.js","utf8");
 vm.runInContext(app.slice(app.indexOf("function trackLabel("),app.indexOf("function trackLabelFor(")),scope);
 vm.runInContext(`
+let model = {tracks:[]};
 const today = new Date(2026,2,9,0,5);
 assert.equal(recentActions({}).map(a=>a[0]).join(), "duplicate,remove");
 assert.equal(recentActions({canTrash:true}).map(a=>a[0]).join(), "duplicate,trash,remove");
@@ -27,7 +28,11 @@ assert.equal(recentSummary(parse(trio)).detail,"Keys、Bass、Drums　16小節")
 assert.equal(recentSummary(parse(trio.replace("Bass","Keys"))).detail,"Keys×2、Drums　16小節");
 const external = parse(melody);
 const lead = external.tracks[0];
-assert.equal(trackLabel(lead),"Keys 1");
+model = external;
+assert.equal(trackLabel(lead),"Keys");
+model = parse([melody,trackText("Track_02").replace("Piano","Keys")].join("\\n"));
+assert.deepEqual(model.tracks.map(t=>trackLabel(t)),["Keys 1","Keys 2"]);
+model = external;
 lead.vst = {plugin:"Piano 2"};
 assert.equal(recentSummary(external).detail,"Piano 2　4小節");
 lead.name = "Lead";
@@ -107,7 +112,7 @@ if (require("./app.cjs").standalone(module)) return;
     },old);
     // 先に流れた試験が保存した曲を数えない。
     await p.route("**/songs/list",route=>route.fulfill({json:[]}));
-    await p.click("#recent");
+    await require("./menu.cjs").press(p,"recent");
     const rows=p.locator(".recentSong");
     await rows.nth(1).waitFor();
     assert.equal(await rows.count(),2);
@@ -129,7 +134,7 @@ if (require("./app.cjs").standalone(module)) return;
     assert.deepEqual(await state(),before);
     await rows.first().locator(".recentOpen").press("Enter");
     assert.equal(await p.evaluate(()=>src),old);
-    await p.click("#recent");
+    await require("./menu.cjs").press(p,"recent");
     assert.match(await rows.first().innerText(),/開いている曲/);
     await listen.click();
     await p.keyboard.press("Escape");
@@ -148,7 +153,7 @@ if (require("./app.cjs").standalone(module)) return;
       if(action==="relocate") songs[at].missing=false;
       return route.fulfill({json:{focus:action==="duplicate"?"copy":id}});
     });
-    await p.click("#recent");
+    await require("./menu.cjs").press(p,"recent");
     const more=p.locator(".recentMore"), options=p.getByRole("menuitem");
     await more.nth(999).waitFor({state:"attached"});
     assert.equal(await rows.first().locator(".recentMore").count(),0);

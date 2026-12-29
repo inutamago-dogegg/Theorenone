@@ -184,6 +184,7 @@ function applyControlProposal(next, proposal, ticket) {
     $("compare").click();
     review = proposal;
     update(next.result, true, false, committed);
+    showProposed();
     msg("変更案が届きました");
     return { pending: true, revision };
   }

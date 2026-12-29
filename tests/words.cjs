@@ -10,7 +10,7 @@ const fields = {
 };
 const buttons = [...read("src/index.html").matchAll(/<button\s+id="(\w+)"[^>]*>\s*([^<]*)</g)]
   .map(([,id,textContent])=>({id,textContent,onclick:true,closest:s=>s.startsWith("dialog") && id==="resetLayout",click(){clicked=id}}));
-const document = {querySelectorAll:()=>buttons,createElement:()=>({
+const document = {querySelectorAll:s=>s.includes("data-view") ? [] : buttons,createElement:()=>({
   setAttribute(name,value){this[name]=value},
   append(go,bind){if(bind) Object.assign(this,{go,bind}); else this.detail=go}
 })};

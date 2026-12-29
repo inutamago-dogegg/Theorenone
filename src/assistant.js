@@ -199,12 +199,12 @@ async function attachSpeech(field) {
   async function begin() {
     note.replaceChildren();
     mic.disabled = true;
+    // 開き終わる前に案が届いて欄を作り直しても、話した文が入る欄を保つ。
+    requestVoice = !!codexJob;
     try {
-      if (await speechInput.start(field)) {
-        requestVoice = !!codexJob;
-        return;
-      }
-    } catch {} finally {
+      if (await speechInput.start(field)) return;
+      requestVoice = false;
+    } catch { requestVoice = false; } finally {
       mic.disabled = false;
     }
     note.textContent = speechInput.failure;
@@ -296,7 +296,7 @@ function assistantUI() {
     const room = codexMaxIdeas-review.options.length;
     label.textContent = !room ? "案は"+codexMaxIdeas+"つまでです。採用するか元に戻すと、また頼めます。" :
       src !== review.expected ? "手で直した所を残して続けて頼むには、先に「変更案を採用」を押してください。" :
-      "選んだ案をもう少し変える（あと"+room+"案）";
+      "選んだ案をもう少し変える";
     field.parentElement.before(label);
   }
   function showProtection() {

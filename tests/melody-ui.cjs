@@ -51,7 +51,7 @@ const {chromium} = require("playwright");
     await page.click("#undo");
     assert.equal(await read(),original);
     await drop();
-    assert.deepEqual(await page.locator("dialog[open] form p button").allTextContents(),
+    assert.deepEqual(await page.locator("dialog[open] form button").allTextContents(),
       ["旋律を音符にする","録音をそのまま曲に置く","参考曲にする","取消"]);
     await page.keyboard.press("Enter");
     await page.waitForFunction(()=>model.plan.notes.length===16 && !$("refLane").classList.contains("expanded"));
@@ -75,5 +75,11 @@ const {chromium} = require("playwright");
     await drop();
     await page.click('dialog[open] button[value="library"]');
     await page.waitForSelector("#refLane.expanded .loaded");
+    // 落とさなくても、曲の並びのボタンから同じ所へ行ける。
+    await page.click("#library");
+    const [chooser]=await Promise.all([page.waitForEvent("filechooser"),page.click("#addAudio")]);
+    assert(chooser.isMultiple());
+    await chooser.setFiles({name:"hum.wav",mimeType:"audio/wav",buffer:Buffer.alloc(44)});
+    await page.waitForSelector("#audioUse");
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error); process.exitCode=1;});

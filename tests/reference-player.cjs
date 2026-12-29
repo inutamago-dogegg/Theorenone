@@ -14,7 +14,7 @@ const { chromium } = require("playwright"),
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto(require("./app.cjs").url);
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     const file = reference.file;
     await p.setInputFiles("#refFile", file);
     await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));
@@ -59,7 +59,7 @@ const { chromium } = require("playwright"),
         +$("refStart").value === 0 && $("metrics").textContent.includes("RMS"),
     );
     await p.click("#listen");
-    await p.click("[data-view=Arrange]");
+    await p.click("#library");
     assert(await p.evaluate(() => audition?.loop));
     await p.setViewportSize({width:1440,height:900});
     const originalBounds = await p.evaluate(() => [$("refStart").value,$("refEnd").value]);

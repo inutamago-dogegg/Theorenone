@@ -1,3 +1,13 @@
+// 音量は曲の中では%で持ち、画面では作曲ソフトの定番のdBで読む。100%が0 dB。
+function volumeDb(value) {
+  return value > 0 ? (20 * Math.log10(value / 100)).toFixed(1).replace(/^-(?=0\.0$)/, "").replace("-", "−") : "−∞";
+}
+function volumePercent(text) {
+  const db = text.trim().replace(/[−ー]/g, "-").replace(/\s*dB$/i, "");
+  if (/^-(∞|inf)/i.test(db)) return 0;
+  return db && Number.isFinite(+db) ? Math.round(100 * 10 ** (+db / 20)) : NaN;
+}
+
 function songVolumeText(song, value) {
   const lines = song.lines.slice();
   const row = lines.findIndex(line => /^\s*song_volume\s/.test(line));
@@ -37,13 +47,13 @@ function mountSongVolume(rack) {
   const slider = panel.querySelector("input"), output = panel.querySelector("output");
   slider.disabled = showA;
   slider.value = initial;
-  output.value = initial;
+  output.value = volumeDb(initial);
   paintFader(slider);
   let cancelled = false;
   slider.onpointerdown = () => { cancelled = false; };
   slider.oninput = () => {
     if (cancelled) { slider.value = initial; return; }
-    output.value = slider.value;
+    output.value = volumeDb(+slider.value);
     draggingVolume = +slider.value;
     liveEffects.changed();
   };
@@ -56,7 +66,7 @@ function mountSongVolume(rack) {
   function cancelDrag() {
     cancelled = true;
     slider.value = initial;
-    output.value = initial;
+    output.value = volumeDb(initial);
     paintFader(slider);
     draggingVolume = null;
     liveEffects.changed();

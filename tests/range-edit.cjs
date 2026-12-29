@@ -203,6 +203,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       assert.notEqual(saved,edited);
       await reset();
       await drag(2.02,2.98);
+      await page.evaluate(()=>seek(0));
       await key("ControlOrMeta+v");
       assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>
         [t.performance.find(n=>n.start===0).vel, t.performance.some(n=>n.vel===95)])),

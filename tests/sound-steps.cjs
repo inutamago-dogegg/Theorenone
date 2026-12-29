@@ -4,7 +4,7 @@ async function open(page) {
 }
 async function choose(page, name, mode = "empty") {
   await open(page);
-  const row = page.locator(".soundRow").filter({has:page.locator("span").filter({hasText:new RegExp("^"+name+"\\s+内蔵$")})});
+  const row = page.locator(".soundRow").filter({has:page.locator("span").filter({hasText:new RegExp("^"+name+"(\\s+内蔵)?$")})});
   await row.locator("button").last().click();
   if (mode !== "empty") {
     await row.locator("small").filter({hasText:/試聴中|選択中/}).waitFor();

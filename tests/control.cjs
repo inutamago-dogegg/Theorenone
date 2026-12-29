@@ -7,7 +7,7 @@ let p=await browser.newPage()
 p.setDefaultTimeout(20000)
 p.on('pageerror',e=>console.error(e))
 await p.goto(require("./app.cjs").url)
-let click=id=>p.click('#'+id)
+let click=id=>require('./menu.cjs').press(p,id)
 await p.evaluate(()=>$("aiMore").open=true);
 await click('control');await p.click('#external > summary');await click('bridge')
 let token=await p.textContent('#token')

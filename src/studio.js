@@ -7,7 +7,7 @@ function panel(title, body) {
     .replace("配置の変換", "移調・変換")
     .replace("AI 操作・外部連携", "AI編集")
     .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
-    .replace(/^和声/, "楽曲設計");
+    .replace(/^和声/, "コード進行・役割");
   const grid = d.querySelector(".boardGrid");
   if (grid && d.open) {
     const name = ["ログ", "音声・MIDI機器"].includes(title) ? "コンソール" : title.split(/　[／/]/)[0];
@@ -231,7 +231,7 @@ function soundPanel() {
 <div data-page="0 1"><div class="pluginPick"><input aria-label="VST3 を検索" id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins" aria-label="VST3"></select> <button id="retryPlugin" hidden>選択した音源を再び使う</button></div></div>
 <div data-page="0"><button id="probe">楽器を読み込む</button> <button id="editorVst">音色を編集</button> <button id="freeze">フリーズ</button> <button id="resumeInstrument">フリーズを解除</button> <button id="unfreeze">内蔵音源に戻す</button>
  
-<p id="vstStatus"></p><button id="loadControls">公開パラメーター</button><div id="vstPoints"></div>
+<p id="vstStatus"></p><button id="loadControls">音源のつまみ</button><div id="vstPoints"></div>
  <details><summary>VST3 プリセット</summary><p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセットを読み込む</button> <button id="savePreset">プリセットを保存</button></p></details>
 <details><summary>SoundFont 2</summary><select id="bankLibrary" aria-label="登録音源"><option value="">登録音源</option></select><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SoundFontでトラックを音声にする</button>
  </details></div>
@@ -687,7 +687,12 @@ function soundPanel() {
           "　音源が見つかりません。代替音源を選択できます";
       }
     })
-    .catch((e) => notice(e.message));
+    .catch((e) => {
+      // VST3を使わない人には出さない。選ぼうとした時に、使えるようにする手順を出す。
+      if (!select.isConnected) return;
+      select.add(new Option("VST3は準備をすると使えます", ""));
+      for (const el of [select,$("findPlugin")]) el?.addEventListener("focus",() => notice(e.message));
+    });
   for (let [id, action] of Object.entries({
     loadPreset: "load_preset",
     savePreset: "save_preset",
@@ -1272,7 +1277,7 @@ function designPanel() {
       btn.onclick = () => choose(from,to);
       cell.append(btn);
       const meta = document.createElement("small");
-      meta.textContent = [voiceLabel(track.voice), track.follow, track.apply].filter(Boolean).join(" / ");
+      meta.textContent = [voiceLabel(track.voice) === btn.textContent ? "" : voiceLabel(track.voice), track.follow, track.apply].filter(Boolean).join(" / ");
       cell.append(meta);
       const intent = row.insertCell();
       for (const d of track.designs ?? []) {
@@ -1355,8 +1360,9 @@ function harmonyPanel() {
   designPanel();
   for (let name of [...names, "Db", "Eb", "Gb", "Ab", "Bb"])
     $("tonic").add(new Option(name, name, false, name === model.key));
-  for (let name of ["close", "open", "root", "inversion", "drop2", "drop3"])
-    $("voicing").add(new Option(name, name, false, name === tr.voicing));
+  const voicings = {close:"狭く重ねる", open:"広げる", root:"根音を一番下", inversion:"転回", drop2:"ドロップ2", drop3:"ドロップ3"};
+  for (let name in voicings)
+    $("voicing").add(new Option(voicings[name], name, false, name === tr.voicing));
   for (let g of model.progressions)
     $("groups").add(new Option(g.name, g.name, false, g.name === tr.follow));
   $("chordRange").value = tr.range?.map(label).join("..") ?? "";
@@ -1499,8 +1505,7 @@ function fxPanel(lane = 0, relative = false) {
     "ミキサー　/　" + trackLabel(tr),
     `
 
- <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button></div>
- <button id="partInserts">挿入した効果</button>
+ <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button> <button id="partInserts">インサート</button></div>
  <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
@@ -1835,7 +1840,7 @@ function structurePanel() {
 
  <div id="sectionList"></div>
  <div class="panel"><input id="newName" placeholder="セクション名" size="14"><input type="number" id="newLength" min="1" value="4"> 小節<button id="createSection">末尾に追加</button></div>
- <hr><div class="panel">配置先 <select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>
+ <div class="panel">配置先 <select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>
  <div class="panel">マーカー <input id="markerName" size="12"><select id="markerEdge"><option value="">区間の先頭</option><option value=".end">区間末尾</option></select> <button id="mark">追加</button></div>
  <p id="marks"></p>`,
   );
@@ -1875,7 +1880,8 @@ function structurePanel() {
     $("sectionList").append(row);
   });
   $("fit").value = p.fill ?? "none";
-  $("attach").disabled = $("mark").disabled = !a.sections.length;
+  // 区間がまだ無い間は、選べる物の無い欄を出さない。
+  for (const id of ["attach","mark"]) if (!a.sections.length) $(id).closest("div").style.display = "none";
   click("attach", () =>
     apply((l) =>
       patch(

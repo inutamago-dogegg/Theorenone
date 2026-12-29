@@ -6,7 +6,7 @@ const bar = 3840, voices = ["Piano", "Bass", "Drums"];
 
 // 白紙の120 BPM、4/4。裏拍のスネアは直前との差分の大きさで探す。
 async function wav(page, bars) {
-  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#wav")]);
+  const [file] = await Promise.all([page.waitForEvent("download"), require("./menu.cjs").press(page,"wav")]);
   const bytes = await fs.readFile(await file.path());
   assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
   assert.equal(bytes.toString("ascii", 8, 16), "WAVEfmt ");
@@ -127,7 +127,9 @@ async function wav(page, bars) {
         await edit(voice, () => require("./sound-steps.cjs").choose(page,voice));
       }
       const length = page.getByLabel("長さ (小節)", {exact:true});
-      await edit("8小節 " + voice, async () => {
+      // 足したトラックは、選んでいた8小節のクリップと同じ長さで始まる。
+      if (voice !== "Piano") assert.equal(await length.inputValue(),"8");
+      else await edit("8小節 " + voice, async () => {
         await length.click();
         await key("ControlOrMeta+a");
         await key("8");
@@ -162,7 +164,7 @@ async function wav(page, bars) {
       assert.equal(new Set(bars.map(notes => JSON.stringify(notes))).size, 8, voice);
     }
     await page.click("#home");
-    await page.click("#locate");
+    await require("./menu.cjs").press(page,"locate");
     await ruler(4.05,7.95);
     for (const width of [980,1366]) {
       await page.setViewportSize({width,height:800});

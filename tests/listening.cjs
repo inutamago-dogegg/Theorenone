@@ -39,6 +39,8 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
       },name);
       assert(Math.abs(after-actual)<2,name+" "+actual+" != "+after);
     }
+    await require("./menu.cjs").reveal(p,"refList");
+    await p.evaluate(()=>$("refLane").classList.remove("idle"));
     for(const name of ["songSize","waveSize","trackSize","inspectorSize","railSize"])
       await drag(name,name==="railSize"?-34:34);
     assert.equal(await state(),base);

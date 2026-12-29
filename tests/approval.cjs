@@ -6,7 +6,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict")
  const p=await b.newPage()
  p.setDefaultTimeout(15000)
  await p.goto(require("./app.cjs").url)
- const click=k=>p.click('#'+k)
+ const click=k=>require('./menu.cjs').press(p,k)
  await click('control')
  await p.evaluate(()=>$("aiMore").open=true);
  await click('mode')

@@ -105,13 +105,13 @@ const {choose,open}=require("./sound-steps.cjs");
       for (const key of keys) await press(key);
     }
     async function score() {
-      await page.click("#code");
+      await require("./menu.cjs").press(page,"code");
       const text=await page.inputValue("#source");
       await page.click("#close");
       return text;
     }
     async function wav() {
-      const [file]=await Promise.all([page.waitForEvent("download"),page.click("#wav")]);
+      const [file]=await Promise.all([page.waitForEvent("download"),require("./menu.cjs").press(page,"wav")]);
       const bytes=fs.readFileSync(await file.path());
       assert.equal(bytes.toString("ascii",0,4),"RIFF");
       assert(bytes.length>44);
@@ -129,7 +129,7 @@ const {choose,open}=require("./sound-steps.cjs");
     await page.click("#newtrack");
     await choose(page,"Bass");
     await play("af");
-    await page.locator("#arr .voiceTag").filter({hasText:"Flute"}).first().click();
+    await page.locator("#arr .row b").filter({hasText:"Flute"}).first().click();
     const before=await score();
     assert.match(before,/instrument "Flute"/);
     assert.match(before,/instrument "Bass"/);
@@ -177,9 +177,9 @@ const {choose,open}=require("./sound-steps.cjs");
     for (const width of [1366,980]) {
       await page.setViewportSize({width,height:800});
       for (const theme of ["urban","indigo","fire","moon"]) {
-        await page.click("#appearance");
+        await require("./menu.cjs").press(page,"appearance");
         await page.selectOption("#themeChoice",theme);
-        await page.click("#applyTheme");
+        await page.click("#closeSettings");
         await open(page);
         assert(await page.locator("#soundPicker").evaluate(panel=>{
           const r=panel.getBoundingClientRect();
@@ -189,6 +189,15 @@ const {choose,open}=require("./sound-steps.cjs");
         }),width+" "+theme);
       }
     }
+    // 一覧の下の方にある種類も、種類の名前を押せばすぐ見える。
+    await page.locator("#soundQuery").fill("");
+    await page.waitForFunction(()=>document.querySelectorAll("#soundKinds button").length>5);
+    await page.locator("#soundKinds button").last().click();
+    assert(await page.evaluate(()=>{
+      const list=document.getElementById("soundResults").getBoundingClientRect();
+      const head=[...document.querySelectorAll("#soundResults > strong")].at(-1).getBoundingClientRect();
+      return head.top>=list.top-1 && head.bottom<=list.bottom;
+    }));
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

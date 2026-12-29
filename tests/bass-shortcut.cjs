@@ -12,9 +12,11 @@ const assert=require("node:assert/strict");
       return src;
     });
     const score=()=>page.evaluate(()=>src);
+    // キックが無いのに「キックに合わせる」は押せない。
     const press=id=>page.locator('[data-bass="'+id+'"]').click();
     await page.click("#chordButton");
     assert.equal(await page.textContent("#bassBars"),"1〜4小節");
+    assert(await page.isDisabled('[data-bass="kick"]'));
     await press("hold");
     const first=await score();
     assert.match(first,/Finger Bass/);
@@ -42,7 +44,8 @@ const assert=require("node:assert/strict");
     }
     await page.waitForFunction(()=>playing && anchor!=null);
     await page.click("#play");
-    await page.evaluate(()=>{ $("chordPanel").style.width="300px"; });
+    await page.evaluate(()=>{ $("rollDesk").style.width="300px"; });
+    await page.waitForFunction(()=>$("chordPanel").classList.contains("narrow"));
     const row=page.locator("#bassShortcut");
     await row.scrollIntoViewIfNeeded();
     assert(await row.evaluate(el=>el.clientWidth<=300 && el.scrollWidth<=el.clientWidth &&

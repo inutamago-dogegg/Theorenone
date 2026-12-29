@@ -80,6 +80,7 @@ window.addEventListener("pagehide", collectPanels);
 let cancelDockDrag = null;
 let docking = false;
 const logs = [];
+const logLevels = {Error:"エラー",Warning:"注意",Suggestion:"候補",Info:"知らせ"};
 function logStatus(message, level) {
   message = String(message);
   level ??= /失敗|できません|エラー|切断|不正|Error|上限|必要です/.test(message)
@@ -98,7 +99,8 @@ function logStatus(message, level) {
     (x) => x.level === "Warning" || x.level === "Error",
   ).length;
   $("console").textContent =
-    "ログ" + (logs.length ? " " + logs.length : "") + (warnings ? " ⚠ " + warnings : "");
+    "ログ" + (warnings ? " ⚠ " + warnings : "");
+  $("console").hidden = !warnings;
   if ($("logEntries") && $("studio")?.open) renderLog();
 }
 function renderLog() {
@@ -113,19 +115,19 @@ function renderLog() {
     )
       continue;
     const p = document.createElement("p");
-    p.textContent = item.at + "　" + item.level + "　" + item.message;
+    p.textContent = item.at + "　" + logLevels[item.level] + "　" + item.message;
     if (item.level === "Error" || item.level === "Warning")
       p.style.fontWeight = "bold";
     box.append(p);
   }
 }
 function diagnostics() {
-  panel("ログ", '<section class="taskPane"><button id="showDevices">音声・MIDI機器へ</button><div id="routingIssues"></div><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div></section>');
+  panel("ログ", '<section class="taskPane"><button id="showDevices">音声・MIDI機器へ</button><div id="routingIssues"></div><p><select id="logLevel"><option value="">すべて</option>'+Object.entries(logLevels).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join("")+'</select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div></section>');
   click("showDevices", audioDevicesPanel);
   renderDiagnostics();
 }
 function audioDevicesPanel() {
-  panel("音声・MIDI機器", '<section class="taskPane"><button id="showLog">ログへ</button><p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label class="inputSwitch" title="鍵盤で弾いた音を曲に入れる"><input type="checkbox" id="keyboardPlayIn">弾いて入力</label> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details></section>');
+  panel("音声・MIDI機器", '<section class="taskPane"><p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button> <button id="showLog">ログ</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label class="inputSwitch" title="鍵盤で弾いた音を曲に入れる"><input type="checkbox" id="keyboardPlayIn">弾いて入力</label> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details></section>');
   click("showLog", diagnostics);
   devicePanel();
   hardwarePanel();
@@ -281,7 +283,7 @@ function renderDiagnostics() {
   renderLog();
 }
 function stripVolumeRows(value, prefix = "") {
-  return `<p></p><div class="stripMeters"><meter aria-label="${prefix}左ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter><meter aria-label="${prefix}右ピーク" min="-60" max="6" value="-60" high="0" style="width:95%"></meter></div><small>音量</small><p><input aria-label="${prefix}音量" type="range" min="0" max="150" value="${value}"><output>${value}</output></p>`;
+  return `<p class="stripSound"></p><div class="stripMeters"><meter aria-label="${prefix}左ピーク" min="-60" max="6" value="-60" high="0"></meter><meter aria-label="${prefix}右ピーク" min="-60" max="6" value="-60" high="0"></meter></div><p class="stripFader"><input aria-label="${prefix}音量" type="range" min="0" max="150" value="${value}"><output>${volumeDb(value)}</output><span class="volumeScaleMarks" aria-hidden="true">${[[141,"+3"],[100,"0"],[50,"−6"],[25,"−12"],[0,"−∞"]].map(([at,text])=>`<i style="--at:${at/150}">${text}</i>`).join("")}</span></p>`;
 }
 function selectMixerPart(i) {
   if (ti !== i) select(i, 0, true);
@@ -300,21 +302,31 @@ function mixView() {
       "<b>" +
       t.name +
       "</b>" + stripVolumeRows(t.gain) +
-      '<small>パン</small><p><input aria-label="パン" type="range" min="-100" max="100" value="' +
+      '<p class="stripPan"><input aria-label="パン" title="パン" type="range" min="-100" max="100" value="' +
       t.pan +
       '"><output>' +
       t.pan +
       "</output></p>";
+    strip.toggleAttribute("aria-current", i === ti);
+    strip.onclick = (e) => {
+      if (!e.target.closest("input,button,select")) selectMixerPart(i);
+    };
     strip.querySelector("b").textContent = trackLabel(t);
     strip.querySelector("b").title = [t.name, t.meta?.role, t.meta?.memo]
       .filter(Boolean)
       .join("\n");
     strip.querySelector("p").textContent =
       t.vst?.plugin ?? (t.zones ? "Sampler" : voiceLabel(t.voice));
+    // 名前が楽器のままの間は、同じ言葉を二度出さない。段の高さは変えない。
+    strip.querySelector("p").style.visibility =
+      trackLabel(t).startsWith(strip.querySelector("p").textContent) ? "hidden" : "";
     strip.querySelectorAll("input").forEach((slider, k) => {
       FinishTools.bind(slider, slider.nextSibling, i, k ? "pan" : "gain");
     });
     FinishTools.sends(strip, i);
+    const tools = document.createElement("div");
+    tools.className = "stripTools";
+    strip.append(tools);
     for (let [text, fn, on] of [
       ["M", () => mix(t, { mute: 1 - t.mute }), t.mute],
       ["S", () => mix(t, { solo: 1 - t.solo }), t.solo],
@@ -340,7 +352,7 @@ function mixView() {
       button.onclick = fn;
       if (text === "M" || text === "S") button.disabled = FinishTools.locked();
       button.classList.toggle("on", !!on);
-      strip.append(button);
+      tools.append(button);
     }
     rack.append(strip);
   });
@@ -824,7 +836,7 @@ function syncBoard() {
     model.tracks.forEach((t, i) =>
       t.places.forEach((place, j) =>
         selector.add(
-          new Option(t.name + " · " + place.name + " / " + (j + 1), i + "," + j),
+          new Option(trackLabel(t) + "　" + (Math.floor(place.bar)) + "小節目から", i + "," + j),
         ),
       ),
     );
@@ -910,7 +922,7 @@ function allPanels() {
 function markView(name) {
   const group = $("workspace");
   group.value = group.dataset.active = name;
-  for (const button of group.querySelectorAll("[data-view]"))
+  for (const button of document.querySelectorAll("button[data-view]"))
     button.setAttribute(
       "aria-pressed",
       String(
@@ -986,7 +998,10 @@ function initWorkspace() {
   }
   restoreTheme();
   window.addEventListener("storage", (e) => {
-    if (e.key === "theme" && !appearance.open) restoreTheme();
+    if (e.key === "theme") {
+      restoreTheme();
+      theme.value = localStorage.theme || "urban";
+    }
   });
   click("appearance", () => {
     theme.value = localStorage.theme || "urban";
@@ -999,17 +1014,11 @@ function initWorkspace() {
     $("speaker").closest("details[data-name]")?.setAttribute("open", "");
     $("speaker").focus();
   });
-  theme.onchange = () => displayTheme(theme.value);
-  click("applyTheme", () => {
+  theme.onchange = () => {
     localStorage.theme = theme.value;
-    appearance.close();
-  });
-  click("cancelTheme", () => appearance.close());
-  click("resetTheme", () => {
-    theme.value = "urban";
-    displayTheme("urban");
-  });
-  appearance.onclose = restoreTheme;
+    displayTheme(theme.value);
+  };
+  click("closeSettings", () => appearance.close());
   window.addEventListener("resize", () => {
     for (const d of document.querySelectorAll("dialog.floating[open]"))
       floatPanel(d, d.getBoundingClientRect());
@@ -1038,7 +1047,7 @@ function initWorkspace() {
   });
   navigator.mediaDevices?.addEventListener("devicechange", checkSpeakers);
   markView(baseView());
-  for (const button of $("workspace").querySelectorAll("[data-view]"))
+  for (const button of document.querySelectorAll("button[data-view]"))
     button.onclick = () =>
       workspace(
         button.dataset.view === $("workspace").value
@@ -1067,8 +1076,8 @@ function initWorkspace() {
       let group = [
         $("workspace").querySelector("[aria-pressed=true]"),
         $("play"),
-        $("add"),
-        $("console"),
+        $("clipMenuButton"),
+        $("commands"),
       ];
       group[
         (group.indexOf(document.activeElement) + (e.shiftKey ? 3 : 1)) % 4
@@ -1151,7 +1160,7 @@ function restoreLayout(layout) {
 function layoutOptions() {
   const box = $("layoutOptions");
   box.innerHTML =
-    '<summary>画面配置を管理</summary><input id="layoutName" maxlength="40" placeholder="配置の名前"><button id="storeLayout">保存</button><div></div>';
+    '<summary>並びに名前を付けて残す</summary><input id="layoutName" maxlength="40" placeholder="配置の名前"><button id="storeLayout">保存</button><div></div>';
   const presets = getList("presets");
   const save = next => {
     if (saveList("presets", next, presets)) layoutOptions();

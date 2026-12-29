@@ -45,7 +45,7 @@ if (require("./app.cjs").standalone(module)) return;
   try {
     const p = await browser.newPage();
     await p.goto(require("./app.cjs").url);
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     await p.evaluate(async()=>{
       const bytes = new ArrayBuffer(44+44100*8*2), v = new DataView(bytes);
       for (const [at,s] of [[0,"RIFF"],[8,"WAVEfmt "],[36,"data"]])
@@ -95,7 +95,7 @@ if (require("./app.cjs").standalone(module)) return;
     await p.mouse.move(w.x+w.width*2/16,w.y+10); await p.mouse.down();
     await p.mouse.move(w.x+w.width*8/16,w.y+10,{steps:3}); await p.mouse.up();
     await p.waitForFunction(()=>$("refHarmony").value==="C | G7 | Am");
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     await p.click("#chordButton");
     await p.locator("#chordStrip button").first().click();
     for (const [i,name] of ["C","G7","Am"].entries()) {

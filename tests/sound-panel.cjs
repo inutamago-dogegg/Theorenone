@@ -151,7 +151,7 @@ const {chromium} = require("playwright");
     await midiPage.waitForFunction(()=>$("status").textContent.includes("2つのパート、1小節"));
     assert.deepEqual(await midiPage.evaluate(()=>model.tracks.map(t=>[t.name,voices[t.voice],t.clips[0].span])),
       [["弦_ch1","Violin",3840],["弦_ch10","Drum Kit",3840]]);
-    const [wav] = await Promise.all([midiPage.waitForEvent("download"),midiPage.click("#wav")]);
+    const [wav] = await Promise.all([midiPage.waitForEvent("download"),require("./menu.cjs").press(midiPage,"wav")]);
     assert(require("node:fs").readFileSync(await wav.path()).subarray(44).some(v=>v));
     await midiPage.close();
     // 日本語で探して Enter を押せば決まり、そのまま鍵盤で弾ける。

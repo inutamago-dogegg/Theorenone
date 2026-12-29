@@ -134,12 +134,12 @@ async function dragChecks(song,parse) {
   const events={}, sounds=[], edits=[];
   const env={model:song,showA:false,original:null,playing:true,alternate:null,listeningRange:null,
     window:{addEventListener(k,v){events[k]=v},removeEventListener(k){delete events[k]}},
-    paintFader(){},liveEffects:{prepare:async s=>s,audition:s=>sounds.push(s),adopt(){}},
+    paintFader(){},volumeDb:String,liveEffects:{prepare:async s=>s,audition:s=>sounds.push(s),adopt(){}},
     update(s,record,keep){assert.ok(record && keep);edits.push(parse(s));return true}};
   const f=Function("env","with(env){"+read("model")+"\n"+read("finish-tools")+"\nreturn FinishTools}")(env);
   for(const reason of ["Escape","blur","lost","song","save"]) {
     env.model=song;
-    const slider={min:0,max:100,isConnected:true,focus(){},setPointerCapture(){},
+    const slider={min:0,max:100,isConnected:true,matches:()=>false,focus(){},setPointerCapture(){},
       hasPointerCapture:()=>false,getBoundingClientRect:()=>({width:114,left:0})};
     f.bind(slider,{},0,1);
     const e={pointerId:3,clientX:32,preventDefault(){},stopImmediatePropagation(){}};
@@ -175,7 +175,14 @@ async function screen() {
     await page.evaluate(()=>{update(blank);select(0,0)});
     await page.evaluate(text=>{update(text);select(0,0)},score);
     await page.dblclick("#gain");
-    assert.equal(await page.inputValue("#gainValue"),"80");
+    assert.equal(await page.inputValue("#gainValue"),"−1.9");
+    // dBで打てて、曲には前と同じ%で残る。読めない値では変えない。
+    for (const [text,gain] of [["-6",50],["0",100],["-∞",0],["とても大きく",0]]) {
+      await page.fill("#gainValue",text);
+      await page.press("#gainValue","Enter");
+      assert.equal(await page.evaluate(()=>tr.gain),gain,text);
+    }
+    await page.dblclick("#gain");
     await page.dblclick("#pan");
     assert.equal(await page.inputValue("#panValue"),"0");
     const drag=async (locator,cancel=false)=>{
@@ -194,10 +201,19 @@ async function screen() {
     await page.click('[data-view="Mix"]');
     const strip=page.locator("#rack .strip").first();
     assert.ok(await strip.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
-      [...el.querySelectorAll("input")].every(s=>s.nextSibling.getBoundingClientRect().right<=el.getBoundingClientRect().right)));
+      [...el.querySelectorAll("output")].every(s=>s.getBoundingClientRect().right<=el.getBoundingClientRect().right)));
     assert.equal(await strip.locator("input").count(),3);
     await strip.locator("input").first().dblclick();
     assert.equal(await page.evaluate(()=>tr.gain),80);
+    // ミキサーのつまみは縦に引く。目盛りの0の高さが、元の音量(100%)になる。
+    const fader=strip.locator(".stripFader input"), rail=await fader.boundingBox();
+    const zero=await strip.locator(".volumeScaleMarks i").nth(1).boundingBox();
+    await page.mouse.move(rail.x+rail.width/2,rail.y+rail.height*.6);
+    await page.mouse.down();
+    await page.mouse.move(rail.x+rail.width/2,zero.y+zero.height/2,{steps:4});
+    await page.mouse.up();
+    assert.ok(await page.evaluate(()=>Math.abs(tr.gain-100)<=2),await page.evaluate(()=>tr.gain));
+    await strip.locator("input").first().dblclick();
     // 外部の効果はWindowsだけで鳴るので、鳴らしながら動かす確認は外して行う。
     const setScore=text=>page.evaluate(text=>{update(text);select(0,0);workspace("Mix")},text);
     const plain=score.replace(" processor gain 0 0\n","");
@@ -218,14 +234,16 @@ async function screen() {
     await page.getByText("ミュートを全部外す",{exact:true}).click();
     assert.equal(await page.locator("#songVolume button").count(),1);
     await page.click('[data-view="Arrange"]');
-    await page.click("#fx");
+    await require("./menu.cjs").press(page,"effectsTab");
     await page.click("#removeFx");
     assert.ok(await page.evaluate(()=>!tr.fx && tr.inserts.length===1));
     await page.evaluate(()=>{liveEffects.close();$("undo").click()});
-    await page.click("#appearance");
+    await require("./menu.cjs").press(page,"appearance");
     await page.click("#deviceSettings");
     for (const id of ["speaker","scanKeyboard","keyboardInput"]) assert.ok(await page.isVisible("#"+id));
     await page.evaluate(()=>workspace("Arrange"));
+    // ログのボタンは、困り事が残っている時だけ出る。いつでも検索から開ける。
+    await page.evaluate(()=>msg("音を鳴らせません","Error"));
     await page.click("#console");
     assert.ok(await page.isVisible("#filterLog"));
     assert.equal(await page.isVisible("#speaker"),false);
@@ -245,7 +263,7 @@ async function screen() {
     await page.mouse.down();
     await page.mouse.move(ruler.x+left+width*.8,ruler.y+10,{steps:5});
     await page.mouse.up();
-    await page.click("#render");
+    await require("./menu.cjs").press(page,"render");
     assert.equal(await page.inputValue("#toFrame"),"88200");
     await page.click("#frameOptions summary");
     await page.fill("#toFrame","22050");

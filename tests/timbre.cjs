@@ -10,7 +10,7 @@ await songs.open(p,short);
 const first=await p.evaluate(async()=>contentId(await request("midi",model.plan)))
 await require("./sound-steps.cjs").choose(p,"Drums","commit")
 const save=async(id,name)=>{
-const [dl]=await Promise.all([p.waitForEvent("download"),p.click("#"+id)])
+const [dl]=await Promise.all([p.waitForEvent("download"),require("./menu.cjs").press(p,id)])
 await dl.saveAs(path.join(dir,name))
 }
 await p.route("**/songs/save",async route=>{
@@ -20,7 +20,7 @@ await route.fulfill({body:JSON.stringify({id:"mock",name:"timbre.theo",path:"tim
 })
 await Promise.all([p.waitForResponse("**/songs/save"),p.click("#save")])
 await p.waitForFunction(()=>!saving)
-await p.click("#fresh")
+await require("./menu.cjs").press(p,"fresh")
 await p.setInputFiles("#file",path.join(dir,"timbre.theo"))
 await p.waitForFunction(n=>model.plan.notes.length===n,short.notes.length)
 await p.click("#openSoundList")

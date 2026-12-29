@@ -18,6 +18,9 @@ const repeatSelection = (() => {
       button.style.maxWidth = trackWidth - 20 + "px";
       return;
     }
+    // 横へ送っても、選んだ色をパートの名前の上へ重ねない。
+    const under = $("timeline").scrollLeft + trackWidth - x(range[0]);
+    band.style.clipPath = under > 0 ? "inset(0 0 0 " + under + "px)" : "";
     actions.position();
   }
   function draw() {
@@ -30,7 +33,7 @@ const repeatSelection = (() => {
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
-    button.hidden = !!range;
+    button.hidden = !!range || !model.plan.notes.length;
     if (!range) {
       band.remove();
       actions.group.remove();
@@ -42,7 +45,7 @@ const repeatSelection = (() => {
       return;
     }
     arr.append(band);
-    arr.querySelector(".ruler").append(actions.group);
+    arr.append(actions.group);
     position();
   }
   function choose(first, last) {

@@ -90,7 +90,7 @@ const model = bytes(field(1, 8), field(8, field(2, 13)), field(7, graph));
       }
     }, Array.from(model));
     assert.match(stopped, /中止/);
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     await p.setInputFiles("#refFile", "src/tick.wav");
     await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));
     await p.click("#partTools summary");

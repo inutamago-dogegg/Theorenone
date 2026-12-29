@@ -6,7 +6,7 @@ const bar = 3840, parts = ["ピアノ","Bass","Drums"];
 
 async function wav(page) {
   assert.equal(await page.inputValue("#title"),"Untitled");
-  const [file] = await Promise.all([page.waitForEvent("download"),page.click("#wav")]);
+  const [file] = await Promise.all([page.waitForEvent("download"),require("./menu.cjs").press(page,"wav")]);
   const data = await fs.readFile(await file.path());
   assert.equal(data.toString("ascii",0,4),"RIFF");
   assert.equal(data.toString("ascii",8,16),"WAVEfmt ");
@@ -77,7 +77,8 @@ async function controls(items) {
         await edit(voice,()=>require("./sound-steps.cjs").choose(page,voice));
       }
       const length = page.getByLabel("長さ (小節)",{exact:true});
-      await edit(voice+" 8小節",async()=>{
+      if (voice!=="ピアノ") assert.equal(await length.inputValue(),"8");
+      else await edit(voice+" 8小節",async()=>{
         await length.click();
         await key("ControlOrMeta+a");
         await key("8");
@@ -131,7 +132,7 @@ async function controls(items) {
       if (i>=4) await hit("スネア",i*4+2);
     }
     await page.click("#home");
-    await page.click("#locate");
+    await require("./menu.cjs").press(page,"locate");
     async function halves() {
       return page.evaluate(bar=>{
         if (model.plan.end!==8*bar) throw Error("8小節ではありません");
@@ -211,18 +212,19 @@ async function controls(items) {
     async function shape(voice) {
       return lane(voice).locator(".clip").evaluateAll(clips=>clips.map(el=>{
         const label=getComputedStyle(el,"::after"), shape=getComputedStyle(el,"::before");
-        const name=el.dataset.clipName, r=el.getBoundingClientRect();
+        const name=el.dataset.clipName||"", r=el.getBoundingClientRect();
         const ctx=document.createElement("canvas").getContext("2d");
         ctx.font=label.fontSize+" "+label.fontFamily;
         const width=ctx.measureText(name).width, left=r.left+parseFloat(label.left);
         const top=r.top+parseFloat(label.top), bottom=top+parseFloat(label.lineHeight);
-        if (!name || label.content!==JSON.stringify(name) || !(width<=parseFloat(label.width)) ||
+        // 自動で付いた名前は、同じクリップを何度も使う時だけ出る。
+        if (label.content!==JSON.stringify(name) || !(width<=parseFloat(label.width)) ||
             left<r.left || left+width>r.right || top<r.top || bottom>r.bottom ||
-            bottom>r.top+parseFloat(shape.top) || !(parseFloat(shape.height)>0) ||
+            name && bottom>r.top+parseFloat(shape.top) || !(parseFloat(shape.height)>0) ||
             shape.maskImage==="none") throw Error("クリップの表示 "+name);
         for (const child of el.querySelectorAll(".intent")) {
           const b=child.getBoundingClientRect();
-          if (b.width && b.left<left+width && b.right>left && b.top<bottom && b.bottom>top)
+          if (name && b.width && b.left<left+width && b.right>left && b.top<bottom && b.bottom>top)
             throw Error("メモと重なる "+name);
         }
         return decodeURIComponent(shape.maskImage).match(/M[\d.]+ [\d.]+h/g);
@@ -235,7 +237,7 @@ async function controls(items) {
       for (const width of [980,1366]) {
         await page.setViewportSize({width,height:800});
         for (const theme of ["urban","indigo","fire","moon"]) {
-          await page.click("#appearance");
+          await require("./menu.cjs").press(page,"appearance");
           const choice = page.locator("#themeChoice");
           // Macの選択欄は、矢印キーでOSの一覧が開き、外から操れない。
           if (process.platform==="darwin") await choice.selectOption(theme);
@@ -245,7 +247,7 @@ async function controls(items) {
             await choice.press("ArrowDown");
           }
           assert.equal(await choice.inputValue(),theme);
-          await page.click("#applyTheme");
+          await page.click("#closeSettings");
           await page.waitForFunction(t=>(document.documentElement.dataset.theme || "urban")===t,theme);
           await check(async view=>{
             if (process.env.THEORENONE_SHOTS==="1")
@@ -283,11 +285,11 @@ async function controls(items) {
     assert(await page.isDisabled("#redo"));
     await bands();
 
-    await page.click("#fresh");
+    await require("./menu.cjs").press(page,"fresh");
     assert.equal(await score(),history[0]);
     // 音のない下書きを一度退避し、別の空の曲を編集中にする。
     await page.click("#newtrack");
-    await page.click("#fresh");
+    await require("./menu.cjs").press(page,"fresh");
     await page.click("#newtrack");
     await page.click("#newtrack");
     await page.click("#undo");
@@ -299,7 +301,7 @@ async function controls(items) {
     const live = rows.filter({hasText:"開いている曲"});
     const listen = draft.locator(".recentListen");
     async function recent() {
-      await Promise.all([page.waitForResponse("**/songs/list"),page.click("#recent")]);
+      await Promise.all([page.waitForResponse("**/songs/list"),require("./menu.cjs").press(page,"recent")]);
       await draft.waitFor();
       // 保存した曲の行が後から増えると、窓が動く。並び終わるまで待つ。
       await page.locator('#recentRows > [aria-busy="false"]').waitFor();

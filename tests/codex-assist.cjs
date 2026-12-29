@@ -16,7 +16,7 @@ const url = require("./app.cjs").url;
       "Start the headless application with THEORENONE_TEST_CODEX=1");
     for (const headers of [{Origin:url},{"X-Theorenone":"1"},{"X-Theorenone":"1",Origin:"https://invalid.example"}])
       assert.equal((await page.request.post(url+"/codex/ask",{headers})).status(),403);
-    const click = id=>page.click("#"+id);
+    const click = id=>require("./menu.cjs").press(page,id);
     assert.equal(await page.evaluate(()=>$("engine").selectedIndex),1);
     assert.deepEqual(connections,[]);
     const connection = action=>page.waitForRequest(r=>r.url()===url+"/codex/"+action);
@@ -79,7 +79,7 @@ const url = require("./app.cjs").url;
       assert.equal(await page.isVisible("#variant"),false);
       assert.equal(await page.locator(fields).evaluateAll(els=>els.every(el=>!el.getClientRects().length)),true);
       assert(!await page.isVisible("#changes"));
-      assert.match(await cards.first().innerText(),/音量60.*伴奏の音量を60にします.*変わるパート　ピアノ 1（音量・効果）/s);
+      assert.match(await cards.first().innerText(),/音量60.*伴奏の音量を60にします.*変わるパート　ピアノ（音量・効果）/s);
       assert.doesNotMatch(await page.textContent("#changes"),/伴奏の音量/);
       const [a,b] = await cards.evaluateAll(els=>els.map(el=>el.getBoundingClientRect().toJSON()));
       assert(a.bottom <= b.top || a.right <= b.left);
@@ -190,7 +190,7 @@ const url = require("./app.cjs").url;
         changes:[{line:line+1,before:[before],after:[before.replace("80","55")],purpose:"音量を下げる"}]});
     });
     assert.equal(await cards.count(),1);
-    assert.match(await selected.innerText(),/静かに.*音量を下げる.*変わるパート　ピアノ 1.*そのまま　Melody/s);
+    assert.match(await selected.innerText(),/静かに.*音量を下げる.*変わるパート　ピアノ.*そのまま　Melody/s);
     await fits();
     console.log("codex-assist OK");
   } finally { await b.close(); }

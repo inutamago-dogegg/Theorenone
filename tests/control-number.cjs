@@ -14,6 +14,7 @@ const context = vm.createContext({
   },
   mirrorDraft(){throw Error("quota")},
   $:id=>({click(){effects.push(id)}}),
+  showProposed(){},
   update(text,record,keep,commit){effects.push([text,commit.parsed.text]);return true},
   msg(){},
 });

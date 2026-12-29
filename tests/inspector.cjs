@@ -18,25 +18,26 @@ const { chromium } = require("playwright"),
         () => $("inspect").scrollWidth === $("inspect").clientWidth,
       ),
     );
-    for (const [key, v] of [
-      ["gain", "94"],
-      ["pan", "-21"],
+    // 音量はdBで打ち、曲には%で残る。
+    for (const [key, typed, v, next] of [
+      ["gain", "-0.5", "94", "−0.4"],
+      ["pan", "-21", "-21", "-20"],
     ]) {
-      await p.fill("#" + key + "Value", v);
+      await p.fill("#" + key + "Value", typed);
       await p.press("#" + key + "Value", "Enter");
       assert.equal(await p.inputValue("#" + key), v);
       await p.press("#" + key, "ArrowRight");
-      assert.equal(await p.inputValue("#" + key + "Value"), String(+v + 1));
+      assert.equal(await p.inputValue("#" + key + "Value"), next);
     }
     await p.click("#newtrack");
-    await p.click("#copy");
-    await p.click("[data-view=All]");
+    await require("./menu.cjs").press(p,"copy");
+    await p.click("#songMenuButton").then(()=>p.click("[data-view=All]"));
     assert.equal(await p.locator(".boardGrid>details").count(),10);
     await p.evaluate(()=>update(src+"\npattern beat {\n steps 4\n kick x...\n}"));
     await p.waitForSelector("#stepRows");
     const tiles = p.locator(".boardGrid>details");
     assert.equal(await tiles.count(), 11);
-    for (const id of ["refFile", "prompt"]) assert(await p.locator("#" + id).isVisible());
+    for (const id of ["prompt"]) assert(await p.locator("#" + id).isVisible());
     for (const tile of await tiles.all()) {
       await tile.locator(".zoomTile").click();
       assert(await tile.locator(".tileBody").isVisible());
@@ -44,13 +45,13 @@ const { chromium } = require("playwright"),
     }
     await p.click("#chooseSample");
     assert(await p.locator("#refFile").isVisible());
-    await p.click("[data-view=Arrange]");
+    await p.click("#library");
     const saved = await require("./save-request.cjs")(p);
     assert(saved.toString().includes("mix 95 -20"));
     for (const id of ["midi", "wav"]) {
       const [download] = await Promise.all([
         p.waitForEvent("download"),
-        p.click("#" + id),
+        require("./menu.cjs").press(p,id),
       ]);
       const data = fs.readFileSync(await download.path());
       assert.equal(

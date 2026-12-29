@@ -935,6 +935,7 @@ fn html() -> &'static [u8] {
         embed!("exchange", "exchange.js");
         embed!("pattern", "pattern.js");
         embed!("selection", "selection.js");
+        embed!("menus", "menus.js");
         text = text.replace("<script src=\"/theo-keys.js\"></script>", &format!(
             "<script>const TheoKeys = (() => {{\n{}\nreturn {{chord, find, focus, label}}; }})();</script>",
             include_str!("../crates/theocore/js/keys.js").replace("export function ", "function ")

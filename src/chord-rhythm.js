@@ -7,6 +7,12 @@ const ChordRhythm = (() => {
     up: {name:"1音ずつ",step:480,single:true},
   };
 
+  // 小節の頭を一番強く、三拍目、ほかの拍、拍の間の順に弱くする。裏拍は拍の代わりに数える。
+  function ease(at,origin,delay) {
+    const rel=at-origin-delay;
+    return !rel ? 0 : rel%960 ? 18 : rel%1920 ? 12 : 6;
+  }
+
   function notes(start,end,pitches,grid,id) {
     const {step,delay=0,single}=patterns[id];
     const order=single ? pitches.slice().sort((a,b)=>a-b) : pitches;
@@ -25,7 +31,8 @@ const ChordRhythm = (() => {
       if (!slots.length || single && slots.length<order.length) {
         for (const pitch of order) result.push({start:left,len:stop-left,pitch});
       } else for (const [i,slot] of slots.entries())
-        for (const pitch of single?[order[i%order.length]]:order) result.push({...slot,pitch});
+        for (const pitch of single?[order[i%order.length]]:order)
+          result.push({...slot,pitch,soft:ease(slot.start,origin,delay)});
     }
     return result;
   }
@@ -39,8 +46,9 @@ const ChordRhythm = (() => {
       attacks.at(-1).group.push(n);
     }
     const parts=[];
-    const same=(a,b)=>a.pitch===b.pitch && a.vel===b.vel && (a.cents??0)===(b.cents??0) &&
+    const alike=(a,b)=>a.pitch===b.pitch && (a.cents??0)===(b.cents??0) &&
       (a.offsetMs??0)===(b.offsetMs??0);
+    const same=(a,b)=>alike(a,b) && a.vel===b.vel;
     for (let i=0;i<attacks.length;) {
       const {start,bar,group}=attacks[i], single=group.length===1;
       const bases=new Map(), run=[], origin=grid.at(bar);
@@ -52,7 +60,7 @@ const ChordRhythm = (() => {
         const a=attacks[j];
         if (a.bar!==bar || a.group.length!==group.length || a.start>end+480 ||
             j>i && (a.start<end || (a.start-origin)%480) ||
-            !single && !group.every((n,k)=>same(n,a.group[k]))) break;
+            !single && !group.every((n,k)=>alike(n,a.group[k]))) break;
         for (const n of a.group) {
           if (!bases.has(n.pitch)) bases.set(n.pitch,n);
           run.push(n);
@@ -64,9 +72,18 @@ const ChordRhythm = (() => {
         for (const id of candidates) {
           const left=id==="off" && delayed?start-480:start;
           const made=notes(left,end,pitches,grid,id);
-          if (made.length===run.length && made.every((n,k)=>n.start===run[k].start &&
-              n.len===run[k].len && same(bases.get(n.pitch),run[k]))) {
-            match={id,next:j+1,group:Array.from(bases.values(),n=>({...n,start:left,len:end-left}))};
+          if (made.length!==run.length || !made.every((n,k)=>n.start===run[k].start &&
+              n.len===run[k].len && alike(bases.get(n.pitch),run[k]))) continue;
+          // 強弱を付ける前の強さに戻して持つ。同じ強さで並べた前の曲も、同じ刻みとして読む。
+          const read=accent=>{
+            const full=new Map();
+            const vel=(n,k)=>run[k].vel+(accent?n.soft??0:0);
+            made.forEach((n,k)=>{ if (!full.has(n.pitch)) full.set(n.pitch,vel(n,k)); });
+            return made.every((n,k)=>full.get(n.pitch)===vel(n,k)) && full;
+          };
+          const full=read(true) || read(false);
+          if (full) {
+            match={id,next:j+1,group:Array.from(bases.values(),n=>({...n,vel:full.get(n.pitch),start:left,len:end-left}))};
             break;
           }
         }
@@ -94,7 +111,8 @@ const ChordRhythm = (() => {
           if (id==="hold" && !current && prev && same(prev,base) && prev.start+prev.len===n.start &&
               grid.position(n.start).bar===grid.position(prev.start).bar) prev.len+=n.len;
           else {
-            const item={...n,vel:base.vel,cents:base.cents,offsetMs:base.offsetMs??0};
+            const {soft=0,...place}=n;
+            const item={...place,vel:Math.max(1,base.vel-soft),cents:base.cents,offsetMs:base.offsetMs??0};
             out.push(item);
             tails.set(n.pitch,item);
           }

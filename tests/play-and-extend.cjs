@@ -22,7 +22,7 @@ function rhythm(page) {
 }
 
 async function exportAudio(page,label) {
-  const [download]=await Promise.all([page.waitForEvent("download"),page.click("#wav")]);
+  const [download]=await Promise.all([page.waitForEvent("download"),require("./menu.cjs").press(page,"wav")]);
   const wav=fs.readFileSync(await download.path());
   // 通常の WAV は 16 bit ステレオ。白紙の 120 BPM、4/4 で一小節は2秒。
   assert.equal(wav.toString("ascii",8,16),"WAVEfmt ");
@@ -57,7 +57,7 @@ async function exportAudio(page,label) {
     await page.click("#newtrack");
     await require("./sound-steps.cjs").choose(page,"Bass");
     const source=await page.evaluate(()=>src);
-    assert.equal(await page.inputValue("#rename"),"Bass 2");
+    assert.equal(await page.inputValue("#rename"),"Bass");
     await page.click("#rename");
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(()=>src),source);

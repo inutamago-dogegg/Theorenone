@@ -62,7 +62,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await beat(),off);
     // 楽器の一覧や設定の窓を閉じた直後のSpaceも再生。開いたボタンをもう一度押さない。
     for (const [open,panel] of [["#openSoundList","#soundPicker"],["#appearance","#themeSettings"]]) {
-      await page.locator(open).click();
+      await require("./menu.cjs").press(page,open.slice(1));
       await page.locator(panel+" button:visible",{hasText:/閉じる|キャンセル/}).first().click();
       await key.press("Space");
       await page.waitForFunction(()=>playing);
@@ -131,6 +131,20 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.click("#stop");
     assert(await page.evaluate(()=>c.notes.some(n=>n.pitch===36 && n.len>1 && n.len<960)));
 
+    // グリッドや音の長さをマウスで選んだ直後も、そのまま弾ける。値は変わらない。
+    for (const id of ["snap","noteLength"]) {
+      const box=await page.locator("#"+id).boundingBox();
+      await page.evaluate(id=>document.getElementById(id).addEventListener("mousedown",e=>e.preventDefault(),{once:true}),id);
+      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+      await page.locator("#"+id).focus();
+      const was=await page.inputValue("#"+id);
+      await key.down("d");
+      await page.waitForFunction(()=>liveKeys.size);
+      await key.up("d");
+      assert.equal(await page.inputValue("#"+id),was);
+      await key.press("Control+z");
+    }
+
     // つまみは、矢印キーを続けて押せて、そのまま再生と取り消しもできる。
     await page.locator("#workspace [data-view=Mix]").click();
     for (const at of [0,1]) {
@@ -152,6 +166,24 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       await page.waitForFunction(()=>!playing);
       await key.press("Control+z");
       assert.equal(+await slider().inputValue(),first-2);
+    }
+    // 並びに収まらない数でも、ミキサーで押したパートが選ばれて、並びでも見える。
+    await page.evaluate(()=>{for(let i=0;i<8;i++)document.getElementById("newtrack").click()});
+    for (const at of [0,8]) {
+      await page.locator("#rack .strip").nth(at).locator("b").click();
+      assert.equal(await page.evaluate(()=>ti),at);
+      assert(await page.evaluate(()=>{const row=document.querySelector(".row.active").getBoundingClientRect(),list=document.querySelector("#timeline").getBoundingClientRect();return row.top>=list.top&&row.bottom<=list.bottom+1}));
+    }
+    // 混ぜている間も、つまみから手を離さずに今の音を弾いて確かめられる。曲には入らない。
+    for (const view of ["#workspace [data-view=Mix]","#effectsTab"]) {
+      await page.locator(view).click();
+      await page.locator("#rack input[type=range]:visible, #liveEffects input[type=range]:visible").first().focus();
+      const before=await page.evaluate(()=>src);
+      await key.down("d");
+      await page.waitForFunction(()=>[...liveKeys.values()].some(k=>k.node));
+      await key.up("d");
+      assert.equal(await page.evaluate(()=>src),before);
+      assert.equal(await page.evaluate(()=>liveKeys.size),0);
     }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }

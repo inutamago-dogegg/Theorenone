@@ -22,7 +22,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  return [blocked,a.regions.length,a.inserts.length,calls]
  })
  assert.deepEqual(result,[true,1,0,["a.vst3","b.vst3"]])
- await p.click("#sound")
+ await require("./menu.cjs").press(p,"sound")
  await p.click('[data-sound="1"]')
  await p.locator("#insertList").getByText("↓",{exact:true}).first().click()
  assert.equal(await p.evaluate(()=>tr.inserts[0].plugin),"b.vst3")

@@ -391,9 +391,12 @@ mod tests {
         }
     }
     fn temp() -> Temp {
+        // 時刻は、並んで走る試験どうしで同じ値になることがある。番号で分ける。
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "theo-records-{}-{}",
+            "theo-records-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()

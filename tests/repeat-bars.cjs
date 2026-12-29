@@ -32,7 +32,8 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     assert.equal(await page.evaluate(()=>tick),3840);
     assert.equal(await range.count(),0);
     await drag();
-    assert.equal(await page.evaluate(()=>tick),3840);
+    // 選んだ小節の頭から聴けて、マス目も同じ所を見せる。
+    assert.equal(await page.evaluate(()=>tick),0);
     assert.equal(await page.textContent("#repeatRange"),"この4小節をもう一回");
     await press("Escape");
     assert.equal(await range.count(),0);
