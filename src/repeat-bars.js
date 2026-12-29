@@ -28,6 +28,7 @@ const repeatSelection = (() => {
     takeRail.range(range);
     document.getElementById("bassShortcut")?.syncRange();
     $("requestSelection")?.syncTarget();
+    syncIdeaBars();
     $("refLane").paintAlternate?.();
     SongTools.mark();
     action.title=commandHint("全パートの小節を直後に複製","duplicate");
@@ -114,5 +115,5 @@ const repeatSelection = (() => {
     if (!e.repeat) run();
     return true;
   }
-  return { draw, key, clear, choose, range:()=>range, keepRange(other) { if (range) range.song = other; } };
+  return { draw, key, clear, choose, commit, range:()=>range, keepRange(other) { if (range) range.song = other; } };
 })();

@@ -21,10 +21,14 @@ function writeNotes(song,place,clip,local,changed,added,to) {
 
 // 選んだ小節に、戻す音があるか。パートの外の設定が変わった案は、小節ごと戻せるようにあると答える。
 const canRevert=(()=>{
-  let text, before;
+  const read=new Map();
   const outside=m=>m.lines.filter((_,i)=>!m.tracks.some(t=>t.row<=i && i<=t.end)).join("\n");
   return (song,previous,first,last)=>{
-    if (text!==previous) before=parse(text=previous);
+    if (!read.has(previous)) {
+      if (read.size>8) read.clear();
+      read.set(previous,parse(previous));
+    }
+    const before=read.get(previous);
     if (outside(song)!==outside(before)) return true;
     const heard=m=>{
       const a=m.grid.at(first), b=m.grid.at(last);

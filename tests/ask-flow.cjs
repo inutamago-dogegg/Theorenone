@@ -10,7 +10,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     const source = ()=>page.evaluate(()=>src);
     const bass = ()=>page.evaluate(()=>{
       const i = model.tracks.findIndex(t=>t.name==="Bass");
-      return model.plan.notes.filter(n=>n.track===i).map(n=>[n.start/3840,n.pitch]);
+      return model.plan.notes.filter(n=>n.track===i).map(n=>[n.start/3840,n.pitch]).sort((a,b)=>a[0]-b[0]);
     });
     const ask = async text=>{
       await page.click("#prompt");
@@ -156,6 +156,36 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert.equal(await page.evaluate(()=>playing && tick < 5760),true);
     await page.click("#cancel");
     await page.evaluate(()=>stop());
+    // 小節を選ぶと、ほかの案のその小節だけを、聴いている案に入れられる。一度の取り消しで戻る。
+    await page.evaluate(()=>{ setSong(blank.replace("bars 4","bars 4\n    at 0/1 C4:1/4"),"混ぜる"); setAsk(""); });
+    await ask("ベースを入れて");
+    await ask("ベースの最後の小節だけ動かして");
+    assert.equal(await page.locator(".ideaBars").count(),0);
+    await page.evaluate(()=>repeatSelection.choose(4,5));
+    const mixed = await source();
+    assert.deepEqual(await page.locator(".ideaBars").allInnerTexts(),["4小節目だけ使う"]);
+    await page.locator(".ideas button").first().click();
+    assert.deepEqual(await bass(),[[0,36],[1,36],[2,36],[3,36]]);
+    await page.locator(".ideas .ideaCell").nth(1).locator(".ideaBars").click();
+    assert.deepEqual(await bass(),[[0,36],[1,36],[2,36],[3,36],[3.25,43]]);
+    assert.equal(await page.innerText("#accept"),"直した案を採用");
+    assert.deepEqual(await page.evaluate(()=>repeatSelection.range().slice(0,2)),[4,5]);
+    // 入れた案のボタンは押せなくなり、元の案へは戻せる。手で直した音と先に合わせた小節は、続けて合わせても残る。
+    const usable = ()=>page.locator(".ideaBars").evaluateAll(list=>list.map(b=>!b.disabled));
+    assert.deepEqual(await usable(),[true,false]);
+    await page.evaluate(()=>{ const n=c.notes.find(n=>n.start===3840); selected=noteKey(n); noteGroup.add(selected); draw(); document.activeElement.blur(); });
+    await page.keyboard.press("ArrowUp");
+    await page.waitForFunction(()=>c.notes.some(n=>n.start===3840 && n.pitch===37));
+    await page.evaluate(()=>update(src.replace("at 0/1 C2:1/2","at 0/1 E2:1/2")));
+    await page.evaluate(()=>repeatSelection.choose(1,2));
+    assert.deepEqual(await usable(),[true,true]);
+    await page.locator(".ideaBars").nth(1).click();
+    assert.deepEqual(await bass(),[[0,36],[1,37],[2,36],[3,36],[3.25,43]]);
+    for (let i=0;i<4;i++) await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(()=>src===review.expected);
+    const alone = await source();
+    await page.click("#cancel");
+    assert.notEqual(mixed,alone);
     // 同じクリップを並べて使う曲でも、選んだ小節だけが戻る。案で足したパートは、その小節だけ空く。
     const bars = await page.evaluate(()=>{
       const track=(name,clip,uses)=>["track "+name+" {",'  instrument "Piano"',"  mix 80 0 0 0",...clip,...uses,"}"];
