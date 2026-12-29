@@ -785,13 +785,12 @@ impl Moments {
     }
 }
 
-pub fn handle(action: &str, data: &[u8]) -> std::result::Result<Vec<u8>, String> {
-    static WRITE_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) fn locations() -> Result<(PathBuf, PathBuf)> {
     let (root, dir) = match std::env::var_os("THEORENONE_TEST_DIR") {
         Some(dir) => {
             let base = PathBuf::from(dir);
             if !base.is_absolute() {
-                return Err(WRITE.into());
+                return Err(WRITE);
             }
             let root = if cfg!(target_os = "macos") {
                 base.join("Library/Application Support")
@@ -805,6 +804,12 @@ pub fn handle(action: &str, data: &[u8]) -> std::result::Result<Vec<u8>, String>
             shelf::default_dir().unwrap_or_default(),
         ),
     };
+    Ok((root, dir))
+}
+
+pub fn handle(action: &str, data: &[u8]) -> std::result::Result<Vec<u8>, String> {
+    static WRITE_LOCK: Mutex<()> = Mutex::new(());
+    let (root, dir) = locations()?;
     let moments = Moments { dir, root };
     let q: Value = serde_json::from_slice(data).map_err(|_| MISSING)?;
     if moments.dir.as_os_str().is_empty() && action != "list" {

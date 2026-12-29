@@ -60,12 +60,12 @@ const source=fs.readFileSync(require.resolve("../src/listening.js"),"utf8");
 env.document={querySelectorAll:()=>[]};
 const box={}, past=[], rest={}, line={style:{}};
 const keyboardPlayIn={};
-Object.assign(env,{box,past,localStorage:{},alternate:null,expanded:false,original:null,showA:false,
+Object.assign(env,{PlayAlong:{active:()=>false,clear(){}},box,past,localStorage:{},alternate:null,expanded:false,original:null,showA:false,
   review:false,listeningRange:null,repeatSelection:{clear(){}},p:{},c:{bars:4,end:0},
   model:{bar:3840,lines:[]},tr:{voice:"Keys"},chosenVoice:()=>"Keys",onlyHere:false,
   inputLength:()=>120,noteText:()=>"note",src:"initial",selected:-1,
   update(){past.push(env.src);env.src+=".";return true;},
-  $:id=>({roll,playIn:enabled,keyboardPlayIn,rest,stepHead:line,editor:{open:false},
+  $:id=>({placePlayed:{},roll,playIn:enabled,keyboardPlayIn,rest,stepHead:line,editor:{open:false},
     undo:{click(){env.src=past.pop();box.undoInput(env.src);box.paintInput();}}})[id]});
 vm.runInNewContext("draggingRoll=false;"+source.slice(source.indexOf("const enabled=$"),source.indexOf("const pads=")),env);
 roll.scrollTop=0;

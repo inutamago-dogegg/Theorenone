@@ -510,6 +510,14 @@ function referencePanel(expanded = true) {
     if (!live) return cursor;
     return referencePosition(live,cursor,ctx.currentTime-started);
   }
+  let runs=0;
+  // 耳に届いている所。繰り返しでは何周目かも返す。
+  canvas.heardReference=eventMs=>{
+    if (!live || alternate) return null;
+    const elapsed=Math.max(0,FeelModel.contextTime(ctx,eventMs)-started), beat=grid();
+    const pass=live.loop ? Math.floor((cursor-live.a+elapsed*live.rate)/(live.b-live.a)) : 0;
+    return {...live,seconds:referencePosition(live,cursor,elapsed),pass,run:runs,bpm:beat ? 44100*60/beat.step : null};
+  };
   function clockRef() {
     if (!buffer || !canvas.isConnected) return;
     const a = +$("refStart").value,
@@ -526,6 +534,7 @@ function referencePanel(expanded = true) {
     cursor = Number($("refStart")?.value) || 0;
     if (canvas === $("waveform")) {
       icon("listen", "play", "再生");
+      $("listening").paintInput?.();
       clockRef();
     }
   }
@@ -587,7 +596,9 @@ function referencePanel(expanded = true) {
     started = when;
     audition = node;
     live = { a, b, rate, loop:node.loop };
+    runs++;
     lane.classList.add("listening");
+    $("listening").paintInput?.();
     if (!turn) icon("listen", "pause", "一時停止");
     clockRef();
   }

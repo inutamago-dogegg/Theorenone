@@ -98,7 +98,10 @@ const {chromium}=require("playwright");
         return {count:c.notes.length,code:document.querySelector("#soundPads [data-code]").dataset.code};
       });
       await page.keyboard.press(expected.code);
-      assert(await page.evaluate(count=>c.notes.length===count+1 && c.notes.some(n=>n.start===960) && audition?.loop,expected.count));
+      // 繰り返しを聴きながら探した音は、置くまで曲に入らない。置いても繰り返しは続く。
+      assert(await page.evaluate(count=>c.notes.length===count && audition?.loop,expected.count));
+      await page.click("#placePlayed");
+      assert(await page.evaluate(count=>c.notes.length===count+1 && c.notes.at(-1).start>=960 && audition?.loop,expected.count));
       assert(await page.locator(".refReadout").evaluate(row=>row.scrollWidth<=row.clientWidth));
       await (await control("refTone")).selectOption("low");
       await page.evaluate(()=>$("refOverflow").hidePopover());

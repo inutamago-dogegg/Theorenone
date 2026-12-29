@@ -25,6 +25,9 @@ await p.click('[data-sound="2"]')
  assert.deepEqual(await p.evaluate(()=>[tr.regions[0].fade_out,tr.regions[1].fade_in]),[11025,11025])
  await p.evaluate(async()=>{
   const wav=await request('asset/'+tr.regions[0].id,{});
+  // 同じ録音を入れ直しても、ファイルは増えない。
+  const again=await (await fetch('/asset',{method:'POST',body:wav})).text();
+  if(again!==tr.regions[0].id) throw Error('同じ音声が二つになった');
   const dt=new DataTransfer()
   for(let i=0;i<2;i++)dt.items.add(new File([wav],i+'.wav',{type:'audio/wav'}))
   seek(720)

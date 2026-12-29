@@ -29,6 +29,45 @@ const ChordModel = (() => {
     check(valid(root) && kinds.includes(kind));
     return all[kinds.indexOf(kind)*12+root];
   }
+  function readNames(text) {
+    // 文字の位置を保ち、直す名前だけを選べるようにする。
+    const line=text.replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248))
+      .replaceAll("、",",").replaceAll("　"," ");
+    const bars=line.includes("|");
+    function invalid(at,len) {
+      throw Object.assign(Error("「"+text.slice(at,at+len)+"」を読めません"),{at,len});
+    }
+    function read(word,at) {
+      const m=/^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/.exec(normalizeChord(word));
+      if (!m || !kinds.includes(m[2])) invalid(at,word.length);
+      const root=mod(pitchClass(m[1])), kind=m[2], bass=m[3]?mod(pitchClass(m[3])):null;
+      if (bass!=null && !entry(root,kind).pcs.includes(bass)) invalid(at,word.length);
+      return {root,kind,bass};
+    }
+    const groups=[];
+    let group=[], divider=null;
+    for (const {0:token,index} of line.matchAll(/\||[^\s|]+/g)) {
+      if (token==="|") {
+        if (divider!=null && !group.length) invalid(index,1);
+        if (group.length) groups.push(group);
+        group=[];
+        divider=index;
+        continue;
+      }
+      let at=index;
+      const picks=token.split(",").map(word=>{
+        if (!word) invalid(Math.min(at,index+token.length-1),1);
+        const pick=read(word,at);
+        at+=word.length+1;
+        return pick;
+      });
+      if (bars) group.push(picks);
+      else groups.push([picks]);
+    }
+    if (group.length) groups.push(group);
+    if (!groups.length && divider!=null) invalid(divider,1);
+    return {bars,groups};
+  }
   function major(key) {
     return mod(pitchClass(key.replace(/m$/,""))+(key.endsWith("m")?3:0));
   }
@@ -265,9 +304,9 @@ const ChordModel = (() => {
     return s;
   }
 
-  function edit(s,pick) {
+  function edit(s,pick,previous) {
     const data=sessions.get(s), {p,t,original,items,start,stop,bar,bars}=data;
-    const {a,b}=s.range, pitches=pick.indices?[]:voice(data,pick);
+    const {a,b}=s.range, pitches=pick.indices?[]:voice(previous ? {...data,before:previous} : data,pick);
     const additions=[], removed=[], keep=new Map();
     const changed=pick.indices?pick.indices.map(i=>data.local[i]):pick.replace?items:[];
     if (pick.indices) {
@@ -351,9 +390,11 @@ const ChordModel = (() => {
     const ghost=additions.filter(n=>n.start+place.start<s.range.b).map(n=>({...n,start:n.start+place.start}));
     return {plan:{...plan,notes,end},pitches,removed,ghost};
   }
-  function write(s,pick,source) {
+  function write(s,pick,source,sequence) {
     if (source!==s.source) fail("STALE");
-    const {p,t,original:c}=sessions.get(s), {place,edits,additions}=edit(s,pick);
+    const {p,t,original:c}=sessions.get(s), {place,edits,additions,pitches}=edit(s,pick,sequence?.previous);
+    // 短く切る刻みでも、直前の和音の積み方を次に渡す。
+    if (sequence) sequence.previous=pitches;
     const lines=s.song.lines.slice(), cr=source.includes("\r\n")?"\r":"";
     const insert=rows=>lines.splice(t.end,0,...rows.map(row=>row+cr));
     if (!p) {
@@ -430,5 +471,5 @@ const ChordModel = (() => {
     const s=open(source,song,{ti,pi,a,b});
     return rhythmEdit(s,indices,p.start);
   }
-  return {open,choice,names,held,preview,write,family,selection,existing};
+  return {open,choice,names,held,preview,write,family,selection,existing,kinds,readNames};
 })();

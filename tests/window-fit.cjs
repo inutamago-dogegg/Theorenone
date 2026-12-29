@@ -85,7 +85,7 @@ function inspect(root) {
         }
       }
       assert.ok(dialogs.length && panels.length);
-      const openers={recentList:"recent",map:"tempoMap",themeSettings:"appearance",editor:"code",palette:"commands",studio:"render"};
+      const openers={besidePicker:"addBeside",recentList:"recent",map:"tempoMap",themeSettings:"appearance",editor:"code",palette:"commands",studio:"render"};
       for (const id of dialogs) {
         if (id==="draftWarning") {
           await page.evaluate(()=>{

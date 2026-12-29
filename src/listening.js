@@ -10,7 +10,7 @@ function setupListening() {
       <button id="lowerKeys" title="1オクターブ下げる (Z)">◀ Z</button>
       <div id="padView"><div id="soundPads"></div></div>
       <button id="higherKeys" title="1オクターブ上げる (X)">X ▶</button>
-      <div class="listenLine"><button id="rest" title="音の長さだけ進む">休み</button>
+      <div class="listenLine"><button id="rest" title="音の長さだけ進む">休み</button><button id="placePlayed" class="hot" title="参考曲に合わせて弾いた音を、再生位置へ" hidden>弾いた音を置く</button>
         <label class="inputSwitch" title="鍵盤で弾いた音を曲に入れる"><input type="checkbox" id="playIn">弾いて入力</label></div>
     </div>
     <div id="soundExperiment">
@@ -173,7 +173,7 @@ function setupListening() {
   let position=0, target, chord, writing=false, stepping=false;
   const entered=[];
   function canEnter(releasing = false) {
-    return enabled.checked && playable(releasing);
+    return enabled.checked && (releasing || !PlayAlong.active()) && playable(releasing);
   }
   function playable(releasing=false) {
     return (releasing || !alternate?.reference) && !expanded && (box.tap ? !showA : original===null && !review) && !listeningRange &&
@@ -237,6 +237,7 @@ function setupListening() {
     localStorage.playIn=enabled.checked?"on":"off";
     resetInput(position);
   };
+  $("placePlayed").onclick=()=>PlayAlong.place();
   rest.onclick=()=>{
     if(chord || playing || !canEnter()) return;
     entered.push({start:position,rest:true});
@@ -354,10 +355,18 @@ function setupListening() {
       return true;
     } finally { writing=false; }
   }
+  let lastPlayed=null;
+  // 押したままか、終わりまでの二小節に弾いた音があれば、まだ弾いている途中とみなす。
+  box.stillPlaying=end=>canEnter() && (down.size>0 || lastPlayed!=null && lastPlayed>=end-2*model.bar);
   box.playIn=(pitch,vel,midi=false,typing=false,eventMs)=>{
     repeatSelection.clear();
     const tap=box.tap;
+    if(!tap && !playing && playable() && PlayAlong.active()) {
+      const release=PlayAlong.press(pitch,vel,eventMs??performance.now());
+      return ()=>release?.(performance.now());
+    }
     if(!tap && !canEnter()) return;
+    if(!tap) PlayAlong.clear();
     if(playing) stepping=false;
     // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
     const heard=playing && anchor!=null ? heardTick(eventMs) : null;
@@ -370,6 +379,7 @@ function setupListening() {
     }
     const limit=playing && loop && !tap ? SongTools.inputLimit(p,c) : Infinity;
     const rounded=playing ? Math.max(head-p.start,snapped(heard??tick)) : position;
+    if(playing && !tap) lastPlayed=tick;
     const start=rounded>=limit?SongTools.inputHead(p,limit):rounded;
     const written=pitch-(p.transpose??0);
     const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
@@ -454,7 +464,9 @@ function setupListening() {
       return silence();
     watching=requestAnimationFrame(watch);
   }
+  let typedVel=96;
   function press(code,pad,event) {
+    const vel=code.startsWith("Key") ? typedVel : 96;
     const eventMs=FeelModel.eventTime(event);
     if(held.has(code) || soundPicker.blocked()) return;
     const pitch=Number(pad.dataset.pitch), pending={};
@@ -463,8 +475,8 @@ function setupListening() {
     pad.setAttribute("aria-pressed","true");
     $("grid").querySelectorAll(".pitch")[pitchRow(pitch-gridShift())]?.classList.add("pressed");
     liveKeys.set(code,pending);
-    if(!box.tap) preview(pitch,96,{key:code,pending},0,chosenVoice());
-    if(shown()) pending.release=box.playIn(pitch,96,false,code.startsWith("Key"),eventMs);
+    if(!box.tap) preview(pitch,vel,{key:code,pending},0,chosenVoice());
+    if(shown()) pending.release=box.playIn(pitch,vel,false,code.startsWith("Key"),eventMs);
   }
   window.addEventListener("blur",silence);
   window.addEventListener("keyup",e=>release(e.code,true),true);
@@ -478,6 +490,12 @@ function setupListening() {
        document.querySelector("dialog[open]:not(.docked)") || !playable() ||
        !shown() && !mixing() || shortcutTarget(e)) return false;
     const move=!drums && (e.code==="KeyZ" ? lower : e.code==="KeyX" ? higher : null);
+    if(e.code==="KeyC" || e.code==="KeyV") {
+      e.preventDefault();
+      typedVel=Math.max(16,Math.min(127,typedVel+(e.code==="KeyV" ? 20 : -20)));
+      msg("弾く強さ "+typedVel);
+      return true;
+    }
     const pad=pads.querySelector('[data-code="'+e.code+'"]');
     if(!move && !pad) return false;
     e.preventDefault();
@@ -710,6 +728,7 @@ function setupListening() {
   box.started=name=>{auditioning=true;status.textContent="試聴準備中　"+name;};
   box.ready=name=>{if(auditioning)status.textContent="試聴中　"+name+" ・ "+(name.startsWith("音色 ")? "全トラック":mix.selectedOptions[0].text);};
   box.stopped=()=>{
+    lastPlayed=null;
     if(typeof NoteTools!=="undefined") NoteTools.silence();
     if(auditioning) {
       auditioning=false;

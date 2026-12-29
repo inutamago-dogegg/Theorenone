@@ -8,7 +8,28 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   del.textContent = "消して詰める";
 
   for (const b of [action,del]) b.style.cssText = "height:24px;padding:1px 6px;font-size:12px";
-  group.append(action,del);
+  // 選んでいるパートだけを弾き直す。
+  const redo = document.createElement("button");
+  redo.id = "retakeBars";
+  redo.textContent = "弾き直す";
+  redo.title = "選んでいるパートの、この小節を弾き直す";
+  redo.style.cssText = action.style.cssText;
+  redo.onclick = e=>{
+    e.stopPropagation();
+    if (document.body.classList.contains("mixView")) workspace("Arrange");
+    const [first,last] = get();
+    Retake.begin(first,last,()=>{ 
+      const on = Retake.active();
+      redo.textContent = on ? "● 弾き終える" : "弾き直す";
+      redo.title = on ? "弾いた音だけを残して止める" : "選んでいるパートの、この小節を弾き直す";
+      document.body.classList.toggle("retaking",on);
+      // 書き換わるパートの段だけを赤くする。
+      const lane = arr.querySelectorAll(".lane")[ti];
+      band.style.setProperty("--retake",`0 ${lane.offsetTop}px / 100% ${lane.offsetHeight}px`);
+    });
+    redo.blur();
+  };
+  group.append(action,redo,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
   const syncFade = fadeBarsUI(group,get,commit);
   shiftBarsUI(group,get,commit);
@@ -18,7 +39,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-8;
     const [a,b] = get();
     group.style.bottom = "";
-    group.style.top = Math.min($("newtrack").offsetTop,timeline.scrollTop+timeline.clientHeight-group.offsetHeight-4)+"px";
+    group.style.top = Math.min($("addParts").offsetTop,timeline.scrollTop+timeline.clientHeight-group.offsetHeight-4)+"px";
     // 選んだ帯の真下、トラックを足すボタンと同じ段。小節の番号も音も隠さない。
     group.style.left = Math.max(left+trackWidth,Math.min(right,x(a)))+"px";
   }
@@ -150,7 +171,12 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const j = tr.places.findIndex(q=>q.stop>at && q.start<until);
     if (j>=0 && j!==pi) select(ti,j,true);
     seek(at,false);
-    if (j>=0) $("roll").scrollLeft = Math.max(0,(at-p.start)/p.factor/960*zoom);
+    if (j<0) return;
+    const from = (at-p.start)/p.factor, to = (until-p.start)/p.factor;
+    $("roll").scrollLeft = Math.max(0,from/960*zoom);
+    // その小節の音が上や下に隠れていれば、見える高さへ。
+    const inside = gridNotes.filter(n=>n.start>=from && n.start<to);
+    if (inside.length) followInputNotes(Math.max(0,from),Math.max(0,from),inside.map(n=>n.pitch));
   }
   function endDrag() {
     const before = drag;
