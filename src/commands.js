@@ -211,7 +211,7 @@ function commandPalette() {
         fxRegion:"処理", indexListen:"素材試聴", chooseSound:"選択音色を適用",
         deleteSound:"登録削除", readPorts:"端子を取得", setAux:"追加・更新",
         saveOutput:"設定保存", loadOutput:"設定読込", similar:"類似順", deleteRef:"登録解除",
-        bringHarmony:"進行を追加", bandEdit:"B案で開く", savePart:"選択成分 WAV",
+        bringHarmony:"参考曲のコードを曲に入れる コード進行を追加", bandEdit:"B案で開く", savePart:"選択成分 WAV",
         suggest:"比較する", copyContext:"更新済み · コピー", stopCodex:"やめる",
         formatDraft:"字下げを整形", saveDraft:"下書き保存", restoreDraft:"退避した下書きを戻す",
         splitFiles:"ソースを分割して ZIP 保存", rescue:"破損した自動保存のソースを取り出す",

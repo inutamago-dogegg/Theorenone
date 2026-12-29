@@ -59,13 +59,19 @@ function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, reg
       played:FeelModel.record(raw,start,size)};
   });
   const bars = Math.ceil(Math.max(...mapped.map(n => n.start+n.len))/song.bar);
-  const body = ["bars "+bars,...mapped.map(noteText)].join("\n    ");
+  return {...placePart(song,lines,fresh ? null : target,bar,bars,mapped,"Melody"),
+    message:notes.length+"音を入れました"+(empty && !reliable ? "。拍が不確かなため速さはそのままです" : "")};
+}
+
+// 空いたパートがあればその中へ、なければ新しいパートへ、音のまとまりを一つ置く。
+function placePart(song,lines,target,bar,bars,notes,label) {
+  const body = ["bars "+bars,...notes.map(noteText)].join("\n    ");
   let index = song.tracks.indexOf(target), name = "part1";
-  if (fresh) {
+  if (!target) {
     index = song.tracks.length;
     let i = 1;
     const free = n => !song.tracks.some(t => t.name === n);
-    const title = () => i === 1 ? "Melody" : "Melody"+i;
+    const title = () => i === 1 ? label : label+i;
     while (!free(title())) i++;
     lines.push(trackText(title()).replace("bars 4",body).replace("at bar 1 ","at bar "+bar+" "));
   } else {
@@ -86,6 +92,50 @@ function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, reg
       lines.splice(target.end+shift,0,...insert);
     }
   }
-  return {text:lines.join("\n"),index,name,
-    message:notes.length+"音を入れました"+(empty && !reliable ? "。拍が不確かなため速さはそのままです" : "")};
+  return {text:lines.join("\n"),index,name};
+}
+
+// 参考曲のコードを、鳴る和音として曲へ置く。音のない曲なら速さも参考曲に合わせる。
+function harmonyScore(song,target,at,text,bpm) {
+  const chords = progression(text,song.key,"close",song.bar), {grid} = song;
+  const first = grid.position(at).bar, origin = grid.at(first), notes = [];
+  let before = [];
+  for (const c of chords) {
+    const bar = first+Math.floor(c.start/song.bar), a = grid.at(bar)+c.start%song.bar, b = Math.min(grid.at(bar+1),a+c.len);
+    if (b <= a) continue;
+    before = nearVoicing(c.pitches,before);
+    for (const n of ChordRhythm.notes(a,b,before,grid,"quarter"))
+      notes.push({...n,start:n.start-origin,vel:96});
+  }
+  const occupied = t => t.performance?.length || t.regions?.length;
+  const lines = song.lines.slice(), empty = !song.tracks.some(occupied);
+  const paced = empty && bpm >= 30 && bpm <= 300 && !song.tempoPoints.length;
+  if (paced) {
+    const row = lines.findIndex(l => /^\s*tempo\s/.test(l));
+    if (row >= 0) patch(lines,row,"tempo "+bpm);
+    else lines.unshift("tempo "+bpm);
+  }
+  const usable = target && !occupied(target) && !drumPart(song,target) ? target : null;
+  const bars = Math.ceil(chords.at(-1).start/song.bar+.001);
+  return {...placePart(song,lines,usable,first,bars,notes,"Chords"),
+    message:bars+"小節のコードを入れました"+(paced && bpm !== song.plan.bpm ? "。曲の速さも"+bpm+" BPMにしました" : "")};
+}
+
+// 前の和音から指をいちばん動かさない積み方を選ぶ。分数コードの低音はそのまま残す。
+function nearVoicing(pitches,before) {
+  const low = pitches[0] < 48 ? [pitches[0]] : [], rest = [...new Set(pitches.slice(low.length).map(p => p%12))]
+    .filter((pc,_,all) => all.length < 4 || pc !== low[0]%12);
+  if (!before.length) return pitches;
+  const last = before.filter(p => p >= 48), stacks = [];
+  rest.sort((a,b) => a-b);
+  for (let turn=0;turn<rest.length;turn++) for (const base of [48,60]) {
+    const stack = [base+rest[turn]];
+    for (let i=1;i<rest.length;i++) {
+      const pc = rest[(turn+i)%rest.length], top = stack.at(-1);
+      stack.push(top+((pc-top)%12+12)%12);
+    }
+    stacks.push(stack);
+  }
+  const near = stack => stack.reduce((sum,p,i) => sum+Math.abs(p-(last[i] ?? last.at(-1))),0);
+  return [...low,...stacks.reduce((best,s) => near(s) < near(best) ? s : best)];
 }
