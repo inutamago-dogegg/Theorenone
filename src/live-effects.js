@@ -300,7 +300,7 @@ const liveEffects = (() => {
       return button;
     }));
     knobs.innerHTML = `
-      <div id="effectSound"><strong>響き</strong></div>
+      <div id="effectSound"><strong>響き</strong> <button id="soundReset" aria-label="響きをリセット">リセット</button></div>
       <div id="effectEq"><strong>EQ</strong> <button id="eqReset" aria-label="EQをリセット">リセット</button></div>
       <div id="effectComp"><div><strong>コンプレッサー</strong> <button id="compReset" aria-label="コンプレッサーをリセット">リセット</button></div></div>`;
     function source(kind, index, value) {
@@ -408,30 +408,40 @@ const liveEffects = (() => {
       if (range) control(range, kind, index, initial, field);
       control(field, kind, index, initial, range);
     }
-    for (const [i, label] of [[2,"残響"], [3,"ディレイ"], [0,"ローパス Hz"], [1,"ドライブ"]])
-      row("effectSound", "fx", i, keys[i], label, i ? 0 : 20, i ? 100 : 22000);
+    for (const [i, label] of [[2,"残響"], [3,"ディレイ"], [1,"ドライブ"]])
+      row("effectSound", "fx", i, keys[i], label, 0, 100);
     // 前の曲の響きは、広さを選ぶまでそのまま残す。
     const wide = document.createElement("div");
     wide.className = "effectRow";
     wide.innerHTML = '<label for="space">広さ</label><select id="space"><option value="room">部屋</option><option value="hall">ホール</option></select>';
     const space = wide.lastChild;
-    if (!reverbSpace(track)) space.prepend(new Option("前のまま","",true,true));
+    if (!reverbSpace(track)) space.prepend(new Option("以前の響き","",true,true));
     space.value = reverbSpace(track);
     space.onchange = () => {
       cancel?.();
       if (track === tr) saveKnob(source("fx", 6, space.value));
     };
+    // 残響が鳴っていない間は、広さを薄くする。
+    wide.classList.toggle("idle",!fx[2] && !EffectLines.active(track,1));
     $("send").closest(".effectRow").after(wide);
     for (const i of [4, 5]) control($(keys[i]), "fx", i, fx[i]);
     [["eqLow","低域 dB",-18,18],["eqMid","中域 dB",-18,18],["eqHigh","高域 dB",-18,18],
       ["compressThreshold","しきい値 dB",-60,0],["compressRatio","比率 : 1",1,20],
       ["compressAttack","アタック ms",1,200],["compressRelease","リリース ms",5,2000],
-      ["compressMakeup","補正 dB",-12,24]].forEach(([id,label,min,max], i) =>
+      ["compressMakeup","メイクアップ",-12,24]].forEach(([id,label,min,max], i) =>
         row(i < 3 ? "effectEq" : "effectComp", "tone", i, id, label, min, max, i < 5));
-    for (const [id, from, to] of [["eqReset",0,3],["compReset",3,8]]) {
-      const reset = eq.map((v,i) => i >= from && i < to ? neutral[i] : v);
-      $(id).disabled = reset.every((v,i) => v === eq[i]);
-      click(id, () => saveKnob(replaceLine("tone", effectLine("tone", reset))));
+    row("effectEq", "fx", 0, "lowpass", "ローパス Hz", 20, 22000);
+    for (const [id, tones, sounds] of [["soundReset",[],[1,2,3]],["eqReset",[0,1,2],[0]],["compReset",[3,4,5,6,7],[]]]) {
+      const shape = eq.map((v,i) => tones.includes(i) ? neutral[i] : v);
+      const sound = fx.map((v,i) => sounds.includes(i) ? defaults[i] : v);
+      if (id === "soundReset") sound[6] = drawn();
+      $(id).disabled = [...shape,...sound].join() === [...eq,...fx].join();
+      click(id, () => {
+        const lines = model.lines.slice();
+        if (tone) patch(lines, tone.row, effectLine("tone", shape));
+        if (track.fx) patch(lines, track.fx.row, effectLine("fx", sound));
+        saveKnob(lines.join("\n"));
+      });
     }
     $("removeFx").disabled = !track.fx && !tone;
     click("removeFx", () => {
@@ -492,6 +502,8 @@ const effectStyle = `<style>
   #knobs .effectRow { display:grid; grid-template-columns:82px minmax(0,1fr) 72px;
     gap:5px; align-items:center; min-height:30px }
   #knobs .effectRow input { width:100%; min-width:0; margin:0; box-sizing:border-box }
+  #knobs .effectRow.idle { opacity:.55 }
+  #effectSwitches { display:flex; flex-wrap:wrap; gap:4px 14px; padding:4px 0 }
   #knobs .effectRow select { grid-column:2/-1; width:100% }
   #knobs input[type=number] { grid-column:3; text-align:right; font-variant-numeric:tabular-nums }
 </style>`;

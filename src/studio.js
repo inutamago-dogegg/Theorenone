@@ -1531,8 +1531,8 @@ function fxPanel(lane = 0, relative = false) {
 <p>サイドチェイン <select id="sideKey"><option value="-">なし</option></select>
 減衰 % <input id="duckDepth" type="number" min="0" max="100"></p>
 <p id="routeInfo"></p><details><summary>追加センド ／ リターン</summary><p title="出力先バスの手前で分岐。送信先のFXは「音源・素材」で設定"><select id="auxBus"></select>センド量 % <input type="number" id="auxAmount" min="0" max="100" value="25"><button id="setAux">センドを追加・更新</button></p><div id="auxRows"></div></details><button id="routeApply">経路を反映</button></details>
-<div id="knobs"></div><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label>
- <p><button id="removeFx" title="響き、EQ、コンプレッサーを外します。出力経路、オートメーション、変調、挿入プラグインは残ります">響き・EQ・コンプレッサーを外す</button></p>
+<div id="knobs"></div>
+ <div id="effectSwitches"><label><input type="checkbox" id="mono">モノラル</label> <label><input type="checkbox" id="invert">極性反転</label><button id="removeFx" title="響き、EQ、コンプレッサーを外します。出力経路、オートメーション、変調、挿入プラグインは残ります">響き・EQ・コンプレッサーを外す</button></div>
  <details id="modTools"><summary>マクロ・周期変調</summary>
 <p>トラックのマクロ <select id="macroName"></select> <input id="macroAmount" type="range" min="0" max="100"><output id="macroReadout"></output><button id="writeMacro">マクロ反映</button><button id="dropMacro">解除</button></p>
 <p>選択レーンに適用</p>

@@ -322,6 +322,15 @@ const {chromium} = require("playwright");
     assert.equal(await page.evaluate(()=>tr.tone.eq[0]),0);
     await page.click("#undo");
     assert.equal(await page.evaluate(()=>src),before[0]);
+    // 「響き」を戻しても、EQとコンプレッサーは残る。
+    await page.fill("#sendValue","25"); await page.press("#sendValue","Enter");
+    const wet=await page.evaluate(()=>src);
+    await page.click("#soundReset");
+    assert.deepEqual(await page.evaluate(()=>[!!tr.fx?.send,!!tr.tone]),[false,true]);
+    await page.click("#undo");
+    assert.equal(await page.evaluate(()=>src),wet);
+    if (wet!==before[0]) await page.click("#undo");
+    assert.equal(await page.evaluate(()=>src),before[0]);
     for (const [id,expected] of [
       ["eqReset","tone 0 0 0 -14 4 12 140 2"],
       ["compReset","tone 1 2 3 -18 1 10 120 0"],
