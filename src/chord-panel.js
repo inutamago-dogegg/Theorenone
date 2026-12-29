@@ -365,7 +365,10 @@ const ChordPanel = (() => {
     const buttons = cells.map((c,i)=>{
       const el = document.createElement("button");
       const name = melody ? "" : held.length && c.a <= tick && tick < c.b ? current : labels[i];
-      el.textContent = name || ((c.b-c.a)*unit >= 5*12+2 ? "和音を選ぶ" : "＋");
+      const [root,low] = name.split("/");
+      el.textContent = root || ((c.b-c.a)*unit >= 5*12+2 ? "和音を選ぶ" : "＋");
+      // 選んだ「F」が「F/A」に化けて見えないように、下の音は小さく添える。
+      if (low) { const under = document.createElement("small"); under.textContent = "/"+low; el.append(under); }
       el.title = c.label+"　"+(name || "和音を選ぶ");
       el.setAttribute("aria-label",el.title+(other ? "　目印　"+(other[i] || "なし") : ""));
       el.setAttribute("aria-pressed",String(!!selection && c.a<selection.b && c.b>selection.a));
@@ -375,7 +378,9 @@ const ChordPanel = (() => {
       el.style.width = (c.b-c.a)*unit+"px";
       if (other) {
         const tag = document.createElement("span");
-        tag.textContent = other[i];
+        const [root,low] = other[i].split("/");
+        tag.textContent = root;
+        if (low) { const under = document.createElement("small"); under.textContent = "/"+low; tag.append(under); }
         el.append(tag);
       }
       return el;
@@ -744,6 +749,8 @@ const ChordPanel = (() => {
         min-width:0;max-width:100%;border:1px solid var(--edge)}
       #chordPanel :is(button,select,summary):focus-visible {outline:2px solid var(--ink);outline-offset:-3px}
       #chordPanel button {transition:none}
+      #chordStrip button small {font-size:11px;color:var(--muted)}
+      #chordStrip button[aria-pressed=true] small {color:inherit}
       #chordPanel button:hover:not(:disabled) {border-color:var(--accent)}
       #chordPanel button[aria-pressed=true],#chordButton[aria-expanded=true] {
         background:var(--accent);color:var(--on)}

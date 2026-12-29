@@ -566,13 +566,17 @@ async function askCodex(prompt,action) {
     const input={request:prompt,scope:safeNames(job.scope),protected:safeNames(job.lock),reading,instruments:voices.join("|"),score};
     if (bars) input.where=job.where={bars,names:reading.names.filter(([lo,hi])=>lo<=bars[1] && hi>=bars[0]).map(n=>n[2])};
     else input.openPart=readingName(tr.name);
+    // 空のパートを開いて頼むのは、そこを埋めてほしい時。
+    const here = song.tracks.findIndex(t=>t.name===tr.name), empty = !session && !song.plan.notes.some(n=>n.track===here);
+    if (empty) input.openPart=readingName(tr.name);
     if (session) {
       input.maxIdeas = Math.min(3,job.room);
       input.changesFromA = job.parent.map(({line,before,after})=>({line,before,after}))
         .filter(c=>[...c.before,...c.after].every(musicLine));
     }
     for (let attempt=0;attempt<2;attempt++) {
-      const extra = session ? "changesFromAは元からの差。scoreを基準にmaxIdeas案以内。" : "";
+      const extra = session ? "changesFromAは元からの差。scoreを基準にmaxIdeas案以内。" :
+        empty && song.plan.notes.length ? "openPartは空。依頼がほかのパートを名指ししなければ、新しいパートを作らずそこへ書く。" : "";
       const text = await codexPost("ask",codexRules+extra+"\n"+JSON.stringify(input));
       if (job.stopped) throw Error("cancel");
       try { job.ideas = readIdeas(text,job,score); break; }
