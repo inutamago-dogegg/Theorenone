@@ -359,6 +359,8 @@ const FeelPanel = (() => {
       .feelBar button,.feelBar select {flex-shrink:0}
       @media(max-width:1150px){.feelBar {font-size:12px;padding-inline:0 3px;gap:1px}
         body .feelBar :is(button,select) {font-size:12px;padding-inline:2px}}
+      /* 音を一つ置いた時に「聴き比べ」が出ても、二段に折り返してマス目が動かないだけの余りを残す。 */
+      @media(max-width:1000px){body .feelBar #workspace button {padding-inline:8px} body .feelBar :is(#explore,#otherParts) {padding-inline:4px}}
       #feel[aria-expanded=true],#feelList [aria-selected=true] {background:var(--accent);color:var(--on)}
       #feelPanel:not([hidden]) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px 14px;
         padding:3px 12px 5px;white-space:normal;font-size:12px;max-height:25vh;overflow:auto}
