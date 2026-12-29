@@ -288,14 +288,19 @@ vm.runInContext("("+async function check(){
   assert.equal(review.options.length,4);
   const session = review;
   const late = askCodex("遅い返事","suggest");
+  // Discarded while waiting: the song is back before the proposal.
+  const proposed = src, answer42 = data(5,"  mix 42 0 0 0");
+  update(original);
   review = original = null;
-  respond(data(5,"  mix 42 0 0 0"));
+  respond(answer42);
   await late;
+  assert.equal(review,null);
   assert.equal(codexReply().prompt,"遅い返事");
   assert.equal(codexReply().conflict,true);
   assert.equal(session.options.length,4);
   review = session;
   original = job.base;
+  update(proposed);
   await requestGain(40);
   await requestGain(35);
   assert.equal(input.maxIdeas,1);

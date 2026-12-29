@@ -362,18 +362,19 @@ function readIdeas(text, job, score) {
       function compile(list) {
         let changes=list.filter(e=>e.before.length || e.after.length).map(e=>({...e,purpose:summary}));
         row=changes[0]?.line;
+        const own=changes;
         if (job.parent) changes=fromOriginal(job,changes,summary);
         const {result,parsed}=compileChanges(job.base,changes,job.scope,job.lock);
         if (result===job.base) throw Error("変更なし");
         if (job.where) checkCodexBars(beforeSong,parsed,job.where);
-        return changes;
+        return {changes,...(job.parent && {own})};
       }
       let accepted;
       if (names.length) {
         try { accepted=compile([{line:end,before:[],after:barNameLines(names)},...edits]); }
         catch { /* Names are optional. Recheck all musical edits without them. */ }
       }
-      valid.push({name,summary,changes:accepted??compile(edits)});
+      valid.push({name,summary,...(accepted??compile(edits))});
       if (valid.length===(job.room??3)) break;
     } catch (e) {
       const reason=e instanceof TypeError?"指定したJSON形式で返してください":e.message;
@@ -523,6 +524,15 @@ function codexStatus() {
     askCodex(saved.prompt,"suggest");
   });
 }
+// 続きを待つ間に直した時は、直した案を採用し、その上に返事を重ねる。重ならない返事は頼み直しに残す。
+function openOnEdited(job,session) {
+  if (job.key !== draftKey || (review && (review !== session || original !== job.base))) return false;
+  if (review && showA) compare(false);
+  const next = {...job,base:job.asked,parent:undefined,ideas:job.ideas.map(({own,...idea})=>({...idea,changes:own}))};
+  if (!next.ideas.some(idea=>{ try { return rebaseIdea(next,idea); } catch { return false; } })) return false;
+  if (review) finish(true);
+  return !review && openIdeas(next);
+}
 async function askCodex(prompt,action) {
   if (codexJob) return notice(codexErrors.busy);
   // 手で直した案は、直した所ごと採用してから続きを頼む。Ctrl+Zで案の前に戻れる。
@@ -542,7 +552,7 @@ async function askCodex(prompt,action) {
   const job = codexJob = {key:draftKey,base:src,prompt,scope:editScope,lock:protection,
     target:{track:tr.name,clip:p.name,bar:p.bar},start:Date.now(),stage:"connecting"};
   if (session) Object.assign(job,{
-    base:original,scope:session.scope,lock:session.protection,target:session.target,
+    base:original,asked:src,scope:session.scope,lock:session.protection,target:session.target,
     parent:session.changes.filter((_,i)=>session.active[i]),room:codexMaxIdeas-session.options.length,
   });
   const preview = !automatic || action === "suggest" || /比較|試聴/.test(prompt);
@@ -596,6 +606,7 @@ async function askCodex(prompt,action) {
     if (session && (job.changed || session !== review || identity !== songIdentity ||
         original !== job.base || src !== session.expected || job.key !== draftKey ||
         JSON.stringify([editScope,protection]) !== JSON.stringify([job.scope,job.lock]))) job.conflict = true;
+    if (job.conflict && identity === songIdentity && openOnEdited(job,session)) return;
     if (job.key !== draftKey || job.conflict) {
       saveCodexReply(job.key,job);
       return;
@@ -606,7 +617,7 @@ async function askCodex(prompt,action) {
     }
     if (session) {
       const index = session.options.length;
-      session.options.push(...job.ideas);
+      session.options.push(...job.ideas.map(({own,...idea})=>idea));
       if (requestDraft.trim() === prompt) setAsk("");
       saveCodexReply(job.key,null);
       persist();

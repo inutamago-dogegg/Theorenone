@@ -70,6 +70,36 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert.equal(await source(),edited);
     await page.keyboard.press("ControlOrMeta+z");
     await page.waitForFunction(text=>src===text,start);
+    // 続きを待つ間に直しても、届いた返事は直した案の上に重なる。
+    await ask("ベースを入れて");
+    await page.click("#prompt");
+    await page.keyboard.type("ベースの最後の小節だけゆっくり動かして");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.waitForFunction(()=>codexJob);
+    await page.locator(".note").first().scrollIntoViewIfNeeded();
+    await page.locator(".note").first().click();
+    await page.keyboard.press("ArrowUp");
+    await page.waitForFunction(()=>codexJob?.changed);
+    const during = await source();
+    await page.waitForFunction(()=>!codexJob);
+    assert.deepEqual(await page.evaluate(()=>[!!review,original]),[true,during]);
+    assert.deepEqual(await bass(),[[0,37],[1,36],[2,36],[3,36],[3.25,43]]);
+    await page.click("#cancel");
+    assert.equal(await source(),during);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(text=>src===text,start);
+    // 待つ間に採用しても、返事は採用した曲の上に開く。
+    await ask("ベースを入れて");
+    await page.click("#prompt");
+    await page.keyboard.type("ベースの最後の小節だけゆっくり動かして");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.waitForFunction(()=>codexJob);
+    await page.click("#accept");
+    const kept = await source();
+    await page.waitForFunction(()=>!codexJob);
+    assert.deepEqual(await page.evaluate(()=>[!!review,original]),[true,kept]);
+    assert.deepEqual(await bass(),[[0,36],[1,36],[2,36],[3,36],[3.25,43]]);
+    await page.click("#accept");
     assert.deepEqual(errors,[]);
     console.log("ask flow OK");
   } finally { await browser.close(); }
