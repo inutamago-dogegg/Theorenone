@@ -198,6 +198,17 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       assert.equal(await page.evaluate(()=>src),before);
       assert.equal(await page.evaluate(()=>liveKeys.size),0);
     }
+    // 音のあるパートを開くと、鍵盤はその音を弾ける高さから始まる。弾いている間や、自分で変えた後は動かない。
+    const first=()=>page.evaluate(()=>+$("soundPads").querySelector("button").dataset.pitch);
+    await page.evaluate(()=>{
+      setSong(blank,"高さ");
+      pasteNotes([43,47,52].map((pitch,i)=>({pitch,vel:100,start:i*480,len:240})),0,0);
+      const low=src;
+      setSong(blank,"別"); setSong(low,"低い曲");
+    });
+    assert.equal(await first(),36);
+    await page.evaluate(()=>pasteNotes([96,97,98,99].map((pitch,i)=>({pitch,vel:100,start:i*480+1920,len:240})),1920,0));
+    assert.equal(await first(),36);
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -440,7 +440,16 @@ function setupListening() {
       release?.();
     };
   };
-  const octaves=new Map(), held=new Map();
+  const octaves=new Map(), opened=new Set(), held=new Map();
+  // 初めて開いたパートに音があれば、その音を一番多く弾ける高さから始める。
+  function usualOctave(usual) {
+    const pitches=model.plan.notes.filter(n=>n.track===ti).map(n=>n.pitch);
+    if(!pitches.length) return usual;
+    const within=(from,keys)=>pitches.filter(n=>n>=from && n<from+keys).length;
+    const fit=from=>[within(from,25),within(from,13),-Math.abs(from-usual)];
+    const higher=(a,b)=>{ const i=a.findIndex((v,i)=>v!==b[i]); return i>=0 && a[i]>b[i]; };
+    return Array.from({length:9},(_,i)=>12*(i+1)).reduce((best,from)=>higher(fit(from),fit(best)) ? from : best,usual);
+  }
   let song, base, drums;
   function release(code,tap=false) {
     const pad=held.get(code);
@@ -526,10 +535,17 @@ function setupListening() {
     if(song!==songIdentity) {
       song=songIdentity;
       octaves.clear();
+      opened.clear();
     }
     const voice=chosenVoice();
     drums=drumVoice(voice) || (voice===tr.voice && drumTrack(tr));
-    base=octaves.get(ti) ?? (voice===3 || (voice>=45 && voice<=52) ? 36 : 60);
+    const usual=voice===3 || (voice>=45 && voice<=52) ? 36 : 60;
+    if(!drums && !opened.has(ti)) {
+      opened.add(ti);
+      const found=usualOctave(usual);
+      if(found!==usual) octaves.set(ti,found);
+    }
+    base=octaves.get(ti) ?? usual;
     // 音のないパートで低い楽器を選んだら、マス目も鍵盤と同じ高さを見せる。
     const last=(pads.dataset.layout ?? "").split("/");
     if(!drums && last[0]===String(song) && last[1]===String(ti) && (last[3]!==String(base) || last[5]!==String(gridShift())) &&
