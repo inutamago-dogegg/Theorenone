@@ -199,6 +199,12 @@ function midi() {
       const again = await ReferenceScore.keep(row.name,await ReferenceScore.read(new File([new Uint8Array(bytes)],"a.mid")));
       return [old !== now.source,opened.source === now.source,again === id,ReferenceScore.list().length];
     },[...midi()]),[true,true,true,1]);
+    // 一つだけ聴くと、譜面はその高さに合わせて描き直す。
+    const picture = () => page.evaluate(() => document.querySelector(".scoreRoll canvas").toDataURL());
+    const whole = await picture();
+    await page.locator(".scoreParts button").nth(3).click();
+    assert.notEqual(await picture(),whole);
+    await page.locator(".scoreParts button").nth(3).click();
     // 半音ずつ高さを変えると、見える音符も入る音も変わる。ドラムは変わらず、次に開いた時も同じ高さ。
     await page.evaluate(() => ReferenceDesk.rows()[0].open());
     await page.selectOption("#refKey","3");

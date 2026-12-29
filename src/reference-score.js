@@ -55,7 +55,7 @@ const ReferenceScore = (() => {
       const {notes} = parse(heard(own.source,own.song,new Set(),new Set(),shift)).plan, pitches = notes.map(n => n.pitch);
       Object.assign(own,{shift,notes,low:pitches.reduce((a,b) => Math.min(a,b))-1,high:pitches.reduce((a,b) => Math.max(a,b))+1});
     }
-    let score, bars = 2, first = 1, painted = "", ticket = 0;
+    let score, keys = 32, bars = 2, first = 1, painted = "", ticket = 0;
 
     const seconds = bar => score.time.seconds(score.song.grid.at(bar));
     const barAt = s => Math.max(1,Math.min(score.bars,Math.floor(score.song.grid.number(score.time.tick(s)+1e-6))));
@@ -79,7 +79,10 @@ const ReferenceScore = (() => {
       if (!score || !canvas.clientWidth) return;
       const [a,b] = view(), grid = score.song.grid, left = grid.at(a), right = grid.at(b);
       const width = canvas.clientWidth, height = canvas.clientHeight, scale = devicePixelRatio || 1;
-      const keys = 32, head = 18, x = tick => keys+(tick-left)/(right-left)*(width-keys);
+      const audible = i => score.solo.size ? score.solo.has(i) : !score.muted.has(i);
+      const drums = score.song.tracks.every((t,i) => !audible(i) || drumTrack(t));
+      keys = drums ? 58 : 32;
+      const head = 18, x = tick => keys+(tick-left)/(right-left)*(width-keys);
       const tick = score.time.tick(host.position());
       now.hidden = tick < left || tick > right;
       now.style.left = x(tick)+"px";
@@ -89,13 +92,19 @@ const ReferenceScore = (() => {
       canvas.width = width*scale; canvas.height = height*scale;
       g.setTransform(scale,0,0,scale,0,0);
       const css = getComputedStyle(document.body), color = name => css.getPropertyValue(name).trim();
-      const {low,high} = score, row = (height-head)/(high-low+1), y = pitch => head+(high-pitch)*row;
+      // 聴いているパートの高さに合わせる。曲の途中で縦の目盛りが動かないよう、曲全体の音域から決める。
+      let low = 128, high = -1;
+      for (const n of score.notes) if (audible(n.track)) { low = Math.min(low,n.pitch-1); high = Math.max(high,n.pitch+1); }
+      if (high < 0) ({low,high} = score);
+      for (let k=0;high-low < 13;k++) k%2 ? low-- : high++;
+      const row = (height-head)/(high-low+1), y = pitch => head+(high-pitch)*row;
       g.fillStyle = color("--raised") || "#fff";
       g.fillRect(0,0,width,height);
       g.font = "10px sans-serif";
       for (let p=low;p<=high;p++) {
         if ([1,3,6,8,10].includes(p%12)) { g.globalAlpha=.08; g.fillStyle=color("--ink"); g.fillRect(keys,y(p),width,row); g.globalAlpha=1; }
-        if (p%12 === 0) { g.fillStyle=color("--muted"); g.fillText("C"+(p/12-1),5,y(p)+Math.min(row,10)); }
+        const name = drums ? drumNames.get(p) : row >= 9 || p%12 === 0 ? label(p) : "";
+        if (name) { g.fillStyle=color(p%12 || drums ? "--muted" : "--ink"); g.fillText(name,4,y(p)+Math.min(row-1,row/2+4,row >= 9 ? 99 : 10),keys-6); }
       }
       for (let bar=a;bar<b;bar++) {
         const from = grid.at(bar), step = 3840/(grid.meter?.(bar)?.[1] ?? score.song.plan.denominator);
@@ -107,14 +116,13 @@ const ReferenceScore = (() => {
         g.globalAlpha = 1;
         if (bar <= score.bars && (b-a <= 8 || (bar-a)%4 === 0)) g.fillText(bar,x(from)+4,13);
       }
-      const audible = i => score.solo.size ? score.solo.has(i) : !score.muted.has(i);
       for (const n of score.notes) {
-        if (n.start >= right || n.start+n.len <= left) continue;
+        if (n.start >= right || n.start+n.len <= left || n.pitch < low || n.pitch > high || drums && !audible(n.track)) continue;
         g.globalAlpha = audible(n.track) ? 1 : .18;
         g.fillStyle = colors[n.track%colors.length];
         const from = Math.max(keys,x(n.start)), wide = Math.max(2,x(Math.min(right,n.start+n.len))-from-1);
         g.fillRect(from,y(n.pitch),wide,Math.max(1.5,row-.6));
-        if (row >= 9 && wide > 22) { g.fillStyle="#fff"; g.fillText(label(n.pitch),from+2,y(n.pitch)+row-1.5); }
+        if (row >= 9 && wide > 22) { g.fillStyle="#fff"; if (!drums) g.fillText(label(n.pitch),from+2,y(n.pitch)+row-1.5); }
       }
       g.globalAlpha = 1;
       // 選んだ小節の外は薄くする。
@@ -144,7 +152,7 @@ const ReferenceScore = (() => {
 
     const barFrom = e => {
       const [a,b] = view(), r = canvas.getBoundingClientRect(), grid = score.song.grid;
-      const t = grid.at(a)+Math.max(0,Math.min(.9999,(e.clientX-r.left-32)/(r.width-32)))*(grid.at(b)-grid.at(a));
+      const t = grid.at(a)+Math.max(0,Math.min(.9999,(e.clientX-r.left-keys)/(r.width-keys)))*(grid.at(b)-grid.at(a));
       return {tick:t,bar:Math.min(score.bars,Math.floor(grid.number(t)))};
     };
     let held;
@@ -155,7 +163,7 @@ const ReferenceScore = (() => {
     };
     const place = bar => {
       const [a,b] = view(), grid = score.song.grid;
-      return 32+(grid.at(bar)-grid.at(a))/(grid.at(b)-grid.at(a))*(canvas.clientWidth-32);
+      return keys+(grid.at(bar)-grid.at(a))/(grid.at(b)-grid.at(a))*(canvas.clientWidth-keys);
     };
     canvas.onpointermove = e => {
       if (!held || Math.abs(e.clientX-held.x) < 5) return;
@@ -213,6 +221,7 @@ const ReferenceScore = (() => {
     copy.onclick = () => CarryBars.insert(heard(score.source,score.song,score.muted,score.solo,score.shift),...target());
 
     function drawParts() {
+      const scrolled = parts.scrollTop;
       parts.replaceChildren(...score.song.tracks.flatMap((t,i) => {
         const dot = document.createElement("i"), name = document.createElement("span");
         dot.style.background = colors[i%colors.length];
@@ -234,6 +243,7 @@ const ReferenceScore = (() => {
         };
         return [dot,name,button("M",score.muted,"ミュート"),button("S",score.solo,"ソロ")];
       }));
+      parts.scrollTop = scrolled;
       paint(true);
       host.changed();
     }

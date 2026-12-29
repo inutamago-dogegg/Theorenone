@@ -2381,7 +2381,7 @@
     body.railReference:not(.refBoth) #aiRail:not(.reviewWide) { visibility:hidden; }
     body.sideRail #aiRail:not(.reviewWide) { padding-top:44px; }
     /* AI編集の見出しは、「参考」と並ぶタブになる。 */
-    body.sideRail #aiRail:not(.reviewWide) #control { position:fixed; top:var(--dockTop); right:calc(var(--assistantWidth) - 88px); width:88px; height:36px; margin:0; padding:0; z-index:20; visibility:visible; font-size:13px; font-weight:400; color:var(--muted); border-radius:0; }
+    body.sideRail #aiRail:not(.reviewWide) #control { position:fixed; top:var(--dockTop); right:calc(var(--assistantWidth) - 88px); width:88px; height:36px; margin:0; padding:0; z-index:20; visibility:visible; font-size:13px; font-weight:400; color:var(--muted); border-radius:0; background:var(--panel); }
     body.sideRail #aiRail:not(.reviewWide) #control[aria-pressed=true] { color:var(--accent); font-weight:700; box-shadow:inset 0 -3px var(--accent); }
     body.sideRail.railReference #aiRail:not(.reviewWide) { z-index:20; }
     body.sideRail:is(.pickerVisible,.withTakes) #aiRail:not(.reviewWide) #control { visibility:hidden; }
@@ -2425,11 +2425,13 @@
     #refScore progress { width:100%; height:4px; display:block; }
     #refScore progress[hidden] { display:none; }
     .scoreParts { display:grid; grid-template-columns:10px minmax(0,1fr) 30px 30px; gap:4px 7px; align-items:center; }
+    /* パートが多くても、選ぶ間、再生と譜面が見えている。 */
+    body.sideRail .scoreParts { max-height:max(116px,calc(100vh - 626px)); overflow-y:auto; scrollbar-width:thin; padding-right:4px; }
     .scoreParts i { width:10px; height:10px; border-radius:2px; }
     .scoreParts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .scoreParts .quiet { color:var(--muted); }
     .scoreParts button { padding:3px 0; }
-    .scoreParts button[aria-pressed=true] { background:var(--accent); color:var(--on); }
+    #refScore .scoreParts button[aria-pressed=true] { background:var(--accent); color:var(--on); }
     #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
     #roll {flex:1;min-height:0;}
     .mixView #rollDesk,.mixView #explore {display:none;}
