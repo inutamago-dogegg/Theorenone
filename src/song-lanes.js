@@ -6,8 +6,8 @@ function createSongLanes() {
     const drums = drumTrack(t), open = visibleVolumes.has(t.name);
     const key = JSON.stringify([t.name,trackLabel(t),t.meta,t.mute,t.solo,
       t.vst?.plugin ?? voiceLabel(t.voice),open,trackWidth,barWidth,bar,
-      open && [t.combined ?? t.automation,t.clipPoints,t.macroPoints],
-      t.regions,t.regions?.map(r=>AudioLanes.name(r)),(open || t.regions?.length) && [plan.bpm,plan.tempos]]);
+      [t.combined ?? t.automation,open && [t.clipPoints,t.macroPoints]],
+      t.regions,t.regions?.map(r=>AudioLanes.name(r)),(open || t.regions?.length || (t.combined ?? t.automation)?.length) && [plan.bpm,plan.tempos]]);
     const clips = t.places.map((q,j) => {
       const d = trackIntent(t,q);
       const overlap = t.places.some((x,k)=>k!==j && x.start<q.stop && x.stop>q.start);
@@ -31,7 +31,7 @@ function createSongLanes() {
   }
   function header(el,t,i) {
     const {plan,bar} = model;
-    el.querySelectorAll(".row,svg,.audioBlock").forEach(node=>node.remove());
+    el.querySelectorAll(".row,svg,.audioBlock,.lineGlance").forEach(node=>node.remove());
     el.style.height = "";
     delete el.dataset.audioHeight;
     el.insertAdjacentHTML("afterbegin",

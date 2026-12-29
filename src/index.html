@@ -2095,6 +2095,9 @@
     .listenGhost {position:absolute; pointer-events:none; outline:2px dashed var(--warning); background:color-mix(in srgb,var(--warning) 18%,transparent); z-index:2;}
     .lane.sounding .row:before { content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:#51d6b3; }
     .lane.sounding .voiceTag:before {content:"♪ ";}
+    .lineGlance {position:absolute;top:1px;height:35px;pointer-events:none;z-index:1;}
+    .lineGlance svg {width:100%;height:100%;display:block;}
+    .lineGlance path {fill:none;stroke:var(--ink);stroke-width:1.5;opacity:.75;}
     #arr .lane.sounding { box-shadow:inset 0 -2px #51d6b3; }
     @media(max-width:1000px) {
 
