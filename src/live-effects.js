@@ -270,8 +270,8 @@ const liveEffects = (() => {
     const knobs = $("knobs");
     knobs.innerHTML = `
       <div id="effectSound"><strong>響き</strong></div>
-      <div id="effectEq"><strong>EQ</strong> <button id="eqReset">EQをリセット</button></div>
-      <div id="effectComp"><div><strong>コンプレッサー</strong> <button id="compReset">コンプレッサーをリセット</button></div></div>`;
+      <div id="effectEq"><strong>EQ</strong> <button id="eqReset" aria-label="EQをリセット">リセット</button></div>
+      <div id="effectComp"><div><strong>コンプレッサー</strong> <button id="compReset" aria-label="コンプレッサーをリセット">リセット</button></div></div>`;
     function source(kind, index, value) {
       return replaceLine(kind, effectLine(kind, kind === "fx" ? fx : eq, index, value));
     }
@@ -284,17 +284,27 @@ const liveEffects = (() => {
     function saveKnob(next) {
       if (track === tr) commit(next);
     }
+    // 高さの聞こえ方に合わせ、周波数のつまみは一オクターブを同じ幅にする。
+    const steps = 1000, hertz = {
+      show: v => Math.round(Math.log(v/20)/Math.log(1100)*steps),
+      read: v => +(20*1100**(v/steps)).toPrecision(v==steps ? 5 : 2),
+    };
     function control(input, kind, index, initial, peer) {
       const check = input.type === "checkbox", range = input.type === "range";
+      const pitched = kind === "fx" && index === 0;
+      const put = (el, v) => {
+        const curve = pitched && el.type === "range";
+        el.value = curve ? hertz.show(v) : v;
+        if (curve) el.setAttribute("aria-valuetext", v + " Hz");
+        if (el.type === "range") paintFader(el);
+      };
+      const now = () => pitched && range ? hertz.read(+input.value) : +input.value;
       function display(v) {
         if (check) input.checked = !!v;
-        else input.value = v;
-        if (range) paintFader(input);
+        else put(input, v);
       }
       function sync(value) {
-        if (!peer) return;
-        peer.value = value;
-        if (peer.type === "range") paintFader(peer);
+        if (peer) put(peer, value);
       }
       display(initial);
       let cancelled = false;
@@ -317,9 +327,9 @@ const liveEffects = (() => {
           changed();
         };
         if (!input.value || !input.checkValidity()) return;
-        sync(input.value);
+        sync(now());
         if (playing && !alternate && !listeningRange && !showA) {
-          previewPlan = parse(source(kind, index, +input.value)).plan;
+          previewPlan = parse(source(kind, index, now())).plan;
           changed();
         }
       };
@@ -331,17 +341,32 @@ const liveEffects = (() => {
           return msg(input.min + "〜" + input.max + " の整数を入力してください");
         }
         cancel = null;
-        const value = check ? +input.checked : +input.value;
+        const value = check ? +input.checked : now();
         saveKnob(value === initial ? src : source(kind, index, value));
         if (track === tr) display(initial);
       };
+      if (range) {
+        const reset = () => {
+          cancel?.();
+          const value = (kind === "fx" ? defaults : neutral)[index];
+          if (value !== initial) saveKnob(source(kind, index, value));
+        };
+        input.title = "ダブルクリックかBackspaceで初期値に戻す";
+        input.ondblclick = reset;
+        const keydown = input.onkeydown;
+        input.onkeydown = e => {
+          if (e.key === "Backspace") { e.preventDefault(); reset(); }
+          else keydown(e);
+        };
+      }
     }
     function row(group, kind, index, id, label, min, max, slider = true) {
       const line = document.createElement("div");
       line.className = "effectRow";
       const limits = ' min="' + min + '" max="' + max + '"';
+      const travel = id === "lowpass" ? ' min="0" max="' + steps + '" step="10"' : limits;
       line.innerHTML = '<label for="' + id + 'Value">' + label + '</label>' +
-        (slider ? '<input type="range" id="' + id + '" aria-label="' + label + '"' + limits + '>' : '') +
+        (slider ? '<input type="range" id="' + id + '" aria-label="' + label + '"' + travel + '>' : '') +
         '<input type="number" id="' + id + 'Value"' + limits + '>';
       $(group).append(line);
       const range = slider ? $(id) : null, field = $(id + "Value");
