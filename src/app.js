@@ -1916,6 +1916,7 @@ function piano(ruler, explicit) {
   $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);
   $("steps").hidden=!hasSteps();
   $("drumTools").hidden=!isDrums;
+  if (typeof DrumBeats !== "undefined") DrumBeats.sync();
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
   $("extendDrums").textContent=(gridNotes.length ? (p.bar+beatBar())+"小節目の" : "")+"刻みを全部の小節へ"+(shared?"（連動コピーも）":"");

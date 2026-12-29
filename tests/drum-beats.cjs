@@ -1,0 +1,57 @@
+if (require("./app.cjs").standalone(module)) return;
+// ドラムの下地を一回で入れて、そのまま手で直せること。選んだ小節の外は変えないこと。
+const {chromium}=require("playwright"), assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"msedge",headless:true,
+    args:["--mute-audio","--disable-background-networking","--disable-extensions","--no-first-run"]});
+  try {
+    const page=await browser.newPage({viewport:{width:1366,height:800}});
+    page.setDefaultTimeout(5000);
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(require("./app.cjs").url);
+    const load=meter=>page.evaluate(meter=>{
+      update(blank.replace("meter 4/4","meter "+meter).replace("Piano","Drums"));
+      select(0,0);
+      return src;
+    },meter);
+    const notes=()=>page.evaluate(()=>gridNotes.map(n=>[n.start,n.pitch,n.vel]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]));
+    const press=id=>page.click("[data-beat="+id+"]");
+    const bar=()=>page.evaluate(()=>model.bar);
+    for (const meter of ["4/4","3/4","5/4","2/4","6/8","7/8"]) {
+      const empty=await load(meter), size=await bar();
+      const seen=new Set();
+      for (const id of await page.evaluate(()=>Object.keys(DrumBeats.patterns))) {
+        await press(id);
+        const list=await notes();
+        // どの小節にも頭のキックと、後ろの打音があり、強弱が付いている。
+        for (let i=0;i<4;i++) {
+          const inside=list.filter(n=>n[0]>=i*size && n[0]<(i+1)*size);
+          assert(inside.some(n=>n[0]===i*size && n[1]===36),meter+" "+id);
+          assert(inside.some(n=>[38,39].includes(n[1])),meter+" "+id);
+          assert(new Set(inside.map(n=>n[2])).size>1,meter+" "+id);
+        }
+        assert(list.every(n=>n[0]<4*size));
+        assert.equal(new Set(list.map(n=>n[0]+"/"+n[1])).size,list.length,meter+" "+id);
+        seen.add(JSON.stringify(list));
+        await page.keyboard.press("ControlOrMeta+z");
+        assert.equal(await page.evaluate(()=>src),empty);
+      }
+      assert(seen.size>=3,meter);
+    }
+    // 小節を選んで押すと、その小節だけ入れ替わる。
+    await load("4/4");
+    await press("eight");
+    const first=await notes();
+    const box=await page.locator("#arr .ruler").boundingBox(), width=await page.evaluate(()=>[trackWidth,barWidth]);
+    await page.mouse.move(box.x+width[0]+width[1]*1.1,box.y+8);
+    await page.mouse.down();
+    await page.mouse.move(box.x+width[0]+width[1]*2.8,box.y+8,{steps:4});
+    await page.mouse.up();
+    await press("four");
+    const second=await notes(), outside=list=>list.filter(n=>n[0]<3840 || n[0]>=11520);
+    assert.deepEqual(outside(second),outside(first));
+    assert.notDeepEqual(second,first);
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1});

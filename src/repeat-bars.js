@@ -111,5 +111,5 @@ const repeatSelection = (() => {
     if (!e.repeat) run();
     return true;
   }
-  return { draw, key, clear, range:()=>range, keepRange(other) { if (range) range.song = other; } };
+  return { draw, key, clear, choose, range:()=>range, keepRange(other) { if (range) range.song = other; } };
 })();
