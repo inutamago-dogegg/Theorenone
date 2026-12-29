@@ -628,7 +628,15 @@ function scopePanel() {
     const bars = select.selectedOptions[0].bars;
     if (bars) {
       editScope = null;
+      // 選んだ小節を、曲の並びとマス目の両方で見せる。
+      const a = model.grid.at(bars[0]), b = model.grid.at(bars[1]);
+      if (p.start >= b || p.stop <= a) {
+        const place = tr.places.findIndex(q=>q.start < b && q.stop > a);
+        if (place >= 0) window.select(ti,place,true);
+      }
       repeatSelection.choose(...bars);
+      showSpan(a,b);
+      $("roll").scrollLeft = p.start < b && p.stop > a ? Math.max(0,(a-p.start)/p.factor/960*zoom) : 0;
       return controlPanel();
     }
     editScope =
