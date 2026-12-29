@@ -38,23 +38,63 @@ pub struct Action {
 /// 共通の操作を一つ取り出す。
 pub fn common(id: &str) -> Option<Action> {
     let (name, words, keys) = match id {
-        "undo" => ("元に戻す", "アンドゥ 取り消し", "Mod+Z"),
-        "redo" => ("やり直す", "リドゥ 再実行", "Mod+Y Mod+Shift+Z"),
-        "save" => ("保存", "上書き セーブ", "Mod+S"),
-        "save-as" => ("別名で保存", "名前を付けて保存 保存先", "Mod+Shift+S"),
-        "new" => ("新しい作品", "新規 作る", "Mod+N"),
-        "open" => ("開く", "読み込み ロード", "Mod+O"),
-        "find" => ("検索", "探す", "Mod+F"),
-        "commands" => ("操作を検索", "コマンド ショートカット", "Mod+K"),
-        "cut" => ("切り取り", "カット", "Mod+X"),
-        "copy" => ("コピー", "写す", "Mod+C"),
-        "paste" => ("貼り付け", "ペースト 貼る", "Mod+V"),
-        "duplicate" => ("複製", "複写 増やす", "Mod+D"),
-        "delete" => ("削除", "消す デリート", "Delete Backspace"),
-        "select-all" => ("すべて選択", "全選択 全部", "Mod+A"),
-        "play" => ("再生・一時停止", "止める ポーズ", "Space"),
-        "fit" => ("全体を表示", "全景 フィット", "Shift+1"),
-        "fit-selection" => ("選択範囲を表示", "選択に合わせる 拡大", "Shift+2"),
+        "undo" => (
+            "元に戻す",
+            "アンドゥ 取り消し もとにもどす とりけし 戻す undo",
+            "Mod+Z",
+        ),
+        "redo" => (
+            "やり直す",
+            "リドゥ 再実行 やりなおす redo",
+            "Mod+Y Mod+Shift+Z",
+        ),
+        "save" => ("保存", "上書き セーブ ほぞん save", "Mod+S"),
+        "save-as" => (
+            "別名で保存",
+            "名前を付けて保存 保存先 べつめいでほぞん なまえをつけてほぞん save-as",
+            "Mod+Shift+S",
+        ),
+        "new" => (
+            "新しい作品",
+            "新規 作る あたらしいさくひん しんき new",
+            "Mod+N",
+        ),
+        "open" => ("開く", "読み込み ロード ひらく open", "Mod+O"),
+        "find" => ("検索", "探す けんさく さがす find search", "Mod+F"),
+        "commands" => (
+            "操作を検索",
+            "コマンド ショートカット そうさをけんさく command shortcut",
+            "Mod+K",
+        ),
+        "cut" => ("切り取り", "カット きりとり cut", "Mod+X"),
+        "copy" => ("コピー", "写す こぴー copy", "Mod+C"),
+        "paste" => ("貼り付け", "ペースト 貼る はりつけ paste", "Mod+V"),
+        "duplicate" => ("複製", "複写 増やす ふくせい duplicate", "Mod+D"),
+        "delete" => (
+            "削除",
+            "消す デリート さくじょ けす delete",
+            "Delete Backspace",
+        ),
+        "select-all" => (
+            "すべて選択",
+            "全選択 全部 すべてせんたく ぜんせんたく select-all",
+            "Mod+A",
+        ),
+        "play" => (
+            "再生・一時停止",
+            "止める ポーズ さいせい いちじていし とめる play pause stop",
+            "Space",
+        ),
+        "fit" => (
+            "全体を表示",
+            "全景 フィット ぜんたいをひょうじ fit",
+            "Shift+1",
+        ),
+        "fit-selection" => (
+            "選択範囲を表示",
+            "選択に合わせる 拡大 せんたくはんいをひょうじ fit-selection",
+            "Shift+2",
+        ),
         _ => return None,
     };
     Some(Action {

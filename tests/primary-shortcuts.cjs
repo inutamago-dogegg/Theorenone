@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs"), vm = require("node:vm");
 const source = fs.readFileSync(__dirname + "/../src/commands.js", "utf8");
 const core=fs.readFileSync("crates/theocore/js/keys.js","utf8").replaceAll("export function ","function ");
-const defaults=new Map([...fs.readFileSync("crates/theocore/src/keys.rs","utf8").matchAll(/"([^"]+)" => \("[^"]+", "[^"]+", "([^"]+)"\)/g)].map(([,id,keys])=>[id,keys.split(" ")]));
+const defaults=new Map([...fs.readFileSync("crates/theocore/src/keys.rs","utf8").matchAll(/"([^"]+)" => \(\s*"[^"]+",\s*"[^"]+",\s*"([^"]+)",?\s*\)/g)].map(([,id,keys])=>[id,keys.split(" ")]));
 for (const platform of ["Win32", "MacIntel", "Linux x86_64"]) {
   const mac = platform === "MacIntel";
   const ctx = {navigator:{platform}, localStorage:{shortcuts:'{"custom":"Ctrl+Alt+KeyB"}'}};
