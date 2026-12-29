@@ -52,7 +52,7 @@ pub(crate) fn known(list: &[PathBuf], key: &str) -> io::Result<PathBuf> {
     list.iter()
         .find(|p| id(p) == key)
         .cloned()
-        .ok_or_else(|| io::Error::other("保存先を選び直してください"))
+        .ok_or_else(|| io::Error::other("保存先が見つかりません。「別名で保存」を選んでください"))
 }
 fn info(p: &Path) -> Value {
     let file = p.metadata();

@@ -345,6 +345,7 @@ const ChordPanel = (() => {
     });
     menu.value = guide === ti ? -1 : guide;
     if (menu.selectedIndex < 0) menu.value = -1;
+    $("chordGuideRow").hidden = menu.length < 2;
   }
   function drawStrip(focus = false) {
     if (!panel || panel.hidden) return;
@@ -668,9 +669,9 @@ const ChordPanel = (() => {
     panel.innerHTML = `
       <div id="chordHead">
         <div class="chordLine"><select aria-label="和音の区切り" id="chordUnit"><option>小節ごと</option><option>拍ごと</option></select>
-          <label>目印 <select id="chordGuide"></select></label>
+          <label id="chordGuideRow">目印 <select id="chordGuide"></select></label>
           <span id="chordStatus" role="status"></span><span id="chordFocus"></span>
-          <div class="chordLine" id="bassShortcut" role="group" aria-label="ベース"><strong>ベース</strong><span id="bassBars"></span></div></div>
+          <button id="bassButton" popovertarget="bassShortcut" aria-haspopup="menu">ベース ▾</button></div>
         <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
       </div>
       <div id="chordSheet" hidden>
@@ -678,13 +679,13 @@ const ChordPanel = (() => {
         <div id="chordBody"><div class="chordCards"><div id="chordChoices"></div>
           <div id="chordFamily" role="group" aria-label="ルート音が同じ和音"></div></div>
           <div class="chordLine">
-            <details id="chordMore"><summary>ほかの和音</summary>
+            <details id="chordMore"><summary>ほかの和音</summary><div>
               <label title="ルート音(和音の名前の音)">ルート音 <select id="chordRoot"></select></label>
               <label>種類 <select id="chordKind"></select></label>
               <button id="chordHear">聴く</button>
-            </details>
-            <select id="chordTop" aria-label="積み方"><option value="smooth">前の和音に近く</option><option value="hold">上の音を残す</option></select>
-            <label>一番下の音 <select id="chordBass"></select></label>
+              <label>一番下の音 <select id="chordBass"></select></label>
+              <select id="chordTop" aria-label="積み方"><option value="smooth">前の和音に近く</option><option value="hold">上の音を残す</option></select>
+            </div></details>
             <select id="chordMode" aria-label="和音を入れる所"><option value="part">和音のパートを作る</option><option value="add">今の音に重ねる</option><option value="replace">置き換える</option></select>
             <span id="chordCount"></span>
           </div>
@@ -692,6 +693,19 @@ const ChordPanel = (() => {
         <div id="chordFoot"><button id="chordAccept" disabled>この和音にする</button><button id="chordBack">戻す</button></div>
       </div>`;
     $("roll").before(panel);
+    const basses = document.createElement("div");
+    basses.id = "bassShortcut";
+    basses.className = "menu";
+    basses.popover = "auto";
+    basses.innerHTML = '<span id="bassBars"></span>';
+    document.body.append(basses);
+    // 同じ小節で聴き比べられるよう、選んでも閉じない。
+    basses.addEventListener("toggle",e=>{
+      if (e.newState !== "open") return;
+      const at = $("bassButton").getBoundingClientRect(), box = basses.getBoundingClientRect();
+      basses.style.left = Math.max(4,Math.min(at.right-box.width,innerWidth-box.width-4))+"px";
+      basses.style.top = Math.max(4,Math.min(at.bottom+2,innerHeight-box.height-4))+"px";
+    });
     bindBass();
     buttons($("chordFoot"),rhythm,changeRhythm);
     const tap=document.createElement("button");
@@ -740,9 +754,8 @@ const ChordPanel = (() => {
       #chordFoot > button {margin-inline:3px;flex:none}
       .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
       .chordLine label {white-space:nowrap}
-      #bassShortcut {gap:3px 5px;padding:0;font-size:12px;margin-left:auto}
-      #chordPanel #bassShortcut strong {font-size:12px;letter-spacing:normal}
-      #bassShortcut button {white-space:nowrap;padding:3px;font-size:12px}
+      #bassBars {padding:3px 12px;font-size:12px}
+      #bassButton {flex:none;margin-left:auto}
       #chordGuide {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
       #chordFocus {margin-left:auto;overflow:hidden;text-overflow:ellipsis}
       #chordHead label {min-width:0;overflow:hidden}
@@ -752,12 +765,11 @@ const ChordPanel = (() => {
       #chordStrip.guided button {height:52px;display:flex;flex-direction:column-reverse;align-items:stretch;line-height:26px}
       #chordStrip span {display:block;height:24px;line-height:24px;background:var(--panel);color:var(--ink);overflow:hidden}
       #chordStatus {flex:1 1 0;min-width:0;padding-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      #bassShortcut > * {white-space:nowrap}
       #chordPanel.narrow {scroll-padding-top:104px}
       #chordPanel.narrow #chordHead .chordLine {flex-wrap:wrap}
       #chordPanel.narrow #chordStatus {flex:1 0 100%;order:1;min-height:17px}
-      #chordBody {display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:4px;padding:3px}
-      #chordChoices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+      #chordBody {display:grid;gap:2px;padding:3px}
+      #chordChoices {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
       #chordChoices button {height:auto;min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere}
       .chordCards {min-width:0}
       .chordRhythm {display:flex;gap:3px;overflow-x:auto;min-width:0}
@@ -774,8 +786,9 @@ const ChordPanel = (() => {
       #chordChoices button > * {color:inherit}
       #chordChoices u {text-underline-offset:2px}
       #chordMore summary {cursor:pointer}
-      #chordPanel.narrow #chordBody {grid-template-columns:minmax(0,1fr)}
-      #chordPanel.slim #chordChoices {grid-template-columns:repeat(2,minmax(0,1fr))}
+      #chordMore[open] {display:contents}
+      #chordMore > div {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px}
+      #chordPanel.slim #chordChoices {grid-template-columns:repeat(3,minmax(0,1fr))}
       #chordPanel.short :is(#chordChoices,#chordFamily) button {min-height:28px;padding-block:1px}
       #chordPanel.short #chordHead .chordLine {flex-wrap:nowrap}
       #chordPanel.short #chordStatus {flex:0 1 auto;order:0;overflow-wrap:anywhere}

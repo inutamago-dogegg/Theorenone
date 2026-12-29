@@ -26,10 +26,10 @@ const {chromium} = require("playwright");
         lane.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer,
           clientX:lane.getBoundingClientRect().left+trackWidth+4}));
       },{silent,seconds});
-      await page.waitForSelector(inside?"#status button":"#audioUse");
+      await page.waitForSelector(inside?"#status button":"dialog.choices[open]");
     }
     await drop(false,8,true);
-    assert.equal(await page.locator("#audioUse").count(),0);
+    assert.equal(await page.locator("dialog.choices[open]").count(),0);
     const placed=await read();
     await page.locator("#status button").press("Enter");
     await page.waitForFunction(()=>model.plan.notes.length===16 && model.plan.regions.length===1);
@@ -90,6 +90,6 @@ const {chromium} = require("playwright");
     const [chooser]=await Promise.all([page.waitForEvent("filechooser"),page.click("#addAudio")]);
     assert(chooser.isMultiple());
     await chooser.setFiles({name:"hum.wav",mimeType:"audio/wav",buffer:Buffer.alloc(44)});
-    await page.waitForSelector("#audioUse");
+    await page.waitForSelector("dialog.choices[open]");
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error); process.exitCode=1;});

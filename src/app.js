@@ -353,23 +353,32 @@ window.addEventListener("drop", async (e) => {
   }
 });
 
+// 見出しと、縦に並ぶ選択肢。先頭が、いちばん多く選ばれる物。
+async function pickOne(title, options) {
+  const d = document.createElement("dialog"), head = document.createElement("h2"), form = document.createElement("form");
+  d.className = "choices";
+  d.setAttribute("aria-labelledby","pickTitle");
+  head.id = "pickTitle";
+  head.textContent = title;
+  form.method = "dialog";
+  for (const [value, label] of [...options, ["","取消"]]) {
+    const button = document.createElement("button");
+    button.value = value;
+    button.textContent = label;
+    form.append(button);
+  }
+  d.append(head, form);
+  document.body.append(d);
+  d.showModal();
+  await new Promise(resolve => (d.onclose = resolve));
+  d.remove();
+  return d.returnValue;
+}
 // 落とした音声も、「＋ 音声」で選んだ音声も、同じ所で使い方を選ぶ。
 async function useAudioFiles(files) {
   const before=model, target=tr, at=Math.floor(tick);
   if (files.length === 1) {
-    const d = document.createElement("dialog");
-    d.setAttribute("aria-labelledby","audioUse");
-    d.className = "choices";
-    d.innerHTML = `<h2 id="audioUse">音声の使い方</h2><form method="dialog">
-      <button autofocus value="pitch">旋律を音符にする</button>
-      <button value="place">録音をそのまま曲に置く</button>
-      <button value="library">参考曲にする</button>
-      <button value="">取消</button></form>`;
-    document.body.append(d);
-    d.showModal();
-    await new Promise((resolve) => (d.onclose = resolve));
-    const action = d.returnValue;
-    d.remove();
+    const action = await pickOne("音声の使い方", [["pitch","旋律を音符にする"],["place","録音をそのまま曲に置く"],["library","参考曲にする"]]);
     if (!action) return;
     if (model !== before) return msg("曲が変わりました。もう一度音声を選んでください");
     if (action === "pitch") return await $("refFile").insertMelody(files[0],target,at);
@@ -541,6 +550,7 @@ async function saveSong(as, packOptions) {
   if (saving || globalThis.theoTakes?.closing) return;
   saving = true;
   const current = activeFile, base = takeRail.active && showA ? parse(src) : model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
+  let failed;
   try {
     const packed = !!packOptions || !!current?.packed;
     const options = packOptions ?? current?.options;
@@ -559,8 +569,14 @@ async function saveSong(as, packOptions) {
     // After the message, so a failed record is added to it and never replaces it.
     if (takes) globalThis.theoTakes.saved(file, committed);
   } catch(e) {
-    if (identity === songIdentity && confirm("保存できません。"+e.message+"\n別名で保存しますか？")) setTimeout(()=>saveSong(true,packOptions));
+    failed = e.message;
   } finally { saving = false; }
+  if (failed == null || identity !== songIdentity) return;
+  const again = [["again","もう一度保存"],["as","別名で保存"]];
+  // 元のファイルへはもう書けない時だけ、別名を先に出す。
+  if (failed.includes("別名で保存")) again.shift();
+  const next = await pickOne(failed, again);
+  if (next && identity === songIdentity) return saveSong(as || next === "as",packOptions);
 }
 click("save",()=>saveSong(false));
 click("saveAs",()=>saveSong(true));
