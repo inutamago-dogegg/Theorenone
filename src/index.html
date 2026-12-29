@@ -2262,7 +2262,9 @@
     :root .menu[popover] button {display:block;width:100%;height:30px;margin:0;padding:0 12px;border:0;background:transparent;text-align:left;font-size:13px;font-weight:400;color:inherit;}
     :root .menu[popover] button:is(:hover,:focus-visible):not(:disabled) {background:var(--accent);color:var(--on);}
     .menu[popover] button:disabled {opacity:.45;}
+    .menu[popover] button[data-key]::after {content:attr(data-key);float:right;margin-left:28px;opacity:.7;font-size:12px;}
     :root .menu[popover] button[hidden] {display:none;}
+    #commandList .noKey:not(:hover,:focus-visible) {border-color:transparent;background:transparent;opacity:.6;font-weight:400;}
     .menu hr {width:100%;margin:4px 0;border:0;border-top:1px solid var(--edge);}
     .tools #workspace {align-self:stretch;margin:0 8px 0 0;padding:0;border:0;gap:0;background:transparent;}
     .tools #workspace button {margin:0;padding:0 14px;font-size:13px;}
