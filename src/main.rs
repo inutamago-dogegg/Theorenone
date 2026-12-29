@@ -35,6 +35,7 @@ mod import;
 mod library;
 mod media;
 mod mixer;
+mod space;
 mod song_number;
 mod song_volume;
 mod native;

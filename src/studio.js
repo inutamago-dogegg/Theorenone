@@ -1692,6 +1692,7 @@ function fxPanel(lane = 0, relative = false) {
     }
     if (
       edit((lines) => {
+        if (lane === 1) startReverb(lines, target);
         for (let [row, op] of [...rows].sort((a, b) => b[0] - a[0])) {
           if (op.replace) patch(lines, row, op.replace);
           if (op.insert.length) lines.splice(row, 0, ...op.insert);

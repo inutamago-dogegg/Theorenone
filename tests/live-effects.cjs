@@ -345,7 +345,40 @@ const {chromium} = require("playwright");
     assert.equal(await page.getAttribute('[data-color="hall"]',"aria-pressed"),"true");
     await page.fill("#sendValue","30"); await page.press("#sendValue","Enter");
     assert.equal(await page.evaluate(()=>+tr.fx.send),30);
+    // 広さを変えても量は同じ。残響をやめると、広さの印も曲に残らない。
+    assert.equal(await page.inputValue("#space"),"hall");
+    const heard=()=>page.evaluate(async()=>{
+      const data=await request("audio/0/7680",safeAudioPlan(model.plan));
+      return [...new Uint8Array(await crypto.subtle.digest("SHA-256",data))].join();
+    });
+    const score=await page.evaluate(()=>src);
+    await page.evaluate(()=>update(src.replace(/(track \S+ \{[^]*?bars \d+\n)/g,"$1    C4:1/8\n"),true,true));
+    const hall=await heard();
+    await page.selectOption("#space","room");
+    assert.equal(await page.evaluate(()=>tr.fx.space+tr.fx.send),"room30");
+    assert.notEqual(await heard(),hall);
+    // 印のない前からの曲は、今までの響きのまま開き、選んだ時だけ変わる。
+    await page.evaluate(()=>update(src.replace(" room\n","\n"),true,true));
+    assert.equal(await page.inputValue("#space"),"");
+    const old=await heard();
+    await page.fill("#sendValue","31"); await page.press("#sendValue","Enter");
+    assert.equal(await page.evaluate(()=>tr.fx.space),undefined);
+    await page.fill("#sendValue","30"); await page.press("#sendValue","Enter");
+    assert.equal(await heard(),old);
+    await page.selectOption("#space","hall");
+    assert.equal(await heard(),hall);
+    await page.fill("#sendValue","0"); await page.press("#sendValue","Enter");
+    assert.equal(await page.evaluate(()=>/ hall$/m.test(src)),false);
+    while (await page.evaluate(()=>src)!==score) await page.click("#undo");
     await page.click("#undo"); await page.click("#undo");
+    assert.equal(await page.evaluate(()=>src),bare);
+    // 線で残響を足した時もホールで鳴り、つまみを外しても線の響きは残る。
+    await page.evaluate(()=>liveEffects.commit((()=>{const lines=model.lines.slice();startReverb(lines,tr);lines.splice(tr.end,0,"  room_send 0 40 1");return lines.join("\n")})()));
+    assert.equal(await page.inputValue("#space"),"hall");
+    await page.click('[data-color="plain"]');
+    assert.equal(await page.evaluate(()=>model.plan.channels.find(c=>c.track===ti).space),"hall");
+    await page.click("#undo");
+    if (await page.evaluate(()=>src)!==bare) await page.click("#undo");
     assert.equal(await page.evaluate(()=>src),bare);
     await page.click("#beforeEffect");
     await page.click('[data-view="Arrange"]');

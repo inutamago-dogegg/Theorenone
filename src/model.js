@@ -1066,7 +1066,7 @@ function parse(source) {
           release: num(a[7], 5, 2000),
           makeup: num(a[8], -12, 24),
         };
-      } else if (a[0] === "fx" && a.length === 7) {
+      } else if (a[0] === "fx" && (a.length === 7 || (a.length === 8 && /^(room|hall)$/.test(a[7])))) {
         check(!t.fx);
         t.fx = {
           row,
@@ -1076,6 +1076,7 @@ function parse(source) {
           delay: num(a[4], 0, 100),
           mono: !!num(a[5], 0, 1),
           invert: !!num(a[6], 0, 1),
+          ...(a[7] ? { space: a[7] } : {}),
         };
       } else if (lanes.includes(a[0]) && a.length === 4) {
         addPoint(t, a);
@@ -1800,6 +1801,18 @@ function noteText(n) {
     (n.played ? ",played=" + n.played : "") +
     ")"
   );
+}
+// 初めて残響を使うパートはホールの響きで始める。印のない前からの曲は、同じ音のまま鳴らす。
+function reverbSpace(track) {
+  const used = track.fx?.send || [track.combined ?? track.automation, track.macroPoints, track.modulators]
+    .some((points) => points?.some((p) => p.lane === 1));
+  return track.fx?.space ?? (used ? "" : "hall");
+}
+// 残響の線を描く前に呼ぶ。足す行はパートの終わりなので、手前の行番号は変わらない。
+function startReverb(lines, track) {
+  if (track.fx?.space || !reverbSpace(track)) return;
+  if (track.fx) patch(lines, track.fx.row, model.lines[track.fx.row].trim() + " hall");
+  else lines.splice(track.end, 0, "  fx 22000 0 0 0 0 0 hall");
 }
 function patch(lines, row, value) {
   if (row === -1) {

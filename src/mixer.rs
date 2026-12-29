@@ -1,3 +1,4 @@
+use crate::space::{Reverb, Space};
 use serde::Deserialize;
 pub type Frame = [f32; 2];
 #[derive(Deserialize)]
@@ -97,6 +98,8 @@ pub struct Channel {
     lowpass: u16,
     drive: u8,
     send: u8,
+    #[serde(default)]
+    space: Option<Space>,
     delay: u8,
     mono: bool,
     invert: bool,
@@ -206,6 +209,7 @@ pub struct Mixer<'a> {
     strips: Vec<Strip<'a>>,
     clock: Vec<(usize, u32, f64)>,
     room: Vec<Frame>,
+    spaces: Vec<(Space, Reverb)>,
     echo: Vec<Frame>,
 }
 impl<'a> Mixer<'a> {
@@ -238,6 +242,9 @@ impl<'a> Mixer<'a> {
                 })
                 .collect(),
             room: vec![[0.; 2]; 44100],
+            spaces: [Space::Room, Space::Hall].into_iter()
+                .filter(|s| settings.iter().any(|c| c.space == Some(*s)))
+                .map(|s| (s, Reverb::new(s))).collect(),
             echo: vec![[0.; 2]; 44100],
         }
     }
@@ -275,6 +282,7 @@ impl<'a> Mixer<'a> {
             }
         }
         let mut wet = [[0.; 2]; 2048];
+        let mut sends = vec![[[0.; 2]; 2048]; self.spaces.len()];
         let mut echo = [[0.; 2]; 2048];
         for (i, frames) in self
             .tracks
@@ -288,6 +296,10 @@ impl<'a> Mixer<'a> {
                 .find(|s| s.config.track as usize == i)
             {
                 let c = strip.config;
+                let wet = match self.spaces.iter().position(|(s, _)| c.space == Some(*s)) {
+                    Some(i) => &mut sends[i],
+                    None => &mut wet,
+                };
                 let gains = c.tone.as_ref().map(Tone::gains);
                 let alpha = if c.lowpass == 22000 {
                     1.
@@ -359,6 +371,9 @@ impl<'a> Mixer<'a> {
         }
         if self.strips.is_empty() {
             return;
+        }
+        for ((_, reverb), send) in self.spaces.iter_mut().zip(&sends) {
+            reverb.add(&send[..out.len()], out);
         }
         for (j, frame) in out.iter_mut().enumerate() {
             let at = (base + j) % 44100;
