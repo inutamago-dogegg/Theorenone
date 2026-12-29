@@ -39,6 +39,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
       await opener.click();
       await card(0).waitFor();
       const open = Date.now()-start;
+      assert.equal(await page.locator(".nrRow:visible").count(),0);
       await bounded();
       assert.deepEqual(await bounds(),before);
       if (width===1366) {

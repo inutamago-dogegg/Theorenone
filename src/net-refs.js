@@ -176,6 +176,7 @@ globalThis.netRefs = (() => {
   function display(batch,top=0) {
     rows = [];
     list.replaceChildren();
+    list.classList.toggle("kept",!!mine);
     append(batch);
     list.scrollTop = top;
   }
@@ -270,7 +271,7 @@ globalThis.netRefs = (() => {
           warn(warned,input);
         }
         if (part.done) break;
-        status.textContent = (part.doing?.host ? part.doing.host+"　" : "")+Math.floor(part.seconds || 0)+"秒";
+        status.textContent = "検索中　"+(part.doing?.host ? part.doing.host+"　" : "")+Math.floor(part.seconds || 0)+"秒";
         await new Promise(resolve=>setTimeout(resolve,300));
       }
     } catch (e) {
@@ -299,6 +300,19 @@ globalThis.netRefs = (() => {
       time:m=>m.value?.currentPosition/1000,
       pause:()=>[{method:"pause"}], play:t=>[{method:"seekTo",value:t*1000},{method:"play"}]
     },
+    "embed.nicovideo.jp":{
+      init:()=>[], object:true,
+      // 時刻の単位は公開されていない。同じ知らせの長さを、秒と分かっている長さと比べて決める。
+      time:(m,f)=>{
+        if (m.eventName === "loadComplete") f.seconds = m.data?.videoInfo?.lengthInSeconds;
+        if (m.eventName !== "playerMetadataChange" || !f.seconds || !m.data?.duration) return;
+        f.unit = m.data.duration > f.seconds*10 ? 1000 : 1;
+        return m.data.currentTime/f.unit;
+      },
+      pause:()=>[{sourceConnectorType:1,playerId:"1",eventName:"pause"}],
+      play:(t,f)=>[...(f.unit ? [{sourceConnectorType:1,playerId:"1",eventName:"seek",data:{time:t*f.unit}}] : []),
+        {sourceConnectorType:1,playerId:"1",eventName:"play"}]
+    },
     "open.spotify.com":{
       init:()=>[{command:"load_complete"}], object:true,
       time:m=>m.payload?.position/1000,
@@ -307,7 +321,7 @@ globalThis.netRefs = (() => {
   };
   function send(action,t) {
     if (!frame?.api) return;
-    for (const msg of frame.api[action](t))
+    for (const msg of frame.api[action](t,frame))
       frame.contentWindow?.postMessage(frame.api.object ? msg : JSON.stringify(msg),frame.origin);
   }
   window.addEventListener("message",e=>{
@@ -319,7 +333,7 @@ globalThis.netRefs = (() => {
     if (!msg) return;
     if (msg.event === "onError" || msg.event === "error") return refused();
     if (msg.method === "ready" || msg.event === "ready" || msg.type === "ready") send("init");
-    const t = frame.api.time(msg);
+    const t = frame.api.time(msg,frame);
     if (Number.isFinite(t) && t >= 0) clock = t;
   });
   function remember() {
@@ -407,6 +421,10 @@ globalThis.netRefs = (() => {
     const from = Math.floor(link(row)?.at || row.at || 0);
     if (from && f.api === youtube) url.searchParams.set("start",from);
     if (from && url.hostname === "player.vimeo.com") url.hash = "t="+from+"s";
+    if (url.hostname === "embed.nicovideo.jp") {
+      url.searchParams.set("jsapi",1);
+      url.searchParams.set("playerId",1);
+    }
     f.src = url.href;
     const box = el("div","nrMoments"), menu = el("div","nrMenu");
     const toggle = button("曲を鳴らしたら止める","曲を鳴らしたら止める",()=>{

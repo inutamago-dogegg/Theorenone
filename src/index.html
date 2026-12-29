@@ -2467,6 +2467,8 @@
     #netRefs .nrCurrent > .nrTools button { padding-inline:4px; border-color:var(--edge); }
     #netRefs .nrMenu button { width:100%; text-align:left; }
     #netRefs .nrPicture { max-width:100%; max-height:200px; }
+    /* 広い一覧と同じ物を、右の列にもう一度並べない。 */
+    body:has(#netRefsWide:not([hidden])) #netRefs :is(.nrList.kept,.nrFilters:has(+ .kept)) { visibility:hidden!important; }
     #netRefs .nrMoments { max-height:64px; margin-top:6px; }
     #netRefs .nrTime { width:100%; }
     #netRefs .nrProgress { font-size:12px; color:var(--muted); }

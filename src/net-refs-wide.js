@@ -395,7 +395,7 @@ globalThis.netRefsWide = (() => {
     text.value = site.value = tool.value = "";
     here.setAttribute("aria-pressed","false");
     type.replaceChildren(new Option(media.length ? "絵・動画" : "すべて",media.join(",")));
-    for (const [value,name] of [["song,audio,midi,music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ページ"]])
+    for (const [value,name] of [["song,audio,midi,music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ほか"]])
       if (!media.length || media.includes(value)) type.add(new Option(name,value));
     root.hidden = false;
     total = 0;
