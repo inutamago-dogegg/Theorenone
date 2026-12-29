@@ -235,7 +235,8 @@ fn reference(v: &Value) -> Reference {
 }
 
 // 半角の濁点も前の一文字と合わせる。「カ」で「ガ」を拾わない。
-fn normalize(s: &str) -> String {
+/// 探す言葉と題を、同じ形にそろえる。
+pub fn normalize(s: &str) -> String {
     const KANA: &str = "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゙゚";
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {

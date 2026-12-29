@@ -29,7 +29,7 @@ fn fixture(req: &str) -> Vec<u8> {
     let data = if req.starts_with("GET /search?")
         && (req.contains("country=JP&term=%E7%A9%BA") || req.contains("country=US&term=sky"))
     {
-        json!({"results":[null,{"trackName":"missing"},{"trackName":"A","artistName":"B","trackTimeMillis":1234,"artworkUrl100":"https://img.test/a","trackViewUrl":"https://music.apple.com/jp/song/fiction/0000"}]})
+        json!({"results":[null,{"trackName":"missing"},{"trackName":"空の歌","artistName":"B","trackTimeMillis":1234,"artworkUrl100":"https://img.test/a","trackViewUrl":"https://music.apple.com/jp/song/fiction/0000"}]})
     } else if req.starts_with("GET /v1/images/") && req.contains("mature=false") {
         json!({"results":[{"title":"X","creator":"Y","foreign_landing_url":"https://gallery.test/x","thumbnail":"http://img.test/x"},{"title":"Z","foreign_landing_url":"https://gallery.test/z"}]})
     } else if req.starts_with("POST ") && req.contains("isAdult:false") {
@@ -62,6 +62,24 @@ fn results() {
         .map(|c| c.reference.title.as_deref().unwrap())
         .collect();
     assert_eq!(images, ["X", "Z"]);
+}
+#[test]
+fn songs_by_name() {
+    let song = |title: &str, author: &str| Reference {
+        title: Some(title.into()),
+        author: Some(author.into()),
+        ..Reference::default()
+    };
+    for (words, title, author, hit) in [
+        ("懐かしい夏の終わり", "夏の終わり", "架空", true),
+        ("架空 夏", "夏の終わり", "架空", true),
+        ("Summer's End", "SUMMER’S END (Live)", "Nobody", true),
+        ("静かで夜っぽいピアノ", "特別", "架空", false),
+        ("Fast, urgent electronic sounds", "Urgent", "Nobody", false),
+        ("…", "…", "架空", false),
+    ] {
+        assert_eq!(named(&[words], &song(title, author)), hit, "{words}");
+    }
 }
 #[test]
 fn failures() {

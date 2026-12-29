@@ -263,6 +263,7 @@ fn instructions(media: &[Medium], order: &[Medium]) -> String {
     };
     format!("{kinds}ネットで調べ、有名作に偏らず互いに違う方向の未出の8〜12件を探す。
 最初の検索で開けた良い一件をすぐ書き、以後も全部集めず見つけた順に即一件ずつ出す。
+言葉が絵、動画、漫画などの種類を指していれば、その種類だけを探す。
 記憶で題やURLを書かず、今回開いた作者・権利者の元ページだけ。検索一覧・まとめ・転載は除く。
 曲と動画はその場で再生できるYouTube、SoundCloud、Bandcamp、ニコニコ動画、Spotifyを優先。
 一行一件のJSONだけ。url,title,author,medium(song/video/picture/comic/page/audio),near(言葉のどこに近いか日本語約15字)を文字列で。")

@@ -51,7 +51,7 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
                     .append_pair("country", country)
                     .append_pair("term", term)
                     .append_pair("entity", "song")
-                    .append_pair("limit", &count.min(200).to_string());
+                    .append_pair("limit", "50");
                 requests.push((Source::Music, url, None));
             }
         }
@@ -79,10 +79,14 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
                 Some(body.to_string()),
             ));
         }
+        let asked: Vec<_> = [Some(words.original.as_str()), Some(ja), en]
+            .into_iter()
+            .flatten()
+            .collect();
         let seen = Mutex::new(HashSet::new());
         thread::scope(|scope| {
             for (source, url, body) in requests {
-                let (out, seen) = (&out, &seen);
+                let (out, seen, asked) = (&out, &seen, &asked);
                 scope.spawn(move || {
                     let stopped = || out.cancelled() || seen.lock().unwrap().len() >= count;
                     let Ok(reply) = net.read(url, body.as_deref(), None, 2 * 1024 * 1024, &stopped)
@@ -103,6 +107,9 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
                         let Some(item) = convert(source, row) else {
                             continue;
                         };
+                        if matches!(source, Source::Music) && !named(asked, &item.reference) {
+                            continue;
+                        }
                         if !wanted(item.link.medium) {
                             continue;
                         }
@@ -117,6 +124,29 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
                 });
             }
         });
+    })
+}
+
+/// 曲の検索は、雰囲気の言葉にも関係のない人気の曲を返す。題か作者を言い当てた物だけを通す。
+fn named(asked: &[&str], found: &Reference) -> bool {
+    let plain = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let title = plain(found.title.as_deref().unwrap_or_default());
+    let all = title.clone() + &plain(found.author.as_deref().unwrap_or_default());
+    asked.iter().any(|words| {
+        let whole = plain(words);
+        let mut parts = words
+            .split_whitespace()
+            .map(plain)
+            .filter(|p| !p.is_empty())
+            .peekable();
+        (parts.peek().is_some() && parts.all(|p| all.contains(&p)))
+            // 「懐かしい夏の終わり」に「夏の終わり」。短い一語の一致は偶然とみなす。
+            || (title.chars().count() * 2 > whole.chars().count() && whole.contains(&title))
     })
 }
 

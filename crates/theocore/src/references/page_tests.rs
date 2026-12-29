@@ -267,6 +267,22 @@ fn embeds() {
     });
     let c = lookup(net, "https://fiction.bandcamp.com/track/test", &|| false).unwrap();
     assert_eq!(c.link.embed, link::bandcamp_embed("track", "0"));
+    let c = lookup(
+        server(|_| {
+            response(
+                200,
+                "",
+                br#"<meta property="og:title" content="Moon, by day, by Someone"><meta property="og:site_name" content="Someone">"#,
+            )
+        }),
+        "https://fiction.bandcamp.com/track/test",
+        &|| false,
+    )
+    .unwrap()
+    .reference;
+    assert_eq!(c.title.as_deref(), Some("Moon, by day"));
+    assert_eq!(c.author.as_deref(), Some("Someone"));
+    assert_eq!(c.site.as_deref(), Some("Bandcamp"));
 }
 #[test]
 fn images() {

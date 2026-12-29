@@ -97,7 +97,12 @@ fn lookup(net: Net, url: &str, cancelled: &dyn Fn() -> bool) -> Result<Candidate
         link.embed = None;
     }
     if link.site == "bandcamp" {
-        link.embed = embed
+        link.embed = embed;
+        // 題は「曲名, by 作者」の形で、サイト名には作者の名前が入る。
+        info.site = None;
+        if let Some((title, author)) = info.title.as_deref().and_then(|t| t.rsplit_once(", by ")) {
+            (info.title, info.author) = (Some(title.into()), Some(author.into()));
+        }
     }
     Ok(candidate(link, info))
 }
