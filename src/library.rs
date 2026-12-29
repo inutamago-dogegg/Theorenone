@@ -193,7 +193,14 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
         if !data.starts_with(b"RIFF") || data.get(8..12) != Some(b"WAVE") {
             return Err("WAVを指定してください".into());
         }
-        fs::write(dir.join(format!("{key}.wav")), data).map_err(|_| "素材を保存できません。ユーザー用フォルダーの書き込み許可と空き容量を確認してください。")?;
+        // 同じ音声は一つだけ持つ。入れ直しても、同じ形で固定し直しても増えない。
+        use sha2::{Digest, Sha256};
+        let key: String = Sha256::digest(data).iter().take(16).map(|b| format!("{b:02x}")).collect();
+        let file = dir.join(format!("{key}.wav"));
+        if fs::read(&file).is_ok_and(|old| old == data) {
+            return Ok(key.into_bytes());
+        }
+        fs::write(file, data).map_err(|_| "素材を保存できません。ユーザー用フォルダーの書き込み許可と空き容量を確認してください。")?;
         return Ok(key.into_bytes());
     }
     let args: Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
