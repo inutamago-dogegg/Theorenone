@@ -54,6 +54,10 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await page.keyboard.press("ControlOrMeta+Shift+z");
     await page.waitForFunction(text=>src===text,accepted);
 
+    // もう入っている案は、比べる物が無いと分かる。
+    await reopen();
+    assert.deepEqual(await page.evaluate(()=>[original,$("status").innerText]),[null,"今の曲と同じ音です"]);
+
     // 採用した案と同じ所を直した後に選ばなかった案を開くと、その小節だけが入れ替わる。
     await ask("ベースの最後の小節だけ動かして");
     await page.click("#cancel");

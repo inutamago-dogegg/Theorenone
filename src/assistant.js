@@ -320,9 +320,7 @@ function assistantUI() {
     for (const row of kept) {
       const open = document.createElement("button");
       open.textContent = "案を開く";
-      open.onclick = () => {
-        if (!keptIdeas.open(row.id)) notice("今の曲には重ねられませんでした");
-      };
+      open.onclick = () => keptIdeas.open(row.id);
       line(row.prompt,row.ideas.map(o=>o.name).join(" / ")).append(open);
     }
     for (const text of assistantHistory) {
