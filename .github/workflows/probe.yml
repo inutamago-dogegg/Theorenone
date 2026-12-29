@@ -1,0 +1,11 @@
+name: probe
+on: { push: { branches: [claude/project-thread-rga7a1] } }
+permissions: { contents: read }
+jobs:
+  audio:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright@1.56
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }
+      - run: node tests/zz-audio.cjs
