@@ -312,3 +312,22 @@ fn lists_and_long_near() {
     let line = json!({"url":"https://mock.invalid/work","near":"空".repeat(40)}).to_string();
     assert_eq!(Suggestion::read(&line).unwrap().near, Some("空".repeat(30)));
 }
+
+#[test]
+fn site_name_is_not_a_title() {
+    fn shop(address: &str, stop: &dyn Fn() -> bool) -> Result<Candidate, page::Failure> {
+        let mut c = fixture(address, stop)?;
+        c.reference.title = Some("架空書店".into());
+        c.reference.site = c.reference.title.clone();
+        Ok(c)
+    }
+    let (tx, rx) = mpsc::channel();
+    let job = Job::<Event>::start(move |out| {
+        let item = Suggestion::read(&row("https://mock.invalid/work")).unwrap();
+        tx.send(item.check(shop, "空", &out).unwrap().reference.title)
+            .unwrap();
+    });
+    let title = rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    assert_eq!(title.as_deref(), Some("推測"));
+    drop(job);
+}

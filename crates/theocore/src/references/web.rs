@@ -84,9 +84,10 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
             .flatten()
             .collect();
         let seen = Mutex::new(HashSet::new());
+        let authors = Mutex::new(HashSet::new());
         thread::scope(|scope| {
             for (source, url, body) in requests {
-                let (out, seen, asked) = (&out, &seen, &asked);
+                let (out, seen, asked, authors) = (&out, &seen, &asked, &authors);
                 scope.spawn(move || {
                     let stopped = || out.cancelled() || seen.lock().unwrap().len() >= count;
                     let Ok(reply) = net.read(url, body.as_deref(), None, 2 * 1024 * 1024, &stopped)
@@ -111,6 +112,13 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
                             continue;
                         }
                         if !wanted(item.link.medium) {
+                            continue;
+                        }
+                        // 同じ人の同じ題の盤違いで、並びが埋まらないようにする。
+                        if matches!(source, Source::Music)
+                            && let Some(author) = &item.reference.author
+                            && !authors.lock().unwrap().insert(author.to_lowercase())
+                        {
                             continue;
                         }
                         let mut keys = seen.lock().unwrap();

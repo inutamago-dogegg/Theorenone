@@ -311,6 +311,7 @@ fn rewrite_words(provider: Arc<dyn Provider>, request: Request, out: &Out<Event>
 struct Suggestion {
     link: link::Link,
     medium: Option<Medium>,
+    title: Option<String>,
     near: Option<String>,
 }
 
@@ -323,6 +324,11 @@ impl Suggestion {
             return None;
         }
         let medium = v["medium"].as_str().and_then(|s| s.parse().ok());
+        let title = v["title"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.chars().count() <= 200)
+            .map(str::to_owned);
         let near = v["near"]
             .as_str()
             .map(|s| {
@@ -333,7 +339,12 @@ impl Suggestion {
                     .collect::<String>()
             })
             .filter(|s| !s.is_empty());
-        Some(Self { link, medium, near })
+        Some(Self {
+            link,
+            medium,
+            title,
+            near,
+        })
     }
 
     fn check(self, look: Look, words: &str, out: &Out<Event>) -> Option<Candidate> {
@@ -343,6 +354,10 @@ impl Suggestion {
         let mut c = look(&self.link.url, &|| out.cancelled()).ok()?;
         if c.reference.title.as_deref()?.trim().is_empty() || listing(&c.link.url) {
             return None;
+        }
+        // 題の代わりにサイトの名前しか書いていないページがある。
+        if c.reference.title == c.reference.site && self.title.is_some() {
+            c.reference.title = self.title;
         }
         if c.link.site == "page"
             && let Some(medium) = self.medium

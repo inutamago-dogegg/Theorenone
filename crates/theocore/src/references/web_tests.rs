@@ -29,7 +29,7 @@ fn fixture(req: &str) -> Vec<u8> {
     let data = if req.starts_with("GET /search?")
         && (req.contains("country=JP&term=%E7%A9%BA") || req.contains("country=US&term=sky"))
     {
-        json!({"results":[null,{"trackName":"missing"},{"trackName":"空の歌","artistName":"B","trackTimeMillis":1234,"artworkUrl100":"https://img.test/a","trackViewUrl":"https://music.apple.com/jp/song/fiction/0000"}]})
+        json!({"results":[null,{"trackName":"missing"},{"trackName":"空の歌","artistName":"B","trackTimeMillis":1234,"artworkUrl100":"https://img.test/a","trackViewUrl":"https://music.apple.com/jp/song/fiction/0000"},{"trackName":"空の歌 (Live)","artistName":"b","trackViewUrl":"https://music.apple.com/jp/song/fiction/0001"}]})
     } else if req.starts_with("GET /v1/images/") && req.contains("mature=false") {
         json!({"results":[{"title":"X","creator":"Y","foreign_landing_url":"https://gallery.test/x","thumbnail":"http://img.test/x"},{"title":"Z","foreign_landing_url":"https://gallery.test/z"}]})
     } else if req.starts_with("POST ") && req.contains("isAdult:false") {
