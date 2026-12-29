@@ -43,6 +43,11 @@ fn child() {
         return;
     };
     let p = Path::new(&p);
+    if std::env::var("THEO_STORE_ACTION").unwrap() == "restore_from" {
+        let n = std::env::var("THEO_STORE_STEP").unwrap().parse().unwrap();
+        restore_from(p, n).unwrap();
+        panic!("段階に未到達");
+    }
     let mut s = open(p).unwrap();
     watch(
         &mut s,
@@ -357,6 +362,205 @@ fn interrupted_restore_continues() {
         assert_eq!(open(&p).unwrap().raw(), &expected);
         assert!(!p.join("cards/3").exists());
     }
+}
+const INTERNAL: [&str; 4] = ["commit.json", "previous.json", "previous.log", "state.json"];
+fn tree(p: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut dirs = vec![p.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for e in fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let name = path.strip_prefix(p).unwrap().to_owned();
+                // 鍵は中身を持たず、Windowsでは持っている間に読めない。
+                if !name.ends_with("lock") {
+                    found.insert(name, fs::read(path).unwrap());
+                }
+            }
+        }
+    }
+    found
+}
+/// 本体と、選んだ内部のファイルを壊す。戻り値は壊した直後の全てのファイル。
+fn broken(p: &Path, which: usize) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut s = Store::create(p, L, data(false)).unwrap();
+    s.save(data(true)).unwrap();
+    s.save(data(false)).unwrap();
+    s.commit_request(&s.stamp(), "n", "b", None, data(true), "済".into())
+        .unwrap();
+    drop(s);
+    let bad = |n: usize| [&[255, 254][..], format!("壊{n}").as_bytes()].concat();
+    fs::write(p.join("project.json"), bad(10)).unwrap();
+    fs::write(p.join("cards/1"), bad(11)).unwrap();
+    for (i, name) in INTERNAL.iter().enumerate() {
+        if which & 1 << i != 0 {
+            fs::write(p.join(L.workspace).join(name), bad(i)).unwrap();
+        }
+    }
+    for name in [".theopuzzle/history/点", "bin/資料", "知らない名前"] {
+        let path = p.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, name).unwrap();
+    }
+    tree(p)
+}
+fn point() -> Files {
+    let mut files = data(false);
+    files.insert("cards/1".into(), "昔".into());
+    files
+}
+/// n番目の段階で止める。退避で写す一つずつと、確定の一つずつを続けて数える。
+fn restore_from(p: &Path, n: usize) -> Result<PathBuf> {
+    let mut s = Store::empty(p, L).unwrap();
+    inject(n);
+    s.on_step(|_| check_step(COUNT.get() + 1));
+    let result = s.restore_files(point(), |_, _| Ok(vec!["cards/3".into()]));
+    FAIL.set(0);
+    result
+}
+/// 壊した時のバイトが、元の場所か退避先のどれかにある。
+fn kept(p: &Path, before: &std::collections::BTreeMap<PathBuf, Vec<u8>>, which: usize) {
+    let now = tree(p);
+    for (name, data) in before {
+        let found = now.values().any(|v| v == data);
+        assert!(found, "{which} {}", name.display());
+    }
+}
+fn restored(p: &Path, before: &std::collections::BTreeMap<PathBuf, Vec<u8>>, which: usize) {
+    kept(p, before, which);
+    assert_eq!(open(p).unwrap().raw(), &point());
+    assert_eq!(Store::previous(p, L).unwrap(), point());
+    let now = tree(p);
+    assert!(!now.contains_key(Path::new("cards/3")));
+    for name in [".theopuzzle/history/点", "bin/資料", "知らない名前"] {
+        assert_eq!(now[Path::new(name)], name.as_bytes());
+    }
+    // 次の保存と、その控えも普段どおり。
+    open(p).unwrap().save(data(true)).unwrap();
+    assert_eq!(open(p).unwrap().raw(), &data(true));
+    assert_eq!(Store::previous(p, L).unwrap(), point());
+}
+/// 内部のファイルのどれが壊れていても、一時点へ戻せる。どの段階で止まっても続けられる。
+#[test]
+fn restore_from_any_damage_and_any_stop() {
+    for which in 0..16 {
+        let p = Folder::new();
+        let before = broken(&p, which);
+        let archive = restore_from(&p, 0).unwrap();
+        let steps = COUNT.get();
+        for name in ["project.json", "cards/1", "cards/3"] {
+            assert_eq!(
+                fs::read(archive.join(name)).unwrap(),
+                before[Path::new(name)]
+            );
+        }
+        for (i, name) in INTERNAL.iter().enumerate() {
+            if which & 1 << i != 0 {
+                let name = Path::new(L.workspace).join(name);
+                assert_eq!(fs::read(archive.join(&name)).unwrap(), before[&name]);
+            }
+        }
+        restored(&p, &before, which);
+        // 途中で止める方は、無傷、確定の記録だけ、控えだけ、全部で確かめる。
+        if ![0, 1, 2, 15].contains(&which) {
+            continue;
+        }
+        for n in 1..=steps {
+            for again in [false, true] {
+                let p = Folder::new();
+                let before = broken(&p, which);
+                assert!(restore_from(&p, n).is_err(), "{which} {n}");
+                kept(&p, &before, which);
+                if again || open(&p).is_err() {
+                    restore_from(&p, 0).unwrap();
+                }
+                restored(&p, &before, which);
+            }
+        }
+    }
+}
+#[test]
+fn restore_from_continues_after_a_kill() {
+    let p = Folder::new();
+    broken(&p, 15);
+    restore_from(&p, 0).unwrap();
+    for n in 1..=COUNT.get() {
+        let p = Folder::new();
+        let before = broken(&p, 15);
+        kill(&p, "restore_from", n);
+        kept(&p, &before, 15);
+        if open(&p).is_err() {
+            restore_from(&p, 0).unwrap();
+        }
+        restored(&p, &before, 15);
+    }
+}
+/// 戻せない時は、何も変えない。
+#[test]
+fn restore_from_refuses_without_change() {
+    let p = Folder::new();
+    let before = broken(&p, 15);
+    let keep = |_: &mut Files, _: Option<&[u8]>| Ok(vec![]);
+    let mut no_head = point();
+    no_head.remove(L.head);
+    let mut bad_name = point();
+    bad_name.insert("../外".into(), "x".into());
+    for files in [no_head, bad_name] {
+        let result = Store::restore_from(&p, L, files, keep);
+        assert!(matches!(result, Err(Error::Invalid(_))));
+    }
+    let result = Store::restore_from(&p, L, point(), |files, head| {
+        assert_eq!(head.unwrap()[..2], [255, 254]);
+        files.remove(L.head);
+        Ok(vec![])
+    });
+    assert!(matches!(result, Err(Error::Invalid(_))));
+    let result = Store::restore_from(&p, L, point(), |_, _| Err(Error::Newer(L.head.into())));
+    assert!(matches!(result, Err(Error::Newer(_))));
+    let lock = Store::empty(&p, L).unwrap().acquire().unwrap();
+    let result = Store::restore_from(&p, L, point(), keep);
+    assert!(matches!(result, Err(Error::Busy(..))));
+    drop(lock);
+    assert_eq!(tree(&p), before);
+    // 新しい版が書いた記録は、壊れた物として扱わない。
+    let state = p.join(L.workspace).join("state.json");
+    fs::write(&state, r#"{"format":999}"#).unwrap();
+    let before = tree(&p);
+    let result = Store::restore_from(&p, L, point(), keep);
+    assert!(matches!(result, Err(Error::Newer(_))), "{result:?}");
+    assert_eq!(tree(&p), before);
+}
+/// 壊れた作品の履歴から読んだ時点へ戻し、同じ履歴を続けて使う。
+#[cfg(feature = "history")]
+#[test]
+fn restore_from_history() {
+    use crate::history::Options;
+    let p = Folder::new();
+    let mut s = Store::create(&p, L, data(false)).unwrap();
+    let (h, _) = s.history(Options::default());
+    let id = h.named(&s, "昔".into()).unwrap();
+    s.save(data(true)).unwrap();
+    let files = h.reader().unwrap().read(&id, None).unwrap();
+    drop((s, h));
+    for name in INTERNAL {
+        fs::write(p.join(L.workspace).join(name), [255]).unwrap();
+    }
+    fs::write(p.join("project.json"), [255]).unwrap();
+    Store::restore_from(&p, L, files.clone(), |_, _| Ok(vec!["cards/3".into()])).unwrap();
+    let mut s = open(&p).unwrap();
+    for (k, v) in &files {
+        assert_eq!(&s.raw()[k], v);
+    }
+    let (h, _) = s.history(Options::default());
+    assert!(s.take_warning().is_none());
+    assert!(h.reader().unwrap().list().iter().any(|e| e.id == id));
+    s.save(data(true)).unwrap();
+    h.saved(&s).unwrap();
+    let seen = s.stamp();
+    let back = h.restore(&mut s, &seen, &id).unwrap();
+    assert_eq!(back.raw["cards/1"], "前");
 }
 /// 写している間は、ほかの窓の保存を待たせる。違う時点のカードを混ぜない。
 #[cfg(feature = "works")]

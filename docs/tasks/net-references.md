@@ -10,7 +10,38 @@
 
 ## 定番が同じ場面で見せている物
 
-作る担当が公式の説明書で確かめて、ここに書き足す。見る物: Ableton Live 12のブラウザー(検索、種類の絞り込み、似た音)、Spliceの画面内の検索、Eagle(ブラウザーの拡張、一覧、右の情報欄)、mymind(うろ覚えの検索)。
+手数は左から4製品の順。欄や対象を選んだ状態から、ひと続きの入力を「打1」、クリック・キー操作を「押1」と数える。Spliceは「プ」がプラグイン版、「デ」がデスクトップ版。
+
+|場面|Live 12 ブラウザー|Splice|Eagle|mymind|手数|出典|
+|---|---|---|---|---|---|---|
+|言葉で探す|検索欄に複数語。すべてを含む名前が並ぶ|プのHomeに全体の検索欄|上部右の検索欄に語を入れると画像が並ぶ|覚えている色や物の特徴を普段の言葉で入力|各打1。確定操作の要否は確かめられず|[Live][1] [プ][4] [上部][5] [検索][10]|
+|打っている間|「#」に続けて打つとタグ候補|確かめられず|確かめられず|確かめられず|Liveは打1の途中。他は確かめられず|[Live][1]|
+|結果の一行・一枚|名前は常に表示。列を追加できる|プは右に＋、取得後は✓と「…」|縮小画像が並び、選ぶと右に題、色、メモ、URL|種類に応じたカード。共通の項目は確かめられず|見るだけなら各0。Eagleの選択は押1|[Live][1] [プ][4] [一覧][6] [右欄][7] [カード][13]|
+|試しに聴く、開く|試聴を入れると選択した音が鳴り、下に波形|デは↓で次の音を再生|画像をダブルクリックで詳細表示|確かめられず|試聴オンで選択に押1／押1／押2／確かめられず|[Live][1] [デ][3] [一覧][6]|
+|残す|数字キーで色を付ける|デはLでLikesに追加|拡張で画像をポインター近くの保存先へ移す|拡張の右上の橙色の＋でページを保存|押1／押1／ドラッグ1／押1|[Live][1] [デ][3] [拡張][9] [保存][11]|
+|残した物をまた探す|左のCollectionsで色を選ぶ|プは取得済みのYour Libraryを検索。デのLikesの開き方は確かめられず|右上の欄で資料を検索|画像内の文字や保存日も手掛かりになる|押1／プは打1／打1／打1|[Live][1] [プ][4] [上部][5] [検索][10]|
+|絞る|フィルターのSoundsで種類のタグを選ぶ|プのHomeに楽器・ジャンルの絞り込み|上部右の漏斗で直下に条件が出る|Enterで最初の語を区切り、条件を打ち足す|タグ表示中は押1／確かめられず／表示に押1／押1＋打1|[Live][1] [プ][4] [条件][8] [検索][10]|
+|続けて似た物へ|選択行の印で検索欄に元の音、下に近い順の一覧|デはEnterで似た音の欄を開く|確かめられず|確かめられず|押1／押1／確かめられず／確かめられず|[類似][2] [デ][3]|
+|何も無い時（結果0件）|確かめられず|確かめられず|確かめられず|確かめられず|確かめられず|上記各検索ヘルプ|
+
+操作を説明する文が常に出るかは、4製品とも確かめられず。
+
+**設計と食い違う所**
+
+- LiveとSpliceに合わせ、右列で種類を絞り、行から直接「似た物を探す」を選べるようにする。
+
+[1]: https://www.ableton.com/en/live-manual/12/working-with-the-browser/
+[2]: https://www.ableton.com/en/live-manual/12/live-concepts/
+[3]: https://support.splice.com/en/articles/8652650-keyboard-shortcut-index-for-the-splice-desktop-app
+[4]: https://support.splice.com/en/articles/12997591-getting-started-with-the-splice-sounds-plugin-now-in-beta
+[5]: https://en.eagle.cool/support/article/interface-toolbar
+[6]: https://en.eagle.cool/support/article/interface-image-list
+[7]: https://en.eagle.cool/support/article/interface-inspector
+[8]: https://en.eagle.cool/support/article/interface-filter
+[9]: https://en.eagle.cool/support/article/can-i-disable-the-drag-save-image-function
+[10]: https://mymind.helpscoutdocs.com/article/48-using-search
+[11]: https://mymind.helpscoutdocs.com/article/37-how-to-add-images-or-bookmarks-using-the-mymind-app
+[13]: https://mymind.helpscoutdocs.com/article/68-how-mymind-works
 
 ## 画面
 
@@ -18,7 +49,7 @@
 
 1. **一つの欄**。例は欄の中に薄く「雨の夜に合う静かなピアノ」。言葉でもリンクでもよい。右端に、手元のファイルを選ぶ印。欄は列の上に留まる。
 2. **開いている一つ**。曲と動画は、サイトの公式の画面を列の幅で出す(幅250以上、高さ200以上)。下に題、作者とサイト、「残す」、「今の所を残す」、サイトで開く、似た物を探す。MIDIと手元の音声は、今の再生と譜面がそのままここに出る。何も開いていなければ場所を取らない。
-3. **並び**。一行に小さな絵、題、作者とサイト、右端に残す印(残してあれば塗る)。欄が空の時は、この曲で使う物、最近残した物の順。
+3. **並び**。上に種類の印（すべて、曲、動画、絵、漫画、ページ）。二種類以上ある時だけ出し、高さは保つ。一行に小さな絵、題、作者とサイト、右端に残す印。行にカーソルを乗せるかキーで選ぶと、隣に「似た物を探す」の印が出る。欄が空の時は、この曲で使う物、最近残した物の順。
 4. 右上に、広い一覧を開く印。
 
 絵を開いた時は、今の「絵・動画」の欄(`beside`)に出す。曲を鳴らしたまま絵を見られる。
@@ -92,7 +123,7 @@
 - 担当の会話(画面)が持つ物: `index.html` `reference.js` `song-lanes.js` `app.js` `workspace.js` `menus.js` `view-menu.js`、版の番号。
 - ここで持つ物: `beside.js` `beside.rs`、新しい `net-refs.js`(欄、並び、開いている一つ)、`net-refs-wide.js`(広い一覧)、`net-refs.rs`(入口)、`main.rs` と `Cargo.toml` の数行。
 - 差し込む口: `#refLane` の一番上に置く `<div id="netRefs">`、`ReferenceDesk.open(ファイル)`(手元の音声とMIDIを開く。読めなければ失敗を返す)、`ReferenceDesk.show(true/false)`(波形と譜面の部分を出し入れする)、今の一覧を渡す `ReferenceDesk.rows()`。どれも担当の会話が用意済み。
-- 一行の形: `{id, title, author, site, medium, cover, length, at, near, kept, here}`。`here` はこの曲で使う物。
+- 一行の形: `{id, title, author, site, medium, cover, length, at, near, kept, here, url, embed}`。`here` はこの曲で使う物。`url` は元のページ、`embed` は公式の埋め込み用HTTPSアドレス。YouTubeは入口で `enablejsapi=1` と画面の `origin` を付ける。
 
 ## 確かめること
 

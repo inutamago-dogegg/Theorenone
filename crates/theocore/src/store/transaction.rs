@@ -143,6 +143,11 @@ impl Store {
         self.recover_locked(self.acquire()?)
     }
     pub(super) fn recover_locked(&mut self, file: File) -> Result<File> {
+        self.recover()?;
+        Ok(file)
+    }
+    /// 作品の鍵を持って呼ぶ。確定の記録が読めなければ、何も変えずに Err。
+    fn recover(&mut self) -> Result<()> {
         let log = self.internal("commit.json");
         let path = self.root.join(&log);
         let patch = if local(&path)?.is_some() {
@@ -167,12 +172,7 @@ impl Store {
             }
         }
         // 検査に失敗した記録と作業途中の原文は一緒に残す。
-        for d in self.layout.dirs {
-            let dir = self.path(d)?;
-            if !dir.is_dir() {
-                ensure_dir(&dir)?;
-            }
-        }
+        self.ensure_dirs()?;
         let tmp = self.root.join(self.internal("staging"));
         if local(&tmp)?.is_some() {
             remove(&tmp)?;
@@ -183,7 +183,16 @@ impl Store {
             self.yield_to_outside(&mut p)?;
             Self::replay(&self.root, &p, &tmp, &path, || Ok(()))?;
         }
-        Ok(file)
+        Ok(())
+    }
+    fn ensure_dirs(&self) -> Result<()> {
+        for d in self.layout.dirs {
+            let dir = self.path(d)?;
+            if !dir.is_dir() {
+                ensure_dir(&dir)?;
+            }
+        }
+        Ok(())
     }
     /// 止まっている間に外で変わったファイルは、確定の記録で上書きしない。
     /// 書いていた本文は damaged-<番号> に退避し、置き直す対象から外す。
@@ -377,36 +386,120 @@ impl Store {
         let (mut prev, state) = s
             .kept_previous()?
             .ok_or_else(|| Error::Corrupt(s.previous_name()))?;
-        let head = s.path(layout.head)?;
-        let bytes = match fs::read(&head) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            r => Some(r.at(&head)?),
-        };
-        let current = check(&mut prev, bytes.as_deref())?;
+        let current = check(&mut prev, s.head_bytes()?.as_deref())?;
         s.validate(&prev)?;
         let mut patch: Patch = prev.into_iter().map(|(k, v)| (k, Some(v))).collect();
         if let Some(data) = state {
             s.check_state_version()?;
             patch.insert(s.internal("state.json"), Some(data));
         }
+        s.replace_names(&mut patch, current)?;
+        let archive = s.archive_current(patch.keys().cloned().collect())?;
+        s.transaction(&patch, &mut false)?;
+        Ok(archive)
+    }
+    /// 作品も控えも開けない時に、`History::reader` で読んだ一時点へ戻す。
+    /// 控え、状態、確定の記録のどれが壊れていても進み、元のバイトのまま本体と一緒に退避する。
+    /// check と戻り値は `restore` と同じ。履歴、資料、知らない名前のファイルには触れない。
+    /// 先頭のファイルがない、名前が不正、別の窓が保存中、新しい版の記録がある時は、作品を変えずに Err。
+    /// 途中で落ちても、次に開くか、もう一度呼べば続けられる。
+    pub fn restore_from(
+        root: &Path,
+        layout: Layout,
+        files: Files,
+        check: impl FnOnce(&mut Files, Option<&[u8]>) -> Result<Vec<String>>,
+    ) -> Result<PathBuf> {
+        Self::empty(root, layout)?.restore_files(files, check)
+    }
+    pub(super) fn restore_files(
+        mut self,
+        mut files: Files,
+        check: impl FnOnce(&mut Files, Option<&[u8]>) -> Result<Vec<String>>,
+    ) -> Result<PathBuf> {
+        self.validate_work(&files)?;
+        let _lock = self.acquire_with_retries(100)?;
+        self.check_state_version()?;
+        match self.recover() {
+            // 読めない記録は退避し、これから書く記録で置き換える。
+            Err(Error::Corrupt(_) | Error::Invalid(_)) => (),
+            r => r?,
+        }
+        let current = check(&mut files, self.head_bytes()?.as_deref())?;
+        self.validate_work(&files)?;
+        // 控えも、`restore` の後と同じに、戻した形にそろえる。
+        let backup = json(&files);
+        let mut patch: Patch = files.into_iter().map(|(k, v)| (k, Some(v))).collect();
+        self.replace_names(&mut patch, current)?;
+        let internal = [
+            "commit.json",
+            "previous.json",
+            "previous.log",
+            "staging",
+            "state.json",
+        ]
+        .map(|k| self.internal(k));
+        let mut saved: BTreeSet<String> = patch.keys().cloned().collect();
+        saved.extend(internal);
+        patch.insert(self.previous_name(), Some(backup));
+        let state = self.internal("state.json");
+        match self.read_state() {
+            Err(Error::Corrupt(_)) => _ = patch.insert(state, None),
+            r => _ = r?,
+        }
+
+        let archive = self.archive_current(saved)?;
+        self.ensure_dirs()?;
+        // 新しい控えに古い並びを重ねない。確定する前に落ちても、読める控えは残す。
+        match self.settle_previous() {
+            Err(Error::Corrupt(_) | Error::Invalid(_)) => (),
+            r => r?,
+        }
+        self.drop_journal()?;
+        remove(&self.root.join(self.internal("staging")))?;
+        self.transaction(&patch, &mut false)?;
+        Ok(archive)
+    }
+    fn validate_work(&self, files: &Files) -> Result<()> {
+        self.validate(files)?;
+        if !files.contains_key(self.layout.head) {
+            return Err(Error::Invalid(self.layout.head.into()));
+        }
+        Ok(())
+    }
+    fn head_bytes(&self) -> Result<Option<Vec<u8>>> {
+        let head = self.path(self.layout.head)?;
+        match fs::read(&head) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            r => r.at(&head).map(Some),
+        }
+    }
+    /// 今の作品から外す名前を足し、置き換える名前の全体を確かめる。
+    fn replace_names(&self, patch: &mut Patch, current: Vec<String>) -> Result<()> {
         for k in current {
-            s.name(&k)?;
+            self.name(&k)?;
             patch.entry(k).or_insert(None);
         }
         unique(patch.keys())?;
         for k in patch.keys() {
-            s.path(k)?;
+            self.path(k)?;
         }
-        let archive = s.new_archive()?;
-        for d in layout.dirs {
-            copy_tree(&root.join(d), &archive.join(d))?;
+        Ok(())
+    }
+    /// 今の作品を、動かさずに退避先へ写す。
+    fn archive_current(&self, mut saved: BTreeSet<String>) -> Result<PathBuf> {
+        let root = &self.root;
+        let archive = self.new_archive()?;
+        for d in self.layout.dirs {
+            let src = root.join(d);
+            if local(&src)?.is_some() {
+                copy_tree(&src, &archive.join(d))?;
+            }
         }
         // 控えにない追加ファイルも、作品に残したまま退避先へ写す。
-        let mut saved: BTreeSet<String> = patch.keys().cloned().collect();
         for entry in fs::read_dir(root).at(root)? {
             let e = entry.at(root)?;
             if let Ok(n) = e.file_name().into_string()
-                && s.name(&n).is_ok()
+                && self.name(&n).is_ok()
                 && e.file_type().at(root)?.is_file()
             {
                 saved.insert(n);
@@ -416,13 +509,24 @@ impl Store {
             let src = root.join(k);
             let dst = archive.join(k);
             if local(&src)?.is_some() && !dst.try_exists().at(&dst)? {
-                ensure_dir(dst.parent().unwrap())?;
-                fs::copy(src, &dst).at(&dst)?;
+                let dir = dst.parent().unwrap();
+                ensure_dir(dir)?;
+                copy(&src, &dst)?;
+                #[cfg(unix)]
+                sync::directory(dir).at(dir)?;
             }
         }
-        s.transaction(&patch, &mut false)?;
         Ok(archive)
     }
+}
+/// 元を置き換える前に、写しをディスクへ書き終える。
+fn copy(src: &Path, dst: &Path) -> Result<()> {
+    #[cfg(test)]
+    super::failures::step()?;
+    let mut from = File::open(src).at(src)?;
+    let mut to = File::create_new(dst).at(dst)?;
+    io::copy(&mut from, &mut to).at(dst)?;
+    to.sync_all().at(dst)
 }
 fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
     ensure_dir(dst)?;
@@ -434,10 +538,12 @@ fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
             if m.is_dir() {
                 copy_tree(&p, &d)?;
             } else if m.is_file() {
-                fs::copy(&p, &d).at(&d)?;
+                copy(&p, &d)?;
             }
         }
     }
+    #[cfg(unix)]
+    sync::directory(dst).at(dst)?;
     Ok(())
 }
 

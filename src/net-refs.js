@@ -1,0 +1,602 @@
+// 右の列。検索が進んでも、開いた物と既に並んだ行には触れない。
+globalThis.netRefs = (() => {
+  const lane = $("refLane"), listeners = new Set();
+  const messages = {offline:"つながりません",missing:"見つかりません",login:"Codexに入っていません",
+    limit:"上限に達しました",other:"開けません"};
+  function warn(problem,anchor) {
+    callout.show(messages[problem] || messages.other,anchor);
+  }
+  async function request(name,data={}) {
+    const file = data instanceof File;
+    const answer = await fetch("/refs/"+name+(file ? "?name="+encodeURIComponent(data.name) : ""),{
+      method:"POST",headers:{"X-Theorenone":"1","Content-Type":file ? data.type || "application/octet-stream" : "application/json"},
+      body:file ? data : JSON.stringify(data)
+    });
+    const result = JSON.parse(await answer.text() || "{}");
+    if (!answer.ok || (result.problem && name !== "more")) throw Error(result.problem || "other");
+    return result;
+  }
+  function el(tag,cls,text) {
+    const node = document.createElement(tag);
+    node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+  function button(mark,label,run) {
+    const b = el("button","",mark);
+    b.title = label;
+    b.setAttribute("aria-label",label);
+    b.onclick = async () => {
+      try { await run(b); } catch (e) { warn(e.message,b); }
+    };
+    return b;
+  }
+  function https(value) {
+    try {
+      const url = new URL(value);
+      if (url.protocol === "https:") return url;
+    } catch {}
+  }
+  const read = key => personalRecords.value("codex","netRefs",key) || [];
+  let key = draftKey, identity = songIdentity, links = read(key);
+  let root, input, back, filters, list, progress, current, historyBox, file, wide;
+  let opened, frame, clock, pauseWithSong = true, wasPlaying = playing, visible = false;
+  let search, ticket = 0, previous = [], rows = [], medium = "", undo, selection = 0;
+  const link = row => links.find(x=>x.id === row.id);
+  const write = () => personalRecords.write("codex","netRefs",links,key);
+  function changed() {
+    root?.querySelectorAll(".nrKeep").forEach(b=>paint(b,b.row));
+    for (const run of listeners) run();
+  }
+  async function keep(row) {
+    if (!row.kept && !row.open) {
+      const saved = await request("keep",{row});
+      Object.assign(row,saved.row,{kept:true});
+    }
+    return row;
+  }
+  async function setHere(row,on=true) {
+    const song = songIdentity;
+    if (on) await keep(row);
+    if (song !== songIdentity) return;
+    syncSong();
+    if (on && !link(row)) links.unshift({id:row.id,title:row.title,at:opened === row ? clock ?? 0 : 0,text:""});
+    if (!on) links = links.filter(x=>x.id !== row.id);
+    write();
+    changed();
+    if (!on && row.missing) display(rows.filter(r=>r !== row));
+    return row;
+  }
+  function paint(b,row) {
+    const on = !!link(row);
+    b.textContent = on ? "★" : "☆";
+    b.title = on ? "この曲から外す" : "残す";
+    b.setAttribute("aria-label",b.title);
+    b.setAttribute("aria-pressed",on);
+  }
+  function actions(row) {
+    const save = button("","残す",()=>setHere(row,!link(row)));
+    save.className = "nrKeep";
+    save.row = row;
+    paint(save,row);
+    if (row.missing) return [save];
+    const similar = button("≈","似た物を探す",()=>{
+      input.value = [row.title,row.author].filter(Boolean).join(" ");
+      return find(false);
+    });
+    similar.className = "nrSimilar";
+    return [similar,save];
+  }
+  function description(row) {
+    const box = el("span","nrName");
+    box.append(el("span","",row.title),el("small","",[row.author,row.site].filter(Boolean).join(" · ")));
+    if (row.near) box.append(el("small","",row.near));
+    return box;
+  }
+  async function remove(row) {
+    const before = rows;
+    await request("hide",{ids:[row.id]});
+    if (rows !== before) return;
+    if (opened?.id === row.id) close();
+    const index = rows.indexOf(row);
+    const restore = async () => {
+      if (undo !== restore) return;
+      await request("show",{ids:[row.id]});
+      undo = null;
+      if (source === rows) {
+        rows.splice(index,0,row);
+        display(rows);
+      } else if (!search) await own();
+      changed();
+    };
+    undo = restore;
+    rows.splice(index,1);
+    display(rows);
+    const source = rows;
+    changed();
+    callout.show(row.title,list.children[index] || list,{label:"戻す",run:()=>restore().catch(e=>warn(e.message))});
+  }
+  const kinds = [["","すべて"],["music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ページ"]];
+  const kind = row => ["audio","midi","song"].includes(row.medium) ? "music" : row.medium;
+  function filter() {
+    const types = new Set(rows.map(kind));
+    if (types.size < 2 || !types.has(medium)) medium = "";
+    filters.style.visibility = types.size > 1 ? "visible" : "hidden";
+    for (const b of filters.children) b.setAttribute("aria-pressed",b.value === medium);
+    for (const line of list.children) line.hidden = !!medium && line.dataset.kind !== medium;
+  }
+  function append(batch) {
+    for (const row of batch) {
+      if (rows.some(r=>r.id === row.id && row.id || r.url && r.url === row.url)) continue;
+      rows.push(row);
+      const line = el("div","nrRow");
+      line.dataset.kind = kind(row);
+      const view = button("",row.title,()=>open(row));
+      view.className = "nrView";
+      view.disabled = !!row.missing;
+      if (!row.missing) {
+        const pic = el("img","");
+        pic.alt = "";
+        pic.loading = "lazy";
+        pic.referrerPolicy = "no-referrer";
+        if (https(row.cover) || /^\/beside\/[\w-]+$/.test(row.cover)) pic.src = row.cover;
+        view.append(pic);
+      }
+      view.append(description(row));
+      line.append(view,...actions(row));
+      line.oncontextmenu = e=>{
+        if (!row.kept || row.open || row.missing) return;
+        e.preventDefault();
+        callout.show(row.title,view,{label:"資料から消す",run:()=>remove(row).catch(e=>warn(e.message))});
+      };
+      list.append(line);
+    }
+    filter();
+  }
+  function display(batch,top=0) {
+    rows = [];
+    list.replaceChildren();
+    append(batch);
+    list.scrollTop = top;
+  }
+  function cancel() {
+    ticket++;
+    if (search?.busy && search.find != null) request("stop",{find:search.find}).catch(()=>{});
+    if (search) search.busy = false;
+    progress.replaceChildren();
+  }
+  async function own() {
+    const token = ++ticket, text = input.value.trim();
+    const local = ReferenceDesk.rows().filter(r=>r.title.toLowerCase().includes(text.toLowerCase()));
+    const query = (ids=[])=>request("own",{text,media:[],ids,from:0,count:Math.max(300,ids.length)});
+    const ids = text ? [] : links.filter(l=>!local.some(r=>r.id === l.id)).map(l=>l.id);
+    try {
+      const [recent,pinned] = await Promise.all([query(),ids.length ? query(ids) : {rows:[]}]);
+      if (token !== ticket) return;
+      const all = [...local,...pinned.rows,...recent.rows];
+      const first = text ? [] : links.map(l=>all.find(r=>r.id === l.id) || {...l,missing:true});
+      display([...first,...local,...recent.rows]);
+    } catch (e) {
+      if (token === ticket) {
+        display(local);
+        if (text) warn(e.message,input);
+      }
+    }
+  }
+  function snapshot() {
+    return {...search,rows:[...rows],medium,top:list.scrollTop,busy:false};
+  }
+  function restore(item) {
+    cancel();
+    last = null;
+    search = item;
+    input.value = item.text;
+    medium = item.medium || "";
+    display(item.rows,item.top);
+    back.hidden = !previous.length;
+    historyBox.replaceChildren();
+  }
+  async function find(follow=true) {
+    const text = input.value.trim();
+    if (!text) return;
+    historyBox.replaceChildren();
+    const prior = last || (search && snapshot());
+    if (prior) previous.push(prior);
+    last = null;
+    cancel();
+    const token = ticket, after = follow ? prior?.find : undefined;
+    search = {text,busy:true};
+    back.hidden = !previous.length;
+    medium = "";
+    display([]);
+    const status = el("span","");
+    progress.replaceChildren(status,button("■","止める",cancel));
+    try {
+      if (/^https?:\/\//i.test(text)) {
+        const {row} = await request("look",{url:text});
+        if (ticket !== token) return;
+        await setHere(row);
+        if (ticket === token) { append([row]); await open(row); }
+        return;
+      }
+      const {find} = await request("find",{text,after});
+      if (token !== ticket) return request("stop",{find});
+      search.find = find;
+      let seen = 0;
+      while (token === ticket && search.busy) {
+        const part = await request("more",{find,seen});
+        if (token !== ticket) return;
+        if (!Array.isArray(part.rows) || typeof part.done !== "boolean") throw Error("other");
+        append(part.rows);
+        seen += part.rows.length;
+        if (part.problem) warn(part.problem,input);
+        if (part.done) break;
+        status.textContent = (part.doing?.host ? part.doing.host+"を見ています　" : "")+Math.floor(part.seconds || 0)+"秒";
+        await new Promise(resolve=>setTimeout(resolve,300));
+      }
+    } catch (e) {
+      if (token === ticket) warn(e.message,input);
+    } finally {
+      if (token === ticket) { search.busy = false; progress.replaceChildren(); }
+    }
+  }
+
+  // サイトの時刻を秒にそろえる。送り先は入口が返した埋め込みの origin に限る。
+  const youtube = {
+    init:()=>[{event:"listening",id:1,channel:"widget"}],
+    time:m=>m.info?.currentTime,
+    pause:()=>[{event:"command",func:"pauseVideo",args:[]}],
+    play:t=>[{event:"command",func:"seekTo",args:[t,true]},{event:"command",func:"playVideo",args:[]}]
+  };
+  const players = {
+    "www.youtube.com":youtube,"www.youtube-nocookie.com":youtube,
+    "player.vimeo.com":{
+      init:()=>[{method:"addEventListener",value:"timeupdate"}],
+      time:m=>m.data?.seconds,
+      pause:()=>[{method:"pause"}], play:t=>[{method:"setCurrentTime",value:t},{method:"play"}]
+    },
+    "w.soundcloud.com":{
+      init:()=>[{method:"addEventListener",value:"playProgress"}],
+      time:m=>m.value?.currentPosition/1000,
+      pause:()=>[{method:"pause"}], play:t=>[{method:"seekTo",value:t*1000},{method:"play"}]
+    },
+    "open.spotify.com":{
+      init:()=>[{command:"load_complete"}], object:true,
+      time:m=>m.payload?.position/1000,
+      pause:()=>[{command:"pause"}], play:t=>[{command:"seek",timestamp:t},{command:"play"}]
+    }
+  };
+  function send(action,t) {
+    if (!frame?.api) return;
+    for (const msg of frame.api[action](t))
+      frame.contentWindow?.postMessage(frame.api.object ? msg : JSON.stringify(msg),frame.origin);
+  }
+  window.addEventListener("message",e=>{
+    if (!frame?.api || e.source !== frame.contentWindow || e.origin !== frame.origin) return;
+    let msg = e.data;
+    if (typeof msg === "string") {
+      try { msg = JSON.parse(msg); } catch { return; }
+    }
+    if (!msg) return;
+    if (msg.event === "onError" || msg.event === "error") return refused();
+    if (msg.method === "ready" || msg.event === "ready" || msg.type === "ready") send("init");
+    const t = frame.api.time(msg);
+    if (Number.isFinite(t) && t >= 0) clock = t;
+  });
+  function remember() {
+    const saved = opened && link(opened);
+    if (saved && clock != null && saved.at !== clock) {
+      saved.at = clock;
+      write();
+    }
+  }
+  function pause() {
+    if (!frame) return;
+    remember();
+    if (frame.api && clock != null) send("pause");
+    else {
+      frame.replaceWith(button("▶","開く",()=>open(opened)));
+      frame = null;
+    }
+  }
+  function close() {
+    remember();
+    selection++;
+    frame = opened = clock = null;
+    current.replaceChildren();
+  }
+  function site(row) {
+    const label = row.site+"で開く";
+    return button(label,label,()=>request("site",{url:row.url}));
+  }
+  function refused() {
+    frame = null;
+    current.replaceChildren(site(opened));
+  }
+  const stamp = t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+  function moments(row,box,items,focus) {
+    box.replaceChildren();
+    for (const item of items) {
+      const line = el("div","nrTools"), note = el("input","nrNote");
+      note.value = item.text || "";
+      note.setAttribute("aria-label","メモ");
+      note.oninput = ()=>{
+        item.text = note.value;
+        const saved = link(row);
+        if (saved) {
+          saved.at = item.at;
+          saved.text = note.value;
+          write();
+        }
+      };
+      note.onchange = ()=>saveMoment(row,item).catch(e=>warn(e.message,note));
+      const jump = button(stamp(item.at),stamp(item.at),()=>{
+        if (frame?.api) send("play",item.at);
+        else if (!frame) return open(row);
+      });
+      line.append(jump,note);
+      box.append(line);
+      if (focus === item) note.focus();
+    }
+  }
+  async function saveMoment(row,item) {
+    const {moments=[],seen} = await request("item",{id:row.id});
+    const next = moments.filter(m=>m.at !== item.at);
+    next.push(item);
+    const result = await request("change",{id:row.id,seen,moments:next});
+    if (result.row || result.moments) throw Error("other");
+    return next;
+  }
+  async function mark(row,box,at) {
+    const item = {at,text:""};
+    await setHere(row);
+    const items = await saveMoment(row,item);
+    if (opened !== row) return;
+    Object.assign(link(row),item);
+    write();
+    moments(row,box,items,item);
+  }
+  function player(row,url) {
+    const f = frame = el("iframe","");
+    f.title = row.title;
+    f.origin = url.origin;
+    f.api = players[url.hostname];
+    f.sandbox = "allow-scripts allow-same-origin";
+    f.allow = "autoplay; encrypted-media";
+    f.onload = ()=>{ if (frame === f) send("init"); };
+    f.onerror = ()=>{ if (frame === f) refused(); };
+    f.src = url.href;
+    const tools = el("div","nrTools"), box = el("div","nrMoments");
+    const toggle = button("Ⅱ","曲を鳴らしたら止める",b=>{
+      pauseWithSong = !pauseWithSong;
+      b.setAttribute("aria-pressed",pauseWithSong);
+    });
+    toggle.setAttribute("aria-pressed",pauseWithSong);
+    const add = button("◷","今の所を残す",()=>{
+      if (clock != null) return mark(row,box,clock);
+      const time = el("input","nrTime");
+      time.setAttribute("aria-label","時刻");
+      time.onkeydown = e=>{
+        if (e.key === "Escape") time.remove();
+        if (e.key !== "Enter" || !/^(?:\d+:)?\d+(?:\.\d+)?$/.test(time.value)) return;
+        const at = time.value.split(":").reduce((a,b)=>60*a+Number(b),0);
+        if (Number.isFinite(at)) mark(row,box,at).catch(err=>warn(err.message,add));
+      };
+      box.querySelector(".nrTime")?.remove();
+      box.prepend(time);
+      time.focus();
+    });
+    tools.append(...actions(row),add,toggle,site(row),button("×","閉じる",close));
+    current.append(f,description(row),tools,box);
+    if (row.kept) request("item",{id:row.id}).then(data=>{
+      if (frame === f && !box.childElementCount) moments(row,box,data.moments || []);
+    }).catch(e=>warn(e.message,add));
+  }
+  async function open(row) {
+    ViewMenu.showReference();
+    close();
+    const token = selection;
+    opened = row;
+    if (row.open) {
+      ReferenceDesk.show(true);
+      return row.open();
+    }
+    ReferenceDesk.show(false);
+    if (row.medium === "audio" && row.kept) {
+      const res = await fetch("/beside/"+encodeURIComponent(row.id));
+      if (!res.ok) throw Error("missing");
+      const blob = await res.blob();
+      if (token === selection) await ReferenceDesk.open(new File([blob],row.title,{type:blob.type}));
+      return;
+    }
+    if (row.kept && (row.medium === "picture" || row.medium === "video" && !row.embed && !row.url)) {
+      const place = personalRecords.value("codex","beside",key) || {floating:false,x:0,y:0,width:320,height:280};
+      personalRecords.write("codex","beside",{...place,id:row.id},key);
+      return beside.restore();
+    }
+    const url = https(row.embed);
+    if (url && url.origin !== location.origin) player(row,url);
+    else if (row.medium === "picture" && (https(row.cover) || /^\/beside\/[\w-]+$/.test(row.cover))) {
+      const img = el("img","nrPicture");
+      img.src = row.cover;
+      img.alt = row.title;
+      current.append(img,description(row),...actions(row),site(row),button("×","閉じる",close));
+    } else if (row.url && ["page","comic"].includes(row.medium)) {
+      current.append(description(row),...actions(row),site(row),button("×","閉じる",close));
+    } else if (row.url) refused();
+    else warn("missing");
+  }
+
+  let last;
+  function reset() {
+    cancel();
+    search = last = null;
+    previous = [];
+    back.hidden = true;
+    medium = input.value = "";
+    historyBox.replaceChildren();
+    return own();
+  }
+  function syncSong() {
+    if (identity !== songIdentity) {
+      if (root) close();
+      identity = songIdentity;
+      key = draftKey;
+      links = read(key);
+      undo = null;
+      if (root) reset();
+      changed();
+    } else if (key !== draftKey) {
+      key = draftKey;
+      write();
+    }
+  }
+  async function importFile() {
+    const chosen = file.files[0];
+    if (!chosen) return;
+    file.value = "";
+    const song = songIdentity;
+    try {
+      close();
+      await ReferenceDesk.open(chosen);
+      if (song !== songIdentity) return;
+      ReferenceDesk.show(true);
+      if (!ReferenceScore.midi(chosen)) {
+        const {row} = await request("file",chosen);
+        if (song === songIdentity) await setHere(row);
+      }
+      if (song === songIdentity) await reset();
+    } catch (e) { warn(e.message,file.previousElementSibling); }
+  }
+  async function history() {
+    const token = ticket;
+    try {
+      const past = await request("past");
+      if (token !== ticket || document.activeElement !== input) return;
+      historyBox.replaceChildren();
+      for (const item of past.rows || past) {
+        historyBox.append(button(item.text,item.text,()=>{
+          if (search) previous.push(snapshot());
+          restore(item);
+        }));
+      }
+    } catch (e) { warn(e.message,input); }
+  }
+  function mount(node) {
+    root = node;
+    const bar = el("div","nrTools nrSearch");
+    input = el("input","nrQuery");
+    input.type = "search";
+    input.placeholder = "雨の夜に合う静かなピアノ";
+    input.setAttribute("aria-label","参考を探す");
+    input.onclick = history;
+    input.oninput = ()=>{
+      if (search) last = snapshot();
+      search = null;
+      historyBox.replaceChildren();
+      cancel();
+      own();
+      back.hidden = !last && !previous.length;
+    };
+    input.onkeydown = e=>{
+      if (e.isComposing) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        find().catch(err=>warn(err.message,input));
+      }
+      if (e.key === "Escape") historyBox.replaceChildren();
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        (historyBox.firstChild || list.querySelector(".nrRow:not([hidden]) button:enabled"))?.focus();
+      }
+    };
+    back = button("←","戻る",()=>{
+      const item = last || previous.pop();
+      last = null;
+      if (item) restore(item);
+    });
+    back.hidden = true;
+    file = el("input","");
+    file.type = "file";
+    file.accept = $("refFile").accept;
+    file.hidden = true;
+    file.onchange = importFile;
+    wide = button("⤢","一覧を開く",()=>globalThis.netRefsWide?.open());
+    wide.hidden = !globalThis.netRefsWide?.open;
+    bar.append(back,input,button("＋","ファイルを開く",()=>file.click()),file,wide);
+    historyBox = el("div","nrHistory");
+    current = el("div","nrCurrent");
+    filters = el("div","nrTools nrFilters");
+    for (const [value,label] of kinds) {
+      const b = button(label,"",()=>{ medium = value; filter(); });
+      b.value = value;
+      filters.append(b);
+    }
+    list = el("div","nrList");
+    list.onkeydown = e=>{
+      if (!["ArrowDown","ArrowUp"].includes(e.key)) return;
+      e.preventDefault();
+      const down = e.key === "ArrowDown";
+      let line = e.target.closest(".nrRow");
+      do { line = down ? line.nextElementSibling : line.previousElementSibling; } while (line?.hidden);
+      if (line) line.querySelector("button:enabled").focus();
+      else if (!down) input.focus();
+    };
+    progress = el("div","nrTools nrProgress");
+    root.append(bar,historyBox,current,filters,list,progress);
+    filter();
+  }
+  function sync() {
+    syncSong();
+    const node = $("netRefs");
+    if (!node) return;
+    if (root !== node) mount(node);
+    const shown = !document.hidden && !!input.getClientRects().length && !document.querySelector("dialog:modal");
+    if ((visible && !shown) || (playing && !wasPlaying && pauseWithSong)) pause();
+    if (shown && !visible) {
+      if (frame || !$("referenceDesk").classList.contains("loaded")) ReferenceDesk.show(false);
+      if (!search && !last) own();
+    }
+    if (!shown && !lane.classList.contains("expanded") && lane.classList.contains("deskAway")) ReferenceDesk.show(true);
+    visible = shown;
+    wasPlaying = playing;
+    wide.hidden = !globalThis.netRefsWide?.open;
+  }
+  new MutationObserver(sync).observe(lane,{childList:true,attributes:true,attributeFilter:["class"]});
+  // 「＋ 参考曲」など、一覧の外から開いた手元の曲。題は開くたびに書かれる。
+  new MutationObserver(list=>{
+    if (!list.some(m=>m.target.id === "refTrack") || !lane.classList.contains("deskAway")) return;
+    close();
+    ReferenceDesk.show(true);
+  }).observe(lane,{subtree:true,attributes:true,attributeFilter:["title"]});
+  new MutationObserver(syncSong).observe($("dirty"),{childList:true});
+  document.addEventListener("visibilitychange",sync);
+  window.addEventListener("pagehide",pause);
+  window.addEventListener("pointerdown",e=>{
+    if (!e.target.closest("#callout")) undo = null;
+    if (root && e.target !== input && !historyBox.contains(e.target)) historyBox.replaceChildren();
+  },true);
+  window.addEventListener("blur",()=>setTimeout(()=>{
+    if (frame && document.activeElement === frame) frame.blur();
+  },0));
+  window.addEventListener("keydown",e=>{
+    if (e.code === "Space" && e.target.closest?.("#netRefs button") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) $("play").click();
+      return;
+    }
+    if (!undo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z" ||
+        e.target.closest("input,textarea,[contenteditable]") || !visible) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    callout.close();
+    undo().catch(err=>warn(err.message));
+  },true);
+  setInterval(sync,150);
+  sync();
+  return {request,open,setHere,here:row=>!!link(row),subscribe(run) {
+    listeners.add(run);
+    return ()=>listeners.delete(run);
+  }};
+})();

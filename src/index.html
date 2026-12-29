@@ -2412,6 +2412,41 @@
     .scoreRoll .zoom { position:absolute; top:0; right:0; display:flex; align-items:center; background:var(--panel); color:var(--muted); }
     #referenceDesk .scoreRoll .zoom button { min-width:26px; height:20px; padding:0; border:0; background:none; font-size:15px; line-height:1; }
     #refLane.deskAway #referenceDesk, #refLane:not(.expanded) #netRefs { display:none; }
+    #netRefs [hidden] { display:none!important; }
+    /* 欄、開いている一つ、並びの順。手元の曲と譜面は、開いている一つの所に出す。 */
+    #refLane.expanded:has(.nrSearch) { display:flex; flex-direction:column; }
+    #refLane.expanded:has(.nrSearch) > * { flex:none; }
+    #refLane.expanded #netRefs { display:contents; font-size:13px; }
+    #refLane.expanded #referenceDesk { order:1; }
+    #refLane.expanded :is(.nrFilters,.nrList,.nrProgress) { order:2; }
+    #refLane.expanded .refSource { position:static; }
+    #netRefs :is(button,input,span,small) { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    #netRefs button { background:transparent; border:1px solid transparent; padding:3px 5px; color:var(--ink); min-height:26px; }
+    #netRefs button:hover, #netRefs button[aria-pressed=true] { color:var(--accent); border-color:var(--edge); }
+    #netRefs :is(.nrTools,.nrRow,.nrView) { display:flex; align-items:center; gap:3px; }
+    #netRefs .nrTools > button { flex:none; }
+    #netRefs .nrTools > button[title$="で開く"] { flex:1; }
+    #netRefs :is(.nrQuery,.nrView,.nrNote,.nrProgress span) { flex:1; }
+    #netRefs .nrSearch { position:sticky; top:0; z-index:4; background:var(--panel); padding:6px 0; }
+    #netRefs .nrFilters { height:32px; justify-content:space-between; }
+    #netRefs .nrFilters button { flex:1; }
+    #netRefs :is(.nrHistory,.nrList,.nrMoments) { overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; }
+    #netRefs .nrHistory { max-height:120px; }
+    #netRefs .nrHistory button { display:block; width:100%; text-align:left; }
+    #netRefs .nrList { flex:0 1 auto; scrollbar-gutter:stable; overflow-anchor:none; }
+    #netRefs .nrList:has(> :nth-child(4)) { min-height:min(196px,24vh); }
+    #netRefs .nrRow { border-bottom:1px solid var(--edge); }
+    #netRefs .nrRow:not(:hover,:focus-within) .nrSimilar { opacity:0; }
+    #netRefs .nrView { text-align:left; gap:7px; padding:5px 0; }
+    #netRefs .nrView img { flex:none; width:36px; height:36px; object-fit:cover; border-radius:3px; background:var(--edge); }
+    #netRefs .nrName, #netRefs .nrName > * { display:block; }
+    #netRefs small { color:var(--muted); font-size:11px; }
+    #netRefs iframe { display:block; border:0; width:100%; min-width:200px; height:200px; }
+    #netRefs .nrCurrent > .nrName { margin-top:4px; }
+    #netRefs .nrPicture { max-width:100%; max-height:200px; }
+    #netRefs .nrMoments { max-height:64px; }
+    #netRefs .nrTime { width:100%; }
+    #netRefs .nrProgress { font-size:12px; color:var(--muted); }
     body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
     #refScore[hidden], #refLane:not(.expanded) #refScore { display:none; }
     .scoreRoll { position:relative; height:clamp(170px,34vh,420px); overflow:hidden; border:1px solid var(--edge); border-radius:4px; }
@@ -2840,6 +2875,7 @@
   <script src="/app.js"></script>
   <script src="/view-menu.js"></script>
   <script src="/beside.js"></script>
+  <script src="/net-refs.js"></script>
   <script src="/feel-panel.js"></script>
   <script src="/chord-rhythm.js"></script>
   <script src="/chord-model.js"></script>

@@ -36,7 +36,7 @@ pub(super) fn begin(root: &Path, id: &str) -> Result<PathBuf> {
         Ok(()) => Ok(temp),
     }
 }
-pub(super) fn publish(
+pub(crate) fn publish(
     root: &Path,
     id: &str,
     write: impl FnOnce(&Path) -> Result<()>,
@@ -60,12 +60,12 @@ pub(super) fn publish(
 }
 /// 棚をGitのフォルダの中に置いた人が、ためた物を気づかずに公開しないようにする。
 /// 直した人の書き方は変えない。書けなくても、ためた物には関わらない。
-pub(super) fn keep_local(root: &Path) {
+pub(crate) fn keep_local(root: &Path) {
     if let Ok(mut f) = fs::File::create_new(root.join(".gitignore")) {
         let _ = f.write_all(b"*\n");
     }
 }
-pub(super) fn record(temp: &Path, clip: bool, data: &[u8]) -> Result<()> {
+pub(crate) fn record(temp: &Path, clip: bool, data: &[u8]) -> Result<()> {
     let path = temp.join(names(clip));
     let mut f = fs::File::create_new(&path).at(&path)?;
     let (first, last) = data.split_at(data.len() / 2);
@@ -102,7 +102,7 @@ fn stale(path: &Path, cutoff: SystemTime) -> io::Result<bool> {
     }
     Ok(true)
 }
-pub(super) fn clean(root: &Path) {
+pub(crate) fn clean(root: &Path) {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     if safe(root).is_err() {
         return;
