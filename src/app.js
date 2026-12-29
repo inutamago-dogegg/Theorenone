@@ -1211,7 +1211,10 @@ function select(i, j, keepPosition = false) {
     $("rack").querySelector("[aria-current]")?.scrollIntoView({block:"nearest", inline:"nearest"});
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start, false);
-  const view = $("timeline"), left = p.start/model.bar*barWidth, right = p.stop/model.bar*barWidth;
+  showSpan(p.start,p.stop);
+}
+function showSpan(from, to) {
+  const view = $("timeline"), left = from/model.bar*barWidth, right = to/model.bar*barWidth;
   const room = view.clientWidth-trackWidth;
   if (left<view.scrollLeft || Math.min(right,left+room)>view.scrollLeft+room) view.scrollLeft = Math.max(0,left-barWidth);
 }

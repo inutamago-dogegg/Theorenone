@@ -99,6 +99,15 @@ const {url} = require("./app.cjs");
     assert.deepEqual(await page.evaluate(()=>[...repeatSelection.range()]),[1,3]);
     assert.match(await page.innerText("#requestSelection"),/サビ\(1〜2小節\)だけ/);
     await page.click("#requestSelection button");
+    // 遠くの小節を選ぶと、曲の並びでもマス目でも、その小節が見える。
+    const kept = await page.evaluate(()=>{ const old = src;
+      if (!update(blank.replace("at bar 1 use","at bar 41 use part1\n  at bar 1 use"))) throw Error("fixture");
+      if (!update(barNameChange(src,{first:41,count:4,name:"後ろ",action:"name_bars"}))) throw Error("fixture");
+      select(0,tr.places.findIndex(q=>q.start===0)); return old; });
+    const far = await page.evaluate(()=>[...$("editScope").querySelectorAll("option")].map(o=>o.text).find(t=>t.includes("41")));
+    await page.selectOption("#editScope",{label:far});
+    assert.deepEqual(await page.evaluate(()=>[p.bar, $("timeline").scrollLeft<=40*barWidth && $("timeline").scrollLeft+$("timeline").clientWidth-trackWidth>=44*barWidth]),[41,true]);
+    await page.evaluate(old=>update(old),kept);
     assert(await page.isVisible("#editScope"));
     await field.fill("途中");
     await field.press("Home");
