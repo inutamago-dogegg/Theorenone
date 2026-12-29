@@ -163,7 +163,12 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const j = tr.places.findIndex(q=>q.stop>at && q.start<until);
     if (j>=0 && j!==pi) select(ti,j,true);
     seek(at,false);
-    if (j>=0) $("roll").scrollLeft = Math.max(0,(at-p.start)/p.factor/960*zoom);
+    if (j<0) return;
+    const from = (at-p.start)/p.factor, to = (until-p.start)/p.factor;
+    $("roll").scrollLeft = Math.max(0,from/960*zoom);
+    // その小節の音が上や下に隠れていれば、見える高さへ。
+    const inside = gridNotes.filter(n=>n.start>=from && n.start<to);
+    if (inside.length) followInputNotes(Math.max(0,from),Math.max(0,from),inside.map(n=>n.pitch));
   }
   function endDrag() {
     const before = drag;

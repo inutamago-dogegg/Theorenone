@@ -45,6 +45,7 @@ const PlayAlong = (() => {
     });
     const first=Math.min(...notes.map(n=>n.start));
     pasteNotes(notes,first,gridShift());
+    followInputNotes(first,Math.max(...notes.map(n=>n.start+n.len)),notes.map(n=>n.pitch));
     clear();
   }
   function paint() {
