@@ -12,7 +12,7 @@ mod checks;
 mod frames;
 #[cfg(test)]
 mod frames_tests;
-mod stage;
+pub(crate) mod stage;
 /// 作品側の資料の分割転送。
 pub mod stream;
 #[cfg(test)]
@@ -22,7 +22,7 @@ mod update;
 pub(crate) mod update_tests;
 
 type Result<T> = std::result::Result<T, Error>;
-const LIMIT: usize = 8 * 1024 * 1024;
+pub(crate) const LIMIT: usize = 8 * 1024 * 1024;
 
 /// 棚の操作ができなかった理由。本文や題は含めない。
 #[derive(Debug, PartialEq, Eq)]
@@ -102,14 +102,14 @@ impl From<Error> for io::Error {
 /// 写す物がなければ、その一度だけ (0, 0) で呼ぶ。
 pub type Progress<'a> = &'a mut dyn FnMut(u64, u64) -> bool;
 
-struct Watch<'a> {
+pub(crate) struct Watch<'a> {
     tell: Option<Progress<'a>>,
     done: u64,
-    total: u64,
+    pub(crate) total: u64,
     last: std::time::Instant,
 }
 impl<'a> Watch<'a> {
-    fn new(tell: Option<Progress<'a>>) -> Self {
+    pub(crate) fn new(tell: Option<Progress<'a>>) -> Self {
         Self {
             tell,
             done: 0,
@@ -117,7 +117,7 @@ impl<'a> Watch<'a> {
             last: std::time::Instant::now(),
         }
     }
-    fn call(&mut self) -> Result<()> {
+    pub(crate) fn call(&mut self) -> Result<()> {
         self.last = std::time::Instant::now();
         if let Some(tell) = &mut self.tell
             && !tell(self.done, self.total)
@@ -126,7 +126,7 @@ impl<'a> Watch<'a> {
         }
         Ok(())
     }
-    fn step(&mut self, n: u64) -> Result<()> {
+    pub(crate) fn step(&mut self, n: u64) -> Result<()> {
         self.done += n;
         if self.done < self.total && self.last.elapsed() >= std::time::Duration::from_millis(100) {
             self.call()?;
@@ -134,7 +134,7 @@ impl<'a> Watch<'a> {
         Ok(())
     }
 }
-trait At<T> {
+pub(crate) trait At<T> {
     fn at(self, p: &Path) -> Result<T>;
 }
 impl<T> At<T> for io::Result<T> {
@@ -184,7 +184,7 @@ fn directory(p: &Path) -> Result<()> {
 fn names(clip: bool) -> &'static str {
     if clip { "clip.json" } else { "info.json" }
 }
-fn original(ext: &str) -> Result<String> {
+pub(crate) fn original(ext: &str) -> Result<String> {
     check(matches!(
         ext,
         "txt"
@@ -201,6 +201,12 @@ fn original(ext: &str) -> Result<String> {
             | "mp3"
             | "wav"
             | "ogg"
+            | "flac"
+            | "m4a"
+            | "aac"
+            | "opus"
+            | "avif"
+            | "bmp"
     ))?;
     Ok(format!("original.{ext}"))
 }
@@ -210,7 +216,7 @@ fn metadata(root: &Path, id: &str, clip: bool) -> Result<Value> {
     safe(root)?;
     entry_info(&root.join(id), id, clip)
 }
-fn entry_info(folder: &Path, id: &str, clip: bool) -> Result<Value> {
+pub(crate) fn entry_info(folder: &Path, id: &str, clip: bool) -> Result<Value> {
     Ok(read_entry(folder, id, clip)?.0)
 }
 fn read_entry(folder: &Path, id: &str, clip: bool) -> Result<(Value, Vec<u8>)> {
@@ -386,8 +392,8 @@ pub struct Listing {
 }
 /// 棚の置き場所と書き込むツール。
 pub struct Shelf {
-    dir: PathBuf,
-    tool: String,
+    pub(crate) dir: PathBuf,
+    pub(crate) tool: String,
 }
 impl Shelf {
     /// 場所を指定する。初回の追加まで作らない。
@@ -406,11 +412,9 @@ impl Shelf {
             tool: tool.into(),
         })
     }
-    /// 読めない件は理由を添えて分ける。
-    pub fn list(&self) -> Result<Listing> {
-        let mut out = Listing::default();
+    pub(crate) fn entries(&self) -> Result<Vec<(String, bool, PathBuf)>> {
         match safe(&self.dir) {
-            Err(Error::Missing(_)) => return Ok(out),
+            Err(Error::Missing(_)) => return Ok(Vec::new()),
             r => r?,
         }
         let mut found = vec![];
@@ -427,6 +431,12 @@ impl Shelf {
             }
             found.push((id.to_owned(), hidden.is_some(), entry.path()));
         }
+        Ok(found)
+    }
+    /// 読めない件は理由を添えて分ける。
+    pub fn list(&self) -> Result<Listing> {
+        let mut out = Listing::default();
+        let found = self.entries()?;
         let read = |(id, removed, path): &(String, bool, PathBuf)| {
             let (id, removed) = (id.clone(), *removed);
             match entry_info(path, &id, true) {
@@ -634,7 +644,7 @@ impl Shelf {
         stage::rename(&from, &to)
     }
 }
-fn public(v: &Value) -> Result<()> {
+pub(crate) fn public(v: &Value) -> Result<()> {
     if v["private"] == true || v["scope"] == "private" {
         Err(Error::Private)
     } else {
