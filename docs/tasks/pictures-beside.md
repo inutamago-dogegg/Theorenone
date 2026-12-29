@@ -24,7 +24,7 @@
 
 - 右の列のAI編集の下を初めの場所にする。幅1366の画面で高さ300ほど空いていて、曲の並びもマス目も狭くならない。AIの案が増えて場所が要る時は、案を先に出し、絵を縮める。
 - 右の列がない狭い窓では、曲の並びの右上に小さく浮かべる。鍵盤、マス目、再生の段には重ねない。
-- [Theorenderer](https://github.com/inutamago-dogegg/theorenderer/blob/main/docs/Theorenderer-UX.md)の「資料を見ながら描く」と、枠はカーソルを合わせた時だけ、引いて移動、角を引いて大きさ、にそろえる。
+- [Theorenderer](https://github.com/inutamago-dogegg/theorenderer/blob/main/docs/Theorenderer-UX.md)の「資料を見ながら描く」と、枠はカーソルを合わせた時だけ、引いて移動、角を引いて大きさ(右の列の中では上の端だけ)、にそろえる。
 - Spaceは、動画の上でも曲の再生と停止のまま。動画は押すか、下の再生ボタンで動かす。
 - 常に出す説明文は置かない。
 

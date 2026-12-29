@@ -848,6 +848,7 @@ const ChordPanel = (() => {
       #chordHead {top:0}
       #chordHead .chordLine {flex-wrap:nowrap}
       #chordType {flex:1 1 12ch;min-width:8ch;max-width:32ch;height:22px;box-sizing:border-box;font:inherit;padding:1px 5px}
+      :root #chordType:focus-visible {outline-offset:-2px}
       #chordFocus {white-space:nowrap;min-width:0}
       #chordHead #chordGuideRow:not([hidden]) {display:flex;align-items:center;gap:3px}
       #chordPanel.narrow #chordGuide {max-width:10ch}

@@ -2339,6 +2339,9 @@
     .besideBody :is(img,video) {width:100%;height:0;min-height:0;flex:1;object-fit:contain;cursor:zoom-in;}
     #beside.large :is(img,video) {cursor:zoom-out;}
     .besideEdge,.besideCorner {position:absolute;bottom:0;right:0;height:6px;width:100%;cursor:ns-resize;touch-action:none;}
+    .retaking #barRange {background:linear-gradient(#d9203a55,#d9203a55) var(--retake) no-repeat !important;border-color:#d9203a !important;}
+    :root body.retaking #retakeBars {background:#c2182f;border-color:#c2182f;color:#fff;}
+    #beside.dockedPicture .besideCorner {display:none;}
     .besideCorner {width:14px;height:14px;cursor:nwse-resize;}
     #beside:hover .besideCorner {border-right:3px solid var(--accent);border-bottom:3px solid var(--accent);}
     #beside.dockedPicture :is(.besideEdge,.besideCorner) {top:0;bottom:auto;cursor:ns-resize;}

@@ -18,7 +18,15 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     e.stopPropagation();
     if (document.body.classList.contains("mixView")) workspace("Arrange");
     const [first,last] = get();
-    Retake.begin(first,last,()=>{ redo.textContent = Retake.active() ? "やめる" : "弾き直す"; redo.classList.toggle("hot",Retake.active()); });
+    Retake.begin(first,last,()=>{ 
+      const on = Retake.active();
+      redo.textContent = on ? "● 弾き終える" : "弾き直す";
+      redo.title = on ? "弾いた音だけを残して止める" : "選んでいるパートの、この小節を弾き直す";
+      document.body.classList.toggle("retaking",on);
+      // 書き換わるパートの段だけを赤くする。
+      const lane = arr.querySelectorAll(".lane")[ti];
+      band.style.setProperty("--retake",`0 ${lane.offsetTop}px / 100% ${lane.offsetHeight}px`);
+    });
     redo.blur();
   };
   group.append(action,redo,del);

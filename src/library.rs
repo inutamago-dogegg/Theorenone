@@ -194,8 +194,9 @@ pub fn run(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
             return Err("WAVを指定してください".into());
         }
         // 同じ音声は一つだけ持つ。入れ直しても、同じ形で固定し直しても増えない。
+        // 曲の文には音声の SHA-256 も書くので、番号がその一部と同じにならないようにする。
         use sha2::{Digest, Sha256};
-        let key: String = Sha256::digest(data).iter().take(16).map(|b| format!("{b:02x}")).collect();
+        let key: String = Sha256::new().chain_update(b"theorenone asset\n").chain_update(data).finalize().iter().take(16).map(|b| format!("{b:02x}")).collect();
         let file = dir.join(format!("{key}.wav"));
         if fs::read(&file).is_ok_and(|old| old == data) {
             return Ok(key.into_bytes());

@@ -790,7 +790,7 @@ pub(crate) fn locations() -> Result<(PathBuf, PathBuf)> {
         Some(dir) => {
             let base = PathBuf::from(dir);
             if !base.is_absolute() {
-                return Err(WRITE.into());
+                return Err(WRITE);
             }
             let root = if cfg!(target_os = "macos") {
                 base.join("Library/Application Support")
