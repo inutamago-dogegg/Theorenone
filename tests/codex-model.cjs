@@ -262,7 +262,7 @@ vm.runInContext("("+async function check(){
   assert.equal(personalRecords.value("codex","reply","other").key,"other");
   saved.clear();
   operate = realOperate;
-  Object.assign(globalThis,{document:{querySelector:()=>null},showA:false,playing:false,
+  Object.assign(globalThis,{document:{querySelector:()=>null},showA:false,playing:false,ti:0,
     persist(){},msg(){},update(next){src=next;model=parse(src);return true;},
     $:id=>id==="answer"?answer:id==="compare"?{click(){original=src;}}:null});
   editScope = {track:tr.name,field:"gain"};

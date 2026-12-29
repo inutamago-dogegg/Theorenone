@@ -84,7 +84,7 @@ function showProposed() {
     // 音色や効果だけの案は、位置はそのままで直したパートを開く。
     const heard = (song,t) => JSON.stringify(trackSound(song,t));
     const other = t => before.has(t.name) && heard(prior,before.get(t.name)) !== heard(model,t);
-    const i = other(tr) ? -1 : model.tracks.findIndex(other);
+    const i = other(model.tracks[ti]) ? -1 : model.tracks.findIndex(other);
     if (i < 0) return;
     review.from ??= [tr.name,pi];
     select(i,Math.max(0,model.tracks[i].places.findIndex(q => q.start <= tick && tick < q.stop)),true);
