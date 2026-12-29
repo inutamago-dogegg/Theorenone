@@ -36,6 +36,12 @@ function changedBars(base, proposal, name) {
     else runs.push([bar,bar]);
   return runs.length ? " "+runs.map(([a,b]) => a === b ? a : a+"〜"+b).join("、")+(bars.size === 1 ? "小節目" : "小節") : "";
 }
+function trackSound(song, t) {
+  return [
+    ["音色",[t.voice, t.vst, t.instrument == null ? null : song.lines[t.instrument]]],
+    ["音量・効果",[t.gain, t.pan, t.mute, t.solo, t.fx && {...t.fx, row:0}, t.tone && {...t.tone, row:0}]],
+  ];
+}
 function trackChanges(base, proposal) {
   const added = [], changed = [], gone = [], same = [];
   const tracks = new Map([...base.tracks, ...proposal.tracks].map(t => [t.name,t]));
@@ -45,8 +51,7 @@ function trackChanges(base, proposal) {
       notes[n.track].push([n.start, n.len, n.pitch, n.vel, n.offsetMs]);
     return new Map(song.tracks.map((t, i) => [t.name, [
       ["音符",[t.harmony, notes[i]]],
-      ["音色",[t.voice, t.vst, t.instrument == null ? null : song.lines[t.instrument]]],
-      ["音量・効果",[t.gain, t.pan, t.mute, t.solo, t.fx && {...t.fx, row:0}]],
+      ...trackSound(song,t),
       ["",song.lines.slice(t.row, t.end + 1)],
     ].map(([label,value]) => [label,JSON.stringify(value)])]));
   }
@@ -67,7 +72,7 @@ function trackChanges(base, proposal) {
 }
 // 届いた案は、足したパートか変わった所を開いて見せる。すぐ聴いて、手でも直せるように。
 function showProposed() {
-  const before = new Map(parse(original).tracks.map(t => [t.name,t]));
+  const prior = parse(original), before = new Map(prior.tracks.map(t => [t.name,t]));
   const sound = n => [n.start,n.len,n.pitch,n.vel,n.offsetMs].join();
   const news = model.tracks.flatMap((t,i) => {
     const old = new Set((before.get(t.name)?.performance ?? []).map(sound));
@@ -75,7 +80,16 @@ function showProposed() {
     return Number.isFinite(at) ? [{i,at,added:!before.has(t.name)}] : [];
   });
   const found = news.find(x => x.i === ti) ?? news.find(x => x.added) ?? news[0];
-  if (!found) return;
+  if (!found) {
+    // 音色や効果だけの案は、位置はそのままで直したパートを開く。
+    const heard = (song,t) => JSON.stringify(trackSound(song,t));
+    const other = t => before.has(t.name) && heard(prior,before.get(t.name)) !== heard(model,t);
+    const i = other(model.tracks[ti]) ? -1 : model.tracks.findIndex(other);
+    if (i < 0) return;
+    review.from ??= [tr.name,pi];
+    select(i,Math.max(0,model.tracks[i].places.findIndex(q => q.start <= tick && tick < q.stop)),true);
+    return;
+  }
   const j = model.tracks[found.i].places.findIndex(q => q.start <= found.at && found.at < q.stop);
   if (j < 0) return;
   review.from ??= [tr.name,pi];

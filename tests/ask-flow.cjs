@@ -199,6 +199,26 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
       return [pitches(result),revertNotes(result,old,2,3)];
     });
     assert.deepEqual(bars,[[["60,67","62,66","60,67"],["60,62","","60,62"]],null]);
+    // 音作りだけの案は、直したパートを開く。捨てたら元のパートに戻り、位置はどちらでも動かない。
+    // 少しずらしただけの案は、前後の音名を重ねずに書く。
+    await page.evaluate(()=>{
+      setSong(["tempo 120","meter 4/4",...["A","B"].flatMap(name=>["track "+name+" {",'  instrument "Piano"',"  mix 80 0 0 0",
+        "  clip x {","    bars 2","    at 0/1 C4:1/4","  }","  at bar 1 use x","}"])].join("\n"),"音作り");
+      select(0,0,true); seek(1920,false);
+    });
+    const where = ()=>page.evaluate(()=>[tr.name,tick]);
+    const propose = (from,to)=>page.evaluate(([from,to])=>{
+      const lines=src.split("\n"), at=lines.lastIndexOf(from);
+      operate({method:"propose",base:revision,preview:true,changes:[{line:at+1,before:[from],after:to}]});
+    },[from,to]);
+    await propose("  mix 80 0 0 0",["  mix 80 0 0 0","  fx 6500 40 0 0 0 0"]);
+    assert.deepEqual(await where(),["B",1920]);
+    await page.click("#cancel");
+    assert.deepEqual(await where(),["A",1920]);
+    await propose("    at 0/1 C4:1/4",["    at 0/1 C4:1/4(offset=20ms)"]);
+    assert.equal(await page.locator(".note.difference").count(),1);
+    assert.deepEqual(await page.locator(".priorNote").allTextContents(),[""]);
+    await page.click("#cancel");
     assert.deepEqual(errors,[]);
     console.log("ask flow OK");
   } finally { await browser.close(); }

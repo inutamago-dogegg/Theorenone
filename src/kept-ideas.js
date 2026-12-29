@@ -116,16 +116,20 @@ const keptIdeas = (() => {
   function open(id) {
     const row = list().find(r => r.id === id);
     if (!row || original !== null) return false;
+    let same = 0;
     const ideas = row.ideas.flatMap(idea => {
       try {
         const changes = carry(row,idea);
         // 今の曲と同じ案は、選び直す物が無い。
-        if (!changes.length || applyScoreLines(src,changes) === src) return [];
+        if (!changes.length || applyScoreLines(src,changes) === src) { same++; return []; }
         operate({method:"validate",base:revision,changes});
         return [{...idea,changes}];
       } catch { return []; }
     });
-    if (!ideas.length) return false;
+    if (!ideas.length) {
+      notice(same ? "今の曲と同じ音です" : "今の曲には重ねられませんでした");
+      return false;
+    }
     const [first,...alternatives] = ideas;
     operate({method:"propose",base:revision,preview:true,namedProposal:true,
       prompt:row.prompt,name:first.name,summary:first.summary,changes:first.changes,alternatives});
