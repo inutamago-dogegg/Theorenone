@@ -73,11 +73,43 @@ const url = require("./app.cjs").url;
       const line = await page.evaluate(()=>{
         const right = s=>document.querySelector(s).getBoundingClientRect().right;
         const tools = [...document.querySelectorAll(".nrCurrent > .nrTools button")];
-        return {gap:right("#netRefs iframe")-right(".nrRow"),cut:tools.filter(b=>b.scrollWidth>b.clientWidth).map(b=>b.title),
+        const bar = tools[0].parentElement;
+        return {fits:bar.scrollWidth<=bar.clientWidth && tools.length===4,gap:right("#netRefs iframe")-right(".nrRow"),cut:tools.filter(b=>b.scrollWidth>b.clientWidth).map(b=>b.title),
           steps:new Set(tools.map(b=>b.offsetTop)).size};
       });
-      assert(Math.abs(line.gap)<=1 && !line.cut.length && line.steps===1,width+JSON.stringify(line));
-      if (width!==1366) { await page.close(); continue; }
+      assert(line.fits && Math.abs(line.gap)<=1 && !line.cut.length && line.steps===1,width+JSON.stringify(line));
+      if (width!==1366) {
+        await page.click('.nrHead button[title="閉じる"]:text("×")');
+        await page.waitForSelector(".nrCurrent:empty",{state:"attached"});
+        state.batch = 16;
+        await query.fill("午後の窓");
+        await query.press("Enter");
+        const views = page.locator(".nrView");
+        await views.nth(16).waitFor();
+        assert.equal(await first.getAttribute("title"),"午後の窓");
+        await views.nth(1).click();
+        await play.waitFor();
+        const snapshot = ()=>page.evaluate(()=>[
+          [...document.querySelectorAll(".nrView")].slice(0,17).map(b=>b.title),
+          document.querySelector(".nrHead").textContent,document.querySelector(".nrList").scrollTop,
+          document.activeElement.title
+        ]);
+        await page.locator(".nrHead .nrKeep").focus();
+        await page.locator(".nrList").evaluate(el=>el.scrollTop=90);
+        const prior = await snapshot();
+        assert(prior[2]>0);
+        state.words = ["遠い岬","午後"];
+        await views.nth(17).waitFor();
+        assert.equal(await views.last().getAttribute("title"),"遠い岬");
+        assert.deepEqual(await snapshot(),prior);
+        await page.waitForResponse(r=>r.url().endsWith("/refs/more"));
+        const calls = state.calls.filter(c=>c.name==="own" && c.count===8).map(c=>c.text);
+        assert.deepEqual(calls.slice(0,2),["雨の夜","午後の窓"]);
+        assert.deepEqual(calls.slice(2).sort(),["午後","遠い岬"]);
+        assert.equal(await views.count(),18);
+        await page.close();
+        continue;
+      }
       await play.click();
       const roll = await page.locator("#roll").boundingBox(), notes = await page.evaluate(()=>c.notes.length);
       await page.mouse.click(roll.x+roll.width*.3,roll.y+90);

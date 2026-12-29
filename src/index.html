@@ -2351,6 +2351,8 @@
     .nwBar {padding:6px;border-bottom:1px solid var(--edge);}
     .nwBar input {width:105px;flex:1;}
     .nwBar select {max-width:115px;}
+    #netRefsWide .nwBar > :is(select,button[aria-pressed]) {height:28px;box-sizing:border-box;border:1px solid var(--edge);}
+    #netRefsWide .nwBar > button[aria-pressed=true] {border-color:var(--accent);}
     .nwMenu {position:absolute;right:6px;top:40px;z-index:2;padding:8px;background:var(--panel);border:1px solid var(--edge);line-height:2;}
     .nwGrid {flex:1;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;overscroll-behavior:contain;outline:none;user-select:none;}
     .nwSpace {position:relative;}
@@ -2430,8 +2432,8 @@
     #refLane.deskAway #referenceDesk, #refLane:not(.expanded) #netRefs { display:none; }
     #netRefs [hidden] { display:none!important; }
     /* 欄、開いている一つ、並びの順。手元の曲と譜面は、開いている一つの所に出す。 */
-    #refLane.expanded:has(.nrSearch) { display:flex; flex-direction:column; }
-    #refLane.expanded:has(.nrSearch) > * { flex:none; }
+    #refLane.expanded.withRefs { display:flex; flex-direction:column; }
+    #refLane.expanded.withRefs > * { flex:none; }
     #refLane.expanded #netRefs { display:contents; font-size:13px; }
     #refLane.expanded #referenceDesk { order:1; width:100%; }
     #refLane.expanded :is(.nrFilters,.nrList,.nrProgress) { order:2; }
@@ -2449,7 +2451,7 @@
     #netRefs .nrHistory { max-height:120px; }
     #netRefs .nrHistory button { display:block; width:100%; text-align:left; }
     #netRefs .nrList { flex:none; margin-right:-10px; scrollbar-gutter:stable; overflow-anchor:none; }
-    #netRefs .nrList:has(> :nth-child(4)) { flex:0 1 auto; min-height:min(196px,24vh); }
+    #netRefs .nrList.long { flex:0 1 auto; min-height:min(196px,24vh); }
     #netRefs .nrRow { position:relative; border-bottom:1px solid var(--edge); }
     #netRefs .nrList h4 { margin:0; padding:8px 0 3px; font-size:11px; font-weight:normal; color:var(--muted); }
     #netRefs .nrKeep { flex:none; width:28px; font-size:15px; }
@@ -2463,12 +2465,17 @@
     #netRefs .nrCurrent:not(:empty) { padding-bottom:12px; }
     #netRefs .nrHead { display:flex; align-items:center; gap:3px; margin-top:10px; }
     #netRefs .nrHead .nrName { flex:1; }
-    #netRefs .nrCurrent > .nrTools { flex-wrap:wrap; margin-top:8px; }
-    #netRefs .nrCurrent > .nrTools button { padding-inline:4px; border-color:var(--edge); }
+    #netRefs .nrHead button { flex:none; }
+    #netRefs .nrCurrent > .nrTools { margin-top:8px; }
+    #netRefs .nrCurrent > .nrTools button { padding-inline:2px; font-size:13px; border-color:var(--edge); }
+    @media (max-width:1100px) {
+      #netRefs .nrCurrent > .nrTools { gap:2px; }
+      #netRefs .nrCurrent > .nrTools button { padding-inline:1px; font-size:12px; letter-spacing:-.5px; }
+    }
     #netRefs .nrMenu button { width:100%; text-align:left; }
     #netRefs .nrPicture { max-width:100%; max-height:200px; }
     /* 広い一覧と同じ物を、右の列にもう一度並べない。 */
-    body:has(#netRefsWide:not([hidden])) #netRefs :is(.nrList.kept,.nrFilters:has(+ .kept)) { visibility:hidden!important; }
+    #refLane.besideWide #netRefs .kept { visibility:hidden!important; }
     #netRefs .nrMoments { max-height:64px; margin-top:6px; }
     #netRefs .nrTime { width:100%; }
     #netRefs .nrProgress { font-size:12px; color:var(--muted); }

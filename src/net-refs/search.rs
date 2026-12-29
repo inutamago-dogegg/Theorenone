@@ -134,6 +134,8 @@ struct Search {
     public: usize,
     positions: HashMap<String, usize>,
     changed: Vec<Value>,
+    /// AIが直した言葉。自分の資料を探し直すのに使う。
+    spoken: Vec<String>,
     doing: Value,
     problem: Option<&'static str>,
 }
@@ -157,6 +159,7 @@ impl Search {
             public: 0,
             positions: HashMap::new(),
             changed: vec![],
+            spoken: vec![],
             doing: json!({"state":"search","host":null}),
             problem: None,
         }
@@ -210,7 +213,10 @@ impl Search {
     }
     fn event(&mut self, e: Event) {
         match e {
-            Event::Words { ja, en } => self.web(Some(ja), Some(en)),
+            Event::Words { ja, en } => {
+                self.spoken = vec![ja.clone(), en.clone()];
+                self.web(Some(ja), Some(en))
+            }
             Event::Found(c) => self.add(c, true),
             Event::Past(p) => {
                 self.record.conversation = p.conversation;
@@ -291,7 +297,7 @@ impl Search {
             .filter(|v| v["at"].as_u64().unwrap() < seen as u64)
             .collect();
         Ok(
-            json!({"rows":rows,"changed":changed,"seconds":now.duration_since(self.start).as_secs(),"doing":self.doing,"done":self.done(),"problem":self.problem}),
+            json!({"rows":rows,"changed":changed,"words":self.spoken,"seconds":now.duration_since(self.start).as_secs(),"doing":self.doing,"done":self.done(),"problem":self.problem}),
         )
     }
 }
@@ -480,10 +486,16 @@ mod checks {
         s.event(Event::Found(hit(2, "小さな波")));
         s.event(Event::Found(hit(12, "浜")));
         s.event(Event::Problem(Failure::Login));
+        assert_eq!(s.more(8, now).unwrap()["words"], json!([]));
+        s.event(Event::Words {
+            ja: "さざ波".into(),
+            en: "ripple".into(),
+        });
         let part = s.more(8, now).unwrap();
         assert_eq!(part["rows"].as_array().unwrap().len(), 1);
         assert_eq!(part["changed"], json!([{"at":2,"near":"小さな波"}]));
         assert_eq!(part["problem"], "login");
+        assert_eq!(part["words"], json!(["さざ波", "ripple"]));
         let past = s.record.past();
         assert_eq!(past.words, ["波"]);
         assert_eq!(past.shown.len(), 9);

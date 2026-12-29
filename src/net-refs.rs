@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     env, fs,
     io::Read,
     path::{Path, PathBuf},
@@ -10,7 +11,8 @@ use std::{
 use theocore::{
     references::{
         self, Body, Candidate, Found, Medium, Own, Reference, Step, ask, browser, link,
-        own::normalize, page, web,
+        own::{Query, Text},
+        page, web,
     },
     shelf::{Error, Shelf, stream},
 };
@@ -221,12 +223,14 @@ fn saved(id: &str, v: &Value, host: &str) -> Value {
 #[derive(Default)]
 struct Cache {
     rows: Vec<Value>,
+    texts: BTreeMap<String, Text>,
     loading: bool,
     refreshed: Option<Instant>,
     took: Duration,
 }
 static CACHE: Mutex<Cache> = Mutex::new(Cache {
     rows: Vec::new(),
+    texts: BTreeMap::new(),
     loading: false,
     refreshed: None,
     took: Duration::ZERO,
@@ -248,15 +252,16 @@ fn refresh(host: &str) {
         let mut guard = OWN.lock().unwrap();
         let result = reload(&host, &mut guard);
         let mut cache = CACHE.lock().unwrap();
-        if let Ok(rows) = result {
-            cache.rows = rows
+        if let Ok((rows, texts)) = result {
+            (cache.rows, cache.texts) = (rows, texts)
         }
         cache.loading = false;
         cache.refreshed = Some(Instant::now());
         cache.took = start.elapsed();
     });
 }
-fn reload(host: &str, lock: &mut Option<Own>) -> Result<Vec<Value>, &'static str> {
+type Loaded = (Vec<Value>, BTreeMap<String, Text>);
+fn reload(host: &str, lock: &mut Option<Own>) -> Result<Loaded, &'static str> {
     if lock.is_none() {
         *lock = Some(Own::open(shelf()?))
     }
@@ -277,6 +282,7 @@ fn reload(host: &str, lock: &mut Option<Own>) -> Result<Vec<Value>, &'static str
         })
         .collect();
     let mut rows = Vec::new();
+    let mut texts = BTreeMap::new();
     for hit in own.search("", usize::MAX) {
         let id = hit.id;
         let (ext, tool, created) = if let Some(pair) = previous.get(&id) {
@@ -290,46 +296,31 @@ fn reload(host: &str, lock: &mut Option<Own>) -> Result<Vec<Value>, &'static str
             )
         };
         let r = hit.reference;
+        let text = Text::new(&r);
         let info = json!({"ext":ext,"tool":tool,"title":r.title,"site":r.site,"url":r.url,"author":r.author,"medium":r.medium.map(Medium::as_str),"cover":r.cover,"length":r.length,"moments":[{"at":r.moments.first().map(|m|m.at)}],"found":{"near":r.found.as_ref().and_then(|f|f.near.as_ref())}});
         let mut v = saved(&id, &info, host);
         v["_ext"] = ext;
         v["_created"] = created;
-        v["_text"] = json!(normalize(&format!(
-            "{} {} {} {} {} {} {} {}",
-            v["title"],
-            v["author"],
-            v["site"],
-            r.memo.unwrap_or_default(),
-            r.tags.join(" "),
-            r.moments
-                .iter()
-                .filter_map(|m| m.words.as_deref())
-                .collect::<Vec<_>>()
-                .join(" "),
-            r.found
-                .as_ref()
-                .and_then(|f| f.words.as_deref())
-                .unwrap_or_default(),
-            v["near"]
-        )));
-        v["_title"] = json!(normalize(string(&v["title"])));
+        texts.insert(id, text);
         rows.push(v);
         if previous.is_empty() && rows.len() % 128 == 0 {
-            CACHE
-                .lock()
-                .unwrap()
-                .rows
-                .extend_from_slice(&rows[rows.len() - 128..]);
+            let new = &rows[rows.len() - 128..];
+            let mut cache = CACHE.lock().unwrap();
+            cache.rows.extend_from_slice(new);
+            for v in new {
+                let id = string(&v["id"]);
+                cache.texts.insert(id.to_owned(), texts[id].clone());
+            }
         }
     }
     // 壊れた物も数だけは見せ、黙って減ったように見せない。
     for _ in 0..bad {
         let mut v = saved("", &json!({"title":"読み取れない項目"}), host);
         v["missing"] = json!(true);
-        v["_text"] = v["title"].clone();
+        texts.insert(String::new(), Text::read(&v));
         rows.push(v);
     }
-    Ok(rows)
+    Ok((rows, texts))
 }
 /// 中身のファイルがなくなった物。出す分だけ確かめる。
 fn mark_missing(v: &mut Value) {
@@ -346,15 +337,22 @@ fn mark_missing(v: &mut Value) {
         }
     }
 }
+/// 今ある物を、多い順に。
+fn common<'a>(rows: &'a [Value], key: &str) -> Vec<&'a str> {
+    let mut counts = BTreeMap::new();
+    for name in rows
+        .iter()
+        .map(|v| string(&v[key]))
+        .filter(|s| !s.is_empty())
+    {
+        *counts.entry(name).or_insert(0usize) += 1;
+    }
+    let mut names: Vec<_> = counts.into_iter().collect();
+    names.sort_by_key(|p| std::cmp::Reverse(p.1));
+    names.into_iter().map(|p| p.0).collect()
+}
 fn select(cache: &Cache, q: &Value) -> Value {
-    let words = normalize(string(&q["text"]));
-    let terms: Vec<_> = words.split_whitespace().collect();
-    let hits = |v: &Value| {
-        terms
-            .iter()
-            .filter(|w| string(&v["_text"]).contains(**w))
-            .count()
-    };
+    let words = string(&q["text"]).trim();
     let ids = q["ids"].as_array().filter(|a| !a.is_empty());
     let mut rows: Vec<_> = cache
         .rows
@@ -366,15 +364,17 @@ fn select(cache: &Cache, q: &Value) -> Value {
                 && q["media"].as_array().is_none_or(|a| {
                     a.is_empty() || string(&v["id"]).is_empty() || a.contains(&v["medium"])
                 })
-                && (terms.is_empty() || hits(v) > 0)
         })
         .collect();
-    // うろ覚えの言葉でも出し、全部合う物、題に合う物から並べる。同じなら新しい順のまま。
-    if !terms.is_empty() {
-        rows.sort_by_cached_key(|v| {
-            let title = terms.iter().any(|w| string(&v["_title"]).contains(w));
-            (hits(v) != terms.len(), !title)
-        });
+    if !words.is_empty() {
+        let query = Query::new(words);
+        let mut ranked: Vec<_> = rows
+            .into_iter()
+            .filter_map(|v| Some((query.rank(cache.texts.get(string(&v["id"]))?)?, v)))
+            .collect();
+        // 同じなら新しい順のまま。
+        ranked.sort_by_key(|p| p.0);
+        rows = ranked.into_iter().map(|p| p.1).collect();
     }
     if let Some(ids) = ids {
         let map: std::collections::HashMap<_, _> =
@@ -397,7 +397,7 @@ fn select(cache: &Cache, q: &Value) -> Value {
             v
         })
         .collect();
-    json!({"rows":page,"total":total,"loading":cache.refreshed.is_none(),"stale":cache.loading})
+    json!({"rows":page,"total":total,"sites":common(&cache.rows, "site"),"tools":common(&cache.rows, "tool"),"loading":cache.refreshed.is_none(),"stale":cache.loading})
 }
 
 fn created(v: &Value) -> u64 {
@@ -421,17 +421,7 @@ fn publish(id: &str, v: &Value, host: &str) -> Value {
     let mut view = result.clone();
     view["_ext"] = v["ext"].clone();
     view["_created"] = v["created"].clone();
-    view["_text"] = json!(normalize(&format!(
-        "{} {} {} {} {} {} {}",
-        result["title"],
-        result["author"],
-        result["site"],
-        v["memo"],
-        v["tags"],
-        v["moments"],
-        v["found"]
-    )));
-    view["_title"] = json!(normalize(string(&result["title"])));
+    cache.texts.insert(id.to_owned(), Text::read(v));
     cache.rows.insert(pos, view);
     result
 }

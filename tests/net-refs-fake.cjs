@@ -55,12 +55,18 @@ module.exports = async function fake(page,options={}) {
     switch (name) {
       case "own": {
         const ids = new Set(data.ids);
-        const rows = [...library.values()].reverse().filter(r=>!hidden.has(r.id) && (!ids.size || ids.has(r.id)) &&
+        const all = [...library.values()].reverse().filter(r=>!hidden.has(r.id));
+        const choices = key=>{
+          const counts = new Map();
+          for (const r of all) if (r[key]) counts.set(r[key],(counts.get(r[key]) || 0)+1);
+          return [...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a));
+        };
+        const rows = all.filter(r=>(!ids.size || ids.has(r.id)) &&
           (!data.media.length || data.media.includes(r.medium)) && (!data.site || r.site===data.site) &&
           (!data.tool || r.tool===data.tool) && data.text.split(/\s+/).every(w=>
             [r.title,r.author,r.site,...(details.get(r.id)?.tags || [])].join(" ").includes(w)));
         if (ids.size) rows.sort((a,b)=>data.ids.indexOf(a.id)-data.ids.indexOf(b.id));
-        return json({rows:rows.slice(data.from,data.from+data.count),total:rows.length,loading:false});
+        return json({rows:rows.slice(data.from,data.from+data.count),total:rows.length,loading:false,sites:choices("site"),tools:choices("tool")});
       }
       case "browser":
         if (data.do==="install") state.folder = "extension";
@@ -78,7 +84,7 @@ module.exports = async function fake(page,options={}) {
           return library.get(r.id) || r;
         });
         job.rows.push(...rows);
-        return json({rows,changed:state.changed || [],seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
+        return json({rows,words:state.words || [],changed:state.changed || [],seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
           problem:state.problem,done:!!state.problem || !!job.stop || job.rows.length>=state.count});
       }
       case "stop": job.stop = true; return json({});

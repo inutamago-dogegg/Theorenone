@@ -33,17 +33,23 @@ fn own_order_and_total() {
     assert_eq!(v["loading"], true);
     assert_eq!(v["rows"][0]["id"], "b");
     assert_eq!(select(&cache, &json!({"tool":"紙"}))["total"], 0);
+    assert_eq!(v["sites"], json!(["海"]));
+    assert_eq!(v["tools"], json!(["箱"]));
 }
 #[test]
 fn half_remembered_words() {
-    let row = |id: &str, title: &str, text: &str| json!({"id":id,"_title":normalize(title),"_text":normalize(text)});
+    let items = [
+        ("片方", "波", "ピアノ"),
+        ("メモ", "森", "しずかな ピアノ"),
+        ("題", "静かなぴあの", "しずかな"),
+        ("別", "嵐", ""),
+    ];
     let cache = Cache {
-        rows: vec![
-            row("片方", "波", "波 ピアノ"),
-            row("メモ", "森", "森 しずかな ピアノ"),
-            row("題", "静かなぴあの", "静かなぴあの しずかな"),
-            row("別", "嵐", "嵐"),
-        ],
+        rows: items.iter().map(|p| json!({"id":p.0,"_ext":""})).collect(),
+        texts: items
+            .iter()
+            .map(|p| (p.0.into(), Text::read(&json!({"title":p.1,"memo":p.2}))))
+            .collect(),
         refreshed: Some(Instant::now()),
         ..Default::default()
     };
@@ -55,7 +61,7 @@ fn half_remembered_words() {
         .map(|r| string(&r["id"]))
         .collect();
     assert_eq!(ids, ["題", "メモ", "片方"]);
-    assert!(v["rows"][0].get("_text").is_none());
+    assert!(v["rows"][0].get("_ext").is_none());
     assert_eq!(v["loading"], false);
 }
 #[test]

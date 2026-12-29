@@ -23,9 +23,23 @@ globalThis.netRefsWide = (() => {
     input.setAttribute("aria-label",label);
     return input;
   }
+  function choices(label) {
+    const select = el("select");
+    select.setAttribute("aria-label",label);
+    select.hidden = true;
+    return select;
+  }
+  function update(select,values) {
+    const value = select.value;
+    select.hidden = !Array.isArray(values);
+    if (select.hidden) values = [];
+    if (values.length !== select.length-1 || values.some((v,i)=>select.options[i+1].value !== v))
+      select.replaceChildren(new Option(select.getAttribute("aria-label"),""),...values.map(v=>new Option(v,v)));
+    select.value = values.includes(value) ? value : "";
+  }
   const root = el("div"), bar = el("div","nwBar"), grid = el("div","nwGrid");
   const space = el("div","nwSpace"), box = el("div","nwBox"), actions = el("div","nwActions");
-  const text = field("参考を探す"), site = field("サイト"), tool = field("残したツール"), tag = field("タグ");
+  const text = field("参考を探す"), site = choices("サイト"), tool = choices("残したツール"), tag = field("タグ");
   const type = el("select"), menu = el("div","nwMenu"), steps = el("div");
   const here = button("この曲","この曲で使う物",()=>{
     here.setAttribute("aria-pressed",!onlyHere());
@@ -160,6 +174,9 @@ globalThis.netRefsWide = (() => {
       if (token !== ticket) return;
       if (chosen.size && total !== result.total) chosen.clear();
       if (!Array.isArray(result.rows) || !Number.isSafeInteger(result.total) || result.total<0) throw Error();
+      update(site,result.sites);
+      update(tool,result.tools);
+      if (query.site !== site.value || query.tool !== tool.value) return reset();
       total = result.total;
       height();
       result.rows.slice(0,count).forEach((row,n)=>{
@@ -210,13 +227,13 @@ globalThis.netRefsWide = (() => {
     tag.value = "";
     tag.hidden = true;
     query = {text:text.value.trim(),media:type.value ? type.value.split(",") : [],
-      ids:onlyHere() ? netRefs.ids() : [],site:site.value.trim(),tool:tool.value.trim()};
+      ids:onlyHere() ? netRefs.ids() : [],site:site.value,tool:tool.value};
     height();
     paint();
     draw();
   }
-  for (const input of [text,site,tool]) input.oninput = reset;
-  type.onchange = reset;
+  text.oninput = reset;
+  type.onchange = site.onchange = tool.onchange = reset;
   netRefs.subscribe(()=>{
     if (root.hidden) return;
     if (onlyHere()) reset();
@@ -393,11 +410,13 @@ globalThis.netRefsWide = (() => {
     status.textContent = "";
     detach.hidden = true;
     text.value = site.value = tool.value = "";
+    site.hidden = tool.hidden = true;
     here.setAttribute("aria-pressed","false");
     type.replaceChildren(new Option(media.length ? "絵・動画" : "すべて",media.join(",")));
     for (const [value,name] of [["song,audio,midi,music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ほか"]])
       if (!media.length || media.includes(value)) type.add(new Option(name,value));
     root.hidden = false;
+    $("refLane").classList.add("besideWide");
     total = 0;
     layout();
     reset();
@@ -414,6 +433,7 @@ globalThis.netRefsWide = (() => {
     if (undo) callout.close();
     shelf = query = undo = null;
     menu.hidden = steps.hidden = root.hidden = true;
+    $("refLane").classList.remove("besideWide");
     before?.focus({preventScroll:true});
   }
   return {open,close};

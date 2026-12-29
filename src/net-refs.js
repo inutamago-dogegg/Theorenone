@@ -94,8 +94,8 @@ globalThis.netRefs = (() => {
   // 開いている一つの題とボタン。
   function about(row,first=[],rest=[]) {
     const head = el("div","nrHead"), tools = el("div","nrTools");
-    head.append(description(row),mark(row));
-    tools.append(...first,similar(row),...(row.url ? [site(row)] : []),button("閉じる","閉じる",close),...rest);
+    head.append(description(row),mark(row),button("×","閉じる",close));
+    tools.append(...first,similar(row),...(row.url ? [site(row)] : []),...rest);
     return [head,tools];
   }
   function description(row) {
@@ -131,6 +131,7 @@ globalThis.netRefs = (() => {
   const line = i=>list.querySelectorAll(".nrRow")[i];
   const kind = row => ["audio","midi","song"].includes(row.medium) ? "music" : row.medium;
   function filter() {
+    list.classList.toggle("long",list.children.length > 3);
     const types = new Set(rows.map(kind));
     if (types.size < 2 || !types.has(medium)) medium = "";
     filters.style.visibility = types.size > 1 ? "visible" : "hidden";
@@ -176,7 +177,7 @@ globalThis.netRefs = (() => {
   function display(batch,top=0) {
     rows = [];
     list.replaceChildren();
-    list.classList.toggle("kept",!!mine);
+    for (const box of [filters,list]) box.classList.toggle("kept",!!mine);
     append(batch);
     list.scrollTop = top;
   }
@@ -248,10 +249,15 @@ globalThis.netRefs = (() => {
         if (ticket === token) { append([row]); await open(row); }
         return;
       }
+      const saved = text=>request("own",{text,media:[],ids:[],from:0,count:8})
+        .then(r=>Array.isArray(r.rows) ? r.rows : []).catch(()=>[]);
+      const initial = await saved(text);
+      if (token !== ticket) return;
+      append(initial);
       const {find} = await request("find",{text,after});
       if (token !== ticket) return request("stop",{find});
       search.find = find;
-      let seen = 0, warned;
+      let seen = 0, warned, expanded = false;
       const received = [];
       while (token === ticket && search.busy) {
         const part = await request("more",{find,seen});
@@ -266,6 +272,12 @@ globalThis.netRefs = (() => {
         received.push(...part.rows);
         append(part.rows);
         seen += part.rows.length;
+        if (!expanded && part.words?.length) {
+          expanded = true;
+          const extra = await Promise.all(part.words.map(saved));
+          if (token !== ticket) return;
+          append(extra.flat());
+        }
         if (part.problem && warned !== part.problem) {
           warned = part.problem;
           warn(warned,input);
@@ -614,6 +626,7 @@ globalThis.netRefs = (() => {
     };
     progress = el("div","nrTools nrProgress");
     root.append(bar,historyBox,current,filters,list,progress);
+    lane.classList.add("withRefs");
     filter();
   }
   function sync() {
