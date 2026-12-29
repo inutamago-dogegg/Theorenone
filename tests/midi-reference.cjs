@@ -199,6 +199,19 @@ function midi() {
       const again = await ReferenceScore.keep(row.name,await ReferenceScore.read(new File([new Uint8Array(bytes)],"a.mid")));
       return [old !== now.source,opened.source === now.source,again === id,ReferenceScore.list().length];
     },[...midi()]),[true,true,true,1]);
+    // 半音ずつ高さを変えると、見える音符も入る音も変わる。ドラムは変わらず、次に開いた時も同じ高さ。
+    await page.evaluate(() => ReferenceDesk.rows()[0].open());
+    await page.selectOption("#refKey","3");
+    assert.equal(await page.evaluate(() => src),song);
+    await page.evaluate(async () => { ReferenceDesk.show(false); await ReferenceDesk.rows()[0].open(); });
+    assert.equal(await page.inputValue("#refKey"),"3");
+    await page.evaluate(() => seek(0,false));
+    await page.click(".scoreCopy");
+    await page.waitForFunction(() => model.tracks.length === 4);
+    assert.deepEqual(await page.evaluate(() => model.tracks.slice(1).map(t => [t.name,Math.min(...t.clips[0].notes.map(n => n.pitch))])),
+      [["Lead",75],["Low",43],["Beat",38]]);
+    await page.click("#undo");
+    assert.equal(await page.evaluate(() => src),song);
     // ほかの画面からも、残した参考曲を開き、波形と譜面を出し入れできる。
     assert.deepEqual(await page.evaluate(() => ReferenceDesk.rows().filter(r => r.medium === "midi").map(r => [r.title,r.length > 0])),[["好きな曲",true]]);
     await page.click("#listen");
