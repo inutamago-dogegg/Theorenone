@@ -250,7 +250,7 @@ function assistantUI() {
     const range = repeatSelection.range();
     const codex = $("engine")?.selectedIndex && $("provider").value === "codex";
     $("prompt").placeholder = follow ? "もう少し静かに" : !$("engine")?.selectedIndex ? "音量を70、残響を20" :
-      !model.plan.notes.length ? "夜の街を歩く感じの8小節、ピアノとベースとドラムで" :
+      !model.plan.notes.length ? "夜っぽい和音を4小節、ピアノで" :
       !model.plan.notes.some(n=>n.track===ti) ? (drumTrack(tr) ? "この和音に合うドラム" :
         /ベース|bass/i.test(trackLabel(tr)) ? "この和音で動くベース" : "この和音に合う、口ずさめる旋律") :
       drumTrack(tr) ? "ハットを細かく、サビ前にフィルを入れて" :
