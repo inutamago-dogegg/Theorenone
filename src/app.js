@@ -1176,8 +1176,10 @@ function clock() {
       if (
         x >= offset &&
         (x > el.scrollLeft + el.clientWidth - 8 || x < el.scrollLeft + offset)
-      )
+      ) {
         el.scrollLeft = x - offset;
+        if (id === "roll") followPageNotes();
+      }
     }
   }
   let pad = (n, k) => String(Math.floor(n)).padStart(k, "0");

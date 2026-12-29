@@ -89,7 +89,21 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await page.evaluate(()=>$("listening").inputPosition()),960);
     await page.evaluate(()=>$("listening").moveInput(0));
     assert.deepEqual(await state(),[changed[0],...base.slice(1)]);
-    assert.equal(await button.innerText(),"自分の曲の5〜8小節と交互に聴く");
+    assert.equal(await button.textContent(),"自分の曲の5〜8小節と交互に聴く");
+    // 選んだ小節だけが自分の番に鳴る。参考曲の一か所を繰り返す間も、低い音へ絞る・戻す・広げる操作は欄に残る。
+    await page.evaluate(()=>repeatSelection.choose(6,8));
+    assert.equal(await button.textContent(),"自分の曲の6〜7小節と交互に聴く");
+    await button.click();
+    await turn("自分の曲");
+    assert.deepEqual(await page.evaluate(()=>[playbackBus.position(0),playbackBus.end]),
+      await page.evaluate(()=>[model.grid.at(6),model.grid.at(8)]));
+    await button.click();
+    await stopped();
+    await page.evaluate(()=>repeatSelection.clear());
+    for (const width of [1366,980]) {
+      await page.setViewportSize({width,height:800});
+      for (const id of ["refTone","refBack","refMoment"]) await page.locator("#"+id).waitFor({timeout:3000});
+    }
     await page.setViewportSize({width:980,height:800});
     await button.click();
     await turn("参考曲");
@@ -117,6 +131,26 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await button.click();
     await page.evaluate(()=>setSong(blank,"別の曲"));
     await stopped();
+    // 再生で次の小節へ送られた時、そこの音が全部隠れていれば見える高さへ動く。一つ見えていれば動かさない。
+    await page.evaluate(()=>{
+      window.turnPage=async pitches=>{
+        setSong(blank,"送る");
+        for (const n of pitches) pasteNotes([{pitch:n[1],vel:100,start:n[0],len:480}],n[0],0);
+        const roll=$("roll"); roll.scrollLeft=0; roll.scrollTop=0;
+        const at=3840*2, before=roll.scrollTop;
+        seek(at); start();
+        await new Promise(r=>setTimeout(r,900));
+        const row=pitchRow(pitches[0][1]);
+        const seen=row*rowHeight>=roll.scrollTop && (row+1)*rowHeight<=roll.scrollTop+roll.clientHeight-25;
+        const result={moved:roll.scrollTop!==before,left:roll.scrollLeft,seen};
+        stop();
+        return result;
+      };
+    });
+    let paged=await page.evaluate(()=>window.turnPage([[7680,36]]));
+    assert(paged.left>0 && paged.seen,JSON.stringify(paged));
+    paged=await page.evaluate(()=>window.turnPage([[7680,36],[8160,126]]));
+    assert(paged.left>0 && !paged.moved,JSON.stringify(paged));
     assert.deepEqual(errors,[]);
     console.log("alternate playback, edits, export and interruptions OK");
   } finally { await browser.close(); }

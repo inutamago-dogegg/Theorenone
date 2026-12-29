@@ -44,6 +44,18 @@ function followMovedNotes() {
   if (top !== roll.scrollTop) roll.scrollTop = top;
 }
 
+// 再生で次のページへ送った時、そこにある音が全部上か下に隠れていれば見せる。一つでも見えていれば動かさない。
+function followPageNotes() {
+  const roll = $("roll"), space = roll.clientHeight - 25;
+  if (draggingRoll || space <= 0) return;
+  const from = roll.scrollLeft / zoom * 960, to = (roll.scrollLeft + roll.clientWidth - 54) / zoom * 960;
+  const rows = gridNotes.filter(n => n.start < to && n.start + n.len > from)
+    .sort((a, b) => b.start - a.start).map(n => pitchRow(n.pitch)).filter(row => row >= 0);
+  if (!rows.length) return;
+  if (rows.some(row => row * rowHeight >= roll.scrollTop && (row + 1) * rowHeight <= roll.scrollTop + space)) return;
+  roll.scrollTop = inputScroll(roll, rows, rowHeight, roll.scrollLeft, roll.scrollLeft).top;
+}
+
 let draggingRoll = false;
 if (typeof document !== "undefined") {
   const roll = document.getElementById("roll");
