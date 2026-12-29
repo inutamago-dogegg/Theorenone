@@ -260,7 +260,7 @@ function readIdeas(text, job, score) {
           if (sections(after,start+1)) return {...edit,before:[]};
         }
         const wholeArrangement=arrangement.row===line-1 && before.length===arrangement.end-arrangement.row+1;
-        const blocks=before.length && !wholeArrangement ? [] : insertedBlocks(after);
+        const blocks=insertedBlocks(after);
         if (!before.length && !rows.has(line) && !rows.has(line-1) && line!==end) {
           if ((line>0 && line<end) || !blocks.length || !blocks.every(b=>/^\s*track\s+[\wぁ-龥ー-]+\s*\{\s*$/.test(b[0])))
             throw Error("表示した譜面の行番号か末尾 "+end+" を指定してください");
