@@ -952,7 +952,7 @@ function renderPanel(stem = -1) {
  <h3>形式とサンプルレート</h3>
  <div class="taskRow"><select id="format" aria-label="書き出す形式" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の形式と全形式 ZIPにはFFmpegが必要です" : "WAV以外の書き出しにはFFmpegが必要です"}"><option value="wav">WAV</option><option value="mp3">MP3</option><option value="flac">FLAC</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
  <label><input type="checkbox" id="tail">余韻（最長10秒）</label>
- <div class="taskRow"><button id="bounce" class="hot">書き出し ↓</button><button id="stopOutput">中止</button></div><div id="exportMessage" role="status"></div>
+ <div class="taskRow"><button id="bounce" class="hot">書き出し ↓</button><button id="stopOutput" ${lastBounce?.state === "running" ? "" : "hidden"}>中止</button></div><div id="exportMessage" role="status"></div>
  <details id="outputOptions"><summary>細かい設定<small></small></summary>
  <label><input type="checkbox" id="monitorBounce">聴きながら書き出す</label>
  <label><input type="checkbox" id="dry">ミキサーを通す前の音</label>

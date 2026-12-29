@@ -57,6 +57,7 @@ function exportProgress(job) {
   button.dataset.cancel = "1";
   button.textContent = "書き出し中止";
   button.removeAttribute("aria-label");
+  if ($("stopOutput")) $("stopOutput").hidden = false;
   const started = performance.now();
   const timer = setInterval(() => {
     if (job.monitoredSeconds != null) return;
@@ -68,6 +69,7 @@ function exportProgress(job) {
   }, 500);
   return () => {
     clearInterval(timer);
+    if ($("stopOutput")) $("stopOutput").hidden = true;
     delete button.dataset.cancel;
     button.innerHTML = label;
     button.setAttribute("aria-label", "WAV 書き出し");
