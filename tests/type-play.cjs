@@ -20,7 +20,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       });
       console.log(width,sizes.slice(0,4));
       // 高さが足りない時に、どの段が増えたかを残す。
-      console.log(await page.evaluate(()=>[...document.querySelectorAll(".tools,#rollDesk>*,#refLane,#aiRail,#timeline")]
+      console.log(await page.evaluate(()=>[...document.querySelectorAll("header,footer,section,.tools,#rollDesk>*,#refLane,#aiRail,#timeline")]
         .filter(e=>e.offsetParent).map(e=>(e.id||e.className)+" "+e.offsetHeight).join(", ")));
       assert(sizes[0]===25 && sizes[1]>=22 && sizes[2]>=14 && sizes.slice(4).every(x=>x<1));
       if (process.env.THEORENONE_SHOTS==="1")
