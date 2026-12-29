@@ -245,16 +245,16 @@ function soundPanel() {
  <details id="sharedVoice"><summary>パートどうしで同じ音色を使う</summary>
 <p><input id="definitionName" placeholder="共有する音色の名前" maxlength="64"> <button id="storeDefinition">今の音色を共有する</button></p>
 <p><select id="voiceDefinition" aria-label="共有中の音色"></select> <button id="useDefinition" title="個別に編集すると共有が解除されます">この共有音色を使う</button></p></details></div>
-<div data-page="4"><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> </p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>MIDI書き出しにも適用</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を調べる</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
+<div data-page="4"><p>奏法 <select id="artChoice"></select></p><p title="鳴らす時も、MIDI に書き出す時も使う">MIDI チャンネル <select id="sendChannel"></select></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を調べる</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
 <p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes" title="受信元の演奏も残ります。送信だけにするには元トラックの音量を0に">このトラックからも受信</button>
 音声出力番号（0始まり）<input id="returnBus" type="number" min="0" max="63" value="1" style="width:60px"><button id="routeAudio">このトラックへ返す</button></p>
-<div id="instrumentRoutes"></div></details><p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
+<div id="instrumentRoutes"></div></details><p><label>A4 の高さ <input id="pitchHz" type="number" min="300" max="600" step="any" title="曲全体"> Hz</label></p><details id="midiEvents"><summary title="同じチャンネルの全トラックに効く">ペダルやピッチベンドなど</summary>
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
-<p>位置（四分音符＝960目盛）<input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
+<p><label>位置 <input id="ctlTime" title="小節.拍.細かい位置" pattern="\\d+(\\.\\d+){0,2}" required style="width:7em"></label> <label>チャンネル <input type="number" id="ctlChannel" min="1" max="16"></label>
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
 番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
-<p><label><input id="followProgram" type="checkbox">このトラックの内蔵音色をプログラム変更の楽器群に合わせる</label></p>
-<button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
+<p><label><input id="followProgram" type="checkbox">プログラム変更に合わせて、このパートの音色を替える</label></p>
+<button id="ctlSave">入れる</button> <button id="ctlDelete">消す</button></details>
 </div>
 <div data-page="2"><input id="audioFile" type="file" accept="audio/*" hidden><button id="insertAudio">音声ファイルを再生位置に置く…</button>
 <div id="soundIndex"><h3>素材のフォルダー</h3><p><input id="indexFiles" type="file" webkitdirectory multiple hidden><button id="pickFolder" title="先頭15秒の低域・中域・高域を調べる">フォルダーを選ぶ…</button> <output id="indexReport"></output> <button id="indexAnalyze">続きを調べる</button><button id="indexStop">止める</button></p>
@@ -281,7 +281,7 @@ function soundPanel() {
     : "内蔵音源";
 
   $("pitchHz").value = model.tuning;
-  click("setPitchHz", () => {
+  $("pitchHz").onchange = () => {
     const f = $("pitchHz");
     if (!f.value || !f.checkValidity())
       return notice("300〜600Hzで指定してください");
@@ -289,7 +289,7 @@ function soundPanel() {
     if (model.tuningRow == null) edit((l) => l.unshift(line));
     else replace(model.tuningRow, line);
     soundPanel();
-  });
+  };
   midiControlEditor();
   const midiPort = $("midiPort"),
     audioPort = $("audioPort");
@@ -602,7 +602,7 @@ function soundPanel() {
         art.selectedIndex = choices.length - 1;
     }
   }
-  click("saveArt", () => {
+  art.onchange = () => {
     if (target !== tr) return notice("トラックを選び直してください");
     const choice = choices[art.selectedIndex];
     if (
@@ -618,7 +618,7 @@ function soundPanel() {
       })
     )
       soundPanel();
-  });
+  };
   insertPanel(target, current, select);
   let available = (tr.regions ?? []).filter((r) => r.id !== tr.vst?.freeze);
   for (let r of available)
@@ -2409,9 +2409,22 @@ function midiControlEditor() {
     param = $("ctlParam"),
     ch = $("ctlChannel"),
     time = $("ctlTime");
+  // 再生位置と同じ「小節.拍.細かい位置」で読み書きする。
+  const written = t => {
+    const at = song.grid.position(t);
+    return at.bar + "." + at.beat + "." + String(Math.floor(at.tick)).padStart(3,"0");
+  };
+  const read = text => {
+    const [bar,beat = 1,rest = 0] = text.split(".").map(Number);
+    if (bar < 1) return NaN;
+    const from = song.grid.at(bar), spot = [...song.grid.beatsBetween(from,song.grid.at(bar+1))][beat-1];
+    return spot && rest < 3840 ? spot[0]+rest : NaN;
+  };
   let page = 0;
   function fill() {
-    pick.replaceChildren(new Option("新規追加　全" + rows.length + "件", ""));
+    pick.replaceChildren(new Option("新しく足す" + (rows.length ? "　全" + rows.length + "件" : ""), ""));
+    pick.hidden = !rows.length;
+    $("controlPrev").hidden = $("controlNext").hidden = rows.length <= 100;
     for (
       let index = page * 100;
       index < Math.min(rows.length, page * 100 + 100);
@@ -2420,7 +2433,7 @@ function midiControlEditor() {
       const [t, c, k, n, v] = rows[index].event;
       pick.add(
         new Option(
-          t +
+          written(t) +
             " · ch " +
             (c + 1) +
             " · " +
@@ -2449,13 +2462,13 @@ function midiControlEditor() {
       64,
       127,
     ];
-    time.value = t;
+    time.value = written(t);
     ch.value = c + 1;
     kind.selectedIndex = k;
     param.value = n;
     value.value = v;
     kind.onchange();
-    $("ctlDelete").disabled = !pick.value;
+    $("ctlDelete").hidden = !pick.value;
   };
   click("controlPrev", () => {
     page--;
@@ -2474,14 +2487,14 @@ function midiControlEditor() {
         id === "ctlSave" &&
         [time, ch, param, value].some(
           (f) => !f.disabled && (!f.value || !f.checkValidity()),
-        )
+        ) || id === "ctlSave" && !Number.isInteger(read(time.value))
       )
         return notice("値の範囲を確認してください");
       const text =
         id === "ctlDelete"
           ? ""
           : midiEventText([
-              +time.value,
+              read(time.value),
               +ch.value - 1,
               kind.selectedIndex,
               param.disabled ? 0 : +param.value,
