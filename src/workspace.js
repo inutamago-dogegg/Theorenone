@@ -1074,6 +1074,8 @@ function initWorkspace() {
       document.querySelector("dialog[open]:not(.docked)")
     )
       return;
+    // 開いている一覧があれば、Escはそれだけを閉じる。
+    if (e.key === "Escape" && document.querySelector(':is([popover="auto"],[popover=""]):popover-open')) return;
     if (e.key === "Escape" && $("refLane").classList.contains("expanded")) return referencePanel(false);
     if (e.key === "Escape" && cancelDockDrag) {
       cancelDockDrag();
