@@ -25,7 +25,8 @@ if (request === "shutdown") {
     '  clip bass {','    bars 4',...[0,1,2,3].map(n => "    at "+n+"/1 C2:1/2"),'  }','  at bar 1 use bass','}']}]
     : score.slice(row).filter(([,s]) => s.includes("at 3/1 ")).map(([line,s]) =>
       ({line,before:[s],after:["    at 3/1 C2:1/4","    at 13/4 G2:1/4"]}));
-  console.log(JSON.stringify({ideas:[{name:"低い音",summary:"ベースを"+(row < 0 ? "足します" : "動かします"),changes}]}));
+  setTimeout(()=>console.log(JSON.stringify({ideas:[{name:"低い音",summary:"ベースを"+(row < 0 ? "足します" : "動かします"),changes}]})),
+    request.includes("ゆっくり") ? 950 : 0);
 } else {
   const outside = request === "outside" || request === "protected" || (request === "repair" && !correction);
   const [line,original] = score.find(([,s]) => outside ? s.startsWith("tempo ") : s.trim().startsWith("mix "));

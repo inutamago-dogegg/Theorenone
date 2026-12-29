@@ -46,7 +46,7 @@ function setupListening() {
     expanded = active && notes.length > 0 && original === null;
     toggle.hidden = !notes.length || original !== null;
     toggle.setAttribute("aria-expanded",String(expanded));
-    box.hidden = original !== null && !box.tap;
+    box.hidden = false;
     $("firstSound").hidden = expanded;
     $("listening").classList.toggle("padsVisible", !expanded);
     $("listenHeader").hidden = $("soundExperiment").hidden = !expanded;
@@ -176,7 +176,7 @@ function setupListening() {
     return enabled.checked && (releasing || !PlayAlong.active()) && playable(releasing);
   }
   function playable(releasing=false) {
-    return (releasing || !alternate?.reference) && !expanded && (box.tap ? !showA : original===null && !review) && !listeningRange &&
+    return (releasing || !alternate?.reference) && !expanded && !showA && !listeningRange &&
       !$("editor").open;
   }
   function paintInput() {
@@ -770,7 +770,7 @@ function setupListening() {
     discard();
     if(typeof NoteTools!=="undefined") NoteTools.silence();
     place=p; selection=nextSelection;
-    if(original!==null) return show(false);
+    if(original!==null) { box.syncPads(); return show(false); }
     drum=drumTrack(tr);
     const entry=gridClip===c ? p : stepScore().tracks[ti].places[pi];
     notes=(entry.overrides?entry.clip:localNotes(entry,()=>{})).notes;

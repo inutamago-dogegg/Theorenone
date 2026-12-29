@@ -105,10 +105,13 @@ enabled.checked=true;
 enabled.onchange();
 assert.equal(keyboardPlayIn.checked,true);
 
+// While the song before the proposal is showing, played notes stay out.
 env.original="before";
+env.showA=true;
 assert.equal(box.playIn(65,90,true),undefined);
 assert.equal(past.length,count);
 env.original=null;
+env.showA=false;
 const draft={value:"サビを直す",selectionStart:2,selectionEnd:3,selectionDirection:"forward"};
 const replacement={focus(){env.document.activeElement=this;},
   setSelectionRange(...range){this.range=range;}};
