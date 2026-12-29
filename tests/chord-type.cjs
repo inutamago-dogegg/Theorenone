@@ -34,6 +34,13 @@ async function screen() {
     assert.equal(await input.inputValue(),"");
     assert(await input.evaluate(el=>el===document.activeElement));
     assert.equal(await page.locator('#chordStrip [aria-pressed="true"]').getAttribute("data-at"),"30720");
+    // 4小節のクリップを越えても一つにつながり、選び直さずに頭から叩ける。
+    assert.deepEqual(await page.evaluate(()=>tr.places.map(q=>[q.start,q.stop])),[[0,30720]]);
+    await page.click("#chordTap");
+    await page.waitForFunction(()=>playing);
+    assert.equal(await page.locator('#chordStrip [aria-pressed="true"]').getAttribute("data-at"),"0");
+    await page.click("#chordTap");
+    await page.waitForFunction(()=>!playing);
     await page.keyboard.press("Control+z");
     assert.deepEqual(await state(),before);
 

@@ -60,7 +60,7 @@ const ChordPanel = (() => {
     finally { saving=false; }
   }
   let view, panel, entry, strip, sheet, ghost, selection, session, active, frame, pending, busy;
-  let guide = -1, held = [], beat = false, anchorCell, cursor, opening, saving;
+  let typed, guide = -1, held = [], beat = false, anchorCell, cursor, opening, saving;
   const chosen = () => ti + "/" + pi;
   const available = t => t && !drumTrack(t) && !(t.regions?.length && !t.performance?.length);
   const failed = "音を鳴らせませんでした。もう一度選んでください";
@@ -257,7 +257,7 @@ const ChordPanel = (() => {
     while (model.tracks.some(t=>t.name===name)) name = "和音"+i++;
     const lines = src.split("\n"), row = tr.end+1;
     const bar = model.grid.position(place?.start ?? range.a).bar;
-    const last = model.grid.position((place?.stop ?? range.b)-1).bar;
+    const last = model.grid.position(Math.max(place?.stop ?? 0,range.b)-1).bar;
     lines.splice(row,0,...trackText(name).replace("bars 4","bars "+(last-bar+1)).replace("at bar 1 use","at bar "+bar+" use").split("\n"));
     return lines.join("\n");
   }
@@ -272,18 +272,30 @@ const ChordPanel = (() => {
     const index = selected ? pi : list.findIndex(q=>q.start < b && q.stop > a);
     return {ti:track,pi:index < 0 ? null : index,a,b};
   }
+  // 続けて打った和音は一つのクリップに入れる。後で一度に刻みを叩ける。
+  function widen(source,song,track,a,stop) {
+    const t=song.tracks[track], places=t.places;
+    const q=places.find(q=>q.start<=a && q.stop>a) ?? places.find(q=>q.stop===a);
+    const clip=q && t.clips.find(c=>c.name===q.name);
+    if (!q || q.stop>=stop || q.implicit || q.overrides || q.section || q.factor!==1 || clip?.size==null || clip.span || clip.generated ||
+        places.some(o=>o!==q && (o.name===q.name || o.start>=q.start && o.start<stop))) return source;
+    const lines=source.split("\n");
+    lines[clip.size]=lines[clip.size].replace(/bars\s+\d+/,"bars "+Math.ceil((stop-q.start)/song.bar));
+    return lines.join("\n");
+  }
   function writeSequence({bars,groups}) {
     const mode=$("chordMode").value, beside=mode==="part", track=ti+Number(beside);
     const top=active?.pick.top ?? null, sequence={};
     const pattern=(!active && existing?.current) || rhythm;
     let at=selection.a, source=src, song=model;
     if (bars) at=song.grid.at(song.grid.position(at).bar);
-    if (beside) {
-      source=addChordPart({a:at,b:cell(at).b});
-      song=parse(source);
-    }
+    const next=x=>bars ? song.grid.at(song.grid.position(x).bar+1) : cell(x).b;
+    let stop=at;
+    for (const _ of groups) stop=next(stop);
+    source=beside ? addChordPart({a:at,b:stop}) : widen(source,song,track,at,stop);
+    song=parse(source);
     for (const group of groups) {
-      const end=bars?song.grid.at(song.grid.position(at).bar+1):cell(at).b;
+      const end=next(at);
       const boundary=i=>at+Math.round((end-at)*i/group.length);
       for (const [i,picks] of group.entries()) {
         const left=boundary(i), width=boundary(i+1)-left;
@@ -307,6 +319,7 @@ const ChordPanel = (() => {
       if (!session) return;
       if (session.source!==src || session.song!==model) return say(stale);
       saving=true;
+      const from=selection.a;
       const {source,song,at,beside,mode,pattern}=writeSequence(sequence);
       cancel();
       if (!update(source,true,false,null,song)) return;
@@ -320,6 +333,7 @@ const ChordPanel = (() => {
       guide=ti;
       markers();
       input.value="";
+      typed={source,at:sequence.bars ? model.grid.at(model.grid.position(from).bar) : from};
       choose(cell(at),undefined,false);
       if (session && !beside) {
         $("chordMode").value=mode;
@@ -503,8 +517,9 @@ const ChordPanel = (() => {
   }
   function tapButton(reason) {
     const button=$("chordTap"), status=ChordTap.state();
+    const chords=session?.range.pi!=null && ChordTap.state(session) || justTyped();
     reason=reason || (showA ? "編集するには B を選択してください" :
-      !session || session.range.pi==null || !ChordTap.state(session) ? "和音がある区間を選んでください" :
+      !chords ? "和音がある区間を選んでください" :
       active ? "試聴を戻してから叩いてください" :
       hardware ? "演奏を止めてから試してください" : "");
     button.disabled=!status && !!reason;
@@ -512,8 +527,11 @@ const ChordPanel = (() => {
     button.setAttribute("aria-pressed",String(!!status));
     if (status) say(status === true ? "" : status);
   }
+  // 打った直後は次の空いた小節を選んでいる。叩くのは、打った和音の頭から。
+  function justTyped() { return typed?.source===src; }
   function tapRhythm() {
     if (ChordTap.state()) return ChordTap.end();
+    if (justTyped() && !(session?.range.pi!=null && ChordTap.state(session))) choose(cell(typed.at),undefined,false);
     if (active || showA || hardware || !session) return;
     try {
       const range=session.range;
