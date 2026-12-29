@@ -58,6 +58,16 @@ const {chromium} = require("playwright");
     await page.click("#play");
     await page.waitForFunction(()=>playing && tick>100);
     await page.click("#stop");
+    // 旋律のパートで和音を開くと、すぐ選べて、旋律を変えずに別のパートへ入る。
+    const tune=await page.evaluate(()=>JSON.stringify(model.plan.notes));
+    await page.click("#chordButton");
+    await page.click("#chordPanel [data-rhythm=quarter]");
+    await page.locator("#chordChoices button").first().dblclick();
+    await page.waitForFunction(()=>model.tracks.length===2);
+    assert.deepEqual(await page.evaluate(()=>[JSON.stringify(model.plan.notes.filter(n=>n.track===0)),
+      model.plan.notes.filter(n=>n.track===1).length,ti]),[tune,12,1]);
+    await page.click("#chordButton");
+    await page.keyboard.press("Control+z");
     await page.keyboard.press("Control+z");
     assert.equal(await read(),original);
     await drop(false,70);
