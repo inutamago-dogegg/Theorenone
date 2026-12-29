@@ -16,6 +16,13 @@ const {url} = require("./app.cjs");
       return route.fulfill({body:""});
     });
     page.on("request",r=>{if(r.url()===url+"/codex/ask") asks++;});
+    const waiting = new Map();
+    page.on("request",r=>waiting.set(r,Date.now()));
+    for (const end of ["requestfinished","requestfailed"]) page.on(end,r=>waiting.delete(r));
+    const reload = () => page.reload().catch(e=>{
+      console.error("終わっていない読み込み",[...waiting].map(([r,at])=>r.method()+" "+r.url()+" "+(Date.now()-at)+"ms"));
+      throw e;
+    });
     const mic = page.locator("#speakRequest"), field = page.locator("#prompt");
     const note = page.locator("#speechNotice");
     const speak = async()=>{
@@ -30,7 +37,7 @@ const {url} = require("./app.cjs");
           if (chosen) localStorage.requestEngineChosen = chosen;
           else localStorage.removeItem("requestEngineChosen");
         },[engine,chosen]);
-        await page.reload();
+        await reload();
       }
       await mic.waitFor();
       assert.deepEqual(await page.evaluate(()=>[$("engine").selectedIndex,
@@ -41,7 +48,7 @@ const {url} = require("./app.cjs");
     await page.selectOption("#engine",{index:0});
     assert.equal(await page.evaluate(()=>localStorage.requestEngineChosen),"1");
     assert.deepEqual(await page.locator(".examples button").allTextContents(),["音量を65","移調 +2","音色 Pad"]);
-    await page.reload();
+    await reload();
     assert.equal(await page.evaluate(()=>$("engine").selectedIndex),0);
     await page.evaluate(()=>$("aiMore").open=true);
     await Promise.all([page.waitForRequest("**/codex/prepare"),page.selectOption("#engine",{index:1})]);
