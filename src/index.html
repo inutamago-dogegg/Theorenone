@@ -2172,7 +2172,7 @@
     :root label.inputSwitch, #studio .taskPane label.inputSwitch {display:inline-flex;width:fit-content;align-items:center;gap:6px;box-sizing:border-box;height:24px;padding:0 8px;border:1px solid #a9b4bd;border-radius:4px;background:var(--panel);cursor:pointer;white-space:nowrap;}
     .inputSwitch input {appearance:none;box-sizing:border-box;width:12px;height:12px;min-width:12px;margin:0;padding:0;border:2px solid #8a939b;border-radius:50%;background:transparent;}
     .inputSwitch input:checked {border-color:#d5273a;}
-    .inputSwitch.on {border-color:#d5273a;}
+    .inputSwitch.on:not(#_) {border-color:#d5273a;background:color-mix(in srgb,#d5273a 16%,var(--panel));}
     .inputSwitch.on input {background:#d5273a;}
     :root #partHead.armed {background:#d5273a;}
     :root #partHead.armed:before {border-top-color:#d5273a;}

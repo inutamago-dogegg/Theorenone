@@ -274,9 +274,8 @@ async function screen() {
     await page.selectOption("#chordUnit",{index:0});
     await cell(3840).click();
     assert.equal(await page.textContent("#chordNotice"),"");
-    await choices.first().click(); await ready();
-    await page.click("#chordAccept");
-    assert.equal(await page.evaluate(()=>document.activeElement.dataset.at),"7680");
+    await choices.first().dblclick();
+    await page.waitForFunction(()=>document.activeElement.dataset.at==="7680");
     assert(await page.evaluate(()=>tr.places.some(q=>q.start===3840 && q.stop===7680 && q.clip.notes.length>=3)));
     await page.evaluate(()=>select(ti,tr.places.findIndex(q=>q.start===3840)));
     await cell(3840).click();
