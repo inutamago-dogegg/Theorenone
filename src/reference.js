@@ -1033,7 +1033,7 @@ function referencePanel(expanded = true) {
     fitReference();
     let query = $("searchRef").value.toLowerCase();
     const selected = $("refList").value;
-    $("refList").replaceChildren(new Option("保存済みの参考曲", ""));
+    $("refList").replaceChildren(new Option(fileName || "保存済みの参考曲", ""));
     const shelf = $("refShelf");
     shelf.replaceChildren();
     let refs = Moments.all();
@@ -1503,6 +1503,8 @@ function referencePanel(expanded = true) {
     desk.classList.add("loaded");
     lane.classList.remove("idle");
     $("refTrack").textContent = "原音　"+fileName;
+    // 保存する前でも、開いている曲の名前が一覧に出る。
+    $("refList").options[0].textContent = fileName;
     $("refTrack").title = fileName;
     $("refHint").hidden = true;
     $("listen").disabled = false;
