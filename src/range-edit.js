@@ -239,6 +239,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (e.code==="Escape" && (drag || get() || menu.isConnected)) {
       if (menu.isConnected) closeMenu();
       else if (drag) cancel();
+      else if (Retake.active()) redo.click();
       else clear();
       return true;
     }

@@ -291,7 +291,8 @@ const ChordPanel = (() => {
   // 和音を替えた直後だけ、ベースも同じ和音へ動かせる。
   function remember(changes) {
     changes = changes.filter(Boolean);
-    follow = ChordFollow.parts(model,changes).length ? {source:src,changes} : null;
+    const names = ChordFollow.parts(model,changes).map(i=>trackLabel(model.tracks[i],true));
+    follow = names.length ? {source:src,changes,name:names[0]+(names[1] ? "ほか" : "")} : null;
   }
   function followBass() {
     if (saving || follow?.source !== src || showA) return;
@@ -300,9 +301,17 @@ const ChordPanel = (() => {
     saving = true;
     try {
       const next = ChordFollow.write(src,model,follow.changes);
-      if (next !== src && update(next,true,false) && from) choose(from,to,false);
+      if (next !== src && update(next,true,false) && from) {
+        const left = $("roll").scrollLeft;
+        choose(from,to,false);
+        $("roll").scrollLeft = left;
+        drawStrip(false);
+      }
+      const {changes,name} = follow, bar = x=>model.grid.position(x).bar;
       follow = null;
       tapButton();
+      const first = bar(Math.min(...changes.map(c=>c.a))), last = bar(Math.max(...changes.map(c=>c.b))-1);
+      say(name+"の"+first+(last>first ? "〜"+last : "")+"小節目を合わせました");
     } catch (e) { say(e.message); }
     finally { saving = false; }
   }
@@ -368,6 +377,11 @@ const ChordPanel = (() => {
         chosenMode=true;
         $("chordMode").value=mode;
         reflect();
+      }
+      // 打ち替えた時は、替わった所を頭から見せる。
+      if (changes.length) {
+        $("roll").scrollLeft=(typed.at-view.origin)*view.unit;
+        drawStrip(false);
       }
       panel.scrollTop=$("feelPanel").offsetHeight;
       input.focus();
@@ -559,6 +573,7 @@ const ChordPanel = (() => {
     button.title=status ? "叩くのをやめる" : wording(reason || "1小節数えてから、鍵盤で刻みを付けます");
     button.setAttribute("aria-pressed",String(!!status));
     $("followBass").hidden=follow?.source!==src;
+    if (follow?.source===src) $("followBass").textContent=follow.name+"も合わせる";
     $("chordTapRest").hidden=!!status || !ChordTap.rest();
     if (status) say(status === true ? "" : status);
   }
@@ -801,7 +816,7 @@ const ChordPanel = (() => {
           <label id="chordGuideRow">目印 <select id="chordGuide"></select></label>
           <input id="chordType" aria-label="和音を打つ" placeholder="C  F  G7  C" autocomplete="off" spellcheck="false">
           <span id="chordStatus" role="status"></span><span id="chordFocus"></span>
-          <button id="followBass" hidden title="和音を替えた小節のベースを、刻みを残して新しい和音の音へ動かす">ベースも合わせる</button><button id="bassButton" popovertarget="bassShortcut" aria-haspopup="menu">ベース ▾</button></div>
+          <button id="followBass" hidden title="和音を替えた小節の低いパートを、刻みを残して新しい和音の音へ動かす"></button><button id="bassButton" popovertarget="bassShortcut" aria-haspopup="menu">ベース ▾</button></div>
         <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
       </div>
       <div id="chordSheet" hidden>
@@ -904,6 +919,7 @@ const ChordPanel = (() => {
       .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
       .chordLine label {white-space:nowrap}
       #bassBars {padding:3px 12px;font-size:12px}
+      #followBass {flex:0 1 auto;min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       #bassButton {flex:none;margin-left:auto}
       #chordGuide {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
       #chordFocus {margin-left:auto;overflow:hidden;text-overflow:ellipsis}

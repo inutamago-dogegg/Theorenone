@@ -70,6 +70,15 @@ function tone(seconds) {
     assert.deepEqual(await p.evaluate(()=>[...repeatSelection.range()]),[2,4]);
     await p.keyboard.press("ControlOrMeta+z");
     assert.equal(await p.evaluate(()=>src),before);
+    // 弾く前にEscで止めると、前の音も選んだ小節もそのまま。
+    await p.evaluate(()=>repeatSelection.choose(2,4));
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>playing && anchor!=null);
+    await p.keyboard.press("Escape");
+    await p.waitForFunction(()=>!playing);
+    assert.equal(await p.evaluate(()=>src),before);
+    assert.deepEqual(await p.evaluate(()=>[...repeatSelection.range()]),[2,4]);
+    assert.equal(await p.locator("body.retaking").count(),0);
 
     // 参考曲に合わせて弾いた音は、置くまで曲に入らない。置くと、弾いた間隔のまま再生位置へ入る。
     await load("tempo 120\nmeter 4/4\n"+four("One"));

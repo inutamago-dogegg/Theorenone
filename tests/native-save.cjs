@@ -116,9 +116,6 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     };
     await pull();
     assert.deepEqual(JSON.parse(await run(notes)).filter(n=>n[0]===1).sort((a,b)=>a[1]-b[1]).map(n=>n[2]),[36,43,41,48,33,40,31,38]);
-    const shot=await send("Page.captureScreenshot",{format:"png"});
-    fs.mkdirSync("target/native",{recursive:true});
-    fs.writeFileSync("target/native/continue.png",Buffer.from(shot.result.data,"base64"));
     send("Input.dispatchKeyEvent",{type:"rawKeyDown",modifiers:2,key:"z",code:"KeyZ",windowsVirtualKeyCode:90});
     await until(`${notes}===${JSON.stringify(start)}`,"一度の取り消しで戻らない");
     send("Input.dispatchKeyEvent",{type:"rawKeyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
