@@ -54,8 +54,8 @@ function bassPart(source,song,{bars,id,track}) {
   });
   const part=clip(a,b,notes);
   if (!bass) {
-    let name="Bass", i=2;
-    while (song.tracks.some(t=>t.name===name)) name="Bass"+i++;
+    let name="ベース", i=2;
+    while (song.tracks.some(t=>t.name===name)) name="ベース"+i++;
     const anchor=song.tracks[track]??backing??song.tracks[0];
     const text=trackText(name,"Finger Bass")
       .replace(/  clip part1 \{[^}]*\}/,isolatedText(part,"part1").join("\n"))
