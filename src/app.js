@@ -234,7 +234,7 @@ function finish(adopt) {
     }
   }
   let chosen = adopt ? src : original;
-  const from = !adopt && review?.from, back = !adopt && !playing ? review?.back : null;
+  const from = !adopt && review?.from, back = !adopt && !playing && tick === review?.lead ? review.back : null;
   const asked = !adopt && review?.codex && review.prompt;
   src = original;
   original = null;

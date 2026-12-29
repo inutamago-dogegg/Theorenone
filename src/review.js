@@ -81,11 +81,15 @@ function showProposed() {
   review.from ??= [tr.name,pi];
   select(found.i,j,true);
   $("roll").scrollLeft = Math.max(0,Math.floor((found.at-p.start)/model.bar)*model.bar/p.factor/960*zoom);
-  // 止まっている時は、変わった小節から聴けるようにそこへ動かす。捨てたら元の位置に戻る。
+  // 止まっている時は、つながりを聴けるよう変わった小節の1小節前へ動かす。捨てたら元の位置に戻る。
+  // 待つ間に位置を動かしたり曲を直したりしていたら、作る人の位置を優先する。
   const first = Math.floor(model.grid.number(found.at+model.bar/32)), at = model.grid.at(first);
-  if (!playing && (tick < at || tick >= model.grid.at(first+1))) {
+  const lead = model.grid.at(Math.max(1,first-1)), end = model.grid.at(first+1);
+  const still = !codexJob || codexJob.tick0 === tick && codexJob.base === original;
+  if (!playing && still && (tick < lead || tick >= end)) {
     review.back ??= tick;
-    seek(at,false);
+    seek(lead,false);
+    review.lead = tick;
   }
   const line = $("timeline"), left = at/model.bar*barWidth;
   if (left < line.scrollLeft || left > line.scrollLeft+line.clientWidth-trackWidth-barWidth)

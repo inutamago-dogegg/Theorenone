@@ -17,6 +17,7 @@ vm.runInContext("("+async function check(){
   globalThis.model = parse(src);
   globalThis.tr = model.tracks[0];
   globalThis.c = tr.clips[0];
+  globalThis.tick = 0;
   let range=null;
   globalThis.repeatSelection={range:()=>range};
   const score = codexScore();

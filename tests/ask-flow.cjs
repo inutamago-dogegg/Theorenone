@@ -126,7 +126,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert.deepEqual(await page.evaluate(()=>[!!review,original]),[true,kept]);
     assert.deepEqual(await bass(),[[0,36],[1,36],[2,36],[3,36],[3.25,43]]);
     await page.click("#accept");
-    // 止まっている時に届いた案は、変わった小節から聴ける。捨てると元の位置に戻る。
+    // 止まっている時に届いた案は、変わった小節の1小節前から聴ける。捨てると元の位置に戻る。
     await page.keyboard.press("ControlOrMeta+z");
     await page.waitForFunction(text=>src===text,kept);
     await page.evaluate(()=>{ stop(); seek(0); });
@@ -134,9 +134,28 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await page.keyboard.type("ベースの最後の小節だけ動かして");
     await page.keyboard.press("ControlOrMeta+Enter");
     await page.waitForFunction(()=>!codexJob && review?.codex);
-    assert.equal(await page.evaluate(()=>model.grid.number(tick)),4);
+    assert.equal(await page.evaluate(()=>model.grid.number(tick)),3);
     await page.click("#cancel");
     assert.equal(await page.evaluate(()=>tick),0);
+    // 待つ間に位置を動かした時、鳴らしている時は、案が届いても位置を変えない。
+    const slow = async meanwhile=>{
+      await page.evaluate(()=>setAsk(""));
+      await page.click("#prompt");
+      await page.fill("#prompt","ベースの最後の小節だけゆっくり動かして");
+      await page.keyboard.press("ControlOrMeta+Enter");
+      await page.waitForFunction(()=>codexJob);
+      await page.evaluate(meanwhile);
+      await page.waitForFunction(()=>!codexJob && review?.codex);
+    };
+    await slow(()=>seek(960));
+    assert.equal(await page.evaluate(()=>tick),960);
+    await page.click("#cancel");
+    assert.equal(await page.evaluate(()=>tick),960);
+    await page.evaluate(()=>seek(0));
+    await slow(()=>{ start(); });
+    assert.equal(await page.evaluate(()=>playing && tick < 5760),true);
+    await page.click("#cancel");
+    await page.evaluate(()=>stop());
     // 同じクリップを並べて使う曲でも、選んだ小節だけが戻る。案で足したパートは、その小節だけ空く。
     const bars = await page.evaluate(()=>{
       const track=(name,clip,uses)=>["track "+name+" {",'  instrument "Piano"',"  mix 80 0 0 0",...clip,...uses,"}"];
