@@ -17,6 +17,47 @@ function onlyRecording(song, region) {
   return song.tracks.every(t => !t.performance?.length && (t.regions ?? []).every(r => r === region));
 }
 
+// 音から音へ滑る途中や、しゃくり上げの一瞬を、別の音符にしない。隣の音の一部として長さに入れる。
+function joinGlides(notes) {
+  const out = [];
+  const touch = (a,b) => b.start-a.end < 44100*.04 && Math.abs(a.pitch-b.pitch) <= 4;
+  const brief = n => n.end-n.start < 44100*.09;
+  const ordered = notes.slice().sort((a,b) => a.start-b.start);
+  for (let i = 0; i < ordered.length; i++) {
+    const n = ordered[i], next = ordered[i+1], prev = out.at(-1);
+    if (brief(n) && next && !brief(next) && touch(n,next)) ordered[i+1] = {...next,start:n.start};
+    else if (brief(n) && prev && touch(prev,n)) prev.end = n.end;
+    else out.push({...n});
+  }
+  return out;
+}
+
+// 音の出だしが8分のマスにどれだけそろうかを、1が全部ちょうどになる数で返す。
+function beatFit(notes, bpm) {
+  let x = 0, y = 0;
+  for (const n of notes) {
+    const turn = 2*Math.PI*n.start/44100*bpm/30;
+    x += Math.cos(turn);
+    y += Math.sin(turn);
+  }
+  return {fit:Math.hypot(x,y)/notes.length,phase:Math.atan2(y,x)/(2*Math.PI)*30/bpm*44100};
+}
+
+// 伴奏のない歌は音量の山が弱いので、音符の出だしの間隔から速さを決める。
+function melodyTempo(notes) {
+  if (notes.length < 6) return null;
+  let best = 0, found = null;
+  for (let bpm = 60; bpm <= 180; bpm += .25) {
+    const {fit} = beatFit(notes,bpm);
+    const score = fit*Math.exp(-.5*(Math.log2(bpm/105)/1.2)**2);
+    if (score > best) { best = score; found = bpm; }
+  }
+  // 音が少ないほど偶然そろいやすいので、求めるそろい方を厳しくする。
+  const {fit} = beatFit(notes,found), whole = Math.round(found);
+  if (fit < Math.max(.7,Math.sqrt(4/notes.length)+.15)) return null;
+  return beatFit(notes,whole).fit > fit*.98 ? whole : found;
+}
+
 // Transcription times are frames relative to the selected audio, including rests.
 function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, region = null) {
   if (!notes.length || polyphonic)
@@ -27,13 +68,14 @@ function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, reg
   const bar = song.grid.position(at).bar, origin = song.grid.at(bar);
   const lines = song.lines.slice();
   // Require several attacks agreeing with the pulse, allowing half beats.
-  const ordered = notes.slice().sort((a,b) => a.start-b.start);
+  const ordered = joinGlides(notes);
+  if (empty) bpm = melodyTempo(ordered) ?? bpm;
   const matches = ordered.slice(1).filter((n,i) => {
     const beats = (n.start-ordered[i].start)*bpm/(44100*60);
     return beats >= 0.4 && Math.abs(beats-Math.round(beats*2)/2) <= 0.1;
   });
   const reliable = bpm >= 30 && bpm <= 300 && matches.length >= 3 &&
-    matches.length >= (notes.length-1)*0.7;
+    matches.length >= (ordered.length-1)*0.7;
   let clock = timeline(song.plan);
   if (empty && reliable) {
     if (region) bpm = Math.round(bpm*1000*100/region.stretch)/1000;
@@ -46,7 +88,13 @@ function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, reg
     clock = timeline(parse(lines.join("\n")).plan);
   }
   const seconds = clock.seconds(region ? at : origin);
-  const local = frame => clock.tick(seconds+frame/44100)-origin;
+  // 曲がまだ空なら、歌い出しを小節の頭に置く。録音の帯が残る時は、帯と重なる位置のまま。
+  let lead = 0;
+  if (!region && empty && reliable) {
+    const {phase} = beatFit(ordered,bpm), cell = 44100*30/bpm;
+    lead = phase+Math.round((ordered[0].start-phase)/cell)*cell;
+  }
+  const local = frame => clock.tick(seconds+(frame-lead)/44100)-origin;
   const mapped = ordered.map(n => {
     if (region && !(empty && reliable)) {
       const start=Math.round(local(n.start*region.stretch/100));
@@ -54,13 +102,13 @@ function melodyScore(song, target, at, size, notes, bpm, polyphonic = false, reg
         len:Math.max(1,Math.round(local(n.end*region.stretch/100))-start)};
     }
     const stretch = region ? region.stretch/100 : 1;
-    const raw = local(n.start*stretch), start = Math.round(Math.round(raw/size)*size);
+    const raw = local(n.start*stretch), start = Math.max(0,Math.round(Math.round(raw/size)*size));
     return {...n,pitch:n.pitch+(region?.shift ?? 0),start,len:Math.max(1,Math.round(local(n.end*stretch)-raw)),
       played:FeelModel.record(raw,start,size)};
   });
   const bars = Math.ceil(Math.max(...mapped.map(n => n.start+n.len))/song.bar);
   return {...placePart(song,lines,fresh ? null : target,bar,bars,mapped,"Melody"),
-    message:notes.length+"音を入れました"+(empty && !reliable ? "。拍が不確かなため速さはそのままです" : "")};
+    message:ordered.length+"音を入れました"+(empty && !reliable ? "。拍が不確かなため速さはそのままです" : "")};
 }
 
 // 空いたパートがあればその中へ、なければ新しいパートへ、音のまとまりを一つ置く。
