@@ -326,7 +326,7 @@ function estimateHarmony(left, right, { bar, offset }) {
     (_, i) =>
       2 * Math.cos((2 * Math.PI * 440 * 2 ** ((i + 36 - 69) / 12)) / 11025),
   );
-  const groups = [];
+  const groups = [], levels = [];
   for (let pos = offset; pos < left.length && groups.length < 256; pos += bar) {
     const width = Math.min(left.length - pos, bar),
       n = Math.min(4096, Math.floor(width / 4)),
@@ -380,6 +380,7 @@ function estimateHarmony(left, right, { bar, offset }) {
           symbol = names[k] + (third === 3 ? "m" : "");
         } else second = Math.max(second, score);
       }
+    levels.push(sum);
     groups.push({
       start: Math.floor(pos),
       coverage: width / bar,
@@ -393,6 +394,9 @@ function estimateHarmony(left, right, { bar, offset }) {
       }),
     });
   }
+  // 終わりの残響だけの小節は、和音として数えない。
+  const usual = levels.slice().sort((a, b) => a - b)[levels.length >> 1];
+  while (groups.length > 1 && levels[groups.length - 1] < usual * 0.25) groups.pop();
   return groups;
 }
 

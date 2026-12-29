@@ -199,10 +199,12 @@ const ChordPanel = (() => {
     if (!valid(a)) { cancel(); return say(stale); }
     saving = true;
     try {
-      const next = ChordModel.write(a.s,a.pick,src);
+      const beside = $("chordMode")?.value === "part";
+      const next = beside ? besideMelody(a) : ChordModel.write(a.s,a.pick,src);
       if (!valid(a)) throw Error();
       cancel();
       if (next !== src && !update(next,true,false)) throw Error();
+      if (beside) select(ti+1,0);
       guide = ti;
       session = null;
       if (sheet) {
@@ -224,6 +226,35 @@ const ChordPanel = (() => {
     if (!active || !e.target.closest("button")) return;
     active.place = active.version;
     commit();
+  }
+  // 一音ずつの旋律のパートかどうか。和音を混ぜると、後で別々に直せなくなる。
+  function solo(notes) {
+    let end = -1, over = 0;
+    for (const n of notes.slice().sort((x,y)=>x.start-y.start)) {
+      if (n.start < end-120) over++;
+      end = Math.max(end,n.start+n.len);
+    }
+    return notes.length > 2 && over < notes.length*.1;
+  }
+  function melodyPart() {
+    const of = i=>model.plan.notes.filter(n=>n.track===i);
+    return solo(of(ti)) && !model.tracks.some((t,i)=>{
+      const notes = i === ti || !available(t) ? [] : of(i);
+      return notes.length > 2 && !solo(notes);
+    });
+  }
+  // 旋律のすぐ下に、同じ小節の和音のパートを足す。
+  function besideMelody(a) {
+    const place = model.tracks[ti].places[pi];
+    let name = "和音", i = 2;
+    while (model.tracks.some(t=>t.name===name)) name = "和音"+i++;
+    const lines = src.split("\n"), row = tr.end+1;
+    const bar = model.grid.position(place?.start ?? a.s.range.a).bar;
+    const last = model.grid.position((place?.stop ?? a.s.range.b)-1).bar;
+    lines.splice(row,0,...trackText(name).replace("bars 4","bars "+(last-bar+1)).replace("at bar 1 use","at bar "+bar+" use").split("\n"));
+    const source = lines.join("\n"), song = parse(source);
+    const s = ChordModel.open(source,song,{...a.s.range,ti:ti+1,pi:0});
+    return ChordModel.write(s,a.pick,source);
   }
   function locate(a,b,track = ti) {
     const list = model.tracks[track].places;
@@ -325,9 +356,10 @@ const ChordPanel = (() => {
     const hadFocus = strip.contains(document.activeElement);
     const at = cursor?.a ?? cells[0]?.a;
     const current = held.length ? ChordModel.held(held,model.key) : "";
+    const melody = melodyPart();
     const buttons = cells.map((c,i)=>{
       const el = document.createElement("button");
-      const name = held.length && c.a <= tick && tick < c.b ? current : labels[i];
+      const name = melody ? "" : held.length && c.a <= tick && tick < c.b ? current : labels[i];
       el.textContent = name || ((c.b-c.a)*unit >= 5*12+2 ? "和音を選ぶ" : "＋");
       el.title = c.label+"　"+(name || "和音を選ぶ");
       el.setAttribute("aria-label",el.title+(other ? "　目印　"+(other[i] || "なし") : ""));
@@ -354,10 +386,11 @@ const ChordPanel = (() => {
 
   function showChoices() {
     const {choices,count,notice} = session;
-    existing=count && !showA ? ChordModel.existing(session) : null;
+    const melody = melodyPart();
+    existing=count && !melody && !showA ? ChordModel.existing(session) : null;
     sheet.hidden = false;
-    $("chordMode").value = "add";
-    $("chordMode").hidden = !count;
+    $("chordMode").value = melody ? "part" : "add";
+    $("chordMode").hidden = !count && !melody;
     // 開いた「ほかの和音」と選んだ種類は、次の場所でもそのまま使う。
     const roots = Array.from({length:12},(_,i)=>ChordModel.choice(session,i,""));
     $("chordRoot").replaceChildren(...roots.map((c,i)=>new Option(c.tones[0],i)));
@@ -466,7 +499,7 @@ const ChordPanel = (() => {
       $("chordRoot").value = choice.root;
       $("chordKind").value = choice.kind;
     }
-    if (a) $("chordMode").value = a.pick.replace ? "replace" : "add";
+    if (a && $("chordMode").value !== "part") $("chordMode").value = a.pick.replace ? "replace" : "add";
     $("chordCount").textContent = session?.count && $("chordMode").value === "replace"
       ? "この区間の"+session.count+"音を置き換えます" : "";
   }
@@ -509,7 +542,7 @@ const ChordPanel = (() => {
     revealTrack();
     // 音のない小節で開いたら、すぐ和音を選べる。
     const here = cell(Math.max(p.start,Math.min(tick,p.stop-1)));
-    if (!showA && !model.plan.notes.some(n=>n.track===ti && n.start<here.b && n.start+n.len>here.a)) choose(here);
+    if (!showA && (melodyPart() || !model.plan.notes.some(n=>n.track===ti && n.start<here.b && n.start+n.len>here.a))) choose(here);
   }
   function paint(song,index,place,unit) {
     if (!entry) return;
@@ -648,7 +681,7 @@ const ChordPanel = (() => {
             </details>
             <select id="chordTop" aria-label="積み方"><option value="smooth">前の和音に近く</option><option value="hold">上の音を残す</option></select>
             <label>一番下の音 <select id="chordBass"></select></label>
-            <select id="chordMode" aria-label="今の音に重ねるか置き換えるか"><option value="add">今の音に重ねる</option><option value="replace">置き換える</option></select>
+            <select id="chordMode" aria-label="和音を入れる所"><option value="part">和音のパートを作る</option><option value="add">今の音に重ねる</option><option value="replace">置き換える</option></select>
             <span id="chordCount"></span>
           </div>
         </div>
