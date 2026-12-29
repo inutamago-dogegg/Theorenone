@@ -1,9 +1,9 @@
 const assert = require("node:assert/strict"), fs = require("node:fs");
 const code = ["feel-model","language","pattern","functions","model","volume-move","volume-line","clip-edit","shift-bars"]
   .map(f=>fs.readFileSync("src/"+f+".js","utf8")).join("\n");
-const {parse,blank,shiftBars,trackText,readCount,gridLabel,gridShift,ChordModel} = Function(code+
+const {parse,blank,shiftBars,strengthenBars,trackText,readCount,gridLabel,gridShift,ChordModel} = Function(code+
   "\n"+fs.readFileSync("src/selection.js","utf8")+"\n"+fs.readFileSync("src/chord-model.js","utf8")+
-  "\nlet reads=0; const whole=parse; parse=t=>(reads++,whole(t));\nreturn {parse,blank,shiftBars,trackText,gridLabel,gridShift,ChordModel,readCount:()=>reads}")();
+  "\nlet reads=0; const whole=parse; parse=t=>(reads++,whole(t));\nreturn {parse,blank,shiftBars,strengthenBars,trackText,gridLabel,gridShift,ChordModel,readCount:()=>reads}")();
 const bar = 3840;
 const score = blank.replace("bars 4","bars 4\n    at 0/1 C4:5/4\n    at 1/1 D4:5/4\n    at 2/1 E4:1/4");
 const notes = s=>parse(s).plan.notes.map(n=>[n.start,n.pitch,n.len]).sort((a,b)=>a[0]-b[0]);
@@ -85,6 +85,22 @@ for (let i=0;i<1000;i++) {
   const sound=s=>parse(s).plan.notes.map(n=>[n.start,n.len,n.pitch,n.vel,n.cents??0,n.offsetMs??0]);
   assert.deepEqual(sound(shiftBars(fixture,1,5,delta).source),
     sound(fixture.replace("transpose="+transpose,"transpose="+(transpose+delta))));
+}
+// 強さは、選んだ小節の全部のパートだけが、強弱の差を残して変わる。ドラムも含む。
+{
+  const vel = s=>parse(s).plan.notes.map(n=>[n.track,n.start,n.pitch,n.vel]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]);
+  const kit = other.replace("Piano","Drum Kit").replace("D4:5/4","D4:5/4(vel=50)");
+  const two = score+"\n"+kit;
+  const louder = strengthenBars(strengthenBars(two,2,4,10).source,2,4,10).source;
+  assert.deepEqual(vel(louder),vel(two).map(([t,at,k,v])=>[t,at,k,at>=bar && at<3*bar ? Math.round(v*1.2) : v]));
+  assert.deepEqual(vel(strengthenBars(strengthenBars(louder,2,4,-10).source,2,4,-10).source),vel(two));
+  // 全体を選んで戻すと、書いた物も元どおり。
+  assert.equal(strengthenBars(strengthenBars(two,1,5,10).source,1,5,-10).source,two);
+  let top = two;
+  assert.throws(()=>{ for (;;) top = strengthenBars(top,1,5,10).source; },/これ以上強く/);
+  assert(vel(top).every(n=>n[3]===127));
+  assert.throws(()=>strengthenBars(two,1,5,10,{manual:["Low"]}),/Low.*固定/);
+  assert.throws(()=>strengthenBars(blank,1,5,10),/ありません/);
 }
 // 長い曲で待たせないよう、パートが増えても読み直しを増やさない。
 {

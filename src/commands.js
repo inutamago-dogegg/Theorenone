@@ -19,7 +19,7 @@ const commandWords = {
   feel:"ヒューマナイズ humanize quantize swing グルーブ", loop:"繰り返し リピート サイクル",
   effectsTab:"リバーブ コンプレッサー イコライザー EQ センド バス サイドチェイン インサート ディレイ コーラス ひずみ reverb delay compressor",
   "focus.effectLine":"オートメーション automation リバーブ", metronome:"クリック", countIn:"カウントイン プリカウント",
-  transform:"トランスポーズ オクターブ 逆再生 倍速 transpose", shiftUp:"トランスポーズ キー", shiftDown:"トランスポーズ キー",
+  transform:"トランスポーズ オクターブ 逆再生 倍速 transpose", shiftUp:"トランスポーズ キー", shiftDown:"トランスポーズ キー", louder:"ベロシティ 盛り上げる 音量", softer:"ベロシティ 静かに 音量",
   alignNotes:"クオンタイズ quantize",
   noteStrength:"ベロシティ 強弱 velocity", noteTiming:"タイミング ずらす", rampNotes:"ベロシティ クレッシェンド デクレッシェンド 強弱",
   chordButton:"アルペジオ ストラム 分散和音 刻み コード進行 chord", harmony:"スケール 調 和声 ハーモニー",
@@ -180,9 +180,9 @@ function commandActions() {
       run: () => b.click(),
       disabled: b.disabled,
     }));
-  for (const [id,verb] of [["shiftUp","上げる"],["shiftDown","下げる"]]) {
+  for (const [id,verb] of [["shiftUp","半音上げる"],["shiftDown","半音下げる"],["louder","全部のパートで強くする"],["softer","全部のパートで弱くする"]]) {
     if (!actions.some(a=>a.id===id))
-      actions.push({id,title:"選んだ小節を半音"+verb,run:()=>msg("小節の目盛りを横に引いて範囲を選んでください")});
+      actions.push({id,title:"選んだ小節を"+verb,run:()=>msg("小節の目盛りを横に引いて範囲を選んでください")});
   }
   if (typeof AudioLanes !== "undefined" && AudioLanes.selectedIndex()>=0)
     actions.push({id:"regionMelody",title:"旋律を音符にする",run:()=>AudioLanes.melody()});

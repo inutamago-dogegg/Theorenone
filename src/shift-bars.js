@@ -25,13 +25,14 @@ function shiftWrittenNotes(lines,t,q,value,uses) {
   return true;
 }
 
-function shiftBars(source,first,last,delta,lock=null) {
+// 選んだ小節の音だけを変えられるよう、対象のパートのクリップを区切りで切る。
+function cutBars(source,first,last,lock,refuse,none) {
   const originalSong = parse(source);
   let song = originalSong;
   const a = song.grid.at(first), b = song.grid.at(last), clock = timeline(song.plan);
   const fixed = new Set([...(lock?.manual ?? (lock?.name ? [lock.name] : [])),...(lock?.keep ?? [])]);
-  const totals = new Set(), blocked = [], targets = [];
-  let audio = false, drums = false;
+  const blocked = [], targets = [];
+  let audio = false, skipped = false;
   const inside = n=>a<=n.start && n.start<b;
   const notes = q=>[...placedNotes(q,song.bar,()=>{})];
   const labelOf = t=>typeof trackLabel==="function" ? trackLabel(t) : t.name;
@@ -40,8 +41,8 @@ function shiftBars(source,first,last,delta,lock=null) {
     const region = t.regions?.some(r=>r.start<b &&
       clock.seconds(r.start)+Math.round(r.length*r.stretch/100)/44100>clock.seconds(a));
     if (region && !frozen) audio = true;
-    if (drumPart(song,t) || voices[t.voice]==="Taiko") {
-      drums ||= t.places.some(q=>q.start<b && q.stop>a);
+    if (refuse.part?.(song,t)) {
+      skipped ||= t.places.some(q=>q.start<b && q.stop>a);
       continue;
     }
     const following = t.harmony?.some(h=>h.start<b && h.start+h.len>a);
@@ -49,15 +50,13 @@ function shiftBars(source,first,last,delta,lock=null) {
     if (!selected.length && !following && !(frozen && region)) continue;
     const reason = frozen ? "フリーズを解除してください" :
       fixed.has(t.name) ? "音符の固定またはパートの保護を解除してください" :
-      following ? "進行に従う伴奏です。和音名と音を一緒に変えるには進行を編集してください" :
-      selected.some(n=>n.pitch+delta<0 || n.pitch+delta>127) ? "音域（0〜127）を超えます。端の音を直してください" : "";
+      following ? refuse.following : refuse.notes?.(selected) ?? "";
     if (reason) blocked.push(labelOf(t)+" は"+reason);
     else targets.push(i);
   }
   const notice = audio ? "。音声の素材はそのままです" : "";
   if (blocked.length) throw Error(blocked.join("。")+notice);
-  if (!targets.length) throw Error((drums ? "ドラムや打楽器以外に移せる音がありません" :
-    "選んだ小節で始まる音符がありません")+notice);
+  if (!targets.length) throw Error((skipped ? none : "選んだ小節で始まる音符がありません")+notice);
 
   // Cut every part before reading the song again: a long song takes half a second to read.
   // Going from the last part up keeps the rows of the parts still to be cut.
@@ -77,6 +76,58 @@ function shiftBars(source,first,last,delta,lock=null) {
       song = parse(lines.join("\n"));
     }
   }
+  // A cut can change the timing of a groove. Reject the whole edit in that case.
+  function check(after,change) {
+    if (song===originalSong) return;
+    const sounds = (t,edit)=>t.places.flatMap(notes).map(n=>edit && inside(n) ? change(n) : n).map(n=>[
+      n.start,n.len,n.pitch,n.vel,n.cents??0,n.offsetMs??0
+    ].join(":")).sort().join("|");
+    for (const i of targets) {
+      const t = originalSong.tracks[i];
+      if (sounds(t,true)!==sounds(after.tracks[i],false))
+        throw Error(labelOf(t)+" は切ると演奏が変わります。クリップ全体を選んでください");
+    }
+  }
+  // 選んだ小節にある配置を、パートごとに順に渡す。
+  function each(verb,work) {
+    for (const i of targets) {
+      const t = song.tracks[i];
+      for (const q of t.places) {
+        const events = notes(q);
+        if (!events.some(inside)) continue;
+        if (!events.every(inside) || q.section || q.blockEnd!=null)
+          throw Error(labelOf(t)+" は配置をそのまま"+verb+"。「ここで切る」で分けてください");
+        work(t,q,events);
+      }
+    }
+  }
+  return {song,notice,check,each};
+}
+// 配置の設定を一つだけ書き換える。none は、書かなくても同じになる値。
+function placeOption(lines,t,q,name,value,none) {
+  const only = "  at bar 1 use "+q.name+" "+name+"=";
+  if (q.implicit) {
+    lines.splice(t.end,0,only+value+" // implicit");
+    return;
+  }
+  const line = lines[q.row];
+  if (value===none && t.places.length===1 && line===only+q[name]+" // implicit") {
+    lines.splice(q.row,1);
+    return;
+  }
+  const token = name+"="+value;
+  lines[q.row] = q[name]!=null
+    ? line.replace(RegExp("\\s"+name+"=-?\\d+"),s=>value!==none ? s[0]+token : "")
+    : line.replace(/\s*(?:\/\/.*)?$/,tail=>" "+token+tail);
+}
+
+function shiftBars(source,first,last,delta,lock=null) {
+  const {song,notice,check,each} = cutBars(source,first,last,lock,{
+    part:(song,t)=>drumPart(song,t) || voices[t.voice]==="Taiko",
+    following:"進行に従う伴奏です。和音名と音を一緒に変えるには進行を編集してください",
+    notes:list=>list.some(n=>n.pitch+delta<0 || n.pitch+delta>127) ? "音域（0〜127）を超えます。端の音を直してください" : "",
+  },"ドラムや打楽器以外に移せる音がありません");
+  const totals = new Set();
   const lines = song.lines.slice();
   const uses=new Map();
   for (const t of song.tracks) for (const q of t.places) {
@@ -85,49 +136,19 @@ function shiftBars(source,first,last,delta,lock=null) {
   }
   const prior=lastBarShift?.result===source && lastBarShift.first===first && lastBarShift.last===last
     ? lastBarShift : null;
-  for (const i of targets) {
-    const t = song.tracks[i];
-    for (const q of t.places) {
-      const events = notes(q);
-      if (!events.some(inside)) continue;
-      if (!events.every(inside) || q.section || q.blockEnd!=null)
-        throw Error(labelOf(t)+" は配置をそのまま移調できません。「ここで切る」で分けてください");
-      let value = (q.transpose ?? 0)+delta;
-      totals.add(value);
-      if (shiftWrittenNotes(lines,t,q,value,uses)) {
-        if (q.transpose==null) continue;
-        value=0;
-      }
-      if (q.implicit) {
-        lines.splice(t.end,0,"  at bar 1 use "+q.name+" transpose="+value+" // implicit");
-        continue;
-      }
-      const line = lines[q.row];
-      if (!value && t.places.length===1 && line==="  at bar 1 use "+q.name+" transpose="+q.transpose+" // implicit") {
-        lines.splice(q.row,1);
-        continue;
-      }
-      const token = "transpose="+value;
-      lines[q.row] = q.transpose!=null
-        ? line.replace(/\stranspose=-?\d+/,s=>value ? s[0]+token : "")
-        : line.replace(/\s*(?:\/\/.*)?$/,tail=>" "+token+tail);
+  each("移調できません",(t,q)=>{
+    let value = (q.transpose ?? 0)+delta;
+    totals.add(value);
+    if (shiftWrittenNotes(lines,t,q,value,uses)) {
+      if (q.transpose==null) return;
+      value=0;
     }
-  }
+    placeOption(lines,t,q,"transpose",value,0);
+  });
   let result = lines.join("\n");
   const distance=(prior?.distance??0)+delta;
   if (!distance && prior) result=prior.source;
-  const after = parse(result);
-  if (song!==originalSong) {
-    // A cut can change the timing of a groove. Reject the whole edit in that case.
-    const sounds = (t,shift)=>t.places.flatMap(notes).map(n=>[
-      n.start,n.len,n.pitch+(shift && inside(n) ? delta : 0),n.vel,n.cents??0,n.offsetMs??0
-    ].join(":")).sort().join("|");
-    for (const i of targets) {
-      const t = originalSong.tracks[i];
-      if (sounds(t,true)!==sounds(after.tracks[i],false))
-        throw Error(labelOf(t)+" は切ると演奏が変わります。クリップ全体を選んでください");
-    }
-  }
+  check(parse(result),n=>({...n,pitch:n.pitch+delta}));
   const total = prior ? (prior.total==null ? null : prior.total+delta) :
     totals.size===1 ? totals.values().next().value : null;
   lastBarShift = {source:prior?.source??song.lines.join("\n"),result,first,last,distance,total};
@@ -136,21 +157,52 @@ function shiftBars(source,first,last,delta,lock=null) {
     (delta>0?"上げ":"下げ")+"ました"+sum+notice};
 }
 
+// 選んだ小節の全部のパートを、強弱の差を残したまま強く、または弱くする。
+function strengthenBars(source,first,last,delta,lock=null) {
+  const {song,notice,check,each} = cutBars(source,first,last,lock,{
+    following:"進行に従う伴奏です。クリップにしてから強さを変えてください",
+  });
+  check(song,n=>n);
+  const lines = song.lines.slice(), totals = new Set();
+  let moved = false;
+  each("強さを変えられません",(t,q,events)=>{
+    const value = Math.max(10,Math.min(400,(q.velocity ?? 100)+delta));
+    // もう端まで来ているパートは、押し続けても戻す時に遅れないように、そのままにする。
+    if (value===(q.velocity ?? 100) || events.every(n=>n.vel===(delta>0 ? 127 : 1))) return;
+    moved = true;
+    totals.add(value);
+    placeOption(lines,t,q,"velocity",value,100);
+  });
+  if (!moved) throw Error("これ以上"+(delta>0 ? "強く" : "弱く")+"できません"+notice);
+  const value = totals.values().next().value;
+  const sum = totals.size!==1 ? "" : value===100 ? "(もとの強さ)" : "(もとの"+value+"%)";
+  return {source:lines.join("\n"),first,last,
+    message:first+"〜"+(last-1)+"小節を、全部のパートで"+(delta>0?"強く":"弱く")+"しました"+sum+notice};
+}
+
 function shiftBarsUI(group,get,commit) {
-  for (const delta of [-1,1]) {
-    const button = document.createElement("button");
-    button.id = delta>0 ? "shiftUp" : "shiftDown";
-    button.style.cssText = group.lastChild.style.cssText;
-    // 目盛りの幅に収まるように、ボタンは短くする。
-    button.textContent = delta>0 ? "半音↑" : "半音↓";
-    button.title = "選んだ小節を全部のパートで半音"+(delta>0 ? "上げる" : "下げる");
-    button.setAttribute("aria-label",button.title);
-    button.onclick = e=>{
-      e.stopPropagation();
-      const [first,last] = get();
-      commit(()=>shiftBars(src,first,last,delta,protection),"shift");
-      button.focus({preventScroll:true});
-    };
-    group.append(button);
+  // 名前を一つにして、下げると上げるを隣に置く。
+  for (const [name,run,step,down,up] of [
+    ["半音",shiftBars,1,["shiftDown","半音下げる"],["shiftUp","半音上げる"]],
+    ["強さ",strengthenBars,10,["softer","弱くする"],["louder","強くする"]],
+  ]) {
+    const pair = document.createElement("span");
+    pair.className = "barStep";
+    pair.append(name);
+    for (const [[id,verb],text,delta] of [[down,"−",-step],[up,"+",step]]) {
+      const button = document.createElement("button");
+      button.id = id;
+      button.textContent = text;
+      button.title = "選んだ小節を全部のパートで"+verb;
+      button.setAttribute("aria-label",button.title);
+      button.onclick = e=>{
+        e.stopPropagation();
+        const [first,last] = get();
+        commit(()=>run(src,first,last,delta,protection),"shift");
+        button.focus({preventScroll:true});
+      };
+      pair.append(button);
+    }
+    group.append(pair);
   }
 }
