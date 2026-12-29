@@ -137,5 +137,5 @@ const keptIdeas = (() => {
     controlPanel();
     return true;
   }
-  return {list,keep,open};
+  return {list,keep,open,carry};
 })();
