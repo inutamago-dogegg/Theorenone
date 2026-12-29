@@ -2228,8 +2228,8 @@ function transformPanel() {
   panel(board ? "配置の変換" : "移調・変換",
     '<div id="transforms"></div><button id="hearTransform" aria-pressed="false">聴く</button> ' +
     '<button id="commitTransform" class="hot">適用</button> <button id="clearTransform">変換を外す</button>'+
-    '<style>#transforms{display:grid;grid-template-columns:max-content max-content;gap:10px 14px;align-items:center;margin-bottom:16px}'+
-    '#transforms span{display:flex;gap:6px;align-items:center}#transforms input[type=checkbox]{margin:0}</style>');
+    '<style>#transforms{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 14px;align-items:center;margin-bottom:16px}'+
+    '#transforms span{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#transforms input[type=checkbox]{margin:0}</style>');
   const root=$("transforms"), fields={};
   for (const [key,name] of Object.entries({
     transpose:"高さ（半音）", scale:"速さ %", velocity:"強さ %", invert:"上下を反転する中心の音", reverse:"後ろから鳴らす"

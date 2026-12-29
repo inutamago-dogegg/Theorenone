@@ -19,6 +19,9 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
           ...[1,2,4,5,6,8,9,11,12,13].map((n,i)=>Math.abs(r(n).left-r(i+15).left-r(i+15).width/2))];
       });
       console.log(width,sizes.slice(0,4));
+      // 高さが足りない時に、どの段が増えたかを残す。
+      console.log(await page.evaluate(()=>[...document.querySelectorAll(".tools,#rollDesk>*,#refLane,#aiRail,#timeline")]
+        .filter(e=>e.offsetParent).map(e=>(e.id||e.className)+" "+e.offsetHeight).join(", ")));
       assert(sizes[0]===25 && sizes[1]>=22 && sizes[2]>=14 && sizes.slice(4).every(x=>x<1));
       if (process.env.THEORENONE_SHOTS==="1")
         await page.screenshot({path:"docs/images/play-and-extend/keys-"+width+".png"});
