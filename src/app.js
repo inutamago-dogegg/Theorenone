@@ -118,6 +118,8 @@ function update(next, record = true, keepPlaying = false, committed = null, open
   noteGroup.clear();
   if (original === null && src !== next) {
     globalThis.theoTakes?.edit();
+  }
+  if (src !== next) {
     // 前の操作の知らせを、次の操作の結果と読み違えないように消す。
     if ($("status").dataset.level === "Info" && !$("status").querySelector("button"))
       $("status").textContent = "";

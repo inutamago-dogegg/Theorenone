@@ -25,7 +25,7 @@ if (request === "shutdown") {
     '  clip bass {','    bars 4',...[0,1,2,3].map(n => "    at "+n+"/1 C2:1/2"),'  }','  at bar 1 use bass','}']}]
     : score.slice(row).filter(([,s]) => s.includes("at 3/1 ")).map(([line,s]) =>
       ({line,before:[s],after:["    at 3/1 C2:1/4","    at 13/4 G2:1/4"]}));
-  setTimeout(()=>console.log(JSON.stringify({ideas:[{name:"低い音",summary:"ベースを"+(row < 0 ? "足します" : "動かします"),changes}]})),
+  setTimeout(()=>console.log(JSON.stringify({ideas:[{name:row < 0 ? "ルートを2拍ずつ" : "最後だけ5度へ",summary:row < 0 ? "1〜4小節に、2拍ずつ伸ばすベースを足します" : "4小節目の後半を5度上へ動かします",changes}]})),
     request.includes("ゆっくり") ? 950 : 0);
 } else {
   const outside = request === "outside" || request === "protected" || (request === "repair" && !correction);

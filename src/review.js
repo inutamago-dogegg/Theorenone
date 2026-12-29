@@ -136,7 +136,9 @@ function proposalSummary() {
     menu.id = "variant";
     review.options.forEach((opt, i) => menu.add(new Option(opt.name, i)));
     menu.selectedIndex = review.choice;
-    menu.disabled = src !== review.expected;
+    // AIの案は、手で直した後も札を押すと届いた形に戻る。直した形にはCtrl+Zで戻れる。
+    const edited = src !== review.expected;
+    menu.disabled = edited && !review.codex;
     menu.onchange = () => {
       try {
         chooseReviewOption(menu.selectedIndex);
@@ -154,7 +156,7 @@ function proposalSummary() {
       list.append(request);
     }
     review.options.forEach((option, i) => {
-      const selected = i === review.choice;
+      const selected = i === review.choice && !edited;
       const card = document.createElement("button");
       card.disabled = menu.disabled;
       card.setAttribute("aria-pressed", String(selected));

@@ -1,3 +1,52 @@
+// クリップの中の音を、消す・縮める(changed)と足す(added)だけ書き換える。クリップの区切りは変えない。
+function writeNotes(song,place,clip,local,changed,added,to) {
+  const next=n=>changed.has(n) ? changed.get(n) : n;
+  const lines=song.lines.slice();
+  for (const n of added) n.len=Math.max(1,Math.min(n.len,to-n.start));
+  if (local) {
+    const text=overrideText([...changed.keys()],next,added,place);
+    if (place.implicit) lines.splice(place.row,0,"  "+text);
+    else patch(lines,place.row,text);
+  } else if (clip.generated) {
+    patch(lines,clip.row,"clip "+clip.name+" {");
+    lines.splice(clip.row+1,0,"    origin { "+clip.generated+" }","    bars "+clip.bars,
+      ...[...clip.notes.map(next).filter(Boolean),...added].map(n=>"    "+noteText(n)),"  }");
+  } else {
+    lines.splice(clip.end,0,...added.map(n=>"    "+noteText(n)));
+    for (const row of new Set([...changed.keys()].map(n=>n.row)))
+      rewriteNoteRow(lines,clip,row,clip.notes.filter(n=>n.row===row).map(next).filter(Boolean));
+  }
+  return lines.join("\n");
+}
+
+// 選んだ小節の音だけを、前の譜面の同じパートと同じ所の音に戻す。配置が違って重ねられない時は null。
+function revertNotes(source,previous,first,last) {
+  const before=parse(previous), sound=n=>[n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0,n.played??0].join(":");
+  const settings=["start","stop","factor","transpose","velocity","invert","fill","section"];
+  let song=parse(source);
+  for (let i=0;i<song.tracks.length;i++) for (let j=0;j<song.tracks[i].places.length;j++) {
+    const t=song.tracks[i], q=t.places[j], a=song.grid.at(first), b=song.grid.at(last);
+    if (q.stop<=a || q.start>=b) continue;
+    const old=before.tracks.find(x=>x.name===t.name);
+    const was=old?.places.find(x=>settings.every(k=>(x[k]??null)===(q[k]??null)));
+    const local=x=>localNotes(x,()=>{}).notes;
+    if (old && !was) return null;
+    const from=Math.max(0,Math.round((a-q.start)/q.factor)), to=Math.round((Math.min(b,q.stop)-q.start)/q.factor);
+    const inside=n=>n.start>=from && n.start<to;
+    const now=local(q).filter(inside), then=was ? local(was).filter(inside) : [];
+    const kept=new Set(then.map(sound)), have=new Set(now.map(sound));
+    const drop=now.filter(n=>!kept.has(sound(n))), add=then.filter(n=>!have.has(sound(n)));
+    if (!drop.length && !add.length) continue;
+    if (t.follow || t.apply || q.fill || q.section || q.clip.generated) return null;
+    const shared=song.tracks.flatMap(x=>x.places).filter(x=>x.clip===q.clip || x.clip.row===q.clip.row).length>1;
+    const mine=shared || !!q.overrides;
+    const items=mine ? drop : q.clip.notes.filter(n=>drop.some(d=>sound(d)===sound(n)));
+    song=parse(writeNotes(song,q,q.clip,mine,new Map(items.map(n=>[n,null])),add.map(n=>({...n})),Infinity));
+  }
+  const result=song.lines.join("\n");
+  return result===source ? null : result;
+}
+
 // 選んだ小節を、選んでいるパートだけ弾き直す。弾き始めたら、その小節の前の音と入れ替わる。
 const Retake = (() => {
   let current;
@@ -12,25 +61,7 @@ const Retake = (() => {
       if (n.start>=from && n.start<to) changed.set(n,null);
       else if (n.start<from && n.start+n.len>from) changed.set(n,{...n,len:from-n.start});
     }
-    const next=n=>changed.has(n) ? changed.get(n) : n;
-    function render(hits) {
-      const lines=song.lines.slice(), added=hits.filter(n=>n.start>=from && n.start<to);
-      for (const n of added) n.len=Math.max(1,Math.min(n.len,to-n.start));
-      if (local) {
-        const text=overrideText([...changed.keys()],next,added,place);
-        if (place.implicit) lines.splice(place.row,0,"  "+text);
-        else patch(lines,place.row,text);
-      } else if (clip.generated) {
-        patch(lines,clip.row,"clip "+clip.name+" {");
-        lines.splice(clip.row+1,0,"    origin { "+clip.generated+" }","    bars "+clip.bars,
-          ...[...clip.notes.map(next).filter(Boolean),...added].map(n=>"    "+noteText(n)),"  }");
-      } else {
-        lines.splice(clip.end,0,...added.map(n=>"    "+noteText(n)));
-        for (const row of new Set([...changed.keys()].map(n=>n.row)))
-          rewriteNoteRow(lines,clip,row,clip.notes.filter(n=>n.row===row).map(next).filter(Boolean));
-      }
-      return lines.join("\n");
-    }
+    const render=hits=>writeNotes(song,place,clip,local,changed,hits.filter(n=>n.start>=from && n.start<to),to);
     return {render,begin:place.start+from*f,end:place.start+to*f};
   }
   function begin(first,last,notify) {

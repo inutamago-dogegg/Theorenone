@@ -70,14 +70,15 @@ const repeatSelection = (() => {
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください");
     if (showA) return msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
-    const bounds = op==="shift" && loop ? SongTools.loop() : null;
+    const same = op==="shift" || op==="restore";
+    const bounds = same && loop ? SongTools.loop() : null;
     const phase = tick - p.start;
     let next;
     try { next = change(); }
     catch (e) { return msg(e.message); }
     if (next.source===src || !update(next.source, true, true)) return;
     const {first,last} = next;
-    if (op==="shift") {
+    if (same) {
       SongTools.keepLoop(bounds);
       choose(first,last);
       if (playing) start(null,true);

@@ -60,8 +60,13 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await page.waitForFunction(()=>c.notes.length>4);
     assert.deepEqual((await bass()).filter(n=>n[0]<1).map(n=>n[1]),[37,await page.evaluate(()=>+$("soundPads").querySelector("button").dataset.pitch)]);
     // 直した音ごと採用されると、ボタンから分かる。
-    assert.doesNotMatch(await page.innerText("#accept"),/低い音/);
+    assert.doesNotMatch(await page.innerText("#accept"),/ルートを2拍ずつ/);
     const edited = await source();
+    // 案の札を押すと届いた形に、一度の取り消しで直した形に戻る。
+    await page.locator(".ideas button").first().click();
+    assert.deepEqual(await bass(),[[0,36],[1,36],[2,36],[3,36]]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(text=>src===text,edited);
     await ask("ベースの最後の小節だけ動かして");
     assert.deepEqual(await page.evaluate(()=>original),edited);
     assert.deepEqual((await bass()).filter(n=>n[0]<1),(await page.evaluate(text=>{
@@ -86,6 +91,16 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await page.waitForFunction(()=>!codexJob);
     assert.deepEqual(await page.evaluate(()=>[!!review,original]),[true,during]);
     assert.deepEqual(await bass(),[[0,37],[1,36],[2,36],[3,36],[3.25,43]]);
+    // 合わなかった小節だけを案の前に戻す。ほかの小節と、ほかのパートは変わらない。
+    const proposed = await source();
+    await page.evaluate(()=>repeatSelection.choose(4,5));
+    await page.click("#revertBars");
+    assert.deepEqual(await bass(),[[0,37],[1,36],[2,36],[3,36]]);
+    assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>t.places.length)),[1,1]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(text=>src===text,proposed);
+    await page.evaluate(()=>repeatSelection.clear());
+    assert.equal(await page.isVisible("#revertBars"),false);
     await page.click("#cancel");
     assert.equal(await source(),during);
     await page.keyboard.press("ControlOrMeta+z");
@@ -102,6 +117,19 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert.deepEqual(await page.evaluate(()=>[!!review,original]),[true,kept]);
     assert.deepEqual(await bass(),[[0,36],[1,36],[2,36],[3,36],[3.25,43]]);
     await page.click("#accept");
+    // 同じクリップを並べて使う曲でも、選んだ小節だけが戻る。案で足したパートは、その小節だけ空く。
+    const bars = await page.evaluate(()=>{
+      const track=(name,clip,uses)=>["track "+name+" {",'  instrument "Piano"',"  mix 80 0 0 0",...clip,...uses,"}"];
+      const riff=note=>["  clip riff {","    bars 1","    at 0/1 C4:1/4","    at 1/2 "+note+":1/4","  }"];
+      const uses=["  at bar 1 use riff","  at bar 2 use riff transpose=2","  at bar 3 use riff"];
+      const song=(...tracks)=>["tempo 120","meter 4/4",...tracks.flat()].join("\n");
+      const old=song(track("A",riff("E4"),uses)), next=song(track("A",riff("G4"),uses),track("B",riff("D4"),uses));
+      const pitches=text=>{ const m=parse(text); return m.tracks.map((_,i)=>[0,1,2].map(b=>m.plan.notes
+        .filter(n=>n.track===i && Math.floor(n.start/3840)===b).map(n=>n.pitch).join())); };
+      const result=revertNotes(next,old,2,3);
+      return [pitches(result),revertNotes(result,old,2,3)];
+    });
+    assert.deepEqual(bars,[[["60,67","62,66","60,67"],["60,62","","60,62"]],null]);
     assert.deepEqual(errors,[]);
     console.log("ask flow OK");
   } finally { await browser.close(); }
