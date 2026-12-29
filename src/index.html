@@ -2369,7 +2369,7 @@
     .tools #explore:not([hidden]) {color:var(--accent);border:1px solid var(--accent);background:var(--raised);}
     body .tools :is(#explore,#otherParts) {margin-left:8px;padding-inline:9px;}
     body .tools .noteLength {margin-left:8px;}
-    body .tools :is(#snap,#noteLength) {margin-left:6px;}
+    body .tools :is(#snap,#noteLength) {margin-left:6px;width:80px;font-size:12px;padding-inline:5px 0;}
     .tools #explore[aria-expanded=true] {background:var(--accent);color:var(--on);}
     #rollDesk #listening {font-size:12px;margin:0;padding:7px 10px;border:0;border-top:1px solid var(--edge);background:var(--panel);max-height:60%;overflow:auto;flex:none;}
     #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
@@ -2542,14 +2542,14 @@
     <button id="clipMenuButton" popovertarget="clipActions">クリップ ▾</button><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="steps">ステップ入力</button>
     <div id="clipActions" class="menu" popover><button id="add">新しいクリップ</button><button id="copy">複製</button><button id="link" title="片方を直すと、もう片方も変わります">連動コピー</button><button id="structure">構成</button><button id="locate">再生位置を表示</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">連動を解除</button><button id="remove">クリップを削除</button></div>
     <div class="spacer"></div>
-    <label>グリッド<select id="snap" style="field-sizing:content">
+    <label>グリッド<select id="snap">
       <option>1/4</option>
       <option>1/8</option>
       <option selected>1/16</option>
       <option>1/32</option>
-      <option value="1/12">1/12(八分三連)</option>
-      <option value="1/24">1/24(十六分三連)</option></select></label
-    ><label class="noteLength">音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
+      <option value="1/12">1/12 三連</option>
+      <option value="1/24">1/24 三連</option></select></label
+    ><label class="noteLength">音の長さ<select id="noteLength"><option value="960">1/4</option><option value="grid">グリッド</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12 三連</option><option value="160">1/24 三連</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
     <button id="otherParts" title="ほかのパートの音と、その和音に合う高さをマス目に出す">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
     <span class="zoom" role="group" aria-label="横の拡大"><button id="minus" title="横に縮小">−</button><i>↔</i><button id="plus" title="横に拡大">+</button></span>
