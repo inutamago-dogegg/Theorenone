@@ -44,15 +44,13 @@ const { chromium } = require("playwright"),
     assert.equal(await p.locator("#partEdit input").last().inputValue(), "63");
     await p.click("#analyze");
     await p.waitForFunction(() => $("metrics").textContent.includes("RMS"));
+    // 棚は前に流した試験と共有なので、増えた一つを選ぶ。
+    const kept = await p.evaluate(() => [...$("refList").options].map(o => o.value));
     await p.click("#saveRef");
-    await p.waitForFunction(() => $("refList").options.length === 2);
+    const saved = await p.waitForFunction(old => [...$("refList").options].find(o => !old.includes(o.value))?.value, kept);
     await p.selectOption("#partMethod", "parts");
-    await p.selectOption("#refList", { index: 1 });
-    await p.waitForFunction(() => $("partMethod").value === "persistent").catch(async error => {
-      // 開けなかった理由は画面の知らせに出る。
-      throw Error(error.message+" "+await p.evaluate(() => JSON.stringify([$("status").textContent,
-        $("refList").value,$("metrics").textContent,logs.slice(0,5).map(x => x.message)])));
-    });
+    await p.selectOption("#refList", await saved.jsonValue());
+    await p.waitForFunction(() => $("partMethod").value === "persistent");
     await p.click("#extractParts");
     await p.waitForSelector("#partResults");
     assert.equal(await p.locator("#partEdit input").last().inputValue(), "63");

@@ -2,7 +2,7 @@ const oldDefaults = {
   play:"Space", undo:"Ctrl+KeyZ", redo:"Ctrl+KeyY", saveAs:"Ctrl+Shift+KeyS",
   save:"Ctrl+KeyS", open:"Ctrl+KeyO", del:"Delete", commands:"Ctrl+KeyK",
 };
-const localCommandKeys = {home:["Home"], zoomNotes:["Shift+Z"], "song.fit":["Shift+X"]};
+const localCommandKeys = {home:["Home"], zoomNotes:["Shift+Z"], alignNotes:["Q"], "song.fit":["Shift+X"]};
 const commandIds = {saveAs:"save-as", del:"delete", copy:"clipDuplicate"};
 // 前から使われている呼び名、ほかの制作ソフトの呼び名でも見つかるようにする。
 const commandWords = {
@@ -17,6 +17,7 @@ const commandWords = {
   effectsTab:"リバーブ コンプレッサー イコライザー EQ センド バス サイドチェイン インサート ディレイ コーラス ひずみ reverb delay compressor",
   "focus.effectLine":"オートメーション automation リバーブ", metronome:"クリック", countIn:"カウントイン プリカウント",
   transform:"トランスポーズ オクターブ 逆再生 倍速 transpose", shiftUp:"トランスポーズ キー", shiftDown:"トランスポーズ キー",
+  alignNotes:"クオンタイズ quantize",
   noteStrength:"ベロシティ 強弱 velocity", noteTiming:"タイミング ずらす", rampNotes:"ベロシティ クレッシェンド デクレッシェンド 強弱",
   chordButton:"アルペジオ ストラム 分散和音 刻み コード進行 chord", harmony:"スケール 調 和声 ハーモニー",
   "song.split":"分割 カット スプリット split", "song.join":"つなげる マージ グルー merge", "song.rename":"リネーム",
