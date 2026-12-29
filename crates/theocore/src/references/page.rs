@@ -162,6 +162,7 @@ fn site_names(link: &Link, site: Option<&str>) -> Vec<String> {
         .filter(|s| s.chars().count() > 2)
         .collect()
 }
+#[cfg(feature = "assist")]
 pub(super) fn is_site(link: &Link, site: Option<&str>, words: &str) -> bool {
     let words = plain(words);
     site_names(link, site).contains(&words)
