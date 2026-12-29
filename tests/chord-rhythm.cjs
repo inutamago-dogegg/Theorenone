@@ -56,6 +56,24 @@ for (const rhythm of Object.keys(R.patterns)) {
   assert.deepEqual(sound(parse(reopened.apply("hold").source).plan),sound(parse(held).plan));
   assert.deepEqual(sound(parse(reopened.apply("quarter").source).plan),sound(parse(base.apply("quarter").source).plan));
 }
+// 小節の途中で替わる和音も替わり目で鳴り、伸ばした形へ元の長さで戻せる。三拍子でも小節の外へ出ない。
+assert.deepEqual(starts(notes("push")),[0,1440,2880]);
+assert.deepEqual(starts(notes("chop")),[0,720,1440,2400,2880]);
+for (const id of ["push","chop"]) {
+  for (const [a,b] of [[0,1920],[0,7680],[960,3840]]) {
+    const made=R.notes(a,b,triad,grid,id);
+    assert.equal(Math.min(...starts(made)),a);
+    assert.ok(made.every(n=>n.start+n.len<=b));
+    const back=R.analyze(made.map(n=>({...n,vel:88-n.soft})),grid);
+    assert.equal(back.current,id);
+    const held=back.apply("hold");
+    assert.equal(Math.min(...starts(held)),a);
+    assert.equal(Math.max(...held.map(n=>n.start+n.len)),b);
+    assert.ok(held.every(n=>n.vel===88));
+  }
+  const three=meterGrid(3,4,[]);
+  assert.ok(notes(id,2880,three).every(n=>n.start+n.len<=2880));
+}
 assert.equal(base.apply("eighth").indices.length,24);
 assert.equal(base.apply("quarter").indices.length,12);
 assert.equal(base.apply("hold").source,held);

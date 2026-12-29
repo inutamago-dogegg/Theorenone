@@ -250,6 +250,8 @@ async function screen() {
     assert.equal(await source(),high);
     await load(blank.replace("Piano","Drums").replace("bars 4","bars 4\n    at 1/4 C2:1/16"));
     await page.selectOption('#snap','1/16');
+    // ドラムの段は、欄の高さが決まった後に大きさがそろう。
+    await page.waitForFunction(()=>drumRowFit()===rowHeight);
     const hit=page.locator("#noteLayer [data-hit]").first();
     await hit.scrollIntoViewIfNeeded();
     const box=await hit.boundingBox(), beforeHit=await source();

@@ -61,6 +61,24 @@ const placed = melodyScore(changing,changing.tracks[0],0,240,
 const plan = parse(placed.text).plan;
 assert.equal(plan.bpm,120);
 assert.deepEqual(plan.notes.filter(n=>n.track===1).map(n=>[n.start,n.len]),[[0,1440],[1440,960]]);
+// 鼻歌: 少し前後に揺れる出だし、下からのしゃくり上げ、歌い出す前の間。速さが決まり、歌い出しが小節の頭に来る。
+{
+  const tune=[[0,.5,64],[.5,.5,67],[1,1.5,69],[2.5,.5,67],[3,1,64],[4,.5,62],[4.5,.5,64],[5,2,65],[7,.5,64],[7.5,.5,62],[8,.5,64],[8.5,.5,67],[9,1.5,72],[10.5,.5,71],[11,1,67],[12,.5,69],[12.5,.5,67],[13,3,64]];
+  const beat=60/96, pcm=new Float32Array(rate*12);
+  let phase=0;
+  tune.forEach(([at,len,pitch],k)=>{
+    const from=Math.round((.3+at*beat+[.02,-.025,.01,-.015][k%4])*rate), to=from+Math.round(len*beat*.92*rate);
+    for (let i=from;i<to;i++) {
+      const t=(i-from)/rate, now=pitch+[.2,-.2,0][k%3]+.25*Math.sin(34*t)*Math.min(1,t*4)-1.2*Math.exp(-t*30);
+      phase+=2*Math.PI*440*2**((now-69)/12)/rate;
+      pcm[i]=.3*Math.min(1,t/.04,(to-i)/rate/.05)*(Math.sin(phase)+.4*Math.sin(2*phase));
+    }
+  });
+  const heard=inspect(pcm), hummed=melodyScore(song,song.tracks[0],0,240,heard.notes,inspect(pcm,"energy").bpm);
+  const made=parse(hummed.text).plan;
+  assert.equal(made.bpm,96);
+  assert.deepEqual(made.notes.map(n=>[n.start/960,n.pitch]),tune.map(([at,,pitch])=>[at,pitch]));
+}
 const drums = parse(blank.replace("Piano","Drums"));
 assert.equal(melodyScore(drums,drums.tracks[0],0,240,gap,null).index,1);
 let seed=42;

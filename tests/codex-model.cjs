@@ -14,8 +14,8 @@ vm.runInContext("("+async function check(){
   })) assert.match(codexFailure(key),pattern);
   const now = new Date(2026,11,31,12);
   const reset = (day,hour,minute)=>codexFailure("limit:"+new Date(2026,11,day,hour,minute).getTime()/1000,now);
-  assert.equal(reset(31,15,40),"Codexの利用上限に達しました。15:40以降にもう一度頼んでください。");
-  assert.match(reset(32,0,5),/1月1日 00:05以降/);
+  assert.equal(reset(31,15,40),"利用上限に達しました。再開予定　15:40");
+  assert.match(reset(32,0,5),/1月1日 00:05/);
   let text = blank.replace("bars 4","bars 4\n    at 0/3840 C4:1/4(vel=90)");
   globalThis.src = text + "\n" + trackText("Other");
   globalThis.model = parse(src);
@@ -71,6 +71,10 @@ vm.runInContext("("+async function check(){
     assert.equal(song.tracks.at(-1).name,"Keys");
     assert.equal(song.tracks.length,model.tracks.length+1);
     const sections={line:1,before:[],after:["arrangement {","  section Intro 2bars","  section サビ 2bars","}"]};
+    const tempo=score.find(([,s])=>/^\s*tempo /.test(s));
+    const both={line:tempo[0],before:[tempo[1]],after:["tempo 94",...sections.after]};
+    const slower=parse(applyScoreLines(src,read([both]).changes));
+    assert(slower.arrangement.barNames.some(n=>n.name==="サビ"));
     const existing=src+'\narrangement {\n  section Intro 2bars\n}\nbars_name 3 1 "元の名前"';
     const target={...job,base:existing,where:{bars:[3,4]}};
     const show=codexScore(parse(existing));

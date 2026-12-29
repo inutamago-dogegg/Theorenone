@@ -243,14 +243,6 @@ click("recovery", recoveryPanel);
 
 click("steps", stepPanel);
 click("extendDrums",extendDrums);
-$("drumTools").onclick=e=>{
-  const vel=Number(e.target.dataset.vel);
-  if(!vel) return;
-  const notes=selectedNotes();
-  if(!notes.length) return msg("Shiftを押しながら打音を選んでください");
-  const changed=notes.map(n=>({...n,vel}));
-  drumEdit(notes,changed,changed);
-};
 click("structure", structurePanel);
 
 function setSong(text, name, mixAudio = null, file = null, key = file?.id || crypto.randomUUID()) {
@@ -762,6 +754,7 @@ function clickAt(time, accent) {
   clickNodes.add(source);
   source.onended = () => clickNodes.delete(source);
   source.start(time);
+  wakeClock();
 }
 function scheduleClicks(from, to, when) {
   for (const [at, accent] of model.grid.beatsBetween(from, to))
@@ -801,7 +794,7 @@ function displayPlayback() {
     active = !!state.side;
   document.body.classList.toggle("comparing", active);
   $("comparison").setAttribute("aria-hidden", String(!active));
-  if (!review) $("accept").textContent = "変更案を採用";
+  if (!review) $("accept").textContent = "採用";
   $("compareState").textContent = active
     ? "比較中　" + state.side + (playing ? " を再生中" : " を選択")
     : "";
@@ -833,6 +826,7 @@ function stop(betweenTurns = false, keepPreview = false) {
   clickNodes.clear();
   stopHardware();
   playing = false;
+  wakeClock();
   generation++;
   nodes.forEach((x) => x.stop());
   nodes = [];
@@ -847,6 +841,7 @@ function refresh() {
 function seek(v, manual = true) {
   if (manual) clipEdit.seek();
   tick = clamp(v, 0, model.plan.end);
+  wakeClock();
   $("listening").seekInput?.();
   refresh();
 }
@@ -866,6 +861,7 @@ async function start(experiment = null, switching = false, turn = null, count = 
   }
   if (experiment) $("listening").started(experiment.name);
   playing = true;
+  wakeClock();
   if (resumePreview) resumePreview();
   $("play").classList.toggle("on", !turn);
   $("play").textContent = turn ? "▶" : "Ⅱ";
@@ -1046,6 +1042,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
         if (pending.tap) {
           node.connect(outputNode());
           node.start(0,0,0.14);
+          wakeClock();
         }
         return;
       }
@@ -1056,6 +1053,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
       // Keep the release callback until key-up even if the sample ends first.
     } else node.connect(outputNode());
     node.start();
+    wakeClock();
   } catch (e) {
     if (!sample) msg(e.message);
     else if (sample === voiceSample) notice(e.message);
@@ -1077,10 +1075,26 @@ click("loop", () => {
   displayPlayback();
   refresh();
 });
+let clockFrame, clockTimer, activeUntil = 0;
+function wakeClock() {
+  clearTimeout(clockTimer);
+  activeUntil = performance.now() + 250;
+  if (clockFrame == null) clockFrame = requestAnimationFrame(clock);
+}
+
+function moveHead(head, x, hidden) {
+  // CSS serializes fractional pixels with limited precision.
+  if (head.clockX !== x) {
+    head.style.left = x + "px";
+    head.clockX = x;
+  }
+  if (head.hidden !== hidden) head.hidden = hidden;
+}
+
 let lastTrackPaint = 0;
 function updateSoundingTracks() {
   const now = performance.now();
-  if (now-lastTrackPaint < 55) return;
+  if (playing && now-lastTrackPaint < 55) return;
   lastTrackPaint = now;
   const active = new Set();
   if (playing && anchor != null && ctx.currentTime >= anchor) {
@@ -1090,12 +1104,16 @@ function updateSoundingTracks() {
     for (const r of plan.regions)
       if (r.start<=tick && speed.seconds(tick)-speed.seconds(r.start)<Math.round(r.length*(r.stretch??100)/100)/44100) active.add(r.track);
   }
-  $("arr").querySelectorAll(".lane").forEach((row,i)=>row.classList.toggle("sounding",active.has(i)));
+  const lanes = $("arr").getElementsByClassName("lane");
+  for (let i = 0; i < lanes.length; i++) {
+    const classes = lanes[i].classList;
+    if (classes.contains("sounding") !== active.has(i)) classes.toggle("sounding", active.has(i));
+  }
 }
 $("songMeter").onclick = () => workspace("Mix");
 function clock() {
-  drawLevels();
-  drawStripPeaks();
+  const levelsMoving = drawLevels();
+  const stripsMoving = drawStripPeaks();
   if (playing && anchor != null) {
     // A live edit can extend the score beyond the audio already scheduled.
     const end = playbackBus.end;
@@ -1130,19 +1148,22 @@ function clock() {
   const partX = 54 + ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom;
   // 左へ送った線は、パートの名前や鍵盤の上に出さない。
   const songAway = songX < $("timeline").scrollLeft + trackWidth, partAway = partX < $("roll").scrollLeft + 54;
-  $("pos").textContent =
+  const label =
     pad(position.bar, 3) +
     "." +
     pad(position.beat, 2) +
     "." +
     pad(position.tick, 3);
-  $("songHead").style.left = songX + "px";
-  $("songHead").hidden = songAway;
-  $("partHead").style.left = partX + "px";
-  $("partHead").hidden = partAway || tick < p.start || tick >= p.stop;
+  if ($("pos").textContent !== label) $("pos").textContent = label;
+  moveHead($("songHead"), songX, songAway);
+  moveHead($("partHead"), partX, partAway || tick < p.start || tick >= p.stop);
   if (listeningRange) $("listening").clock(tick);
   updateSoundingTracks();
-  requestAnimationFrame(clock);
+  clockFrame = null;
+  if (playing || liveKeys.size || levelsMoving || stripsMoving || performance.now() < activeUntil)
+    clockFrame = requestAnimationFrame(clock);
+  else
+    clockTimer = setTimeout(() => { clockFrame = requestAnimationFrame(clock); }, 250);
 }
 function mix(t, values) {
   let v = { ...t, ...values };
@@ -1255,6 +1276,7 @@ function compareNotes(unit,otherPlace) {
 }
 
 function draw(selectionOnly = false, geometryOnly = false) {
+  wakeClock();
   if (!checkedRecordedSounds) checkRecordedSounds(model.tracks);
   if (document.body.classList.contains("mixView")) mixView();
   if (selected === -1 && !noteGroup.size && /^\d+ 音を選択$/.test($("status").textContent))
@@ -1883,7 +1905,16 @@ function paintParts() {
   while (layer.childElementCount > count) layer.lastChild.remove();
 }
 $("roll").addEventListener("scroll", paintParts);
-new ResizeObserver(paintParts).observe($("roll"));
+// ドラムは段が少ないので、欄の高さが変わっても全部の段が見える大きさにそろえる。縦の拡大を選んだ後は、その大きさのまま。
+const drumRowFit=()=>parseInt(localStorage.drumRowHeight) ||
+  clamp(Math.floor((($("roll").clientHeight||200)-27)/drumRows.length),18,36);
+new ResizeObserver(()=>{
+  if (drumRows && !cancelNoteDrag && $("roll").clientHeight && drumRowFit()!==rowHeight) {
+    rowHeight=drumRowFit();
+    draw();
+  }
+  paintParts();
+}).observe($("roll"));
 function piano(ruler, explicit) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -1905,17 +1936,16 @@ function piano(ruler, explicit) {
     model.tracks.filter(drumTrack).flatMap(t=>(t.performance??[]).map(n=>n.pitch)),gridNotes.map(n=>n.pitch),
     otherPlace?.clip.notes.map(n=>n.pitch+(otherPlace.transpose??0)-(p.transpose??0))??[]
   ))].sort((a,b)=>b-a) : null;
-  // ドラムは段が少ないので、縦に余った所を使う。縦の拡大を選んだ後は、その大きさのまま。
+  $("drumTools").hidden=!isDrums;
   if (isDrums!==rowsForDrums) {
     rowsForDrums=isDrums;
-    rowHeight=isDrums ? parseInt(localStorage.drumRowHeight) || clamp(Math.floor((($("roll").clientHeight||200)-60)/drumRows.length),20,36) :
+    rowHeight=isDrums ? drumRowFit() :
       Math.max(1,Math.min(36,parseInt(localStorage.rowHeight)||20));
   }
   g.classList.toggle("drums",isDrums);
   g.classList.toggle("thin",step()*unit<8);
-  $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);
   $("steps").hidden=!hasSteps();
-  $("drumTools").hidden=!isDrums;
+  if (typeof DrumBeats !== "undefined") DrumBeats.sync();
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
   $("extendDrums").textContent=(gridNotes.length ? (p.bar+beatBar())+"小節目の" : "")+"刻みを全部の小節へ"+(shared?"（連動コピーも）":"");
@@ -1948,7 +1978,6 @@ function piano(ruler, explicit) {
     .map(
       (n,i) =>
         '<div class="note ' +
-        (isDrums ? (n.vel>=102?"loud ":n.vel<69?"soft ":"normal ") : "") +
         (noteKey(n) === selected || noteGroup.has(noteKey(n)) ? "sel" : "") +
         '" data-row="' +
         (n.key ?? n.row) + (isDrums ? '" data-hit="'+i : "") +
@@ -1958,8 +1987,9 @@ function piano(ruler, explicit) {
         (25 + pitchRow(n.pitch) * rowHeight) +
         "px;width:" +
         (isDrums ? step()*unit : Math.max(4, n.len * unit)) +
-        'px">' +
-        (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : gridLabel(n.pitch,shift)+"<i></i>") + "</div>",
+        // 打音は、強いほど濃い。
+        "px" + (isDrums ? ";--hit:"+Math.round(clamp(n.vel-16,12,100))+"%" : "") + '">' +
+        (isDrums ? "" : gridLabel(n.pitch,shift)+"<i></i>") + "</div>",
     )
     .join("");
   const layer = $("noteLayer");
@@ -1975,6 +2005,7 @@ function piano(ruler, explicit) {
     compareNotes(unit,otherPlace);
   }
   if (typeof FeelPanel !== "undefined") FeelPanel.paint(layer,model,{ti,pi},gridNotes,unit);
+  if (typeof VelocityLane !== "undefined") VelocityLane.paint(unit);
   $("listening").sync?.();
   syncParts(explicit);
   g.oncontextmenu = (e) => e.preventDefault();
@@ -2244,8 +2275,8 @@ click("locate", () => {
     ((tick - p.start) / p.factor / 960) * zoom - 50,
   );
 });
+for (const id of ["timeline", "roll"]) $(id).addEventListener("scroll", wakeClock);
 draw();
-clock();
 referencePanel(false);
 setupListening();
 click("control", () => $("prompt").focus());

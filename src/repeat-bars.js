@@ -97,6 +97,7 @@ const repeatSelection = (() => {
     if (playing) {
       // Reuse the A/B crossfade so the previous buffer plays until the new one is ready.
       if (loop) tick = SongTools.loop()[0] + Math.max(0, phase) % (SongTools.loop()[1]-SongTools.loop()[0]);
+      wakeClock();
       start(null, true);
     }
   }
@@ -111,5 +112,5 @@ const repeatSelection = (() => {
     if (!e.repeat) run();
     return true;
   }
-  return { draw, key, clear, range:()=>range, keepRange(other) { if (range) range.song = other; } };
+  return { draw, key, clear, choose, range:()=>range, keepRange(other) { if (range) range.song = other; } };
 })();

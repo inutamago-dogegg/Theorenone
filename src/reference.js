@@ -786,6 +786,7 @@ function referencePanel(expanded = true) {
         alternate = null;
         stopSample();
         tick = savedTick;
+        wakeClock();
         relocate(savedPosition);
         // Listening in turns must not move the place where the next note goes.
         if (place === [ti,pi].join()) $("listening").moveInput(input);
@@ -843,6 +844,7 @@ function referencePanel(expanded = true) {
     if (live && anchorRange) {
       const ratio = (at-live.a)/(live.b-live.a);
       tick = clamp(Math.round(anchorRange.start + ratio*(anchorRange.stop-anchorRange.start)),0,model.plan.end);
+      wakeClock();
     }
     stopSample();
     relocate(at);
@@ -973,6 +975,13 @@ function referencePanel(expanded = true) {
       $("beatOffset").oninput();
     }
   };
+  // 書き直した時だけ元の推定を出し、直していない時は、あやふやな小節だけを知らせる。
+  function showGuess(harmony = analysis?.harmony) {
+    if (!harmony) return $("guessInfo").textContent = "";
+    const same = $("refHarmony").value.trim() === harmony.text;
+    const unsure = (harmony.groups ?? []).flatMap((x,i) => x.margin < 0.04 ? [i+1] : []).join("、");
+    $("guessInfo").textContent = !same ? "推定 "+harmony.text : unsure ? unsure+"小節目は不確か" : "";
+  }
   function showCorrection() {
     $("correction").textContent = Object.keys(corrections).length
       ? "手修正中　" +
@@ -1007,6 +1016,7 @@ function referencePanel(expanded = true) {
         Object.assign(guessed, {symbols:harmonySymbols($(id).value),text:$(id).value,corrected:true});
       paintReference();
       showCorrection();
+      if (k === "harmony") showGuess();
     };
   }
   $("resetEstimate").onclick = () => {
@@ -1014,6 +1024,7 @@ function referencePanel(expanded = true) {
     corrections = {};
     showCorrection();
     $("refHarmony").value = analysis.harmony?.text ?? "";
+    showGuess();
     showBeat();
     $("refRoot").value = analysis.root ?? "";
     paintReference();
@@ -1033,7 +1044,7 @@ function referencePanel(expanded = true) {
     fitReference();
     let query = $("searchRef").value.toLowerCase();
     const selected = $("refList").value;
-    $("refList").replaceChildren(new Option("保存済みの参考曲", ""));
+    $("refList").replaceChildren(new Option(fileName || "保存済みの参考曲", ""));
     const shelf = $("refShelf");
     shelf.replaceChildren();
     let refs = Moments.all();
@@ -1432,11 +1443,9 @@ function referencePanel(expanded = true) {
       }
     }
     harmonyRange = [a,b].join("/");
-    $("guessInfo").textContent = data.harmony
-      ? "原推定 " + data.harmony.text
-      : "";
     $("refHarmony").value =
       (saved?.corrections ?? corrections).harmony ?? data.harmony?.text ?? "";
+    showGuess(data.harmony);
     showBeat();
     showCorrection();
 
@@ -1503,6 +1512,8 @@ function referencePanel(expanded = true) {
     desk.classList.add("loaded");
     lane.classList.remove("idle");
     $("refTrack").textContent = "原音　"+fileName;
+    // 保存する前でも、開いている曲の名前が一覧に出る。
+    $("refList").options[0].textContent = fileName;
     $("refTrack").title = fileName;
     $("refHint").hidden = true;
     $("listen").disabled = false;
@@ -1868,18 +1879,12 @@ function referencePanel(expanded = true) {
       bar,
       algorithm: "chroma-triads/1",
     };
-    $("guessInfo").textContent =
-      "原推定 " +
-      text +
-      " ／ 判別が難しい小節 " +
-      groups.flatMap((x, i) => (x.margin < 0.04 ? [i + 1] : [])).join("、");
     $("refHarmony").value = corrections.harmony ?? text;
+    showGuess(analysis.harmony);
     const shown = $("refHarmony").value;
     guessed = {a,b,from:a+offset,bar,grid:JSON.stringify(beat),harmony:analysis.harmony,text:shown,
       symbols:harmonySymbols(shown),corrected:corrections.harmony != null};
-    notice(
-      "コードは推定です。違う所は、この欄で書き直せます",
-    );
+    notice("");
   }
   const bankMenu = $("refBank"),
     partsMenu = ["refHigh", "refMid", "refLow"].map($),

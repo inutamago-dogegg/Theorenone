@@ -1769,6 +1769,7 @@ function fxPanel(lane = 0, relative = false) {
 }
 let meters = [];
 function outputNode() {
+  wakeClock();
   if (!meters.length) {
     let splitter = ctx.createChannelSplitter(2),
       output = ctx.createGain();
@@ -1788,16 +1789,27 @@ function outputNode() {
   }
   return outputNode.bus;
 }
+function setLevel(meter, db, title = true) {
+  const value = Math.min(meter.max, Math.max(meter.min, db));
+  if (meter.value !== value) meter.value = value;
+  if (title) {
+    const label = db.toFixed(1) + " dBFS";
+    if (meter.title !== label) meter.title = label;
+  }
+}
+
 function drawLevels() {
+  let moving = false;
   for (let { analyser, buffer, meter } of meters) {
     analyser.getFloatTimeDomainData(buffer);
     let peak = 0;
     for (let i = 0; i < buffer.length; i++)
       peak = Math.max(peak, Math.abs(buffer[i]));
     let db = 20 * Math.log10(Math.max(0.001, peak));
-    meter.value = db;
-    meter.title = db.toFixed(1) + " dBFS";
+    if (db > -60) moving = true;
+    setLevel(meter, db);
   }
+  return moving;
 }
 function arrangementLane(song) {
   const { arrangement: a, bar } = song;

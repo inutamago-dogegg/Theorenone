@@ -295,7 +295,7 @@ function assistantUI() {
     label.htmlFor = "prompt";
     const room = codexMaxIdeas-review.options.length;
     label.textContent = !room ? "案は"+codexMaxIdeas+"つまでです。採用するか元に戻すと、また頼めます。" :
-      src !== review.expected ? "手で直した所を残して続けて頼むには、先に「変更案を採用」を押してください。" :
+      src !== review.expected ? "手で直した所を残して続けて頼むには、先に「採用」を押してください。" :
       "選んだ案をもう少し変える";
     field.parentElement.before(label);
   }
