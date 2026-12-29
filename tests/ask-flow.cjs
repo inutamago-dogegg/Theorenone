@@ -10,7 +10,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     const source = ()=>page.evaluate(()=>src);
     const bass = ()=>page.evaluate(()=>{
       const i = model.tracks.findIndex(t=>t.name==="Bass");
-      return model.plan.notes.filter(n=>n.track===i).map(n=>[n.start/3840,n.pitch]);
+      return model.plan.notes.filter(n=>n.track===i).map(n=>[n.start/3840,n.pitch]).sort((a,b)=>a[0]-b[0]);
     });
     const ask = async text=>{
       await page.click("#prompt");
