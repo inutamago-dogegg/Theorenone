@@ -6,8 +6,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
   try {
     const p=await browser.newPage({viewport:{width:1366,height:800}});
     p.setDefaultTimeout(60000);
-    const errors=[]; const T=Date.now(); p.on("requestfinished",r=>{const t=r.timing();if(!/\.(js|css)$/.test(r.url()))console.log("REQ",Date.now()-T,r.url().slice(22),Math.round(t.responseEnd))});p.on("request",r=>{if(!/\.(js|css)$/.test(r.url()))console.log("BEG",Date.now()-T,r.url().slice(22))});
-    p.on("pageerror",e=>errors.push(e.message));
+    const errors=[]; const T=Date.now(); p.on("requestfinished",r=>{const t=r.timing();if(t.responseEnd>700)console.log("SLOW",Date.now()-T,r.url().slice(22),JSON.stringify(t))});p.on("pageerror",e=>errors.push(e.message));
     await p.goto(require("./app.cjs").url);
     const pad=i=>p.locator("#soundPads button").nth(i).click();
     const notes=()=>p.evaluate(()=>c.notes.map(n=>[n.start,n.pitch,n.len]));
