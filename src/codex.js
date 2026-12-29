@@ -439,7 +439,7 @@ function addAsk(text) {
 }
 function moveCodexReply(from,to) {
   if (from === to) return;
-  for (const id of ["draft","log"]) {
+  for (const id of ["draft","log","view"]) {
     const value = personalRecords.value("codex",id,from);
     if (value != null) personalRecords.write("codex",id,value,to);
   }

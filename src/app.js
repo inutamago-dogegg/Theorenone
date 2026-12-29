@@ -266,6 +266,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   disconnectControl();
   clearDraft();
   keepAsk();
+  keepPlace();
   draftKey = key;
   songIdentity++;
   delete $("inspect").dataset.target;
@@ -304,6 +305,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   } catch {
     msg("曲名を自動保存できません。ファイルに保存してください");
   }
+  restorePlace();
   if (!persisted) msg("保存できませんでした。ディスクの空きを確かめてください。下書きはこの画面を閉じるまで「最近の曲」に残ります");
   return true;
 }
@@ -628,7 +630,7 @@ function flushSourceDraft() {
   else $("error").textContent = personalRecords.failure;
 }
 $("editor").addEventListener("close",flushSourceDraft);
-document.addEventListener("visibilitychange",()=>{ if (document.hidden) { flushSourceDraft(); keepAsk(); } });
+document.addEventListener("visibilitychange",()=>{ if (document.hidden) { flushSourceDraft(); keepAsk(); keepPlace(); } });
 window.addEventListener("pagehide",()=>{
   flushSourceDraft();
   if (pendingSource) personalRecords.sendSourceOnExit(pendingSource,sourceExpected);
@@ -2293,6 +2295,31 @@ click("locate", () => {
     ((tick - p.start) / p.factor / 960) * zoom - 50,
   );
 });
+// 開き直した時、前に直していた所から続ける。曲には書かず、このパソコンにだけ残す。
+function keepPlace() {
+  if (src === blank || !tr || !p) return;
+  const song = $("timeline"), roll = $("roll");
+  const view = {track:tr.name,place:pi,start:p.start,tick:Math.round(tick),barWidth,zoom,
+    scroll:[song.scrollLeft,song.scrollTop,roll.scrollLeft,roll.scrollTop].map(Math.round)};
+  if (JSON.stringify(view) !== JSON.stringify(personalRecords.value("codex","view",draftKey)))
+    personalRecords.write("codex","view",view,draftKey);
+}
+function restorePlace() {
+  const view = personalRecords.value("codex","view",draftKey);
+  const i = view ? model.tracks.findIndex(t=>t.name === view.track) : -1;
+  if (i < 0) return;
+  const places = model.tracks[i].places;
+  const j = places[view.place]?.start === view.start ? view.place : places.findIndex(q=>q.start<=view.tick && view.tick<q.stop);
+  if (Number.isFinite(view.barWidth)) barWidth = clamp(view.barWidth,24,360);
+  if (Number.isFinite(view.zoom)) zoom = clamp(view.zoom,12,320);
+  select(i,Math.max(0,j),true);
+  seek(clamp(view.tick,0,model.plan.end),false);
+  const [x,y,rollX,rollY] = view.scroll ?? [];
+  Object.assign($("timeline"),{scrollLeft:x ?? 0,scrollTop:y ?? 0});
+  Object.assign($("roll"),{scrollLeft:rollX ?? 0,scrollTop:rollY ?? 0});
+}
+addEventListener("DOMContentLoaded",()=>{ if (original === null) restorePlace(); });
+setInterval(keepPlace,5000);
 for (const id of ["timeline", "roll"]) $(id).addEventListener("scroll", wakeClock);
 draw();
 referencePanel(false);
