@@ -9,10 +9,17 @@ use std::{
     },
 };
 
+#[cfg(feature = "assist")]
+pub mod ask;
+pub mod browser;
 pub mod keep;
 pub mod link;
+mod net;
 pub mod own;
+pub mod page;
+pub mod web;
 pub use keep::{Body, Kept, keep, keep_with};
+pub use net::picture;
 pub use own::{Hit, Own};
 #[cfg(test)]
 mod tests;
@@ -85,6 +92,12 @@ pub struct Found {
     pub words: Option<String>,
     pub near: Option<String>,
 }
+/// まだ残していない一件。見つけた所のサイトの情報と、残す時に渡す中身。
+#[derive(Clone)]
+pub struct Candidate {
+    pub link: link::Link,
+    pub reference: Reference,
+}
 
 // ログに資料の中身を出さない。
 macro_rules! private_debug {
@@ -96,7 +109,7 @@ macro_rules! private_debug {
         })+
     };
 }
-private_debug!(Reference, Moment, Found, link::Link);
+private_debug!(Reference, Moment, Found, Candidate, link::Link);
 
 pub enum Step<T> {
     Item(T),

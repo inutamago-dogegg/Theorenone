@@ -112,6 +112,20 @@ theocore = { path = "crates/theocore", features = ["store", "works"] }
 - 非公開の資料やカードを含む構造は棚に入れないでください。別々の番号で同時に追加しても一覧に書きかけは出ず、同じ番号なら作業中は `Unfinished`、登録済みなら `Exists` を返します。
 - Windowsでは追加時の改名を、行き先が空いている間だけ最長2秒再試行します。別のパソコンや一時フォルダが異なる環境の間では同時更新を防げません。
 
+### ネットの参考資料（references）
+
+**使い方の要点**
+
+- `ask::Seeker`(`assist` も選んだ時)と `web::web` を並べて始め、`poll` で届いた物から `ref_key` で重なりを除いて並べます。`Past` を次の依頼へ渡すと、前の話を受けて絞れます。
+- 残すのは `keep`、件数が多い棚では `Own::keep`、うろ覚えの言葉で探すのは `Own::search` です。5,000件の最初の読み込みは数秒かかるので、画面の裏で行います。
+- ブラウザーから残すには、本体の起動の最初に `browser::called` を確かめ、真なら `browser::serve` に渡して終わります。登録は `browser::install` と `remove`、様子は `browser::state` で分かります。
+
+**守ること**
+
+- 家庭内の番地へはつなぎません。`page::look` と `picture` を通し、受け取ったURLを自分で開かないでください。
+- 残すのは題やURLなどの情報と、頼まれた絵だけです。サイトの曲や動画の中身は取り込みません。
+- 試験では `browser::Place` の根を差し替え、本物の登録先に触れないでください。
+
 ### 操作とキー（keys）
 
 **使い方の要点**
@@ -138,6 +152,7 @@ cargo clippy -p theocore --all-features --all-targets -- -D warnings
 - [履歴と状態の保存形式](https://github.com/inutamago-dogegg/theoreate/blob/main/docs/tasks/theocore-2-format.md)
 - [接続条件と通信形式](https://github.com/inutamago-dogegg/theoreate/blob/main/docs/tasks/theocore-3-bridge.md)・[期限、結果の照会と検証記録](https://github.com/inutamago-dogegg/theoreate/blob/main/docs/tasks/theocore-3-bridge-validation.md)
 - [AIへの依頼と返事の控え](https://github.com/inutamago-dogegg/theoreate/blob/main/docs/tasks/theocore-4-assist-format.md)
+- [ネットの参考資料の設計](https://github.com/inutamago-dogegg/theoreate/blob/main/docs/tasks/theocore-8-references.md)
 - [棚と作品の資料の形式](https://github.com/inutamago-dogegg/theoreate/blob/main/docs/tasks/theocore-5-shelf-format.md)
 - [キー設定の形式と競合規則](https://github.com/inutamago-dogegg/theoreate/blob/main/docs/tasks/theocore-6-keys.md)・[JavaScriptの型](js/keys.d.ts)
 

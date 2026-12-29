@@ -1,0 +1,182 @@
+//! 登録の要らない公開の検索。
+use super::{Candidate, Job, Medium, Reference, link, net::Net, page::candidate};
+use serde_json::{Value, json};
+use std::{collections::HashSet, sync::Mutex, thread, time::Duration};
+use url::Url;
+#[cfg(test)]
+#[path = "web_tests.rs"]
+mod tests;
+
+/// 入れた言葉、直した言葉と、欲しい種類の順。種類が空なら全部を探す。
+#[derive(Default, Clone)]
+pub struct Words {
+    pub original: String,
+    pub ja: Option<String>,
+    pub en: Option<String>,
+    pub media: Vec<Medium>,
+}
+
+/// 公開の検索を並行して行い、届いた順に重なりを除いて渡す。
+pub fn web(words: Words, count: usize) -> Job<Candidate> {
+    search(Net::new(Duration::from_secs(4)), words, count)
+}
+
+#[derive(Clone, Copy)]
+enum Source {
+    Music,
+    Images,
+    Media,
+}
+fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
+    Job::start(move |out| {
+        let ja = words
+            .ja
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(words.original.trim());
+        let en = words.en.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        if count == 0 || (ja.is_empty() && en.is_none()) {
+            return;
+        }
+        let wanted = |m| words.media.is_empty() || words.media.contains(&m);
+        let mut requests = Vec::new();
+        if wanted(Medium::Song) {
+            for (country, term) in [("JP", Some(ja)), ("US", en)] {
+                let Some(term) = term.filter(|s| !s.is_empty()) else {
+                    continue;
+                };
+                let mut url = Url::parse("https://itunes.apple.com/search").unwrap();
+                url.query_pairs_mut()
+                    .append_pair("country", country)
+                    .append_pair("term", term)
+                    .append_pair("entity", "song")
+                    .append_pair("limit", &count.min(200).to_string());
+                requests.push((Source::Music, url, None));
+            }
+        }
+        if wanted(Medium::Picture) {
+            let mut url = Url::parse("https://api.openverse.org/v1/images/").unwrap();
+            url.query_pairs_mut()
+                .append_pair("q", en.unwrap_or(ja))
+                .append_pair("mature", "false")
+                .append_pair("page_size", &count.min(20).to_string());
+            requests.push((Source::Images, url, None));
+        }
+        if wanted(Medium::Comic) || wanted(Medium::Video) {
+            let kind = match (wanted(Medium::Comic), wanted(Medium::Video)) {
+                (true, false) => Some("MANGA"),
+                (false, true) => Some("ANIME"),
+                _ => None,
+            };
+            let body = json!({
+                "query":"query($text:String!,$kind:MediaType,$n:Int!){Page(page:1,perPage:$n){media(search:$text,type:$kind,isAdult:false){type siteUrl title{native romaji english} coverImage{medium} duration staff(perPage:1){nodes{name{native full}}}}}}",
+                "variables":{"text":if ja.is_empty(){en.unwrap_or_default()}else{ja},"kind":kind,"n":count.min(50)}
+            });
+            requests.push((
+                Source::Media,
+                Url::parse("https://graphql.anilist.co").unwrap(),
+                Some(body.to_string()),
+            ));
+        }
+        let seen = Mutex::new(HashSet::new());
+        thread::scope(|scope| {
+            for (source, url, body) in requests {
+                let (out, seen) = (&out, &seen);
+                scope.spawn(move || {
+                    let stopped = || out.cancelled() || seen.lock().unwrap().len() >= count;
+                    let Ok(reply) = net.read(url, body.as_deref(), None, 2 * 1024 * 1024, &stopped)
+                    else {
+                        return;
+                    };
+                    let Ok(value) = serde_json::from_slice::<Value>(&reply.bytes) else {
+                        return;
+                    };
+                    let rows = match source {
+                        Source::Media => &value["data"]["Page"]["media"],
+                        _ => &value["results"],
+                    };
+                    for row in rows.as_array().into_iter().flatten() {
+                        if stopped() {
+                            break;
+                        }
+                        let Some(item) = convert(source, row) else {
+                            continue;
+                        };
+                        if !wanted(item.link.medium) {
+                            continue;
+                        }
+                        let mut keys = seen.lock().unwrap();
+                        if keys.len() >= count {
+                            break;
+                        }
+                        if keys.insert(item.link.ref_key.clone()) && !out.send(item) {
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+    })
+}
+
+fn convert(source: Source, v: &Value) -> Option<Candidate> {
+    let (url, medium, title, author, cover, length, site) = match source {
+        Source::Music => (
+            v["trackViewUrl"].as_str()?,
+            Medium::Song,
+            v["trackName"].as_str()?,
+            v["artistName"].as_str(),
+            v["artworkUrl100"].as_str(),
+            v["trackTimeMillis"].as_f64().map(|n| n / 1000.),
+            Some("Apple Music"),
+        ),
+        Source::Images => (
+            v["foreign_landing_url"].as_str()?,
+            Medium::Picture,
+            v["title"].as_str()?,
+            v["creator"].as_str(),
+            v["thumbnail"].as_str(),
+            None,
+            v["provider"].as_str(),
+        ),
+        Source::Media => {
+            let medium = match v["type"].as_str()? {
+                "MANGA" => Medium::Comic,
+                "ANIME" => Medium::Video,
+                _ => return None,
+            };
+            let title = ["native", "romaji", "english"]
+                .iter()
+                .find_map(|k| v["title"][*k].as_str().filter(|s| !s.trim().is_empty()))?;
+            let author = &v["staff"]["nodes"][0]["name"];
+            (
+                v["siteUrl"].as_str()?,
+                medium,
+                title,
+                author["native"]
+                    .as_str()
+                    .or_else(|| author["full"].as_str()),
+                v["coverImage"]["medium"].as_str(),
+                v["duration"].as_f64().map(|n| n * 60.),
+                Some("AniList"),
+            )
+        }
+    };
+    if title.trim().is_empty() {
+        return None;
+    }
+    let mut link = link::read(url).ok()?;
+    link.medium = medium;
+    Some(candidate(
+        link,
+        Reference {
+            title: Some(title.into()),
+            author: author.map(String::from),
+            site: site.map(String::from),
+            cover: cover.map(String::from),
+            length,
+            ..Reference::default()
+        },
+    ))
+}
