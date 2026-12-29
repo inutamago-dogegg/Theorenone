@@ -826,6 +826,7 @@ function displayPlayback() {
   document.body.classList.toggle("comparing", active);
   $("comparison").setAttribute("aria-hidden", String(!active));
   if (!review) $("accept").textContent = "採用";
+  $("accept").disabled = !!review && src === original;
   $("compareState").textContent = active
     ? "比較中　" + state.side + (playing ? " を再生中" : " を選択")
     : "";

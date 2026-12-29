@@ -44,7 +44,11 @@ function revertNotes(source,previous,first,last) {
     song=parse(writeNotes(song,q,q.clip,mine,new Map(items.map(n=>[n,null])),add.map(n=>({...n})),Infinity));
   }
   const result=song.lines.join("\n");
-  return result===source ? null : result;
+  if (result===source) return null;
+  // 案の変更が全部戻ったら、前の譜面そのものにする。書き方だけ違う譜面を残さない。
+  const rest=m=>m.lines.filter((_,i)=>!m.tracks.some(t=>t.clips.some(c=>c.row<=i && i<=c.end))).join("\n");
+  const played=m=>JSON.stringify(m.plan.notes.map(n=>[n.track,sound(n)].join()).sort());
+  return rest(song)===rest(before) && played(song)===played(before) ? previous : result;
 }
 
 // 選んだ小節を、選んでいるパートだけ弾き直す。弾き始めたら、その小節の前の音と入れ替わる。

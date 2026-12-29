@@ -97,6 +97,9 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await page.click("#revertBars");
     assert.deepEqual(await bass(),[[0,37],[1,36],[2,36],[3,36]]);
     assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>t.places.length)),[1,1]);
+    // 案の変更が全部戻ると前の譜面と同じになり、採用する物は無い。
+    assert.equal(await source(),during);
+    assert.equal(await page.isDisabled("#accept"),true);
     await page.keyboard.press("ControlOrMeta+z");
     await page.waitForFunction(text=>src===text,proposed);
     await page.evaluate(()=>repeatSelection.clear());
