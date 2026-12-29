@@ -1063,7 +1063,7 @@
     .boardGrid > details > .tileBody {
       padding: 10px;
     }
-    #studio.board .dockHandle > :is(.dockPosition, .expandDock) {
+    #studio.board .dockMenu > :is(.dockPosition, .expandDock) {
       display: none;
     }
     body:is(.fixedBoard,#studio.board[open]:not(.floating)),
@@ -1146,13 +1146,8 @@
     #studio #chords {
       height: 72px;
     }
-    #studio .dockHandle button:nth-child(5) {
-      margin-left: auto;
-      order: 5;
-    }
-    #studio .dockHandle button.dockPosition {
-      min-width: 32px;
-    }
+    .dockHandle .closeDock { margin-left:auto; }
+    .dockMenu select { margin:4px 12px 2px; }
     :root body button {
       border-radius: 4px;
       font-weight: 500;
@@ -2176,7 +2171,6 @@
       body .tools {padding-inline:4px;gap:1px;}
       body .tools button {padding-inline:2px;font-size:12px;white-space:nowrap;}
       dialog.docked .dockHandle button {padding-inline:3px;white-space:nowrap;}
-      #studio .dockHandle button.dockPosition {min-width:24px;}
       #inspect :is(#resync,#independent), #soundPicker #soundDetails, #takeRail #takeRows button:last-child {font-size:12px;padding-inline:4px;white-space:nowrap;}
       #studio :is(#renderSF,#fxRegion,#saveOutput,#loadOutput,#savePart,#deleteRef,#setAux,#boardCompare),
       #editor :is(#revert,#restoreDraft), #rescue, #splitFiles {font-size:12px;padding-inline:4px;max-width:100%;height:auto;white-space:normal;}

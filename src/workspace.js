@@ -56,7 +56,7 @@ function separatePanel(d, button) {
   doc.head.append(document.querySelector("style").cloneNode(true));
   const style = doc.createElement("style");
   style.textContent =
-    "body{display:block}dialog.detached[open]{inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important} .dockHandle button:not(.windowButton){display:none}";
+    "body{display:block}dialog.detached[open]{inset:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important} .dockHandle :is(button:not(.windowButton),select){display:none} .dockHandle .dockMenu{display:contents}";
   doc.head.append(style);
   if (document.documentElement.dataset.theme)
     doc.documentElement.dataset.theme = document.documentElement.dataset.theme;
@@ -388,10 +388,20 @@ function showPanel(d) {
   document.body.classList.add("withDock");
   let bar = document.createElement("div");
   bar.className = "dockHandle";
-  bar.innerHTML =
-    "<button class=dockPosition>左</button><button class=dockPosition>右</button><button class=dockPosition>下</button><button class=expandDock>拡大</button><button>閉じる</button>";
+  // 並べ方は時々しか変えないので、閉じるボタンの横の一覧にしまう。
+  bar.innerHTML = '<button class="dockMenuButton" aria-haspopup="menu" popovertarget="'+d.id+'Dock">並べ方 ▾</button>'+
+    '<div class="menu dockMenu" popover="auto" id="'+d.id+'Dock"><button class="dockPosition">左</button><button class="dockPosition">右</button><button class="dockPosition">下</button><button class="expandDock">拡大</button></div>'+
+    '<button class="closeDock">閉じる</button>';
   d.prepend(bar);
-  let [left, right, bottom, max, hide] = bar.children;
+  const options = bar.querySelector(".dockMenu"), hide = bar.querySelector(".closeDock");
+  const [left, right, bottom, max] = options.children;
+  options.addEventListener("beforetoggle", e => {
+    if (e.newState !== "open") return;
+    const at = options.previousElementSibling.getBoundingClientRect(), view = d.ownerDocument.defaultView;
+    options.style.top = at.bottom+2+"px";
+    options.style.left = Math.max(4,Math.min(at.left,view.innerWidth-204))+"px";
+  });
+  options.addEventListener("click", e => { if (e.target.closest("button")) options.hidePopover(); });
   if (d.id === "studio") {
     let btn = document.createElement("button");
     btn.id = "dualCode";
@@ -400,7 +410,7 @@ function showPanel(d) {
       if ($("editor").open) $("editor").close();
       else openSplit();
     };
-    bar.append(btn);
+    options.append(btn);
   }
   const float = document.createElement("button");
   float.className = "floatToggle";
@@ -422,12 +432,12 @@ function showPanel(d) {
     );
     saveLayout();
   };
-  bar.append(float);
+  options.append(float);
   const external = document.createElement("button");
   external.textContent = "別窓";
   external.className = "windowButton";
   external.onclick = () => separatePanel(d, external);
-  bar.append(external);
+  options.append(external);
   const arrangement = document.createElement("select");
   arrangement.className = "dockMode";
   for (const [id, text] of [
@@ -439,6 +449,7 @@ function showPanel(d) {
     arrangement.add(new Option(text, id));
   arrangement.value = document.body.dataset.dockMode || "stack";
   arrangement.onchange = () => {
+    options.hidePopover();
     for (const dialog of [$("studio"), $("editor")]) {
       collectPanel(dialog);
       floatPanel(dialog, null);
@@ -449,7 +460,7 @@ function showPanel(d) {
       menu.value = arrangement.value;
     saveLayout();
   };
-  bar.append(arrangement);
+  options.append(arrangement);
   d.onpointerdown = () => {
     if (d.classList.contains("floating")) {
       document

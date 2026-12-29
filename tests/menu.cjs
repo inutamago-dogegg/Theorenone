@@ -26,3 +26,8 @@ exports.reference = async (page,uuid) => {
   if (!await page.locator("#refManager").evaluate(el=>el.matches(":popover-open"))) await exports.press(page,"refManage");
   await page.click('#refShelf [data-uuid="'+uuid+'"]');
 };
+
+// パネルの「並べ方」にしまった物を使う。
+exports.dock = async (page,id) => {
+  if (!await page.locator("#"+id+"Dock").evaluate(el=>el.matches(":popover-open"))) await page.click("#"+id+" .dockMenuButton");
+};

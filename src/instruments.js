@@ -623,8 +623,9 @@ async function renderFx(input, chain, track) {
 let fxDestination = -1;
 function insertPanel(target, current, select) {
   const menu = $("fxTarget");
-  for (let id = -1; id <= 32; id++)
-    menu.add(new Option(id < 0 ? "トラック" : id ? "Bus " + id : "Master", id));
+  menu.add(new Option(trackLabel(target), -1));
+  menu.add(new Option("曲全体", 0));
+  for (let id = 1; id <= 32; id++) menu.add(new Option("バス " + id, id));
   menu.value = fxDestination;
   menu.onchange = () => {
     fxDestination = +menu.value;
@@ -647,15 +648,15 @@ function insertPanel(target, current, select) {
         ? [v.io.source, v.io.tap, v.io.level, v.io.input, v.io.output]
         : []),
     ].join(" ");
-  $("saveChain").disabled = !rows.length;
+  $("chainRow").hidden = !rows.length;
   $("saveChain").onclick = () => {
     try {
       current();
       const name = $("chainName").value.trim();
-      if (!name) throw Error("チェーン名を入力してください");
+      if (!name) throw Error("並びの名前を入力してください");
       const entries = getList("insertChains");
       if (entries.some((c) => c.name === name))
-        throw Error("別のチェーン名を指定してください");
+        throw Error("同じ名前の並びがあります。別の名前にしてください");
       const effects = rows.map(({ row, ...v }) => v);
       if (saveList("insertChains", [{ name, effects }, ...entries])) {
         $("indexSearch").value = name;
@@ -715,8 +716,8 @@ function insertPanel(target, current, select) {
   }
   const builtin = document.createElement("div");
   builtin.innerHTML =
-    '<select><option value="limiter">リミッター 上限</option><option value="gain">ゲイン</option></select> <input type="number" min="-48" max="0" value="-1" style="width:68px"> dB <button>挿入</button>';
-  holder.before(builtin);
+    '<select><option value="limiter">リミッター 上限</option><option value="gain">ゲイン</option></select> <input type="number" min="-48" max="0" value="-1" style="width:68px"> dB <button>足す</button>';
+  $("fxAdd").before(builtin);
   const [kind, value, add] = builtin.children;
   kind.onchange = () => (value.max = kind.value === "gain" ? 18 : 0);
   add.onclick = () => {
@@ -737,7 +738,7 @@ function insertPanel(target, current, select) {
     }
   };
   click("addInsert", () => configure(null));
-  $("enableInserts").disabled = !rows.length;
+  $("enableInserts").disabled = !rows.some(v => !v.native);
   click("enableInserts", () => {
     try {
       current();
@@ -755,7 +756,7 @@ function insertPanel(target, current, select) {
       i +
       1 +
       "　" +
-      v.plugin +
+      ({limiter:"リミッター 上限",gain:"ゲイン"}[v.native ? v.plugin : ""] ?? v.plugin) +
       "　" +
       (v.native || enabledStates.has(stateKey(v)) ? "" : "未有効　") +
       (delay == null ? "" : "報告値 " + delay + " samples　");
@@ -793,12 +794,18 @@ function insertPanel(target, current, select) {
       db.value = v.state;
       db.style.width = "65px";
       el.append(db, " dB ");
-      btn("反映", () => {
-        if (!db.value || !db.checkValidity())
-          throw Error("dB値を確認してください");
-        replace(v.row, line({ ...v, state: +db.value }));
-        soundPanel();
-      });
+      db.setAttribute("aria-label", "dB");
+      db.onchange = () => {
+        try {
+          current();
+          if (!db.value || !db.checkValidity())
+            throw Error("dB値を確認してください");
+          replace(v.row, line({ ...v, state: +db.value }));
+          soundPanel();
+        } catch (e) {
+          notice(e.message);
+        }
+      };
     } else {
       btn("設定", () => configure(v));
       const box = document.createElement("details");
@@ -885,7 +892,7 @@ function insertPanel(target, current, select) {
       };
       el.append(box);
     }
-    btn(v.bypass ? "復帰" : "バイパス", () => {
+    btn(v.bypass ? "バイパスを解除" : "バイパス", () => {
       replace(v.row, line({ ...v, bypass: !v.bypass }));
       soundPanel();
     });

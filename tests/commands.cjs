@@ -59,7 +59,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
   assert.equal(await p.getAttribute('#library','aria-expanded'),'false')
  }
  await require("./menu.cjs").press(p,"harmony")
- await p.click("#dualCode")
+ await require("./menu.cjs").press(p,"dualCode")
  await p.waitForSelector(".splitDock #editor")
  await p.evaluate(()=>update(src.replace("tempo 120","tempo 116")))
  assert.match(await p.inputValue("#source"),/^tempo 116/)

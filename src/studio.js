@@ -237,14 +237,14 @@ function soundPanel() {
  <details><summary>VST3 プリセット</summary><p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセットを読み込む</button> <button id="savePreset">プリセットを保存</button></p></details>
 <details><summary>SoundFont 2</summary><select id="bankLibrary" aria-label="登録音源"><option value="">登録音源</option></select><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SoundFontでトラックを音声にする</button>
  </details></div>
-<div data-page="1"><p><input id="chainName" maxlength="80" placeholder="チェーン名"><button id="saveChain">チェーンを保存</button></p><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">チェーンを有効化</button><div id="insertList"></div><small>試奏時は挿入FXをバイパス</small><details><summary>素材に適用</summary><p><select id="fxSource"></select> <button id="fxRegion">素材にエフェクトをかける</button></p></details></div>
+<div data-page="1"><p><label>かける所 <select id="fxTarget"></select></label></p><div id="insertList" title="上から順にかかる。鍵盤で弾く時はかからない"></div><p id="fxAdd"><button id="addInsert">選んだ VST3 を足す</button> <button id="enableInserts">足した VST3 を有効にする</button></p><p id="chainRow"><input id="chainName" maxlength="80" placeholder="この並びの名前"><button id="saveChain">並びを保存</button></p><details><summary>素材に適用</summary><p><select id="fxSource"></select> <button id="fxRegion">素材にエフェクトをかける</button></p></details></div>
 <div data-page="3"><details id="soundIndex"><summary>素材ライブラリ</summary>
  <label title="先頭15秒を解析。測定値とタグはこのパソコンに保存">フォルダー追加 <input id="indexFiles" type="file" webkitdirectory multiple></label>
  <button id="indexAnalyze">解析を再開</button><button id="indexStop">解析・試聴停止</button><button id="indexClear">追加した索引とタグを解除</button><output id="indexReport"></output>
  <p>比較 <select id="indexReference"><option value="">全件表示</option></select> <small>低・中・高域と広がりの差が小さい順</small></p><p>検索 <input id="indexSearch" placeholder="音色・ファイル名・タグ・BPM"></p>
  <select size="5" id="indexMatches" style="width:100%"></select><p id="indexInfo"></p>
  <input id="indexTags" maxlength="240" placeholder="タグ・評価"><button id="indexSave">タグ保存</button>
- <button id="indexListen">素材を聴く</button><button id="indexUse">選択</button><button id="chainRemove">チェーン登録解除</button></details>
+ <button id="indexListen">素材を聴く</button><button id="indexUse">選択</button><button id="chainRemove">保存した並びを消す</button></details>
  <details id="voicePalette"><summary>保存した音色</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 変更前</button><button id="soundCandidate">B 変更案</button><button id="stopSound">停止</button><button id="chooseSound">この音色にする</button><button id="deleteSound">音色の登録を解除</button></details>
  <details id="sharedVoice"><summary>共有音色</summary>
 <input id="definitionName" placeholder="共有音色の名前" maxlength="64"><button id="storeDefinition">今の音色を共有する</button>
@@ -260,7 +260,7 @@ function soundPanel() {
 <p><label><input id="followProgram" type="checkbox">このトラックの内蔵音色をプログラム変更の楽器群に合わせる</label></p>
 <button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
 </div>
-<div data-page="2"><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
+<div data-page="2"><input id="audioFile" type="file" accept="audio/*" hidden><button id="insertAudio">音声ファイルを再生位置に置く…</button>
  <div id="regions"></div></div></div>`,
   );
   const target = tr,
@@ -653,7 +653,7 @@ function soundPanel() {
   });
   if (typeof soundPicker !== "undefined" && !soundPicker.windows()) {
     // A song made on Windows keeps its controls, so its frozen sound can still be looked after here.
-    if (!model.tracks.some(t => t.vst || t.inserts?.length)) soundPicker.hidePlugins();
+    if (!model.tracks.some(t => t.vst || t.inserts?.some(v => !v.native))) soundPicker.hidePlugins();
   } else plugin({ action: "list" })
     .then(({ result, blocked = [] }) => {
       for (let name of result)
@@ -829,7 +829,8 @@ function soundPanel() {
         notice(e.message);
       }
     });
-  click("insertAudio", async () => {
+  click("insertAudio", () => $("audioFile").click());
+  $("audioFile").onchange = async () => {
     try {
       current();
       let f = $("audioFile").files[0];
@@ -841,7 +842,7 @@ function soundPanel() {
     } catch (e) {
       notice(e.message);
     }
-  });
+  };
   const regions=tr.regions??[];
   if (!regions.length) return;
   const pick=document.createElement("select"), div=document.createElement("div");
