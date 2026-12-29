@@ -34,6 +34,20 @@ vm.runInContext("("+async function check(){
   const pitch = data(note[0],note[1].replace("C4","D4"));
   const manual = {manual:[tr.name],keep:[]};
   assert.equal(readIdeas(pitch,job,score).length,1);
+  // 「ためて」と頼んだ案は、聴いて分かるずれだけを受け取る。弾いたずれの記録だけでは音が動かない。
+  {
+    const [at,text] = score.find(([,s])=>/^\s*at \S+ \S+\(vel=\d+/.test(s) && !/played|offset/.test(s));
+    const late = option=>JSON.stringify({ideas:[{name:"ためる",summary:"後ろへ",changes:[{line:at,before:[text],after:[text.replace(/\(vel=(\d+)/,"(vel=$1,"+option)]}]}]});
+    assert.throws(()=>readIdeas(late("played=60"),job,score),/音が動きません/);
+    assert.equal(readIdeas(late("offset=20ms"),job,score).length,1);
+  }
+  // 音作りの行も渡す。隠すと、二つ目を足す案になって使えない。
+  {
+    const shaped = src.replace("  mix","  tone 3 0 0 -18 1 10 120 0\n  mix"), rows = codexScore(parse(shaped));
+    const tone = rows.find(([,s])=>/^\s*tone /.test(s));
+    const [idea] = readIdeas(JSON.stringify({ideas:[{name:"太く",summary:"低音を足す",changes:[{line:tone[0],before:[tone[1]],after:["  tone 6 0 0 -18 1 10 120 0"]}]}]}),{...job,base:shaped},rows);
+    assert.equal(parse(applyScoreLines(shaped,idea.changes)).tracks[0].tone.eq[0],6);
+  }
   assert.throws(()=>readIdeas(pitch,{...job,lock:manual},score),/固定/);
   assert.equal(readIdeas(mix,{...job,lock:manual},score).length,1);
   assert.throws(()=>readIdeas(data(1,"tempo 140"),{...job,scope:{track:tr.name,field:"gain"}},score),/範囲/);

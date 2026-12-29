@@ -46,7 +46,7 @@ function trackChanges(base, proposal) {
     return new Map(song.tracks.map((t, i) => [t.name, [
       ["音符",[t.harmony, notes[i]]],
       ["音色",[t.voice, t.vst, t.instrument == null ? null : song.lines[t.instrument]]],
-      ["音量・効果",[t.gain, t.pan, t.mute, t.solo, t.fx && {...t.fx, row:0}]],
+      ["音量・効果",[t.gain, t.pan, t.mute, t.solo, t.fx && {...t.fx, row:0}, t.tone && {...t.tone, row:0}]],
       ["",song.lines.slice(t.row, t.end + 1)],
     ].map(([label,value]) => [label,JSON.stringify(value)])]));
   }
