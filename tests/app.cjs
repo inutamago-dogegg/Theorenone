@@ -97,7 +97,13 @@ exports.run = async (files, args = []) => {
       const [code] = await once(child,"exit").finally(() => clearTimeout(timer));
       child = null;
       const status = expired ? "TIMEOUT" : code === 0 ? "PASS" : "FAIL";
-      if (status !== "PASS") process.exitCode = 1;
+      if (status !== "PASS") {
+        process.exitCode = 1;
+        // 読み込みが止まった時に、アプリとブラウザーのどちらで止まったかを分ける。
+        const asked = Date.now();
+        const answer = app && await fetch(exports.url+"/",{signal:AbortSignal.timeout(5000)}).then(async r => r.status+" "+(await r.text()).length,e => e.name);
+        console.log("失敗の直後の応答",answer,Date.now()-asked+"ms");
+      }
       results.push([status,label,((Date.now()-start)/1000).toFixed(2)+"s"].join(" "));
     }
   } finally {
