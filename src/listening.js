@@ -428,17 +428,34 @@ function setupListening() {
   function notifyHeld() {
     document.dispatchEvent(new CustomEvent("chord-held",{detail:[...down].map(k=>k.pitch)}));
   }
+  // 曲へ弾いている途中か。鳴らしながら弾いた時は止めるまで、止めて一音ずつ入れる時は3秒空くまで。
+  let whilePlaying=false, steppedAt=-Infinity, dragging=false;
+  for(const [type,on] of [["pointerdown",true],["pointerup",false],["pointercancel",false]])
+    window.addEventListener(type,()=>{ dragging=on; },true);
+  box.busy=()=>{
+    return !!box.tap || dragging || down.size>0 || whilePlaying || performance.now()-steppedAt<3000;
+  };
   box.playIn = (pitch,...args)=>{
+    if(!box.tap && canEnter()) {
+      if(playing) whilePlaying=true;
+      else steppedAt=performance.now();
+    }
     if(box.tap) return input(pitch,...args)??(()=>{});
     const key = {pitch};
     down.add(key);
     notifyHeld();
     const release = input(pitch,...args);
-    return ()=>{
-      down.delete(key);
+    key.end=()=>{
+      if(!down.delete(key)) return;
       notifyHeld();
       release?.();
     };
+    return key.end;
+  };
+  // 押したままの音を、そこまでの長さで曲に残す。
+  box.letGo=()=>{
+    if(box.tap) stop();
+    for(const key of [...down]) key.end();
   };
   const octaves=new Map(), opened=new Set(), held=new Map();
   // 初めて開いたパートに音があれば、その音を一番多く弾ける高さから始める。
@@ -747,6 +764,7 @@ function setupListening() {
   box.ready=name=>{if(auditioning)status.textContent="試聴中　"+name+" ・ "+(name.startsWith("音色 ")? "全トラック":mix.selectedOptions[0].text);};
   box.stopped=()=>{
     lastPlayed=null;
+    whilePlaying=false;
     if(typeof NoteTools!=="undefined") NoteTools.silence();
     if(auditioning) {
       auditioning=false;

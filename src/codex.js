@@ -18,6 +18,7 @@ const codexErrors = {
 const codexStages = {
   connecting:"準備しています", accepted:"依頼を受け取りました", thinking:"考えています",
   writing:"返事を書いています", waiting:"返事がまとまるのを待っています",
+  held:"案が届きました",
 };
 function codexFailure(code, now = new Date()) {
   const limit = /^limit:(\d+)$/.exec(code);
@@ -407,6 +408,15 @@ function rebaseIdea(job, idea) {
   return {...idea,changes};
 }
 
+// 待つ間に直した曲へ重ねる。行で合わない時は、案が変えた小節の音とパートとして入れる。
+function placeIdea(job, idea) {
+  try { return rebaseIdea(job,idea); }
+  catch {
+    const changes = keptIdeas.carry(job,idea);
+    if (!changes.length) throw Error("conflict");
+    return {...idea,changes};
+  }
+}
 function codexReply() {
   return personalRecords.value("codex","reply",draftKey) ?? null;
 }
@@ -469,7 +479,7 @@ function openIdeas(job, preview = true) {
   const valid = [], blocked = [];
   for (const idea of job.ideas) {
     try {
-      const option = rebaseIdea(job,idea);
+      const option = placeIdea(job,idea);
       if (job.where) checkCodexBars(model,parse(applyScoreLines(src,option.changes)),job.where);
       operate({method:"validate",base:revision,changes:option.changes});
       valid.push(option);
@@ -506,10 +516,11 @@ function codexStatus() {
     job.tick = () => {
       const label = (job.key === draftKey ? "" : "別の曲　") + (job.retry ? "再依頼中　" : "") + codexStages[job.stage];
       if (stage.textContent !== label) stage.textContent = label;
-      const seconds = "　" + Math.floor((Date.now()-job.start)/1000) + "秒";
+      const seconds = job.stage === "held" ? "" : "　" + Math.floor((Date.now()-job.start)/1000) + "秒";
       if (elapsed.textContent !== seconds) elapsed.textContent = seconds;
     };
     job.tick();
+    if (job.stage === "held") return button("案を開く","openCodex",() => { job.now = true; });
     button("依頼をやめる","stopCodex",async () => {
       job.stopped = true;
       try { await codexPost("cancel"); } catch { notice("停止を確認できませんでした"); }
@@ -524,6 +535,10 @@ function codexStatus() {
     row.textContent = idea.name + "　" + idea.summary; host.append(row);
   }
   if (!saved.parent) button("案を開く","openCodex",() => {
+    if (review?.codex) {
+      if (showA) compare(false);
+      finish(true);
+    }
     if (!openIdeas({...saved,restore:true})) notice("比較を終了し、依頼時の範囲と保護を確認してください。変更行が異なる場合は頼み直してください。");
     controlPanel();
   });
@@ -534,11 +549,12 @@ function codexStatus() {
   });
 }
 // 続きを待つ間に直した時は、直した案を採用し、その上に返事を重ねる。重ならない返事は頼み直しに残す。
+const onAsked = job => ({...job,base:job.asked,parent:undefined,ideas:job.ideas.map(({own,...idea})=>({...idea,changes:own}))});
 function openOnEdited(job,session) {
   if (job.key !== draftKey || (review && (review !== session || original !== job.base))) return false;
   if (review && showA) compare(false);
-  const next = {...job,base:job.asked,parent:undefined,ideas:job.ideas.map(({own,...idea})=>({...idea,changes:own}))};
-  if (!next.ideas.some(idea=>{ try { return rebaseIdea(next,idea); } catch { return false; } })) return false;
+  const next = onAsked(job);
+  if (!next.ideas.some(idea=>{ try { return placeIdea(next,idea); } catch { return false; } })) return false;
   if (review) finish(true);
   return !review && openIdeas(next);
 }
@@ -570,12 +586,12 @@ async function askCodex(prompt,action) {
   let polling = false;
   const timer = setInterval(async()=>{
     job.tick?.();
-    if (polling) return;
+    if (polling || job.stage === "held") return;
     polling = true;
     const retry = job.retry;
     try {
       const state = await codexPost("state");
-      if (job === codexJob && retry === job.retry && Object.hasOwn(codexStages,state)) {
+      if (job === codexJob && job.stage !== "held" && retry === job.retry && Object.hasOwn(codexStages,state)) {
         job.stage = state;
         job.tick?.();
       }
@@ -611,6 +627,15 @@ async function askCodex(prompt,action) {
           e.message.replace(/[^\s　]*[\\\/][^\s　]*|[^\s　]*(?:token|session|secret|sk-|api[_ -]?key|[a-z0-9_-]{32})[^\s　]*/gi,"…").slice(0,160);
         job.retry = true; job.stage = "connecting"; job.tick?.();
       }
+    }
+    // 弾いている途中で開くと、続きの音が案のパートへ入ってしまう。
+    if (job.key === draftKey && $("listening")?.busy?.()) {
+      // 待たせたまま閉じても、次に開いた時に使えるように残す。
+      saveCodexReply(job.key,session ? onAsked(job) : job);
+      job.stage = "held";
+      codexStatus();
+      while (!job.now && job.key === draftKey && $("listening")?.busy?.()) await new Promise(done => setTimeout(done,150));
+      if (job.key === draftKey) $("listening").letGo();
     }
     if (session && (job.changed || session !== review || identity !== songIdentity ||
         original !== job.base || src !== session.expected || job.key !== draftKey ||
