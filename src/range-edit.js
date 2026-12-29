@@ -40,7 +40,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     commit(()=>({source:ContinueBars.write(src,model,ti,first,last).source,first,last}),"continue");
     extend.blur();
   };
-  group.append(action,redo,extend,del);
+  group.append(action,extend,redo,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
   const syncFade = fadeBarsUI(group,get,commit);
   shiftBarsUI(group,get,commit);
@@ -134,6 +134,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const next = ContinueBars.plan(model,ti,...range);
     // 押した後に隣のボタンが指の下へ来ないよう、続け終えても場所は残す。
     extend.disabled = !next;
+    const fits = drumPart(model,tr) || !model.tracks.some((t,i)=>i!==ti && !drumPart(model,t) && t.places.length);
+    extend.textContent = fits ? "最後まで続ける" : "和音に合わせて最後まで";
     extend.title = next ? trackLabel(tr)+"のこの小節の形を、和音に合わせて"+(next.stop-1)+"小節目まで続ける" : "音があり、後ろが空いている小節を選んでください";
     band.style.left = handle.style.left = x(range[0])+"px";
     band.style.width = handle.style.width = x(range[1])-x(range[0])+"px";
