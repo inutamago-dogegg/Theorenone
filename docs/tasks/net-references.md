@@ -63,11 +63,35 @@
 
 押した所の近くに出す(`callout.show`)。埋め込みを断っている物は、開く場所に「YouTubeで開く」だけを出す。つながらない、Codexに入っていない、上限、はそれぞれ一行。自分の資料の検索は、そのどれでも使える。
 
+## 画面と本体の間の入口
+
+どれも `POST`、`X-Theorenone: 1`、本文と返事はJSON。`/beside/` と同じく専用の糸で返し、曲の保存と再生の糸を待たせない。
+
+|入口|渡す物|返る物|
+|---|---|---|
+|`/refs/own`|`{text, media:[], ids:[], from, count}`|`{rows, total}`。`text` が空なら新しい順|
+|`/refs/find`|`{text, after}`。`after` は続きの時の前の番号|`{find}`。すぐ返る|
+|`/refs/more`|`{find, seen}`。`seen` は受け取った数|`{rows, doing:{state, host}, seconds, done, problem}`。その時点で届いている分だけを返す|
+|`/refs/stop`|`{find}`||
+|`/refs/past`|`{}`|前に探した言葉と結果。新しい順に50|
+|`/refs/look`|`{url}`|残していない一行。知らないサイトでも返る|
+|`/refs/keep`|`{row}`|`{row, already}`。絵は中身も残す|
+|`/refs/file`|元のファイル。名前はURLの後ろに付ける|`{row, already}`|
+|`/refs/item`|`{id}`|`{row, moments, memo, tags, seen}`|
+|`/refs/change`|`{id, seen, title, memo, tags, moments}`。変える物だけ|`{seen}`。ほかで変わっていれば今の中身|
+|`/refs/hide` `/refs/show`|`{ids}`||
+|`/refs/site`|`{url}`|本人のブラウザーで開く。http/httpsだけ|
+|`/refs/browser`|`{do:"state"｜"install"｜"remove"}`|つながっているブラウザーと、拡張機能のフォルダ|
+
+絵と音の中身は今の `GET /beside/<番号>` で返し、音の型を足す。`problem` は `offline` `missing` `login` `limit` `other`。文は画面が決める。
+
+試験では、本体を使わず、この入口を真似る `tests/net-refs-fake.cjs` でも画面を動かせるようにする。題もサイトも架空。
+
 ## 分担
 
 - 担当の会話(画面)が持つ物: `index.html` `reference.js` `song-lanes.js` `app.js` `workspace.js` `menus.js` `view-menu.js`、版の番号。
 - ここで持つ物: `beside.js` `beside.rs`、新しい `net-refs.js`(欄、並び、開いている一つ)、`net-refs-wide.js`(広い一覧)、`net-refs.rs`(入口)、`main.rs` と `Cargo.toml` の数行。
-- 差し込む口: `#refLane` の一番上に置く `<div id="netRefs">`、`ReferenceDesk.open(ファイル)`(手元の音声とMIDIを開く)、`ReferenceDesk.show(true/false)`(波形と譜面の部分を出し入れする)、今の一覧を渡す `ReferenceDesk.rows()`。
+- 差し込む口: `#refLane` の一番上に置く `<div id="netRefs">`、`ReferenceDesk.open(ファイル)`(手元の音声とMIDIを開く。読めなければ失敗を返す)、`ReferenceDesk.show(true/false)`(波形と譜面の部分を出し入れする)、今の一覧を渡す `ReferenceDesk.rows()`。どれも担当の会話が用意済み。
 - 一行の形: `{id, title, author, site, medium, cover, length, at, near, kept, here}`。`here` はこの曲で使う物。
 
 ## 確かめること
