@@ -87,6 +87,8 @@ fn valid(kind: &str, key: &str, row: &Row) -> bool {
                 "log" => v.as_array().is_some_and(|a| a.len() <= 30 && a.iter().all(Value::is_string)),
                 "beside" => v["id"].is_string() && v["floating"].is_boolean()
                     && ["x", "y", "width", "height"].iter().all(|k| v[*k].is_number()),
+                "netRefs" => v.as_array().is_some_and(|a| a.iter().all(|x|
+                    x["id"].is_string() && x["title"].is_string() && x["at"].is_number() && x["text"].is_string())),
                 "view" => v["track"].is_string() && v["tick"].is_number(),
                 "reply" => v["prompt"].is_string() && v["ideas"].is_array() && v["base"].is_string(),
                 _ => false,

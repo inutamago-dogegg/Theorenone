@@ -10,6 +10,18 @@ const url = require("./app.cjs").url;
 const table = path.join(__dirname,"../docs/Screen-Words.md");
 // 場所の名前と、開く操作。panel.* は起動中の一覧から足す。
 const states = {
+  netRefs: async page=>{
+    await require("./net-refs-fake.cjs")(page,{own:20});
+    await page.click("#tabReference");
+    await page.waitForSelector(".nrView");
+  },
+  netRefsPlaying: async page=>{
+    await states.netRefs(page);
+    await page.fill(".nrQuery","静かなピアノ");
+    await page.press(".nrQuery","Enter");
+    await page.locator(".nrView").first().click();
+    await page.waitForSelector("#netRefs iframe");
+  },
   first: page=>page.evaluate(()=>setSong(blank,"new")),
   notes: ()=>{},
   drums: page=>page.evaluate(()=>{ setSong(blank.replace("Piano","Drums"),"new"); }),

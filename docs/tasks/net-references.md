@@ -28,8 +28,7 @@
 
 **設計と食い違う所**
 
-- LiveとSplice（プ）は探す画面で種類を絞れる。案では右列から広い一覧を開く必要がある。
-- LiveとSplice（デ）は一覧で選んだ音から直接似た音へ進める。案では一度開いてから「似た物を探す」を押す。
+- LiveとSpliceに合わせ、右列で種類を絞り、行から直接「似た物を探す」を選べるようにする。
 
 [1]: https://www.ableton.com/en/live-manual/12/working-with-the-browser/
 [2]: https://www.ableton.com/en/live-manual/12/live-concepts/
@@ -50,7 +49,7 @@
 
 1. **一つの欄**。例は欄の中に薄く「雨の夜に合う静かなピアノ」。言葉でもリンクでもよい。右端に、手元のファイルを選ぶ印。欄は列の上に留まる。
 2. **開いている一つ**。曲と動画は、サイトの公式の画面を列の幅で出す(幅250以上、高さ200以上)。下に題、作者とサイト、「残す」、「今の所を残す」、サイトで開く、似た物を探す。MIDIと手元の音声は、今の再生と譜面がそのままここに出る。何も開いていなければ場所を取らない。
-3. **並び**。一行に小さな絵、題、作者とサイト、右端に残す印(残してあれば塗る)。欄が空の時は、この曲で使う物、最近残した物の順。
+3. **並び**。上に種類の印（すべて、曲、動画、絵、漫画、ページ）。二種類以上ある時だけ出し、高さは保つ。一行に小さな絵、題、作者とサイト、右端に残す印。行にカーソルを乗せるかキーで選ぶと、隣に「似た物を探す」の印が出る。欄が空の時は、この曲で使う物、最近残した物の順。
 4. 右上に、広い一覧を開く印。
 
 絵を開いた時は、今の「絵・動画」の欄(`beside`)に出す。曲を鳴らしたまま絵を見られる。
@@ -124,7 +123,7 @@
 - 担当の会話(画面)が持つ物: `index.html` `reference.js` `song-lanes.js` `app.js` `workspace.js` `menus.js` `view-menu.js`、版の番号。
 - ここで持つ物: `beside.js` `beside.rs`、新しい `net-refs.js`(欄、並び、開いている一つ)、`net-refs-wide.js`(広い一覧)、`net-refs.rs`(入口)、`main.rs` と `Cargo.toml` の数行。
 - 差し込む口: `#refLane` の一番上に置く `<div id="netRefs">`、`ReferenceDesk.open(ファイル)`(手元の音声とMIDIを開く。読めなければ失敗を返す)、`ReferenceDesk.show(true/false)`(波形と譜面の部分を出し入れする)、今の一覧を渡す `ReferenceDesk.rows()`。どれも担当の会話が用意済み。
-- 一行の形: `{id, title, author, site, medium, cover, length, at, near, kept, here}`。`here` はこの曲で使う物。
+- 一行の形: `{id, title, author, site, medium, cover, length, at, near, kept, here, url, embed}`。`here` はこの曲で使う物。`url` は元のページ、`embed` は公式の埋め込み用HTTPSアドレス。YouTubeは入口で `enablejsapi=1` と画面の `origin` を付ける。
 
 ## 確かめること
 

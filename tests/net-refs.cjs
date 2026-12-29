@@ -1,0 +1,184 @@
+if (require("./app.cjs").standalone(module)) return;
+const {chromium} = require("playwright"), assert = require("node:assert/strict");
+const {randomUUID} = require("node:crypto");
+const fake = require("./net-refs-fake.cjs");
+const url = require("./app.cjs").url;
+
+(async()=>{
+  const browser = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    for (const width of [980,1920,1366]) {
+      const page = await browser.newPage({viewport:{width,height:width===1920 ? 1080 : 768}});
+      page.setDefaultTimeout(10000);
+      const errors = [];
+      page.on("pageerror",e=>errors.push(e.message));
+      const state = await fake(page,{own:3,hold:true});
+      state.library.delete("1");
+      const file = {id:randomUUID(),name:"小径.theo",version:"1",time:Date.now()};
+      let score;
+      await page.route("**/songs/**",route=>{
+        const path = new URL(route.request().url()).pathname;
+        if (path==="/songs/save") {
+          const data = route.request().postDataBuffer();
+          score = data.subarray(data.indexOf(10)+1).toString();
+          return route.fulfill({body:JSON.stringify(file)+"\n"});
+        }
+        if (path==="/songs/open") return route.fulfill({body:JSON.stringify(file)+"\n"+score});
+        if (path==="/songs/list") return route.fulfill({json:[]});
+        return route.fallback();
+      });
+      await page.goto(url);
+      await page.evaluate(()=>setSong(blank,"小径"));
+      const bounds = ()=>page.evaluate(()=>["timeline","arr","roll","grid"].map(id=>$(id).getBoundingClientRect().toJSON()));
+      // 狭い窓では、参考の欄を開いた時に右へ場所を取る。その後は動かない。
+      if (width<1000) await page.evaluate(()=>ViewMenu.showReference());
+      const before = await bounds();
+      await page.evaluate(()=>ViewMenu.showReference());
+      const first = page.locator(".nrView").first(), query = page.locator(".nrQuery");
+      await first.waitFor();
+      assert.deepEqual(await bounds(),before);
+      assert(await page.evaluate(()=>Array.from(document.querySelectorAll(".nrRow")).every(r=>
+        r.scrollWidth<=r.clientWidth && r.querySelector(".nrName").clientWidth>0 &&
+        r.querySelector(".nrKeep").getBoundingClientRect().right<=innerWidth)));
+      assert(await page.locator(".nrFilters").isVisible());
+      await page.click('.nrFilters button:has-text("絵")');
+      assert.equal(await page.locator(".nrRow:visible").count(),1);
+      await page.click('.nrFilters button:first-child');
+      if (width===1366) {
+        await page.locator('.nrRow[data-kind="picture"] .nrView').first().click();
+        await page.waitForSelector("#beside img");
+        assert(await page.locator('.nrRow[data-kind="video"]').count());
+      }
+      await query.fill("雨の夜");
+      await first.waitFor({state:"hidden"});
+      assert(!state.calls.some(c=>c.name==="find"));
+      await query.press("Enter");
+      await first.waitFor();
+      await query.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      const frame = page.frameLocator("#netRefs iframe"), play = frame.locator("button");
+      await play.waitFor();
+      assert.deepEqual(await bounds(),before);
+      assert(await page.locator("#netRefs iframe").evaluate(f=>{
+        const r = f.getBoundingClientRect();
+        return r.width>=200 && r.height>=200 && [1,r.width/2,r.width-1].every(x=>
+          [1,r.height/2,r.height-1].every(y=>document.elementFromPoint(r.x+x,r.y+y)===f));
+      }));
+      if (width!==1366) { await page.close(); continue; }
+      await play.click();
+      const roll = await page.locator("#roll").boundingBox(), notes = await page.evaluate(()=>c.notes.length);
+      await page.mouse.click(roll.x+roll.width*.3,roll.y+90);
+      await page.waitForFunction(n=>c.notes.length===n+1,notes);
+      assert.equal(await play.textContent(),"Ⅱ");
+      const star = page.locator(".nrCurrent .nrKeep");
+      await star.click();
+      await page.waitForSelector('.nrCurrent .nrKeep[aria-pressed=true]');
+      await star.click();
+      await page.waitForSelector('.nrCurrent .nrKeep[aria-pressed=false]');
+      await star.click();
+      await page.waitForSelector('.nrCurrent .nrKeep[aria-pressed=true]');
+      await page.click('[title="今の所を残す"]');
+      await page.fill(".nrNote","雨の音");
+      const edited = page.waitForResponse(r=>r.url().endsWith("/refs/change") && r.request().postData().includes("雨の音"));
+      await page.press(".nrNote","Tab");
+      await edited;
+      assert.equal(await page.textContent(".nrMoments button"),"0:12");
+      await play.click();
+      await page.waitForFunction(()=>document.activeElement.tagName!=="IFRAME");
+      await page.keyboard.press("Space");
+      await page.waitForFunction(()=>playing);
+      await frame.getByText("▶").waitFor();
+      await page.keyboard.press("Space");
+      await page.waitForFunction(()=>!playing);
+      await page.click('[title="曲を鳴らしたら止める"]');
+      await play.click();
+      await page.click("#play");
+      await page.waitForFunction(()=>playing);
+      await page.waitForTimeout(250);
+      assert.equal(await play.textContent(),"Ⅱ");
+      await page.evaluate(()=>{stop(); referencePanel(false);});
+      await page.waitForFunction(()=>!$("refLane").classList.contains("expanded"));
+      await page.evaluate(()=>ViewMenu.showReference());
+      await frame.getByText("▶").waitFor();
+      assert.deepEqual(await bounds(),before);
+      await page.click('.nrProgress button');
+      await query.fill("もっと静かなの");
+      await query.press("Enter");
+      await first.waitFor();
+      assert.equal(state.calls.filter(c=>c.name==="find").at(-1).after,1);
+      await page.click('.nrSearch [title="戻る"]');
+      assert.equal(await query.inputValue(),"雨の夜");
+      await first.focus();
+      await page.locator(".nrRow .nrSimilar").first().click();
+      await first.waitFor();
+      assert.equal(state.calls.filter(c=>c.name==="find").at(-1).text,"静かなピアノ 淡野 澄");
+      await page.click('.nrSearch [title="戻る"]');
+      await first.click({button:"right"});
+      await page.click("#callout button");
+      await page.waitForSelector("#callout button:text('戻す')");
+      await page.click("#callout button");
+      await page.waitForSelector(".nrRow .nrKeep[aria-pressed=true]");
+      assert.deepEqual(await bounds(),before);
+      await page.evaluate(()=>saveSong(false));
+      assert(score && !score.includes("雨の音") && !score.includes("example.com"));
+      await page.evaluate(()=>setSong(blank,"Untitled"));
+      await page.waitForSelector(".nrRow .nrKeep[aria-pressed=false]");
+      await query.fill("静かなピアノ");
+      await first.waitFor();
+      assert.equal(await page.locator('.nrRow .nrKeep[aria-pressed=true]').count(),0);
+      state.problem = "offline";
+      await query.press("Enter");
+      await page.waitForSelector("#callout:text('つながりません')");
+      await query.fill("ピアノ");
+      await first.waitFor();
+      await page.evaluate(id=>loadSong(id),file.id);
+      await page.waitForSelector(".nrRow .nrKeep[aria-pressed=true]");
+      assert.equal(await page.locator("#netRefs iframe").count(),0);
+      assert(await page.evaluate(()=>personalRecords.value("codex","netRefs",draftKey).some(r=>r.text==="雨の音")));
+      // 既存の二つの保管先に入れた資料を、同じ並びから開く。
+      await page.evaluate(async()=>{
+        await ReferenceScore.keep("小径の譜面",src);
+        const wav = await request("wav",model.plan);
+        await ReferenceDesk.open(new File([wav],"小径の音.wav"));
+      });
+      await page.locator("#waveform").scrollIntoViewIfNeeded();
+      const wave = await page.locator("#waveform").boundingBox();
+      await page.mouse.move(wave.x+wave.width*.1,wave.y+20);
+      await page.mouse.down();
+      await page.mouse.move(wave.x+wave.width*.7,wave.y+20,{steps:4});
+      await page.mouse.up();
+      await page.click("#keepRange");
+      const range = page.getByLabel("範囲の名前",{exact:true});
+      await range.fill("木陰");
+      await range.press("Enter");
+      await page.waitForFunction(()=>ReferenceDesk.rows().some(r=>r.medium==="audio" && r.title.includes("小径の音")));
+      for (const name of ["小径の譜面","小径の音"]) {
+        await query.fill(name);
+        await page.locator(".nrView",{hasText:name}).first().click();
+        await page.waitForFunction(name=>$("refTrack").textContent.includes(name),name);
+      }
+      state.problem = null;
+      state.deny = true;
+      await query.fill("https://example.com/91");
+      await query.press("Enter");
+      await page.waitForSelector('.nrCurrent [title="水辺文庫で開く"]');
+      assert.equal(await page.locator("#netRefs iframe").count(),0);
+      state.deny = false;
+      state.delay = 450;
+      await query.fill("前の言葉");
+      const slow = page.waitForRequest(r=>r.url().endsWith("/refs/more"));
+      await query.press("Enter");
+      await slow;
+      state.delay = 0;
+      await query.fill("次の言葉");
+      await query.press("Enter");
+      await first.waitFor();
+      const names = await page.locator(".nrView").allTextContents();
+      await page.waitForTimeout(550);
+      assert.deepEqual(await page.locator(".nrView").allTextContents(),names);
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+    console.log("net references OK");
+  } finally { await browser.close(); }
+})().catch(e=>{ console.error(e); process.exitCode=1; });
