@@ -109,9 +109,10 @@ function syncIdeaBars() {
     const button = document.createElement("button"), [first,last] = range;
     button.className = "ideaBars";
     button.textContent = barSpan(first,last)+"だけ使う";
+    const text = applyScoreLines(original,option.changes);
+    // もうその案の音になっている小節には、入れる物が無い。
+    button.disabled = !canRevert(model,text,first,last);
     button.onclick = () => {
-      const text = applyScoreLines(original,option.changes);
-      if (!canRevert(model,text,first,last)) return notice(barSpan(first,last)+"は同じ音です");
       repeatSelection.commit(()=>({source:revertNotes(src,text,first,last) ?? restoreBars(src,text,first,last).source,first,last,
         message:barSpan(first,last)+"を「"+option.name+"」にしました"}),"restore");
     };
