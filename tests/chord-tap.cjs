@@ -25,7 +25,7 @@ const {blank,parse,meterGrid,run}=Function(["feel-model","language","pattern","f
   ${part("box.writeVoice=","function insert(")}
   ${part("box.playIn=(pitch","const pads=")}
   FeelModel.contextTime=(_,ms)=>ms/1000;
-  function run(text,events,grid){
+  function run(text,events,grid,rest){
     past.length=heard.length=0;
     update(text,false);
     if(grid) model.grid=grid;
@@ -39,6 +39,10 @@ const {blank,parse,meterGrid,run}=Function(["feel-model","language","pattern","f
       else keys.get(key)?.();
     }
     ChordTap.end();
+    if(rest) {
+      const fill=ChordTap.rest();
+      if(fill) update(fill(),true);
+    }
     const result={notes:c.notes,heard:heard.slice(),history:past.length};
     if(past.length){
       const redo=src,before=past.pop();
@@ -81,4 +85,11 @@ const up=song([60,64,67,60].map((p,i)=>chord(i*480,480,[p])).join("\n"));
 assert.deepEqual(run(up,[[-40,5,99],[2100,5]]).heard,[[60,64,67]]);
 const shared=text.replace("use part1","use part1\n  at bar 5 use part1");
 assert.equal(run(shared,[[0,2,85],[200,2]]).notes.filter(n=>n.vel===85).length,3);
+// 1小節だけ叩くと、残りの和音にも、和音の高さのまま同じ刻みと強さが付く。
+const chords=song(chord(0,3840)+"\n"+chord(3840,3840,[64,67])+"\n"+chord(7680,3840));
+const rest=run(chords,[[0,1,100],[400,1],[1440,2,70],[1900,2]],undefined,true);
+const lead=rest.notes.filter(n=>n.pitch===64).map(n=>[n.start,n.vel]).sort((a,b)=>a[0]-b[0]);
+assert.deepEqual(lead,[0,1,2].flatMap(b=>[[b*3840,100],[b*3840+1440,70]]));
+assert.deepEqual([...new Set(rest.notes.filter(n=>n.start>=3840 && n.start<7680).map(n=>n.pitch))].sort(),[64,67]);
+assert.equal(rest.history,2);
 console.log("chord tap OK");

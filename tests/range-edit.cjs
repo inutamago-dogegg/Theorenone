@@ -58,6 +58,18 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       await undo();
     }
     await page.setViewportSize({width:1366,height:800});
+    // 1小節目のベースを、空いている2小節目から曲の終わりまで続け、一度で戻す。
+    const full=await score();
+    await page.evaluate(()=>{update(src.split("track ").map((t,i)=>i===2?t.replace(/(    at [1-7]\/1 .*\n?)+/,""):t).join("track "));select(1,0);});
+    const alone=await score();
+    await drag(1.02,1.98);
+    await page.click("#continueBars");
+    assert.deepEqual((await velocities())[1],Array(8).fill(60));
+    assert(await page.locator("#continueBars").isDisabled());
+    await key("ControlOrMeta+z");
+    assert.equal(await score(),alone);
+    await page.evaluate(text=>{update(text);select(0,0);},full);
+    await reset();
     await drag(2.02,3.98);
     const handle=page.locator("#rangeHandle");
     const cursor=()=>handle.evaluate(el=>getComputedStyle(el).cursor);

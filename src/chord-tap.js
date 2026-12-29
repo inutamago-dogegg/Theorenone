@@ -1,5 +1,5 @@
 const ChordTap = (() => {
-  let current;
+  let current, left;
   const simultaneousMs=30;
   const analyses=new WeakMap();
   function state(session) {
@@ -76,13 +76,29 @@ const ChordTap = (() => {
       }
       return ChordModel.write(whole,{indices,notes},source).source;
     }
-    return {hit,render,begin,end};
+    // 叩いた小節の刻みを、その後ろの和音へ順に当てる。
+    function rest(write) {
+      const tapped=[...bars.keys()], first=Math.min(...tapped), last=Math.max(...tapped);
+      const sounds=bar=>held.some(t=>t.start<song.grid.at(bar+1) && t.start+t.len>song.grid.at(bar));
+      const after=[];
+      for (let bar=last+1;song.grid.at(bar)<end;bar++) if (sounds(bar)) after.push(bar);
+      if (!write || !after.length) return after.length;
+      const shapes=new Map([...bars].map(([bar,slot])=>[bar,[...slot.hits.values()].map(h=>({...h,from:h.at-song.grid.at(bar)}))]));
+      for (const bar of after) for (const h of shapes.get(first+(bar-last-1)%(last-first+1))??[]) {
+        if (song.grid.at(bar)+h.from>=song.grid.at(bar+1)) continue;
+        const item=hit({start:song.grid.at(bar)+h.from-start,vel:h.vel,played:h.played});
+        if (item) item.len=h.len;
+      }
+      return render();
+    }
+    return {hit,render,begin,end,rest};
   }
 
   function begin(session,notify) {
     if (current || session.song!==model || session.source!==src || showA || !state(session)) return;
     const take=score(session), box=$("listening"), identity=songIdentity;
     const track=ti, place=pi;
+    left=null;
     let last=src, grouped=false, sounding, frame, writing=false;
     const valid=()=>identity===songIdentity && track===ti && place===pi && last===src && !showA;
     function save() {
@@ -135,6 +151,7 @@ const ChordTap = (() => {
       }
       box.tap=null;
       box.tapMode();
+      left=grouped && valid() && take.rest() ? {source:src,write:()=>take.rest(true)} : null;
       notify(true,valid());
     }
     const tap=current={begin:take.begin,end:take.end,press,finish,status:"1小節数えています",
@@ -163,5 +180,7 @@ const ChordTap = (() => {
     notify(false);
     frame=requestAnimationFrame(watch);
   }
-  return {begin,end,state};
+  // 叩き終えた直後だけ、残りの和音にも同じ刻みを付けられる。
+  const rest=()=>left?.source===src && !showA ? left.write : null;
+  return {begin,end,state,rest};
 })();

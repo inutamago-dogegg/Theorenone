@@ -466,7 +466,7 @@ function setupListening() {
   }
   let typedVel=96;
   function press(code,pad,event) {
-    const vel=code.startsWith("Key") ? typedVel : 96;
+    const vel=code.startsWith("Key") ? Math.min(127,typedVel+(event.shiftKey ? 30 : 0)) : 96;
     const eventMs=FeelModel.eventTime(event);
     if(held.has(code) || soundPicker.blocked()) return;
     const pitch=Number(pad.dataset.pitch), pending={};
@@ -485,11 +485,13 @@ function setupListening() {
   const shown=()=>!!pads.getClientRects().length;
   const mixing=()=>document.body.classList.contains("mixView") || liveEffects.visible();
   box.typePlay=e=>{
-    if(primaryModifier(e) || e.altKey || e.metaKey || e.shiftKey || !/^Key[A-Z]$/.test(e.code) ||
+    if(primaryModifier(e) || e.altKey || e.metaKey || !/^Key[A-Z]$/.test(e.code) ||
        e.target.isContentEditable || e.target.closest?.("input:not([type=range],[type=checkbox]),textarea,[role=textbox]") || e.target.matches?.("select") && e.target!==pressedControl ||
        document.querySelector("dialog[open]:not(.docked)") || !playable() ||
        !shown() && !mixing() || shortcutTarget(e)) return false;
     const move=!drums && (e.code==="KeyZ" ? lower : e.code==="KeyX" ? higher : null);
+    // 高さや強さを切り替えるキーは、Shift と一緒なら別の操作に譲る。
+    if(e.shiftKey && /^Key[ZXCV]$/.test(e.code)) return false;
     if(e.code==="KeyC" || e.code==="KeyV") {
       e.preventDefault();
       typedVel=Math.max(16,Math.min(127,typedVel+(e.code==="KeyV" ? 20 : -20)));

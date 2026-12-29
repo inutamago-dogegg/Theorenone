@@ -525,6 +525,7 @@ const ChordPanel = (() => {
     button.disabled=!status && !!reason;
     button.title=status ? "叩くのをやめる" : wording(reason || "1小節数えてから、鍵盤で刻みを付けます");
     button.setAttribute("aria-pressed",String(!!status));
+    $("chordTapRest").hidden=!!status || !ChordTap.rest();
     if (status) say(status === true ? "" : status);
   }
   // 打った直後は次の空いた小節を選んでいる。叩くのは、打った和音の頭から。
@@ -808,7 +809,17 @@ const ChordPanel = (() => {
     tap.id="chordTap";
     tap.textContent="● 叩く";
     tap.onclick=tapRhythm;
-    $("chordFoot").lastChild.append(tap);
+    const rest=document.createElement("button");
+    rest.id="chordTapRest";
+    rest.textContent="残りも同じ刻み";
+    rest.title="叩いた小節の刻みを、後ろの和音にも付ける";
+    rest.hidden=true;
+    rest.onclick=()=>{
+      const from=anchorCell, to=cursor, next=ChordTap.rest()?.();
+      if (next && update(next,true,true) && from) choose(from,to,false);
+      else tapButton();
+    };
+    $("chordFoot").lastChild.append(tap,rest);
     window.addEventListener("keydown",e=>{
       if (e.key==="Escape" && ChordTap.state()) {
         e.preventDefault();

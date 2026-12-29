@@ -29,7 +29,18 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     });
     redo.blur();
   };
-  group.append(action,redo,del);
+  // 弾いた小節の形を、和音に合わせて曲の終わりまで続ける。
+  const extend = document.createElement("button");
+  extend.id = "continueBars";
+  extend.textContent = "最後まで続ける";
+  extend.style.cssText = action.style.cssText;
+  extend.onclick = e=>{
+    e.stopPropagation();
+    const [first,last] = get();
+    commit(()=>({source:ContinueBars.write(src,model,ti,first,last).source,first,last}),"continue");
+    extend.blur();
+  };
+  group.append(action,redo,extend,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
   const syncFade = fadeBarsUI(group,get,commit);
   shiftBarsUI(group,get,commit);
@@ -120,6 +131,10 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (drag && drag.song!==model) endDrag();
     const range = get();
     if (!range) return handle.remove();
+    const next = ContinueBars.plan(model,ti,...range);
+    // 押した後に隣のボタンが指の下へ来ないよう、続け終えても場所は残す。
+    extend.disabled = !next;
+    extend.title = next ? trackLabel(tr)+"のこの小節の形を、和音に合わせて"+(next.stop-1)+"小節目まで続ける" : "音があり、後ろが空いている小節を選んでください";
     band.style.left = handle.style.left = x(range[0])+"px";
     band.style.width = handle.style.width = x(range[1])-x(range[0])+"px";
     if (handle.parentNode!==ruler) ruler.append(handle);
