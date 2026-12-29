@@ -1147,6 +1147,10 @@
       height: 72px;
     }
     .dockHandle .closeDock { margin-left:auto; }
+    .tools .zoom { display:inline-flex; align-items:center; border:1px solid var(--edge); border-radius:4px; background:var(--panel); }
+    .tools .zoom i { font-style:normal; color:var(--muted); }
+    :root body .tools .zoom button { min-width:22px; padding:2px 5px; border:0; background:none; font-size:15px; }
+    :root body .tools .zoom button:hover { color:var(--accent); }
     .dockMenu select { margin:4px 12px 2px; }
     :root body button {
       border-radius: 4px;
@@ -2524,8 +2528,8 @@
     ><label class="noteLength">音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
     <button id="otherParts" title="ほかのパートの音と、その和音に合う高さをマス目に出す">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
-    <span title="横の拡大">↔</span><button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
-    <span title="縦の拡大">↕</span><button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
+    <span class="zoom" role="group" aria-label="横の拡大"><button id="minus" title="横に縮小">−</button><i>↔</i><button id="plus" title="横に拡大">+</button></span>
+    <span class="zoom" role="group" aria-label="縦の拡大"><button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><i>↕</i><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">+</button></span>
   </div>
   <section id="rollArea">
     <div id="rack"></div>
