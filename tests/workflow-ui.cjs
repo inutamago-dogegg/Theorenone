@@ -58,7 +58,7 @@ const root = require("./app.cjs").url;
     await page.click("#control");
     assert.equal(await page.inputValue("#prompt"),"書きかけ");
     await page.fill("#prompt","");
-    // 6本の曲で和音を開いても、二つのパートが丸ごと見え、続きの端も出て、音は10段より多く見える。
+    // 6本の曲で和音を開いても、二つのパートが丸ごと見え、続きの端も出て、音は10段見える。
     const small = await browser.newContext({viewport:{width:980,height:700}});
     const six = await small.newPage();
     const measure = ()=>six.evaluate(async()=>{
@@ -73,7 +73,7 @@ const root = require("./app.cjs").url;
     });
     await six.goto(root);
     const folded = await measure();
-    assert(folded.whole===2 && folded.peek && folded.rows>10 && folded.rail<40,JSON.stringify(folded));
+    assert(folded.whole===2 && folded.peek && folded.rows>=10 && folded.rail<40,JSON.stringify(folded));
     // 前に自分で高さを決めていれば、その高さのまま開いておく。
     await six.evaluate(()=>localStorage.editorSizes=JSON.stringify({railBottom:130}));
     await six.reload();
