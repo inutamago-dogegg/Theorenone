@@ -8,7 +8,7 @@ const commandIds = {saveAs:"save-as", del:"delete", copy:"clipDuplicate", fresh:
 const commandWords = {
   earlierTakes:"履歴 戻す 過去 バージョン バックアップ 自動保存 history", new:"新しい曲 新規作成 new", open:"読み込む ファイル load",
   recent:"前に作った曲", undo:"もどす", redo:"もう一度", save:"上書き", wav:"エクスポート バウンス ミックスダウン 音声ファイルにする mp3 export bounce",
-  midi:"MIDIエクスポート ほかの制作ソフトへ midiexport", render:"エクスポート ステム パラデータ stem export",
+  midi:"MIDIエクスポート ほかの制作ソフトへ midiexport", render:"エクスポート音声 ステム mp3 フラック パラデータ stem export",
   "panel.区間・ステム書き出し":"エクスポート パラデータ stem export", recovery:"バックアップ まとめて保存",
   addReference:"耳コピ 採譜 手本 リファレンス", library:"耳コピ", refManage:"登録した参考曲",
   "panel.ライブラリ":"資料 棚 クリップ 残した範囲 耳コピ", refMarks:"資料 棚 クリップ 残した所",
@@ -197,7 +197,7 @@ function commandActions() {
   for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
-      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name === "コンソール" ? "ログ" : name),
+      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name === "コンソール" ? "ログ" : name === "区間・ステム書き出し" ? "書き出し" : name),
       run: () => revealTile(name),
     });
   FinishTools.actions(actions);

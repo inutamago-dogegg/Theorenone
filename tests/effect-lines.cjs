@@ -149,6 +149,7 @@ async function screen() {
     assert.equal(await score(),insert("pan 960 -25 2"));
     await set(insert("pan 960 -30 2"));
     await page.evaluate(()=>fxPanel(5));
+    await require("./menu.cjs").reveal(page,"autoValue");
     assert.match(await page.locator("#autoList").innerText(),/左30/);
     await page.fill("#autoValue","30");
     await page.fill("#autoTime","960");

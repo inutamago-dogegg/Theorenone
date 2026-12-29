@@ -6,6 +6,7 @@ function panel(title, body) {
   const caption = title
     .replace("配置の変換", "移調・変換")
     .replace("AI 操作・外部連携", "AI編集")
+    .replace("区間・ステム書き出し", "書き出し")
     .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
     .replace(/^和声/, "コード進行・役割");
   const grid = d.querySelector(".boardGrid");
@@ -930,7 +931,7 @@ function soundPanel() {
   };
   pick.onchange();
 }
-function renderPanel() {
+function renderPanel(stem = -1) {
   const song = model;
   const plan = song.plan;
   let rate = 44100, clock = FinishTools.exportClock(song, rate);
@@ -939,17 +940,17 @@ function renderPanel() {
     "区間・ステム書き出し",
     `<section class="taskPane" id="exportPane">
  <h3>どこを</h3>
- <div class="taskRow"><button id="whole">曲全体</button><button id="during">選択クリップ</button>
- <button id="before">曲頭から選択クリップの手前まで</button></div>
+ <div class="taskRow"><button id="whole">曲全体</button><button id="during">選んだクリップ</button></div>
  <div class="taskRow"><label>開始 <input type="number" min="1" id="fromBar"> 小節目</label>
  <label>終了 <input type="number" min="1" id="toBar"> 小節目まで</label></div>
- <label>区切り <select id="regionSelect"><option>指定範囲</option></select></label>
+ <label id="regionRow">区間 <select id="regionSelect"><option>指定範囲</option></select></label>
  <details id="frameOptions"><summary>細かく指定<small></small></summary>
- <label>開始フレーム <input type="number" id="fromFrame"></label><label>終了フレーム（含まず） <input type="number" id="toFrame"></label></details>
+ <label>開始フレーム <input type="number" id="fromFrame"></label><label>終了フレーム（含まず） <input type="number" id="toFrame"></label>
+ <button id="before">曲の頭から、選んだクリップの手前まで</button></details>
  <h3>何を</h3>
- <select aria-label="書き出す対象" id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
+ <select aria-label="書き出す対象" id="stem"><option value="-1">曲のまま</option><option value="-2">各トラックを個別に</option></select>
  <h3>形式とサンプルレート</h3>
- <div class="taskRow"><select id="format" aria-label="書き出す形式" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の形式と全形式 ZIPにはFFmpegが必要です" : "WAV以外の書き出しにはFFmpegが必要です"}"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
+ <div class="taskRow"><select id="format" aria-label="書き出す形式" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の形式と全形式 ZIPにはFFmpegが必要です" : "WAV以外の書き出しにはFFmpegが必要です"}"><option value="wav">WAV</option><option value="mp3">MP3</option><option value="flac">FLAC</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
  <label><input type="checkbox" id="tail">余韻（最長10秒）</label>
  <div class="taskRow"><button id="bounce" class="hot">書き出し ↓</button><button id="stopOutput">中止</button></div><div id="exportMessage" role="status"></div>
  <details id="outputOptions"><summary>細かい設定<small></small></summary>
@@ -981,6 +982,7 @@ function renderPanel() {
       .filter(Boolean),
   ))
     $("stem").add(new Option("バス " + id, -2 - id));
+  $("stem").value = stem;
   const sides = ["from", "to"];
   const ticks = {};
   function syncFields(preserve = false) {
@@ -1024,7 +1026,8 @@ function renderPanel() {
   click("whole", () => range(0, plan.end));
   click("before", () => range(0, p.start));
   click("during", () => range(p.start, p.stop));
-  range(...FinishTools.bounds(song, p, $("barRange"), trackWidth, barWidth));
+  // 小節を選んでいなければ、曲を全部渡すつもりで開いたとみなす。
+  range(...FinishTools.bounds(song, {start:0,stop:plan.end}, $("barRange"), trackWidth, barWidth));
   $("exportRate").onchange = () => {
     const next = +$("exportRate").value;
     clock = FinishTools.exportClock(song, next);
@@ -1045,6 +1048,7 @@ function renderPanel() {
     ...model.arrangement.regions,
   ];
   for (let r of choices) $("regionSelect").add(new Option(r.name));
+  $("regionRow").hidden = !choices.length;
   $("regionSelect").onchange = () => {
     let r = choices[$("regionSelect").selectedIndex - 1];
     if (r) range(r.start, r.stop, $("regionSelect").selectedIndex);
@@ -1506,6 +1510,7 @@ function fxPanel(lane = 0, relative = false) {
     `
 
  <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button> <button id="partInserts">インサート</button></div>
+ <div id="effectColors" role="group" aria-label="響きの下地"></div>
  <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
@@ -1520,11 +1525,11 @@ function fxPanel(lane = 0, relative = false) {
 <select id="modWave"><option value="sine">正弦</option><option value="triangle">三角</option><option value="square">矩形</option><option value="saw">ノコギリ</option><option value="random">ランダムホールド</option><option value="steps">ステップ</option><option value="draw">値の間をなめらかにつなぐ</option></select>
 周期 <input id="modPeriod" size="7" value="1/4"> 深さ <input type="number" id="modDepth" min="0" max="100" value="40">% シード <input type="number" id="modSeed" min="0" max="4294967295" value="0">
 <p>各ステップの値（%） <input id="modSteps" placeholder="空白区切り 0〜100"></p><button id="writeMod">周期変調を反映</button><button id="dropMod">変調解除</button></details>
- <hr><h3>オートメーション</h3><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
+ <details id="automation"><summary>オートメーション</summary><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
  <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> 目盛（四分音符＝960）　
  値 <input type="number" id="autoValue"> <input type="range" id="autoKnob"><label><input id="writeKnob" type="checkbox">再生中にスライダー操作を記録</label>　
  <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option><option>加速</option><option>減速</option><option>指数</option><option>ベジェ</option><option>対数尺度</option></select>
- <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>移動量（目盛） <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details>`,
+ <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>移動量（目盛） <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details></details>`,
   );
   click("partInserts", () => {
     fxDestination = -1;

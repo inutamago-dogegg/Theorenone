@@ -580,6 +580,7 @@ async function saveSong(as, packOptions) {
 }
 click("save",()=>saveSong(false));
 click("saveAs",()=>saveSong(true));
+click("render",()=>renderPanel());
 const recentBox = $("recentList");
 $("closeRecent").onclick = () => recentBox.close();
 recentBox.onclick = e => {
@@ -1430,7 +1431,7 @@ ${i ? `<input type="number" id="panValue" aria-label="パンの数値" min="-100
   .join("")}
 </div><details class="inspectBlock" id="partMore"${localStorage.partMore==="open" ? " open" : ""}><summary>詳細</summary>
 <div class="trackActions"><button id="sound">音源・素材</button><button id="harmony">コード進行・役割</button></div>
-<div class="trackFooter"><button id="metaEdit">名前と色</button><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div></details>`;
+<div class="trackFooter"><button id="metaEdit">名前と色</button><button id="deleteTrack">トラックを削除</button></div></details>`;
     $("partMore").ontoggle = e => { localStorage.partMore = e.target.open ? "open" : "closed"; };
   } else inspector.querySelector(".noteEditor")?.remove();
   const clipHTML = `<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
@@ -1543,7 +1544,6 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("metaEdit", metaPanel);
   click("sound", () => workspace("Sound"));
   click("harmony", () => workspace("Compose"));
-  click("render", renderPanel);
   soundPicker.attach();
   $("rename").onchange = (e) => {
     const name = e.target.value.trim().slice(0,80);

@@ -2285,6 +2285,7 @@
     #rack .volumeScaleMarks i {position:absolute;right:0;bottom:calc(var(--at) * 100%);transform:translateY(50%);font-style:normal;white-space:nowrap;}
     #rack .volumeScaleMarks i:nth-child(2) {color:var(--ink);font-weight:700;}
     #rack .stripMeters {grid-area:meter;justify-self:start;display:flex;gap:2px;height:100%;min-height:0;}
+    #rack .stripMeters .movingLine {align-self:flex-start;}
     #rack .stripMeters meter {writing-mode:vertical-lr;direction:rtl;width:7px;height:100%;}
     #rack .stripTools {grid-area:tools;display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;}
     #rack .stripTools button, #rack #songVolume > button {margin:0;padding:3px 2px;font-size:12px;width:100%;}
@@ -2417,7 +2418,7 @@
     <div id="songMenu" class="menu" popover>
       <button id="fresh">新規</button><button id="open">開く</button><button id="recent">最近の曲</button><hr>
       <button id="saveAs">別名で保存</button><hr>
-      <button id="midi">MIDI 書き出し</button><hr>
+      <button id="render">形式や範囲を選んで書き出し</button><button id="midi">MIDI 書き出し</button><hr>
       <button id="code" data-view="Code">曲をテキストで編集</button><button id="recovery">素材をまとめて保存・復旧</button><button data-view="All">すべてのパネル</button><button id="appearance">設定</button>
     </div>
     <input id="title" value="Untitled" aria-label="曲名" /><span id="dirty"></span><button id="save">保存</button>
