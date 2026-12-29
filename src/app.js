@@ -1164,6 +1164,12 @@ function select(i, j, keepPosition = false) {
     ({ Compose: harmonyPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
+  // ミキサーや届いた案から選んだパートが、並びの外に隠れていたら見せる。
+  const list = $("timeline"), lane = $("arr").querySelector(".row.active")?.closest(".lane");
+  if (lane && (lane.offsetTop+lane.offsetHeight <= list.scrollTop+25 || lane.offsetTop >= list.scrollTop+list.clientHeight))
+    lane.scrollIntoView({block:"center", inline:"nearest"});
+  if (document.body.classList.contains("mixView"))
+    $("rack").querySelector("[aria-current]")?.scrollIntoView({block:"nearest", inline:"nearest"});
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start, false);
   const view = $("timeline"), left = p.start/model.bar*barWidth, right = p.stop/model.bar*barWidth;

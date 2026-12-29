@@ -153,6 +153,13 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       await key.press("Control+z");
       assert.equal(+await slider().inputValue(),first-2);
     }
+    // 並びに収まらない数でも、ミキサーで押したパートが選ばれて、並びでも見える。
+    await page.evaluate(()=>{for(let i=0;i<8;i++)document.getElementById("newtrack").click()});
+    for (const at of [0,8]) {
+      await page.locator("#rack .strip").nth(at).locator("b").click();
+      assert.equal(await page.evaluate(()=>ti),at);
+      assert(await page.evaluate(()=>{const row=document.querySelector(".row.active").getBoundingClientRect(),list=document.querySelector("#timeline").getBoundingClientRect();return row.top>=list.top&&row.bottom<=list.bottom+1}));
+    }
     // 混ぜている間も、つまみから手を離さずに今の音を弾いて確かめられる。曲には入らない。
     for (const view of ["#workspace [data-view=Mix]","#effectsTab"]) {
       await page.locator(view).click();
