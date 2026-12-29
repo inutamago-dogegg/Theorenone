@@ -242,7 +242,8 @@ function stepPanel() {
 }
 
 const drumPads = [["キック",36],["スネア",38],["ハット",42],["タム",45],["手拍子",39],["ライド",51],["オープンハット",46],["クラッシュ",49]];
-const drumNames = new Map([...drumPads,["シェイカー",82]].map(([name,key])=>[key,name]));
+const drumNames = new Map([...drumPads,["シェイカー",82],["キック2",35],["リム",37],["スネア2",40],["ペダルハット",44],
+  ["ハイタム",50],["ミドルタム",48],["タム2",47],["フロアタム",43],["フロアタム2",41]].map(([name,key])=>[key,name]));
 const hasSteps = () => model.patterns.some(x=>x.steps);
 const stepPattern = () => model.patterns.find(x=>x.name===tr.apply && x.steps);
 const externalKit = () => tr.vst || tr.zones?.length;

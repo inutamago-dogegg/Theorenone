@@ -81,6 +81,15 @@ function showProposed() {
   review.from ??= [tr.name,pi];
   select(found.i,j,true);
   $("roll").scrollLeft = Math.max(0,Math.floor((found.at-p.start)/model.bar)*model.bar/p.factor/960*zoom);
+  // 止まっている時は、変わった小節から聴けるようにそこへ動かす。捨てたら元の位置に戻る。
+  const first = Math.floor(model.grid.number(found.at+model.bar/32)), at = model.grid.at(first);
+  if (!playing && (tick < at || tick >= model.grid.at(first+1))) {
+    review.back ??= tick;
+    seek(at,false);
+  }
+  const line = $("timeline"), left = at/model.bar*barWidth;
+  if (left < line.scrollLeft || left > line.scrollLeft+line.clientWidth-trackWidth-barWidth)
+    line.scrollLeft = Math.max(0,left-barWidth);
 }
 function returnTo([name,place]) {
   const i = model.tracks.findIndex(t => t.name === name);

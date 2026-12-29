@@ -94,7 +94,13 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     // 合わなかった小節だけを案の前に戻す。ほかの小節と、ほかのパートは変わらない。
     const proposed = await source();
     await page.evaluate(()=>repeatSelection.choose(4,5));
+    // 選んだだけでは案は変わらない。音が変わっていない小節には、戻す物が無い。
+    assert.deepEqual(await page.evaluate(()=>[src===review.expected,$("revertBars").disabled]),[true,false]);
+    await page.evaluate(()=>repeatSelection.choose(2,3));
+    assert.equal(await page.isDisabled("#revertBars"),true);
+    await page.evaluate(()=>repeatSelection.choose(4,5));
     await page.click("#revertBars");
+    assert.equal(await page.isDisabled("#revertBars"),true);
     assert.deepEqual(await bass(),[[0,37],[1,36],[2,36],[3,36]]);
     assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>t.places.length)),[1,1]);
     // 案の変更が全部戻ると前の譜面と同じになり、採用する物は無い。
@@ -120,6 +126,17 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert.deepEqual(await page.evaluate(()=>[!!review,original]),[true,kept]);
     assert.deepEqual(await bass(),[[0,36],[1,36],[2,36],[3,36],[3.25,43]]);
     await page.click("#accept");
+    // 止まっている時に届いた案は、変わった小節から聴ける。捨てると元の位置に戻る。
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(text=>src===text,kept);
+    await page.evaluate(()=>{ stop(); seek(0); });
+    await page.click("#prompt");
+    await page.keyboard.type("ベースの最後の小節だけ動かして");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.waitForFunction(()=>!codexJob && review?.codex);
+    assert.equal(await page.evaluate(()=>model.grid.number(tick)),4);
+    await page.click("#cancel");
+    assert.equal(await page.evaluate(()=>tick),0);
     // 同じクリップを並べて使う曲でも、選んだ小節だけが戻る。案で足したパートは、その小節だけ空く。
     const bars = await page.evaluate(()=>{
       const track=(name,clip,uses)=>["track "+name+" {",'  instrument "Piano"',"  mix 80 0 0 0",...clip,...uses,"}"];
