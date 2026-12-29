@@ -154,8 +154,17 @@ const listing = async () => (await fetch(root+"/beside/list",{
     await page.waitForFunction(()=>playing);
     await page.keyboard.press("Space");
     await page.waitForFunction(()=>!playing);
+    // 一覧の見本がまだ読み込み中でも、選んだ動画はそれを待たずに開く。
+    let asked = 0;
+    await page.route("**/beside/"+video,async route=>{
+      if (++asked === 1) return;
+      await route.continue();
+    });
     await page.click("#beside .besideTitle");
+    await page.waitForFunction(()=>document.querySelector(".besideList video[src]"));
+    const sample = page.waitForEvent("requestfailed",{predicate:r=>r.url().endsWith(video)});
     await page.locator(".besideList button",{hasText:"三色"}).click();
+    await sample;
     await page.waitForFunction(()=>document.querySelector("#beside video")?.readyState>=1);
     await page.focus("#beside video");
     await page.keyboard.press("Space");

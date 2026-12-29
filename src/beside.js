@@ -33,10 +33,18 @@ globalThis.beside = (() => {
     list.classList.add("message");
     list.textContent = text;
   }
+  // 見本の動画の読み込みを止める。残すと、選んだ同じ動画がその終わりを待つ。
+  function release() {
+    visible.disconnect();
+    for (const video of list.querySelectorAll("video")) {
+      video.removeAttribute("src");
+      video.load();
+    }
+    list.replaceChildren();
+  }
   function clearList() {
     list.classList.remove("message");
-    visible.disconnect();
-    list.replaceChildren();
+    release();
     search.oninput = tool.onchange = null;
   }
   picker.onclose = clearList;
@@ -66,9 +74,8 @@ globalThis.beside = (() => {
     search.hidden = tool.hidden = false;
     for (const name of new Set(rows.map(r=>r.tool).filter(Boolean))) tool.add(new Option(name,name));
     function draw() {
-      visible.disconnect();
       list.classList.remove("message");
-      list.replaceChildren();
+      release();
       list.scrollTop = 0;
       for (const row of rows) {
         if (tool.value && row.tool !== tool.value ||
