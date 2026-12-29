@@ -62,6 +62,17 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.deepEqual((await notes()).map(n=>n[0]+"/"+n[1]).sort(),
       ["0/38","11520/38","13440/42","1920/36","1920/42","3840/38","5760/42","7680/38","9600/42"].sort());
     assert.match(await p.innerText("#extendDrums"),/^2小節目の/);
+    // 何音か選んでいれば、その音だけがほかの小節に入り、今ある音は残る。
+    await p.keyboard.press("ControlOrMeta+z");
+    await p.evaluate(()=>{ noteGroup.clear(); for (const n of gridNotes.filter(n=>n.start>=3840)) noteGroup.add(noteKey(n)); selected=[...noteGroup].at(-1); draw(); });
+    await p.evaluate(()=>{ drumEdit([],[{pitch:46,start:4800,len:240,vel:88}],selectedNotes()); });
+    await p.click("#extendDrums");
+    assert.deepEqual((await notes()).map(n=>n[0]+"/"+n[1]).sort(),
+      ["0/38","11520/38","13440/42","1920/36","1920/42","3840/38","4800/46","5760/42","7680/38","9600/42"].sort());
+    await p.keyboard.press("ControlOrMeta+z");
+    await p.keyboard.press("ControlOrMeta+z");
+    await p.evaluate(()=>{ clearNoteSelection(); selected=noteKey(gridNotes.find(n=>n.start===3840)); draw(); });
+    await p.click("#extendDrums");
     // 行の名前をShiftで押すと、その行を全部選べる。強さを続けて変えても選んだまま。
     await p.locator(".pitch .key").filter({hasText:/^スネア$/}).click({modifiers:["Shift"]});
     assert.deepEqual(await p.evaluate(()=>selectedNotes().map(n=>n.pitch)),[38,38,38,38]);

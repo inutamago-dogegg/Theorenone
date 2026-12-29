@@ -41,9 +41,20 @@ const VelocityLane = (() => {
     const grab = notes.map((n,i) => ({n, off:Math.hypot(n.start*unit - (e.clientX-box.left), items[i].getBoundingClientRect().top - e.clientY)}))
       .filter(x => x.off <= 7 && (!only || only.has(x.n))).sort((a,b) => a.off - b.off)[0]?.n;
     const row = drumRows && grab ? grab.pitch : null;
+    // 選んだ音の棒の先をつかんだ時は、差を残したまま全部を一緒に上げ下げする。
+    const together = only && grab, base = level(e.clientY), first = together ? picked.map(n => n.vel) : [];
     let last = {x:e.clientX - box.left, vel:level(e.clientY)};
     const view = bars.ownerDocument.defaultView;
     function sweep(x, vel) {
+      if (together) {
+        const delta = Math.max(1-Math.min(...first), Math.min(127-Math.max(...first), vel-base));
+        notes.forEach((n,i) => {
+          if (!only.has(n)) return;
+          next.set(n, n.vel+delta);
+          place(items[i], n.vel+delta);
+        });
+        return;
+      }
       const from = Math.min(last.x, x), to = Math.max(last.x, x), reach = from === to ? 7 : 1;
       notes.forEach((n,i) => {
         const at = n.start * unit;

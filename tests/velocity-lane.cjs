@@ -44,6 +44,12 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await sweep(0,7,30,30);
     assert.deepEqual((await vels()).map(v=>v<50),[false,true,false,true,false,false,false,false]);
     assert.equal(await page.evaluate(()=>selectedNotes().length),2);
+    // 選んだ音の棒の先をつかんで引くと、差を残したまま選んだ全部が動く。一度で戻る。
+    const was=await vels();
+    await sweep(1,1,was[1],was[1]+30);
+    assert.deepEqual(await vels(),was.map((v,i)=>[1,3].includes(i) ? v+30 : v));
+    await page.keyboard.press("ControlOrMeta+z");
+    assert.deepEqual(await vels(),was);
     // 使わない人はたためて、次に開いた時もたたまれている。
     await page.click("#velocityLane > button");
     assert.equal(await page.locator(".velocityBars i").count(),0);

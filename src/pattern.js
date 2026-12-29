@@ -411,12 +411,13 @@ function extendDrums() {
   const span=gridClip.span??gridClip.bars*model.bar, add=[], from=beatBar()*model.bar;
   const key=n=>n.pitch+"/"+Math.floor(n.start/step());
   const used=new Set(gridNotes.map(key));
-  for(const n of gridNotes) if(n.start>=from && n.start<from+model.bar)
+  const chosen=selectedNotes();
+  // 何音か選んでいれば、その音だけを足す。
+  for(const n of chosen.length>1 ? chosen : gridNotes) if(n.start>=from && n.start<from+model.bar)
     for(let at=n.start-from;at<span;at+=model.bar) {
       const copy={...n,start:at};
       if(!used.has(key(copy))) add.push(copy);
     }
-  const chosen=selectedNotes();
   if(add.length) drumEdit([],add,chosen.length ? chosen : gridNotes.filter(n=>n.start>=from && n.start<from+model.bar));
   else msg("足せる空きマスがありません");
 }
