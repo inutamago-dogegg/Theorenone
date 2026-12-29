@@ -2314,6 +2314,15 @@
     #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
     #roll {flex:1;min-height:0;}
     .mixView #rollDesk,.mixView #explore {display:none;}
+    #velocityLane {flex:none;display:flex;height:52px;border-top:1px solid var(--edge);background:var(--panel);}
+    #velocityLane > button {flex:none;width:54px;height:auto;margin:0;padding:0;border:0;border-right:1px solid var(--edge);border-radius:0;font-size:12px;background:transparent;color:var(--muted);}
+    #velocityLane > div {flex:1;min-width:0;overflow:hidden;position:relative;margin-top:5px;}
+    .velocityBars {position:absolute;inset:0 auto 0 0;min-width:100%;cursor:ns-resize;touch-action:none;}
+    .velocityBars i {position:absolute;bottom:0;width:3px;background:var(--part,var(--accent));}
+    .velocityBars i::before {content:"";position:absolute;top:-3px;left:-2px;width:7px;height:7px;border-radius:50%;background:inherit;}
+    .velocityBars i.sel {background:var(--ink);}
+    #velocityLane.closed {height:20px;}
+    body.chordOpen #velocityLane {display:none;}
     .tools #explore:not([hidden]) {color:var(--accent);border:1px solid var(--accent);background:var(--raised);}
     body .tools :is(#explore,#otherParts) {margin-left:8px;padding-inline:9px;}
     body .tools .noteLength {margin-left:8px;}
@@ -2506,7 +2515,7 @@
   <section id="rollArea">
     <div id="rack"></div>
     <aside id="inspect"></aside>
-    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="音を選ぶと、その小節の刻みを空きマスだけに入れます"></button> 強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="listening" hidden></div></div>
+    <div id="rollDesk"><div id="drumTools" hidden><button id="extendDrums" title="音を選ぶと、その小節の刻みを空きマスだけに入れます"></button> 強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="velocityLane"><button>強さ</button><div><div class="velocityBars"></div></div></div><div id="listening" hidden></div></div>
   </section>
   <footer>
     <span id="status"></span>
@@ -2700,6 +2709,7 @@
   <script src="/bass-part.js"></script>
   <script src="/chord-panel.js"></script>
   <script src="/note-tools.js"></script>
+  <script src="/velocity-lane.js"></script>
   <script src="/source-tools.js"></script>
   <script>startCommandKeys();</script>
 </html>

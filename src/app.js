@@ -1975,6 +1975,7 @@ function piano(ruler, explicit) {
     compareNotes(unit,otherPlace);
   }
   if (typeof FeelPanel !== "undefined") FeelPanel.paint(layer,model,{ti,pi},gridNotes,unit);
+  if (typeof VelocityLane !== "undefined") VelocityLane.paint(unit);
   $("listening").sync?.();
   syncParts(explicit);
   g.oncontextmenu = (e) => e.preventDefault();
