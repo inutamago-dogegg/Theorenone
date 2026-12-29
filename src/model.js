@@ -200,6 +200,7 @@ function parse(source) {
     tuning = 440,
     tuningRow = null,
     midiMix = false,
+    midiLevels = [],
     controlRow = null,
     controllerRows = [],
     key = "C",
@@ -1154,6 +1155,8 @@ function parse(source) {
       tuningRow = row;
     } else if (line === "midi_mix") {
       midiMix = true;
+    } else if (a[0] === "midi_level" && a.length === 4) {
+      midiLevels[num(a[1], 1, 16) - 1] = [num(a[2], 1, 127), num(a[3], 0, 127)];
     } else if (a[0] === "midi_controls" && a.length === 1) {
       check(controlRow == null);
       controlRow = row;
@@ -1730,6 +1733,7 @@ function parse(source) {
       inserts: tracks.map((t) => t.inserts ?? []),
       freezes: tracks.map((t) => t.vst?.freeze ?? null),
       ...(midiMix && { midi_mix: true }),
+      ...(midiLevels.length && { midi_levels: Array.from(midiLevels, (x) => x ?? null) }),
       controls:
         controlRow != null || controllerRows.length
           ? controllerRows.map((x) => x.event)

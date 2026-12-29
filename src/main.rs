@@ -88,6 +88,9 @@ struct Plan {
     controls: Option<Vec<ControlEvent>>,
     #[serde(default)]
     midi_mix: bool,
+    /// チャンネルごとの、音量と左右の基準。ミックスに入れた分を、途中の変化から引く。
+    #[serde(default)]
+    midi_levels: Vec<Option<(u8, u8)>>,
     #[serde(default)]
     zones: Vec<sampler::Zone>,
     #[serde(default)]

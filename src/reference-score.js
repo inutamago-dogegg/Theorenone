@@ -5,12 +5,14 @@ const ReferenceScore = (() => {
   const rate = 44100;
   const list = () => personalRecords.read("scoreReferences");
 
-  // 消したパートと、単独にしたパートを譜面に反映する。
-  function heard(source,song,muted,solo) {
+  // 消したパート、単独にしたパート、移調を譜面に反映する。ドラムは移調しない。
+  function heard(source,song,muted,solo,shift = 0) {
     const lines = source.split("\n");
     song.tracks.forEach((t,i) => {
       const row = lines.findIndex((s,k) => k > t.row && k < t.end && /^\s*mix\s/.test(s));
       if (row >= 0) lines[row] = lines[row].replace(/^(\s*mix\s+\S+\s+\S+)\s+\S+\s+\S+/,"$1 "+(+muted.has(i))+" "+(+solo.has(i)));
+      if (shift && !drumTrack(t))
+        for (let k=t.row+1;k<t.end;k++) if (/^\s*at bar \d+ use /.test(lines[k])) lines[k] += " transpose="+shift;
     });
     return lines.join("\n");
   }
@@ -32,6 +34,27 @@ const ReferenceScore = (() => {
     const [less,more] = size.querySelectorAll("button");
     const progress = root.querySelector("progress"), parts = root.querySelector(".scoreParts");
     const g = canvas.getContext("2d");
+    const key = document.createElement("select");
+    key.id = "refKey";
+    key.title = "移調(半音)";
+    key.setAttribute("aria-label","参考曲の移調");
+    for (let n=12;n>=-12;n--) key.add(new Option("移調 "+(n > 0 ? "+" : "")+n,n));
+    $("refSpeed").after(key);
+    key.hidden = true;
+    key.onchange = () => {
+      const before = score.shift;
+      try { transpose(score,+key.value); }
+      catch (e) { transpose(score,before); key.value = before; return host.notice(e.message); }
+      const rows = list();
+      personalRecords.save("scoreReferences",rows.map(r => r.id === score.id ? {...r,shift:score.shift} : r),rows);
+      paint(true);
+      host.changed();
+      void render();
+    };
+    function transpose(own,shift) {
+      const {notes} = parse(heard(own.source,own.song,new Set(),new Set(),shift)).plan, pitches = notes.map(n => n.pitch);
+      Object.assign(own,{shift,notes,low:pitches.reduce((a,b) => Math.min(a,b))-1,high:pitches.reduce((a,b) => Math.max(a,b))+1});
+    }
     let score, bars = 2, first = 1, painted = "", ticket = 0;
 
     const seconds = bar => score.time.seconds(score.song.grid.at(bar));
@@ -187,7 +210,7 @@ const ReferenceScore = (() => {
     };
     less.onclick = () => zoom(bars*2);
     more.onclick = () => zoom(Math.ceil(bars/2));
-    copy.onclick = () => CarryBars.insert(heard(score.source,score.song,score.muted,score.solo),...target());
+    copy.onclick = () => CarryBars.insert(heard(score.source,score.song,score.muted,score.solo,score.shift),...target());
 
     function drawParts() {
       parts.replaceChildren(...score.song.tracks.flatMap((t,i) => {
@@ -216,7 +239,7 @@ const ReferenceScore = (() => {
     }
     async function render() {
       const job = ++ticket, own = score, {song,time,buffer} = own;
-      const plan = parse(heard(own.source,song,own.muted,own.solo)).plan;
+      const plan = parse(heard(own.source,song,own.muted,own.solo,own.shift)).plan;
       const size = 8, blocks = [];
       for (let bar=1;bar<=own.bars;bar+=size) blocks.push(bar);
       // 今聴いている所から先に作る。
@@ -252,21 +275,21 @@ const ReferenceScore = (() => {
         if (!song.plan.notes.length) throw Error("音符がありません");
         const length = Math.ceil(time.seconds(song.plan.end)*rate);
         if (length > 900*rate) throw Error("15分を超える曲には未対応です");
-        const notes = song.plan.notes, pitches = notes.map(n => n.pitch);
-        const next = {...ref,song,time,notes,muted:new Set(),solo:new Set(),
+        const next = {...ref,song,time,muted:new Set(),solo:new Set(),
           bars:Math.max(1,Math.ceil(song.grid.number(song.plan.end))-1),
-          low:pitches.reduce((a,b) => Math.min(a,b))-1,high:pitches.reduce((a,b) => Math.max(a,b))+1,
           buffer:new AudioBuffer({length,numberOfChannels:2,sampleRate:rate})};
+        transpose(next,list().find(r => r.id === ref.id)?.shift ?? 0);
         return {buffer:next.buffer,
           beat:{bpm:song.plan.bpm,offset:0,meter:song.plan.beats,downbeat:0},
           show() {
             score = next; ticket++; bars = 2; first = 1; painted = "";
-            root.hidden = false;
+            root.hidden = key.hidden = false;
+            key.value = score.shift;
             drawParts();
             void render();
           }};
       },
-      close() { score = null; ticket++; root.hidden = true; progress.hidden = true; },
+      close() { score = null; ticket++; root.hidden = key.hidden = true; progress.hidden = true; },
       get active() { return !!score; },
       get ready() { return !!score?.ready; },
       paint,overview,snap,
@@ -280,20 +303,34 @@ const ReferenceScore = (() => {
     return data && midiImport.build(data).source;
   }
   const midi = file => /\.midi?$/i.test(file.name);
+  const originalOf = text => /^midi_original (\S+)/m.exec(text)?.[1];
   // 入れたMIDIは、押さなくても残す。同じ中身は増やさない。
   async function keep(name,source) {
     const rows = list(), id = "score-"+[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(source)))].slice(0,12).map(b => b.toString(16).padStart(2,"0")).join("");
-    if (!rows.some(r => r.id === id)) {
-      await personalRecords.putScore({id,text:source,start:0});
-      const {plan} = parse(source);
-      personalRecords.save("scoreReferences",[{id,name,bpm:plan.bpm,length:timeline(plan).seconds(plan.end)},...rows],rows);
-    }
+    if (rows.some(r => r.id === id)) return id;
+    // 前の版で入れた同じMIDIは、読み取った形が違っても一つにまとめる。
+    const file = originalOf(source);
+    for (const row of file ? rows : [])
+      if (originalOf((await personalRecords.getScore(row.id))?.text ?? "") === file) return row.id;
+    await personalRecords.putScore({id,text:source,start:0});
+    const {plan} = parse(source);
+    personalRecords.save("scoreReferences",[{id,name,bpm:plan.bpm,length:timeline(plan).seconds(plan.end)},...rows],rows);
     return id;
+  }
+  // 前の版で入れたMIDIは、残してある元のファイルから、途中の音量と左右の動きを読み直す。
+  async function renew(text) {
+    const original = !/^midi_level /m.test(text) && originalOf(text);
+    if (!original) return text;
+    try {
+      const bytes = Uint8Array.from(atob(original.replaceAll("-","+").replaceAll("_","/")),c => c.charCodeAt(0));
+      const response = await fetch("/import",{method:"POST",body:bytes}), data = response.ok && await response.json();
+      return data?.tracks ? midiImport.build(data).source : text;
+    } catch { return text; }
   }
   async function load(id) {
     const row = list().find(r => r.id === id), saved = await personalRecords.getScore(id);
     if (!row || !saved) throw Error("この参考曲の譜面が見つかりません");
-    return {id,name:row.name,source:saved.text};
+    return {id,name:row.name,source:await renew(saved.text)};
   }
   async function remove(id) {
     const rows = list();

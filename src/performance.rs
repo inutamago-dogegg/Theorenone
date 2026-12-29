@@ -46,8 +46,19 @@ pub fn channels(plan: &crate::Plan, sample: impl Fn(u32) -> usize) -> [Vec<State
     let mut rpn = [(127, 127); 16];
     let mut range = [(2, 0); 16];
     let mut bend = [8192u16; 16];
+    let side = |v: u8| (v as f32 - 64.) / if v >= 64 { 63. } else { 64. };
+    let levels: [_; 16] = std::array::from_fn(|i| plan.midi_levels.get(i).copied().flatten());
+    for (list, level) in out.iter_mut().zip(&levels) {
+        if let Some((level, pan)) = level {
+            // MIDIの音量は、書かれていなければ100。
+            list[0].volume = 100. / 127.;
+            list[0].gain = 100. / (*level).max(1) as f32;
+            list[0].pan = -side(*pan);
+        }
+    }
     for (tick, ch, kind, param, value) in events {
-        if plan.midi_mix && tick == 0 && kind == 0 && matches!(param, 7 | 10) {
+        let level = levels[ch as usize & 15];
+        if plan.midi_mix && level.is_none() && tick == 0 && kind == 0 && matches!(param, 7 | 10) {
             continue;
         }
         let i = ch as usize;
@@ -75,7 +86,7 @@ pub fn channels(plan: &crate::Plan, sample: impl Fn(u32) -> usize) -> [Vec<State
             (3, _) => state.pressure = value as f32 / 127.,
             (0, 7) => state.volume = value as f32 / 127.,
             (0, 11) => state.expression = value as f32 / 127.,
-            (0, 10) => state.pan = (value as f32 - 64.) / if value >= 64 { 63. } else { 64. },
+            (0, 10) => state.pan = side(value as u8) - level.map_or(0., |l| side(l.1)),
             (0, 121) => {
                 state.expression = 1.;
                 state.vibrato = 0.;
@@ -91,7 +102,8 @@ pub fn channels(plan: &crate::Plan, sample: impl Fn(u32) -> usize) -> [Vec<State
         state.speed = 2f64.powf((bend[i] as f64 - 8192.) * depth / (8192. * 12.));
         state.at = at;
         state.phase = phase;
-        state.gain = state.volume * state.expression * (1. + 0.25 * state.pressure);
+        state.gain = state.volume * state.expression * (1. + 0.25 * state.pressure)
+            * level.map_or(1., |l| 127. / l.0.max(1) as f32);
         list.push(state);
     }
     out

@@ -2145,7 +2145,7 @@
     #refLane:not(.expanded) .refReadout { overflow-x:auto; scrollbar-width:none; gap:4px; }
     #refLane:not(.expanded) #refClock { font-size:11px; }
     #refLane #refMoment { flex-shrink:0; color:#93ebd9; }
-    #refLane :is(#refSpeed,#keepRange,#cancelSpeed,.refMark,#refMarks) {
+    #refLane :is(#refSpeed,#refKey,#keepRange,#cancelSpeed,.refMark,#refMarks) {
       flex:none; font-size:11px; padding:1px 4px; white-space:nowrap;
     }
     #refLane .refMark { position:absolute; top:0; height:15px; line-height:11px;
@@ -2419,6 +2419,7 @@
     #refLane.expanded :is(.refReadout,.refTransport) { flex-wrap:wrap; row-gap:5px; }
     /* 曲の名前は上の選び欄にあり、長さをそろえる相手はこの欄に無い。 */
     #refLane.expanded :is(#refTrack,#pinReference) { display:none; }
+    #referenceDesk.score #refKey { margin-right:auto; }
     #refLane .pair { display:inline-flex; gap:4px; white-space:nowrap; }
     #refLane.expanded .refLevel { flex:1; min-width:120px; }
     #refLane.expanded #refVolume { width:0; flex:1; min-width:40px; }
