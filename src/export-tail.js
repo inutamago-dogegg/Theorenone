@@ -63,7 +63,7 @@ function exportProgress(job) {
     if (job.monitoredSeconds != null) return;
     const elapsed = Math.floor((performance.now() - started) / 1000);
     const text = job.cancelled ? "書き出しを中止中…" :
-      "書き出し中… " + elapsed + "秒　" + job.completed + " / " + job.total + " 件";
+      "書き出し中… " + elapsed + "秒" + (job.total > 1 ? "　" + job.completed + " / " + job.total + " 件" : "");
     $("status").textContent = text;
     if ($("notice")) $("notice").textContent = text;
   }, 500);

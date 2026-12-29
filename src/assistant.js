@@ -248,6 +248,10 @@ function assistantUI() {
     const row = $("requestTrack"), limit = $("editScope");
     const range = repeatSelection.range();
     const codex = $("engine")?.selectedIndex && $("provider").value === "codex";
+    $("prompt").placeholder = follow ? "もう少し静かに" : !$("engine")?.selectedIndex ? "音量を70、残響を20" :
+      !model.plan.notes.length ? "夜の街を歩く感じの8小節、ピアノとベースとドラムで" :
+      drumTrack(tr) ? "ハットを細かく、サビ前にフィルを入れて" :
+      /ベース|bass/i.test(trackLabel(tr)) ? "サビ前で跳ねる感じのベース、キックに寄せて" : "サビの頭をもっと盛り上げて";
     if (codex && !follow) limit?.after(selection);
     else row.before(selection);
     if (limit) limit.hidden = !!(codex && range && !editScope);
@@ -358,6 +362,8 @@ function assistantUI() {
       chosenTracks.clear();
     }
     requestDraft = field.value;
+    clearTimeout(askTimer);
+    askTimer = setTimeout(keepAsk,300);
     showProtection();
     field.style.height = "auto";
     if (field.value) field.style.height = field.scrollHeight + 2 + "px";
@@ -400,7 +406,6 @@ function assistantUI() {
     syncInfo();
     selection.syncTarget();
     updateExecute();
-    field.placeholder = follow ? "もう少し静かに" : ai ? "サビ前で跳ねる感じのベース、キックに寄せて" : "音量を70、残響を20";
     const examples = ai ? ["サビ前で跳ねる感じのベース","この4小節にドラム","ここの和音をもっと切なく"] :
       ["音量を65","移調 +2","音色 Pad"];
     box.querySelectorAll(".examples button").forEach((button,i) => button.textContent = examples[i]);
@@ -503,9 +508,8 @@ function assistantUI() {
         const summary = trackLabel(t) + " / " + p.name + "　" + prompt + "　" + lastExplanation;
         operate({ method: "propose", changes, base, preview, alternatives,
           prompt, name: response.name, summary: response.summary || response.explanation });
-        assistantHistory.unshift(summary);
-        assistantHistory.length = Math.min(assistantHistory.length, 30);
-        requestDraft = "";
+        addAsk(summary);
+        setAsk("");
         lastExplanation = "";
         controlPanel();
       } catch (e) {

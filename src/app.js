@@ -226,6 +226,7 @@ function finish(adopt) {
   }
   let chosen = adopt ? src : original;
   const from = !adopt && review?.from;
+  const asked = !adopt && review?.codex && review.prompt;
   src = original;
   original = null;
   review = null;
@@ -233,6 +234,8 @@ function finish(adopt) {
   showA = false;
   [past, future] = historyA;
   if (adopt) globalThis.theoTakes?.capture("save", "BeforeAi");
+  // 案を捨てたら、頼み文を直してすぐ頼み直せるように欄へ戻す。
+  if (asked && !requestDraft) setAsk(asked);
   update(chosen);
   if (from) returnTo(from);
   msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
@@ -262,6 +265,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   const persisted = keepSongDraft();
   disconnectControl();
   clearDraft();
+  keepAsk();
   draftKey = key;
   songIdentity++;
   delete $("inspect").dataset.target;
@@ -270,10 +274,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   past = []; future = [];
   stop();
   $("refLane").resetSong?.();
-  requestDraft = codexReply()?.prompt ?? personalRecords.value("codex","draft",draftKey) ?? "";
-  if (personalRecords.value("codex","draft",draftKey) != null)
-    personalRecords.write("codex","draft",null,draftKey);
-  assistantHistory.length = 0;
+  loadAsk();
   $("inspect").removeAttribute("data-target");
   $("aiContent").replaceChildren();
   delete $("aiContent").dataset.target;
@@ -476,7 +477,7 @@ if (savedTitle?.version <= diskVersion) {
   recordedTitle = savedTitle.name;
   if (restoredDiskSong && localStorage.title == null) $("title").value = savedTitle.name;
 }
-requestDraft = codexReply()?.prompt ?? personalRecords.value("codex","draft",draftKey) ?? "";
+loadAsk();
 let temporaryDrafts;
 function songDrafts() {
   return temporaryDrafts ?? personalRecords.read("songDrafts");
@@ -627,7 +628,7 @@ function flushSourceDraft() {
   else $("error").textContent = personalRecords.failure;
 }
 $("editor").addEventListener("close",flushSourceDraft);
-document.addEventListener("visibilitychange",()=>{ if (document.hidden) flushSourceDraft(); });
+document.addEventListener("visibilitychange",()=>{ if (document.hidden) { flushSourceDraft(); keepAsk(); } });
 window.addEventListener("pagehide",()=>{
   flushSourceDraft();
   if (pendingSource) personalRecords.sendSourceOnExit(pendingSource,sourceExpected);

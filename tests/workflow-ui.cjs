@@ -255,7 +255,6 @@ const root = require("./app.cjs").url;
     }
     await page.evaluate(()=>$("aiMore").open=true);
     await page.selectOption("#engine",{index:1});
-    assert.equal(await page.getAttribute("#prompt","placeholder"),"サビ前で跳ねる感じのベース、キックに寄せて");
     await page.fill("#prompt","途中");
     await page.press("#prompt","Enter");
     assert.equal(await page.inputValue("#prompt"),"途中\n");

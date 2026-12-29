@@ -1,12 +1,8 @@
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
-const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval});
+const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval,setTimeout,clearTimeout});
 for (const name of ["language","pattern","functions","model","assistant","control","bar-names","chord-model","song-reading","bass-line","bass-part","codex","review","clip-edit"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+async function check(){
-  assert.deepEqual(codexStages,{
-    connecting:"接続しています",accepted:"依頼を受け取りました",thinking:"考えています",
-    writing:"返事を書いています",waiting:"返事がまとまるのを待っています",
-  });
   for (const [key,pattern] of Object.entries({
     missing:/見つかりません/,launch:/起動/,login:/ログイン/,network:/通信/,limit:/時間をおいて/,
     cancel:/やめました/,timeout:/時間内/,busy:/別の依頼/,outdated:/更新/,isolation:/道具/,

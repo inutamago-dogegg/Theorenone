@@ -26,7 +26,7 @@ const commandWords = {
   "workspace.Arrange":"ノート 打ち込み ベロシティ piano roll", "panel.構成と配置":"サビ Aメロ イントロ マーカー 展開",
   metaEdit:"リネーム パート名", openSoundList:"プラグイン VST SoundFont 音源 シンセ", "panel.音源・素材":"プラグイン VST3 SoundFont サンプル",
   "panel.サンプラー":"サンプル sampler", deviceSettings:"スピーカー イヤホン キーボード オーディオ ASIO", appearance:"テーマ ダークモード 環境設定 オプション",
-  control:"音声入力 話す AI 生成 作ってもらう", execute:"AI 生成 作ってもらう", commands:"ショートカット キーボード ヘルプ",
+  control:"依頼 頼む 音声入力 話す AI 生成 作ってもらう", execute:"依頼 AI 生成 作ってもらう", commands:"ショートカット キーボード ヘルプ",
   "focus.tempo":"タップ", tapTempo:"タップ", compare:"A/B", deleteTrack:"パートを削除", allOff:"音が止まらない パニック",
 };
 // 全角と半角、大文字と小文字、ひらがなとカタカナの違いで見つからないことを無くす。
