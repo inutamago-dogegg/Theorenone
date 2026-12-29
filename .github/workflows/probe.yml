@@ -5,7 +5,14 @@ jobs:
   audio:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: npm install --no-save playwright@1.56
+      - uses: actions/checkout@v7
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download v0.33.0 -p '*windows*.zip' -D dl
+          mkdir -p target/release && cd dl && 7z x -y *.zip >/dev/null && find . -name '*.exe'
+          cp "$(find . -name 'theorenone*.exe' | head -1)" ../target/release/theorenone.exe
+      - run: npm install --no-save playwright
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }
-      - run: node tests/zz-audio.cjs
+      - shell: bash
+        run: for i in 1 2 3 4 5; do node tests/run.cjs dock-modes zzp zzp zzp; done
