@@ -59,6 +59,8 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await page.keyboard.press("a");
     await page.waitForFunction(()=>c.notes.length>4);
     assert.deepEqual((await bass()).filter(n=>n[0]<1).map(n=>n[1]),[37,await page.evaluate(()=>+$("soundPads").querySelector("button").dataset.pitch)]);
+    // 直した音ごと採用されると、ボタンから分かる。
+    assert.doesNotMatch(await page.innerText("#accept"),/低い音/);
     const edited = await source();
     await ask("ベースの最後の小節だけ動かして");
     assert.deepEqual(await page.evaluate(()=>original),edited);

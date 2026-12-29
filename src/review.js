@@ -118,7 +118,7 @@ function proposalSummary() {
   heading.className = "proposalHeader";
   const count = review.active.filter(Boolean).length;
   const name = review.options?.[review.choice]?.name;
-  $("accept").textContent = (name ? "「"+name+"」" : "") +
+  $("accept").textContent = src !== review.expected ? "直した案を採用" : (name ? "「"+name+"」" : "") +
     (count < review.active.length ? "選んだ"+count+"件を採用" : name ? "を採用" : "採用");
   let total = document.createElement("strong");
   total.textContent = "変更 " + count + " / " + review.active.length + " 件　";
