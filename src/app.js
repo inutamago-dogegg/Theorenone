@@ -1317,7 +1317,9 @@ function compareNotes(unit,otherPlace) {
     ghost.style.left = 54 + n.start*unit + "px";
     ghost.style.top = 25 + pitchRow(n.pitch) * rowHeight + "px";
     ghost.style.width = (drumRows?step()*unit:Math.max(4,n.len*unit)) + "px";
-    ghost.textContent = (showA ? "+ " : "− ") + gridLabel(n.pitch);
+    // 少しずらしただけの音では、前後の音名が重なって読めなくなる。
+    if (!gridNotes.some(m => m.pitch === n.pitch && m.start < n.start+n.len && n.start < m.start+m.len))
+      ghost.textContent = (showA ? "+ " : "− ") + gridLabel(n.pitch);
     ghosts.append(ghost);
   }
   layer.append(ghosts);
