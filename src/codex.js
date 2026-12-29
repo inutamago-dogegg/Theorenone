@@ -223,8 +223,29 @@ function insertedBlocks(lines) {
   return blocks.length && !/^\s*arrangement\b/.test(open[0]) ? [...blocks,...open.map(line=>[line])] : [];
 }
 
+// Codex sometimes miscounts closing brackets after a complete idea.
+function answerJson(text) {
+  try { return JSON.parse(text); }
+  catch (error) {
+    const open=[];
+    let fixed="";
+    for (const [part] of text.matchAll(/"(?:[^"\\]|\\.)*"|[^"]/g)) {
+      if (part==="{" || part==="[") open.push(part==="{" ? "}" : "]");
+      if (part==="}" || part==="]") {
+        if (!open.includes(part)) throw error;
+        while (open.at(-1)!==part) fixed+=open.pop();
+        open.pop();
+      }
+      fixed+=part;
+    }
+    // Anything deeper than the idea list was cut off while it was being written.
+    if (open.length>2 || !/\}\s*$/.test(fixed)) throw error;
+    return JSON.parse(fixed+open.reverse().join(""));
+  }
+}
+
 function readIdeas(text, job, score) {
-  const {ideas} = JSON.parse(text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));
+  const {ideas} = answerJson(text.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,""));
   if (!Array.isArray(ideas) || !ideas.length || ideas.length > 3) throw Error("ideasに1〜3案を指定してください");
   const rows=new Map(score), valid=[];
   const source=job.parent?.length ? applyScoreLines(job.base,job.parent) : job.base;

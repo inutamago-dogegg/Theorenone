@@ -75,6 +75,10 @@ vm.runInContext("("+async function check(){
     const opened=parse(applyScoreLines(src,read([{line:head[0],before:[head[1]],after:[...sections.after,"track 和音 {"]}]).changes));
     assert.equal(opened.tracks[0].name,"和音");
     assert(opened.arrangement.barNames.some(n=>n.name==="サビ"));
+    const whole=send({changes:[moved]});
+    for (const cut of [whole.slice(0,-2),whole.slice(0,-2)+"}"])
+      assert.equal(readIdeas(cut,job,score).length,1);
+    assert.throws(()=>readIdeas(whole.slice(0,-5),job,score));
     const brief=["track 和音 {",'  instrument "Piano"',"  mix 80 0 0 0","  clip a {","    bars 1",
       "    notes 0 C4+E4 3/8 72; 2.5 G4 1/4 60","    run 0 F#2 1/8 76 0 52","  }","  at bar 1 use a","}"];
     const quick=parse(applyScoreLines(src,read([{line:999,before:[],after:brief}]).changes));
