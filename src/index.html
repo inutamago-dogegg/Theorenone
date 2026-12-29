@@ -2083,7 +2083,10 @@
       max-width:calc(100vw - var(--assistantWidth));
     }
     #aiRail .proposalHeader { margin-block:8px; }
-    #aiRail .historyEntry { border-left:2px solid var(--accent); padding-left:8px; margin:6px 0; }
+    #aiRail .historyEntry > span { flex:1; min-width:0; overflow-wrap:anywhere; }
+    #aiRail .historyEntry strong { display:block; font-size:inherit; font-weight:600; }
+    #aiRail .historyEntry button { flex:none; }
+    #aiRail .historyEntry { display:flex; align-items:center; gap:8px; border-left:2px solid var(--accent); padding-left:8px; margin:6px 0; }
     #refLane:not(.expanded) .refPlayer { padding-left:0; }
     #refLane:not(.expanded) .refReadout { padding-left:5px; }
     #refLane:not(.expanded) .refTransport { margin-top:0; }
@@ -2714,6 +2717,7 @@
   <script src="/recent-songs.js"></script>
   <script src="/song-reading.js"></script>
   <script src="/codex.js"></script>
+  <script src="/kept-ideas.js"></script>
   <script src="/speech.js"></script>
   <script src="/assistant.js"></script>
   <script src="/review.js"></script>

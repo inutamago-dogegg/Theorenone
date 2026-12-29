@@ -233,6 +233,7 @@ function finish(adopt) {
       return;
     }
   }
+  keptIdeas.keep(adopt);
   let chosen = adopt ? src : original;
   const from = !adopt && review?.from, back = !adopt && !playing && tick === review?.lead ? review.back : null;
   const asked = !adopt && review?.codex && review.prompt;

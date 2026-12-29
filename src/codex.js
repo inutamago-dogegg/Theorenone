@@ -446,6 +446,8 @@ function moveCodexReply(from,to) {
   }
   if (personalRecords.value("codex","draft",from) != null) personalRecords.write("codex","draft",null,from);
   if (codexJob?.key === from) codexJob.key = to;
+  const asks = personalRecords.value("asks","list",from);
+  if (asks) personalRecords.write("asks","list",asks,to);
   const data = personalRecords.value("codex","reply",from);
   if (data && saveCodexReply(to,{...data,key:to})) saveCodexReply(from,null);
 }

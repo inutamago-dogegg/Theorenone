@@ -302,10 +302,26 @@ function assistantUI() {
     "beforeend",
     ' <button id="explain">曲を変えずに答えだけ聞く</button>',
   );
-  if (assistantHistory.length) {
+  const kept = review ? [] : keptIdeas.list();
+  if (assistantHistory.length || kept.length) {
     const log = document.createElement("details");
+    log.id = "askLog";
     log.innerHTML = "<summary>この曲の依頼履歴</summary>";
+    for (const row of kept) {
+      const entry = document.createElement("div"), open = document.createElement("button");
+      entry.className = "historyEntry";
+      open.textContent = "案を開く";
+      open.onclick = () => {
+        if (!keptIdeas.open(row.id)) notice("今の曲には重ねられませんでした");
+      };
+      const text = document.createElement("span"), names = document.createElement("strong");
+      names.textContent = row.ideas.map(o=>o.name).join(" / ");
+      text.append(row.prompt,names);
+      entry.append(text,open);
+      log.append(entry);
+    }
     for (const text of assistantHistory) {
+      if (kept.some(row=>text.startsWith(row.prompt+"　") && row.ideas.some(o=>text.includes("　"+o.name+"　")))) continue;
       const entry = document.createElement("div");
       entry.className = "historyEntry";
       entry.textContent = text;

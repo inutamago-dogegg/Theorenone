@@ -36,13 +36,13 @@ const canRevert=(()=>{
 })();
 
 // 選んだ小節の音だけを、前の譜面の同じパートと同じ所の音に戻す。配置が違って重ねられない時は null。
-function revertNotes(source,previous,first,last) {
+function revertNotes(source,previous,first,last,only) {
   const before=parse(previous), sound=n=>[n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0,n.played??0].join(":");
   const settings=["start","stop","factor","transpose","velocity","invert","fill","section"];
   let song=parse(source);
   for (let i=0;i<song.tracks.length;i++) for (let j=0;j<song.tracks[i].places.length;j++) {
     const t=song.tracks[i], q=t.places[j], a=song.grid.at(first), b=song.grid.at(last);
-    if (q.stop<=a || q.start>=b) continue;
+    if (q.stop<=a || q.start>=b || (only && t.name!==only)) continue;
     const old=before.tracks.find(x=>x.name===t.name);
     const was=old?.places.find(x=>settings.every(k=>(x[k]??null)===(q[k]??null)));
     const local=x=>localNotes(x,()=>{}).notes;
