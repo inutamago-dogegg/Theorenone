@@ -24,6 +24,12 @@ function midi() {
     page.on("pageerror",e => errors.push(e.message));
     await page.goto(require("./app.cjs").url);
     await page.evaluate(s => setSong(s,"自分の曲"),own);
+    // 先に走った試験が棚に残した範囲を片付け、参考曲がまだ無い所から始める。
+    await page.evaluate(async () => {
+      await Moments.refresh();
+      for (const ref of Moments.all()) await Moments.remove(ref);
+    });
+    await page.waitForFunction(() => $("refList").options.length === 1);
     const places = () => page.evaluate(() => ["timeline","inspect","roll"].map(id => {
       const r = $(id).getBoundingClientRect();
       return [r.x,r.y,r.width,r.height].map(Math.round).join();
