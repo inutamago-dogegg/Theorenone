@@ -292,9 +292,11 @@
     #grid.compact .priorNote,#grid.compact #otherNotes i {border-width:0;}
     #drumTools {font-size:12px;padding:2px 6px;flex:none}
     #drumTools button {font-size:12px;padding:3px 6px}
+    #extendDrums {margin-left:10px}
     #grid.drums .pitch:nth-child(even) {background:#8881}
     #grid.drums .key {font: min(12px,var(--row))/var(--row) sans-serif;overflow:hidden;padding:0;text-align:center}
     #grid.drums .key .long {font-size:min(10px,var(--row));}
+    #grid.drums .key .tight {display:block;padding-top:calc(var(--row)/2 - 10px);font-size:9px;line-height:10px;word-break:keep-all;}
     #grid.drums .key .two {display:block;padding-top:calc(var(--row)/2 - 12px);line-height:12px;word-break:keep-all;}
     #grid.drums .note {cursor:pointer;padding:0;text-align:center;border-radius:2px;background:color-mix(in srgb,var(--color) var(--hit),var(--panel));box-shadow:inset 2px 0 currentColor,inset -1px 0 var(--panel)}
     /* Zoomed out, the edge lines would cover the whole hit and hide its color. */
@@ -2397,7 +2399,7 @@
     }
     #listening #soundPads button {flex:1;min-width:0;height:46px;padding:0;border:1px solid #999;border-radius:0 0 3px 3px;
       display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
-      background:#faf9f4;color:#292929;font:11px/12px sans-serif;}
+      background:#faf9f4;color:#292929;font:11px/12px sans-serif;word-break:keep-all;}
     #listening #soundPads small {color:inherit;opacity:.8;font:10px/11px sans-serif;}
     #listening #soundPads .sharp {position:absolute;top:0;transform:translateX(-50%);width:4.4%;height:23px;
       background:#292929;color:white;border-color:#111;justify-content:center;z-index:1;}

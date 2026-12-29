@@ -566,7 +566,7 @@ function setupListening() {
         hint.textContent=letter;
         pad.append(hint);
       }
-      if(name) pad.append(name+(!drums && pitch%12===0 ? Math.floor(pitch/12)-1 : ""));
+      if(name) pad.append((drums ? name.replace(/(?<=.)ハット/,"\u200bハット") : name)+(!drums && pitch%12===0 ? Math.floor(pitch/12)-1 : ""));
       pad.onpointerdown=e=>{
         if(e.button!==0 || pad.disabled) return;
         pad.setPointerCapture(e.pointerId);
