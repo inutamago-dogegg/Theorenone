@@ -70,10 +70,11 @@ const listing = async () => (await fetch(root+"/beside/list",{
       const recorder = new MediaRecorder(stream,{mimeType:"video/webm"});
       recorder.ondataavailable = e=>chunks.push(e.data);
       const done = new Promise(resolve=>recorder.onstop=resolve);
-      recorder.start();
+      recorder.start(50);
       const ctx = canvas.getContext("2d");
-      for (const color of ["green","yellow","blue"]) {
-        ctx.fillStyle = color;
+      // 混んだ機械では、絵が一枚も入らない見出しだけの動画ができる。絵が書き込まれるまで描く。
+      for (let i=0; i<3 || i<100 && chunks.reduce((n,c)=>n+c.size,0)<400; i++) {
+        ctx.fillStyle = ["green","yellow","blue"][i%3];
         ctx.fillRect(0,0,48,48);
         await new Promise(resolve=>setTimeout(resolve,120));
       }
@@ -82,6 +83,7 @@ const listing = async () => (await fetch(root+"/beside/list",{
       stream.getTracks().forEach(t=>t.stop());
       return [...new Uint8Array(await new Blob(chunks).arrayBuffer())];
     }));
+    assert(webm.length>400,"動画の見本を作れない "+webm.length);
     const video = clip("三色","webm",webm.length,{created:2});
     fs.writeFileSync(path.join(shelf,video,"original.webm"),webm);
     clip("欠落","png",10);
@@ -163,7 +165,13 @@ const listing = async () => (await fetch(root+"/beside/list",{
     await sample;
     await page.waitForFunction(()=>document.querySelector("#beside video")?.readyState>=1).catch(async e=>{
       // 開かない時に、どこで止まったかを残す。
-      console.log(await page.evaluate(()=>[...document.querySelectorAll("video")].map(v=>[v.currentSrc,v.networkState,v.readyState,v.error?.message])));
+      console.log(await page.evaluate(async id=>{
+        const answer = await fetch("/beside/"+id), data = await answer.blob(), v = document.createElement("video");
+        const opens = new Promise(done=>{ v.onloadedmetadata = ()=>done("開く"); v.onerror = ()=>done(v.error.message); setTimeout(()=>done("返事なし"),4000); });
+        v.src = URL.createObjectURL(data);
+        return JSON.stringify([document.querySelector("#beside").innerText,answer.status,data.size,await opens,
+          [...document.querySelectorAll("video")].map(v=>[v.currentSrc,v.networkState,v.readyState,v.error?.message])]);
+      },video));
       throw e;
     });
     await page.focus("#beside video");
