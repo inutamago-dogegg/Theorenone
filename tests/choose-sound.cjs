@@ -179,7 +179,7 @@ const {choose,open}=require("./sound-steps.cjs");
       for (const theme of ["urban","indigo","fire","moon"]) {
         await require("./menu.cjs").press(page,"appearance");
         await page.selectOption("#themeChoice",theme);
-        await page.click("#applyTheme");
+        await page.click("#closeSettings");
         await open(page);
         assert(await page.locator("#soundPicker").evaluate(panel=>{
           const r=panel.getBoundingClientRect();

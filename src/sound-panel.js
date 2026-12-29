@@ -295,7 +295,7 @@ const soundPicker = (() => {
           fragment.append(heading);
         }
         previousGroup = group;
-        play.firstChild.textContent = row.name + (group === row.source ? "" : "　" + row.source);
+        play.firstChild.textContent = row.name + (group === row.source || group === "内蔵シンセ" ? "" : "　" + row.source);
         fragment.append(line);
       }
       if (rows.length > limit) {

@@ -214,6 +214,10 @@ const SongTools = (() => {
   function commands(actions) {
     const add=(id,title,run)=>actions.push({id:"song."+id,title,run});
     add("fit","曲全体を表示",fit);
+    if (typeof clipEdit !== "undefined") {
+      add("split","再生位置でクリップを切る",()=>clipEdit.run("split"));
+      add("rename","クリップの名前を変える",()=>clipEdit.run("rename"));
+    }
     add("join","次のクリップと結合",join);
     add("clone","パートを音符ごと複製",()=>track(ti,ti,true));
     for (const dir of [-1,1]) {

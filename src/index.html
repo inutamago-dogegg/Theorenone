@@ -805,9 +805,20 @@
     #themeSettings {
       width: min(460px, 95vw);
     }
-    #themeSettings label {
-      display: block;
+    #themeSettings > :is(label, p) {
+      display: flex;
+      align-items: center;
+      gap: 8px;
       margin: 12px 0;
+    }
+    #themeSettings > :is(label, p) > span {
+      width: 88px;
+      flex: none;
+    }
+    #themeSettings #closeSettings {
+      position: absolute;
+      top: 14px;
+      right: 14px;
     }
     body.withDock:not(:is(.openDock,dialog.docked[open])) > section,
     body.withDock:not(:is(.openDock,dialog.docked[open])) .tools {
@@ -2551,26 +2562,23 @@
   </dialog>
   <dialog id="themeSettings">
     <h3>設定</h3>
-    <button id="deviceSettings">音声・MIDI 機器の設定</button>
-    <details id="layoutOptions"></details>
+    <button class="closeSettings" id="closeSettings">閉じる</button>
+    <p><span>音声・MIDI</span><button id="deviceSettings">機器を選ぶ</button></p>
     <label
-      >テーマ
+      ><span>テーマ</span>
       <select id="themeChoice">
-        <option value="urban">Urban loft</option>
+        <option value="urban">標準</option>
         <option value="indigo">宵藍</option>
         <option value="fire">焚火</option>
         <option value="moon">月白</option>
       </select></label
     >
     <label
-      >タブの余白 <input id="tabPadding" type="range" min="4" max="32"
+      ><span>タブの幅</span><input id="tabPadding" type="range" min="4" max="32"
     /></label>
-
-    <button id="applyTheme" class="hot">適用</button
-    ><button id="cancelTheme">キャンセル</button
-    ><button id="recoverPanels">別の窓をここに戻す</button
-    ><button id="resetLayout">画面の並びを初期状態に戻す</button
-    ><button id="resetTheme">既定に戻す</button>
+    <p><span>画面の並び</span><button id="recoverPanels">別の窓をここに戻す</button
+    ><button id="resetLayout">初期状態に戻す</button></p>
+    <details id="layoutOptions"></details>
   </dialog>
   <dialog id="editor">
     <h3>曲のテキスト</h3>

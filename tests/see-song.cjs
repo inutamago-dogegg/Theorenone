@@ -247,7 +247,7 @@ async function controls(items) {
             await choice.press("ArrowDown");
           }
           assert.equal(await choice.inputValue(),theme);
-          await page.click("#applyTheme");
+          await page.click("#closeSettings");
           await page.waitForFunction(t=>(document.documentElement.dataset.theme || "urban")===t,theme);
           await check(async view=>{
             if (process.env.THEORENONE_SHOTS==="1")

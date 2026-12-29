@@ -1409,7 +1409,7 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
     innerHTML: '<div id="intentLine"><small id="intentRange"></small><input id="phraseIntent" aria-label="区間の設計" placeholder="フレーズのメモ"><button id="recordIntent">保存</button></div>'
   }));
   quickIntent();
-  $("clipName").textContent = c.name;
+  $("clipName").textContent = clipShape.plain(c.name, tr) ? "" : c.name;
   if (previous !== inspector.dataset.target) inspector.scrollTop = 0;
   if (c.origin) {
     $("resync").disabled = original !== null;
