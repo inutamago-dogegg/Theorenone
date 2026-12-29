@@ -49,7 +49,7 @@ const assert = require("node:assert/strict");
     await page.click("#soundDetails");
     assert.equal(await page.textContent('[data-sound="1"]'), "エフェクト");
     await page.click('[data-sound="3"]');
-    if (!await page.isVisible("#testFactor")) await page.click("#voicePalette summary");
+    if (!await page.isVisible("#testFactor")) await page.click('[data-sound="3"]');
     await page.selectOption("#testFactor", "gain");
     await page.check("#barGain");
     assert.equal(await page.inputValue("#gainFirst"), "1");
