@@ -83,7 +83,7 @@ const repeatSelection = (() => {
       msg(next.message);
       return;
     }
-    if (op==="name" || op==="fade") return choose(first,last);
+    if (op==="name" || op==="fade" || op==="continue") return choose(first,last);
     const at = model.grid.at(first), until = model.grid.at(last);
     let i = ti;
     const copied = q => q.start >= at && q.start < until;

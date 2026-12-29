@@ -75,6 +75,13 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       await key.press("Space");
       await page.waitForFunction(()=>!playing);
     }
+    // Shift と一緒に弾いた音だけ強く入る。
+    await page.evaluate(()=>window.beforeAccent=src);
+    for (const k of ["a","Shift+A","a"]) await key.press(k);
+    const levels=await page.evaluate(()=>c.notes.slice().sort((a,b)=>a.start-b.start).map(n=>n.vel));
+    assert(levels.length===3 && levels[1]>levels[0] && levels[2]===levels[0],levels.join());
+    await page.evaluate(()=>{update(beforeAccent);});
+    await page.click("#home");
     await page.click("#tempo");
     await page.fill("#tempo","120");
     await key.press("Enter");
