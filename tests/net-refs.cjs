@@ -66,7 +66,7 @@ const url = require("./app.cjs").url;
       assert.deepEqual(await bounds(),before);
       assert(await page.locator("#netRefs iframe").evaluate(f=>{
         const r = f.getBoundingClientRect();
-        return r.width>=200 && r.height>=200 && [1,r.width/2,r.width-1].every(x=>
+        return f.sandbox.contains("allow-popups") && r.width>=200 && r.height>=200 && [1,r.width/2,r.width-1].every(x=>
           [1,r.height/2,r.height-1].every(y=>document.elementFromPoint(r.x+x,r.y+y)===f));
       }));
       // 埋め込みと並びの右端がそろい、開いている一つのボタンは一段で全部読める。
@@ -172,9 +172,24 @@ const url = require("./app.cjs").url;
       await query.fill("静かなピアノ");
       await first.waitFor();
       assert.equal(await page.locator('.nrRow .nrKeep[aria-pressed=true]').count(),0);
+      await query.press("Enter");
+      await page.waitForSelector(".nrProgress button[title='止める']");
+      await page.waitForFunction(()=>document.querySelectorAll(".nrRow").length>1);
+      await query.fill("静かなピアノ");
       state.problem = "offline";
       await query.press("Enter");
-      await page.waitForSelector("#callout:text('つながりません')");
+      await page.waitForSelector(".nrProgress:text('つながりません')");
+      assert(await page.evaluate(()=>document.querySelector(".nrProgress").getBoundingClientRect().top>=
+        document.querySelector(".nrList").getBoundingClientRect().bottom));
+      const kept = await first.elementHandle(), failed = state.calls.filter(c=>c.name==="find").at(-1);
+      assert(failed.after);
+      state.problem = null;
+      await page.click('.nrProgress [title="もう一度"]');
+      await page.waitForFunction(()=>document.querySelectorAll(".nrRow").length>1);
+      assert.deepEqual(state.calls.filter(c=>c.name==="find").at(-1),failed);
+      assert(await first.evaluate((el,old)=>el===old,kept));
+      await page.click('.nrSearch [title="戻る"]');
+      assert(await page.locator(".nrRow").count()>1);
       await query.fill("ピアノ");
       await first.waitFor();
       await page.evaluate(id=>loadSong(id),file.id);

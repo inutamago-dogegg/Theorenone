@@ -143,9 +143,11 @@ globalThis.netRefs = (() => {
       if (head && !item.hidden) head.hidden = false;
     }
   }
-  function append(batch) {
+  function append(batch,received) {
     for (const row of batch) {
-      if (rows.some(r=>r.id === row.id && row.id || r.url && r.url === row.url)) continue;
+      const prior = rows.find(r=>r.id === row.id && row.id || r.url && r.url === row.url);
+      received?.push(prior || row);
+      if (prior) continue;
       const last = rows.at(-1);
       rows.push(row);
       if (mine && (!last || mine.has(last) !== mine.has(row)))
@@ -173,6 +175,7 @@ globalThis.netRefs = (() => {
       list.append(line);
     }
     filter();
+    if (search) globalThis.netRefsWide?.results(rows);
   }
   function display(batch,top=0) {
     rows = [];
@@ -185,7 +188,18 @@ globalThis.netRefs = (() => {
     ticket++;
     if (search?.busy && search.find != null) request("stop",{find:search.find}).catch(()=>{});
     if (search) search.busy = false;
-    progress.replaceChildren();
+    notice();
+  }
+  function notice(detail="") {
+    const problem = search?.problem;
+    const message = problem ? messages[problem] || messages.other : "";
+    if (search?.busy) {
+      if (progress.lastChild?.title !== "止める")
+        progress.replaceChildren(el("span",""),button("■","止める",cancel));
+      progress.firstChild.textContent = ["検索中",message,detail].filter(Boolean).join("　");
+    } else if (message)
+      progress.replaceChildren(el("span","",message),button("もう一度","もう一度",()=>find(false,true)));
+    else progress.replaceChildren();
   }
   async function own(again) {
     const token = ++ticket, text = input.value.trim();
@@ -222,25 +236,27 @@ globalThis.netRefs = (() => {
     medium = item.medium || "";
     mine = null;
     display(item.rows,item.top);
+    notice();
     back.hidden = !previous.length;
     historyBox.replaceChildren();
   }
-  async function find(follow=true) {
-    const text = input.value.trim();
+  async function find(follow=true,retry=false) {
+    const text = retry ? search.text : input.value.trim();
     if (!text) return;
     historyBox.replaceChildren();
-    const prior = last || (search && snapshot());
+    const prior = !retry && (last || (search && snapshot()));
     if (prior) previous.push(prior);
     last = null;
     cancel();
-    const token = ticket, after = follow ? prior?.find : undefined;
-    search = {text,busy:true};
+    const token = ticket, after = retry ? search.after : follow ? prior?.find : undefined;
+    search = {text,after,busy:true};
     back.hidden = !previous.length;
-    medium = "";
     mine = null;
-    display([]);
-    const status = el("span","");
-    progress.replaceChildren(status,button("■","止める",cancel));
+    if (!retry) {
+      medium = "";
+      display([]);
+    }
+    notice();
     try {
       if (/^https?:\/\//i.test(text)) {
         const {row} = await request("look",{url:text});
@@ -257,39 +273,35 @@ globalThis.netRefs = (() => {
       const {find} = await request("find",{text,after});
       if (token !== ticket) return request("stop",{find});
       search.find = find;
-      let seen = 0, warned, expanded = false;
+      let seen = 0, expanded = false;
       const received = [];
       while (token === ticket && search.busy) {
         const part = await request("more",{find,seen});
         if (token !== ticket) return;
-        if (!Array.isArray(part.rows) || typeof part.done !== "boolean") throw Error("other");
+        if (!Array.isArray(part.rows) || typeof part.done !== "boolean") throw Error(part.problem || "other");
         for (const {at,near} of part.changed || []) {
           const row = received[at], shown = line(rows.indexOf(row));
           if (!shown || row.near === near) continue;
           row.near = near;
           shown.querySelector(".nrView").lastElementChild.replaceWith(description(row));
         }
-        received.push(...part.rows);
-        append(part.rows);
+        append(part.rows,received);
         seen += part.rows.length;
+        if (part.problem) search.problem = part.problem;
+        if (!part.done) notice((part.doing?.host ? part.doing.host+"　" : "")+Math.floor(part.seconds || 0)+"秒");
         if (!expanded && part.words?.length) {
           expanded = true;
           const extra = await Promise.all(part.words.map(saved));
           if (token !== ticket) return;
           append(extra.flat());
         }
-        if (part.problem && warned !== part.problem) {
-          warned = part.problem;
-          warn(warned,input);
-        }
         if (part.done) break;
-        status.textContent = "検索中　"+(part.doing?.host ? part.doing.host+"　" : "")+Math.floor(part.seconds || 0)+"秒";
         await new Promise(resolve=>setTimeout(resolve,300));
       }
     } catch (e) {
-      if (token === ticket) warn(e.message,input);
+      if (token === ticket) search.problem = e.message || "other";
     } finally {
-      if (token === ticket) { search.busy = false; progress.replaceChildren(); }
+      if (token === ticket) { search.busy = false; notice(); }
     }
   }
 
@@ -425,7 +437,7 @@ globalThis.netRefs = (() => {
     f.title = row.title;
     f.origin = url.origin;
     f.api = players[url.hostname];
-    f.sandbox = "allow-scripts allow-same-origin";
+    f.sandbox = "allow-scripts allow-same-origin allow-popups";
     f.allow = "autoplay; encrypted-media";
     f.onload = ()=>{ if (frame === f) send("init"); };
     f.onerror = ()=>{ if (frame === f) refused(); };
@@ -510,9 +522,11 @@ globalThis.netRefs = (() => {
   function reset() {
     cancel();
     search = last = null;
+    notice();
     previous = [];
     back.hidden = true;
     medium = input.value = "";
+    globalThis.netRefsWide?.results();
     historyBox.replaceChildren();
     return own();
   }
@@ -571,10 +585,12 @@ globalThis.netRefs = (() => {
     input.onclick = history;
     input.oninput = ()=>{
       if (search) last = snapshot();
+      cancel();
       search = null;
       historyBox.replaceChildren();
-      cancel();
-      own();
+      notice();
+      if (lane.classList.contains("besideWide")) globalThis.netRefsWide.results();
+      else own();
       back.hidden = !last && !previous.length;
     };
     input.onkeydown = e=>{
@@ -586,7 +602,8 @@ globalThis.netRefs = (() => {
       if (e.key === "Escape") historyBox.replaceChildren();
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        (historyBox.firstChild || list.querySelector(".nrRow:not([hidden]) button:enabled"))?.focus();
+        (historyBox.firstChild || document.querySelector("#netRefsWide:not([hidden]) .nwGrid") ||
+          list.querySelector(".nrRow:not([hidden]) button:enabled"))?.focus();
       }
     };
     back = button("←","戻る",()=>{
@@ -639,7 +656,7 @@ globalThis.netRefs = (() => {
     if (shown && !visible) {
       if (!$("refManager").matches(":popover-open") && (frame || !$("referenceDesk").classList.contains("loaded")))
         ReferenceDesk.show(false);
-      if (!search && !last) own();
+      if (!search && !last && !lane.classList.contains("besideWide")) own();
     }
     if (!shown && !lane.classList.contains("expanded") && lane.classList.contains("deskAway")) ReferenceDesk.show(true);
     visible = shown;
@@ -693,8 +710,9 @@ globalThis.netRefs = (() => {
     changed();
     refresh();
   }
-  function refresh(hidden=[]) {
+  function refresh(hidden=[],original) {
     if (opened && hidden.includes(opened.id)) close();
+    if (search && original) return display([...original,...rows],list.scrollTop);
     if (root && !search && visible) own();
     else if (list && hidden.length) display(rows.filter(r=>!hidden.includes(r.id)),list.scrollTop);
   }
@@ -707,7 +725,26 @@ globalThis.netRefs = (() => {
     }
     return part;
   }
-  return {request:listRequest,open,setHere,addHere,refresh,ids:()=>links.map(l=>l.id),here:row=>!!link(row),subscribe(run) {
+  function controls(bar,grid) {
+    if (bar) {
+      if (!$("netRefs")) referencePanel(false);
+      if (!root) sync();
+      input.placeholder = "参考を探す";
+      bar.prepend(back,input);
+      bar.append(wide);
+      grid.before(historyBox);
+      grid.after(progress);
+      return search && rows;
+    }
+    input.placeholder = "雨の夜に合う静かなピアノ";
+    const tools = root.querySelector(".nrSearch");
+    tools.prepend(back,input);
+    tools.append(wide);
+    tools.after(historyBox);
+    root.append(progress);
+    if (!search) own();
+  }
+  return {request:listRequest,open,setHere,addHere,refresh,controls,mark,paint,ids:()=>links.map(l=>l.id),here:row=>!!link(row),subscribe(run) {
     listeners.add(run);
     return ()=>listeners.delete(run);
   }};

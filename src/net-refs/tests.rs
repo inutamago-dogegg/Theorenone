@@ -35,6 +35,12 @@ fn own_order_and_total() {
     assert_eq!(select(&cache, &json!({"tool":"紙"}))["total"], 0);
     assert_eq!(v["sites"], json!(["海"]));
     assert_eq!(v["tools"], json!(["箱"]));
+    assert!(v["ratios"].is_null());
+    let mut wide = cache;
+    wide.rows[1]["_ratio"] = json!(1.5);
+    let v = select(&wide, &json!({"count":1,"ratios":true}));
+    assert_eq!(v["ratios"], json!([null, 1.5]));
+    assert!(v["rows"][0].get("_ratio").is_none());
 }
 #[test]
 fn half_remembered_words() {
@@ -108,4 +114,32 @@ fn local_and_remote_rows() {
     assert_eq!(image["medium"], "picture");
     assert_eq!(image["cover"], "/beside/a");
     assert_eq!(image["kept"], true);
+}
+#[test]
+fn links_that_leave_the_window() {
+    let home = "http://localhost:1/";
+    for uri in [
+        "",
+        "about:blank",
+        "http://localhost:1/a",
+        "file:///x",
+        "blob:x",
+        "calc:",
+    ] {
+        assert_eq!(outside(uri, home), None, "{uri}");
+    }
+    for uri in ["https://mock.invalid/a?b=c", "http://localhost:10/a"] {
+        assert_eq!(outside(uri, home), Some(uri));
+    }
+    for uri in [
+        "https://youtu.be/abcdefghijk",
+        "https://vimeo.com/1",
+        "https://www.nicovideo.jp/watch/sm1",
+        "https://soundcloud.com/a/b",
+        "https://open.spotify.com/track/0123456789012345678901",
+        "https://music.apple.com/jp/album/a/1",
+    ] {
+        assert!(player(&link::read(uri).unwrap().embed.unwrap()), "{uri}");
+    }
+    assert!(!player("https://mock.invalid/") && !player("http://open.spotify.com/"));
 }

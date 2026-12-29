@@ -15,7 +15,7 @@ else if (names[0] === "--near") {
 }
 const files = names.map(arg => {
   const name = arg.replace(/\.cjs$/, "");
-  if (!/^[\w-]+$/.test(name) || ["run","app","near","fake-codex","save-request","native-save"].includes(name))
+  if (!/^[\w-]+$/.test(name) || ["run","app","near","fake-codex","save-request","native-save","native-refs"].includes(name))
     throw Error("Invalid suite: " + name);
   return path.join(__dirname, name + ".cjs");
 });

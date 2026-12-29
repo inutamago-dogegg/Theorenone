@@ -49,7 +49,7 @@ const url = require("./app.cjs").url;
     // つながらない時も、題は残した物から出る。
     await query.fill("雨の夜に合う静かなピアノ");
     await query.press("Enter");
-    await page.waitForSelector("#callout:text('つながりません')");
+    await page.waitForSelector(".nrProgress:has-text('つながりません')");
     assert.deepEqual(errors,[]);
     console.log("net references entry OK");
   } finally { await browser.close(); }

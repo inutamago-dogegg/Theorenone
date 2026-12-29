@@ -74,7 +74,7 @@ jobs:
       - if: runner.os == 'Windows'
         run: ./tests/startup-windows.ps1
       - if: runner.os == 'Windows'
-        name: 本物の保存画面の試験
+        name: 本物の窓での保存と参考資料の試験
         timeout-minutes: 5
         run: |
           # 管理者で動くWindowsでは、画面へつなぐ設定を環境変数から読まないことがある。
@@ -82,6 +82,8 @@ jobs:
           New-Item -Force -Path $key | Out-Null
           Set-ItemProperty -Path $key -Name theorenone.exe -Value "--remote-debugging-port=9333"
           node tests/native-save.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/native-refs.cjs
 
   screens:
     needs: build

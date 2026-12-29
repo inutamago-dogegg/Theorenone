@@ -1,6 +1,7 @@
 const titles = ["静かなピアノ","遠い岬","午後の窓","木陰の椅子","夕方の渡し船","白い灯台","小さな坂","雨の庭","青い便り","雲の間",
   "夜の散歩","夏の終わり","銀の糸","朝の支度","川沿いの道","薄明かり","水面の月","雪の駅","北の森","風の通り道"];
 const names = ["淡野 澄","空井 岳","汐路 凪","水庭 透"];
+const ratio = id=>[2,1,.6][Number(id)%3];
 function row(i,saved=false) {
   const medium = ["song","video","picture","comic","page"][i%5], id = String(i+1);
   const title = titles[i%20]+(i>=20 ? "　"+titles[Math.floor(i/20)%20] : "");
@@ -43,8 +44,8 @@ module.exports = async function fake(page,options={}) {
     if (path==="/beside/900" && state.audio) return route.fulfill({contentType:"audio/wav",body:state.audio});
     if (/^\/beside\/\d+$/.test(path)) {
       const n = Number(path.slice(8));
-      return route.fulfill({contentType:"image/svg+xml",body:`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80">
-        <rect width="80" height="80" fill="hsl(${n*37%360},24%,42%)"/><circle cx="${20+n%40}" cy="32" r="17" fill="#efdfbb"/>
+      return route.fulfill({contentType:"image/svg+xml",body:`<svg xmlns="http://www.w3.org/2000/svg" width="${80*ratio(n)}" height="80">
+        <rect width="100%" height="80" fill="hsl(${n*37%360},24%,42%)"/><circle cx="${20+n%40}" cy="32" r="17" fill="#efdfbb"/>
         <path d="M0 60L45 43L80 55V80H0" fill="#355060"/></svg>`});
     }
     if (!path.startsWith("/refs/")) return route.fallback();
@@ -66,14 +67,15 @@ module.exports = async function fake(page,options={}) {
           (!data.tool || r.tool===data.tool) && data.text.split(/\s+/).every(w=>
             [r.title,r.author,r.site,...(details.get(r.id)?.tags || [])].join(" ").includes(w)));
         if (ids.size) rows.sort((a,b)=>data.ids.indexOf(a.id)-data.ids.indexOf(b.id));
-        return json({rows:rows.slice(data.from,data.from+data.count),total:rows.length,loading:false,sites:choices("site"),tools:choices("tool")});
+        return json({rows:rows.slice(data.from,data.from+data.count),total:rows.length,loading:false,
+          ratios:data.ratios ? rows.map(r=>ratio(r.id)) : undefined,sites:choices("site"),tools:choices("tool")});
       }
       case "browser":
         if (data.do==="install") state.folder = "extension";
         if (data.do==="remove") { state.folder = ""; state.browsers = []; }
         return json({folder:state.folder || "",browsers:state.browsers});
       case "find":
-        jobs.unshift({find:jobs.length+1,text:data.text,rows:[],start:Date.now(),offset:jobs.length*20});
+        jobs.unshift({find:jobs.length+1,text:data.text,rows:[],start:Date.now(),offset:(state.offset || 0)+jobs.length*20});
         return json({find:jobs[0].find});
       case "more": {
         if (state.delay) await new Promise(resolve=>setTimeout(resolve,state.delay));
@@ -81,7 +83,7 @@ module.exports = async function fake(page,options={}) {
         const rows = Array.from({length:count},(_,i)=>{
           const r = row(job.offset+data.seen+i);
           if (state.deny) r.embed = "";
-          return library.get(r.id) || r;
+          return library.get(r.id) || {...r,id:undefined};
         });
         job.rows.push(...rows);
         return json({rows,words:state.words || [],changed:state.changed || [],seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
@@ -94,6 +96,7 @@ module.exports = async function fake(page,options={}) {
       case "keep": {
         if (name==="file") state.audio = req.postDataBuffer();
         const r = name==="file" ? {id:"900",medium:"audio",title:decodeURIComponent(path.slice("/refs/file/".length)),kept:true} : {...data.row,kept:true};
+        if (!r.id) r.id = r.cover.split("/").pop();
         const already = library.has(r.id);
         library.set(r.id,r);
         hidden.delete(r.id);

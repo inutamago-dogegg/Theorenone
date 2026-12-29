@@ -1,6 +1,6 @@
 // 一覧の位置は曲の画面から読むだけ。選択は検索結果の通し番号で持つ。
 globalThis.netRefsWide = (() => {
-  const {request} = netRefs, pitch = 196;
+  const {request} = netRefs;
   function el(tag,cls="",text) {
     const node = document.createElement(tag);
     node.className = cls;
@@ -39,7 +39,7 @@ globalThis.netRefsWide = (() => {
   }
   const root = el("div"), bar = el("div","nwBar"), grid = el("div","nwGrid");
   const space = el("div","nwSpace"), box = el("div","nwBox"), actions = el("div","nwActions");
-  const text = field("参考を探す"), site = choices("サイト"), tool = choices("残したツール"), tag = field("タグ");
+  const site = choices("サイト"), tool = choices("残したツール"), tag = field("タグ");
   const type = el("select"), menu = el("div","nwMenu"), steps = el("div");
   const here = button("この曲","この曲で使う物",()=>{
     here.setAttribute("aria-pressed",!onlyHere());
@@ -55,9 +55,16 @@ globalThis.netRefsWide = (() => {
   space.append(box);
   root.append(bar,grid,menu);
   document.body.append(root);
-  let before, query, total, columns = 1, width, first = -1, ticket = 0, cursor = 0, anchor = 0;
+  let before, query, total, width, first = -1, ticket = 0, cursor = 0, anchor = 0;
   let chosen = new Set(), drag, undo, busy = false, timer, session = 0;
-  const cards = new Map();
+  const cards = new Map(), known = new Map(), fresh = new WeakSet();
+  let source, matches, ratios, lines = [], places = [];
+  const selectable = i=>!matches || !!matches[i]?.id;
+  const fallback = medium=>({video:1.78,song:1,audio:1,midi:1,music:1,comic:.7}[medium] || 1.5);
+  const address = row=>row.cover || row.url || row.id;
+  function ratio(row,value) {
+    return known.get(address(row)) || (Number.isFinite(value) && value>0 ? value : fallback(row.medium));
+  }
   function discard(card) {
     const video = card.querySelector("video");
     if (video) {
@@ -77,16 +84,20 @@ globalThis.netRefsWide = (() => {
     for (const [i,card] of cards) {
       card.classList.toggle("current",cursor === i);
       card.classList.toggle("selected",chosen.has(i));
-      card.lastChild.setAttribute("aria-pressed",chosen.has(i));
-      card.lastChild.textContent = chosen.has(i) ? "☑" : "☐";
+      if (card.lastChild.row) netRefs.paint(card.lastChild,card.row);
+      else {
+        card.lastChild.setAttribute("aria-pressed",chosen.has(i));
+        card.lastChild.textContent = chosen.has(i) ? "☑" : "☐";
+      }
       card.querySelector("small").textContent =
-        [netRefs.here(card.row) && "この曲",card.row.author,card.row.site].filter(Boolean).join(" · ");
+        [card.row.near,netRefs.here(card.row) && "この曲",card.row.author,card.row.site].filter(Boolean).join(" · ");
     }
   }
   function select(i,e) {
+    if (!selectable(i)) return;
     if (e.shiftKey) {
       if (!e.ctrlKey && !e.metaKey) chosen.clear();
-      for (let n=Math.min(anchor,i);n<=Math.max(anchor,i);n++) chosen.add(n);
+      for (let n=Math.min(anchor,i);n<=Math.max(anchor,i);n++) if (selectable(n)) chosen.add(n);
     } else {
       anchor = i;
       if (chosen.has(i)) chosen.delete(i);
@@ -97,7 +108,7 @@ globalThis.netRefsWide = (() => {
     paint();
   }
   async function view(row) {
-    if (row.medium === "picture" || row.medium === "video" && !row.url && !row.embed) {
+    if (row.kept && (row.medium === "picture" || row.medium === "video" && !row.url && !row.embed)) {
       close();
       await beside.pick(row);
     } else await netRefs.open(row);
@@ -116,6 +127,13 @@ globalThis.netRefsWide = (() => {
     open.className = "nwView";
     const sample = row.medium === "video" && !row.url && !row.embed;
     const image = el(sample ? "video" : "img");
+    image[sample ? "onloadedmetadata" : "onload"] = ()=>{
+      const value = sample ? image.videoWidth/image.videoHeight : image.naturalWidth/image.naturalHeight;
+      if (!value || !Number.isFinite(value) || !ratios || cards.get(i) !== card) return;
+      known.set(address(row),value);
+      ratios[i] = value;
+      distribute(lines[places[i].line]);
+    };
     if (sample && row.id && /^[\w-]+$/.test(row.id)) {
       image.preload = "metadata";
       image.muted = true;
@@ -126,22 +144,81 @@ globalThis.netRefsWide = (() => {
       if (/^\/beside\/[\w-]+$/.test(row.cover) || /^https:\/\//i.test(row.cover)) image.src = row.cover;
     }
     open.append(image,el("span","",row.title),el("small","",[row.author,row.site].filter(Boolean).join(" · ")));
-    const mark = button("","選ぶ",e=>select(i,e));
-    mark.className = "nwMark";
-    open.disabled = mark.disabled = !row.id || !!row.missing;
+    if (!row.id) fresh.add(row);
+    const mark = fresh.has(row) ? netRefs.mark(row) : button("","選ぶ",e=>select(i,e));
+    mark.classList.add("nwMark");
+    open.disabled = mark.disabled = !!row.missing;
     card.append(open,mark);
     space.append(card);
     cards.set(i,card);
   }
-  function height() {
-    space.style.height = Math.ceil(total/columns)*pitch+"px";
+  function position(i) {
+    const card = cards.get(i);
+    if (!card) return;
+    const {left,w,line} = places[i], {top,h} = lines[line];
+    Object.assign(card.style,{left:left+"px",top:top+4+"px",width:w+"px",height:h+40+"px"});
+    const scale = w/h/ratios[i];
+    card.firstChild.firstChild.style.objectFit = scale>1.35 || scale<1/1.35 ? "contain" : "cover";
+  }
+  const aspect = i=>clamp(ratios[i],.5,2.6);
+  function distribute({start,end,h,full,index}) {
+    let sum = 0, left = 4;
+    for (let i=start;i<end;i++) sum += aspect(i);
+    let room = width-8*(end-start);
+    if (!full) room = Math.min(room,Math.max(100*(end-start),sum*h));
+    // 先に最小幅を確保して、残りを比に応じて配る。
+    const order = Array.from({length:end-start},(_,n)=>start+n).sort((a,b)=>aspect(a)-aspect(b));
+    for (const i of order) {
+      const w = Math.max(100,room*aspect(i)/sum);
+      places[i] = {line:index,w};
+      room -= w;
+      sum -= aspect(i);
+    }
+    for (let i=start;i<end;i++) {
+      places[i].left = left;
+      left += places[i].w+8;
+      position(i);
+    }
+  }
+  function arrange(from=0) {
+    lines.length = from;
+    places.length = total;
+    let top = lines.at(-1)?.bottom || 0;
+    for (let start=lines.at(-1)?.end || 0;start<total;) {
+      let end = start, sum = 0, h = Infinity;
+      while (end<total && (end===start || (end-start+1)*108<=width)) {
+        const next = (width-8*(end-start+1))/(sum+aspect(end));
+        if (end>start && h<=210 && (next<130 || Math.abs(h-150)<Math.abs(next-150))) break;
+        sum += aspect(end++);
+        h = next;
+        if (h<=150) break;
+      }
+      const full = end<total || h<=150;
+      h = Math.round(full ? clamp(h,130,210) : 150);
+      const line = {start,end,top,h,full,index:lines.length,bottom:top+h+48};
+      lines.push(line);
+      distribute(line);
+      top = line.bottom;
+      start = end;
+    }
+    space.style.height = top+"px";
+    first = -1;
+  }
+  function at(y) {
+    let lo = 0, hi = lines.length-1;
+    while (lo<hi) {
+      const mid = (lo+hi)>>1;
+      if (lines[mid].bottom<=y) lo = mid+1;
+      else hi = mid;
+    }
+    return lo;
   }
   // /refs/own をまだ持たない本体でも、従来の棚から絵・動画を選べるようにする。
   let shelf;
-  async function page(from,count) {
+  async function page(from,count,initial) {
     const source = query;
     if (!shelf) {
-      try { return await request("own",{...source,from,count}); }
+      try { return await request("own",{...source,from,count,ratios:initial || undefined}); }
       catch (e) {
         if (e.message !== "unavailable" || type.options[0].value !== "picture,video") throw e;
       }
@@ -157,42 +234,69 @@ globalThis.netRefsWide = (() => {
     return {rows:rows.slice(from,from+count),total:rows.length};
   }
   async function draw() {
-    if (root.hidden || !query) return;
-    const start = Math.floor(grid.scrollTop/pitch)*columns;
-    const count = (Math.ceil(grid.clientHeight/pitch)+1)*columns;
-    if (start === first) return;
-    if (total && (cursor<start || cursor>=start+count)) cursor = start;
-    first = start;
+    if (root.hidden || !query || onlyHere() && !query.ids.length) return;
+    const initial = !ratios;
+    const line = at(grid.scrollTop), last = at(grid.scrollTop+grid.clientHeight);
+    const prior = lines[Math.max(0,line-1)]?.start || 0;
+    const start = lines[last]?.end-prior>60 ? lines[line].start : prior;
+    if (line === first) return;
+    first = line;
     const token = ++ticket;
-    for (const [i,card] of cards) if (i<start || i>=start+count) {
-      discard(card);
-      cards.delete(i);
-    }
-    if (onlyHere() && !query.ids.length) return;
     try {
-      const result = await page(start,count);
-      if (token !== ticket) return;
-      if (chosen.size && total !== result.total) chosen.clear();
-      if (!Array.isArray(result.rows) || !Number.isSafeInteger(result.total) || result.total<0) throw Error();
-      update(site,result.sites);
-      update(tool,result.tools);
-      if (query.site !== site.value || query.tool !== tool.value) return reset();
-      total = result.total;
-      height();
-      result.rows.slice(0,count).forEach((row,n)=>{
-        const i = start+n;
-        if (cards.has(i) && JSON.stringify(cards.get(i).row) !== JSON.stringify(row)) {
+      let result;
+      if (!matches) {
+        result = await page(start,Math.max(64,(lines[last]?.end || 0)-start),initial);
+        if (token !== ticket) return;
+        if (!Array.isArray(result.rows) || !Number.isSafeInteger(result.total) || result.total<0) throw Error();
+        update(site,result.sites);
+        update(tool,result.tools);
+        if (query.site !== site.value || query.tool !== tool.value) return reset();
+        if (!initial && total !== result.total) {
+          chosen.clear();
+          ratios = null;
+          first = -1;
+          return draw();
+        }
+        if (initial) {
+          total = result.total;
+          const offset = grid.scrollTop-(lines[line]?.top || 0), index = lines[line]?.start;
+          ratios = Array.from({length:total},(_,i)=>ratio(result.rows[i-start] || {medium:query.media[0]},result.ratios?.[i]));
+          arrange();
+          first = line;
+          if (index != null && total) {
+            grid.scrollTop = lines[places[Math.min(index,total-1)].line].top+offset;
+            first = -1;
+            return draw();
+          }
+        }
+        if (result.stale) setTimeout(()=>{ if (token === ticket) { first = -1; draw(); } },300);
+      }
+      const edge = at(grid.scrollTop+grid.clientHeight);
+      const end = (lines[edge+1]?.end <= start+60 ? lines[edge+1] : lines[edge])?.end || 0;
+      if (total && (cursor<start || cursor>=end)) cursor = lines[line].start;
+      for (const [i,card] of cards) if (i<start || i>=end) {
+        discard(card);
+        cards.delete(i);
+      }
+      for (let i=start;i<end;i++) {
+        const row = matches ? matches[i] : result.rows[i-start];
+        if (!row) continue;
+        if (cards.has(i) && cards.get(i).row !== row && JSON.stringify(cards.get(i).row) !== JSON.stringify(row)) {
           discard(cards.get(i));
           cards.delete(i);
         }
-        if (!cards.has(i)) cardFor(row,i);
-        Object.assign(cards.get(i).style,{left:i%columns*width+4+"px",top:Math.floor(i/columns)*pitch+4+"px",
-          width:width-8+"px",height:pitch-8+"px"});
-      });
+        if (!cards.has(i)) {
+          cardFor(row,i);
+          const value = known.get(address(row));
+          if (value && value !== ratios[i]) {
+            ratios[i] = value;
+            distribute(lines[places[i].line]);
+          }
+        }
+        position(i);
+      }
       retry.hidden = true;
       paint();
-      // ほかのツールが足した物も、読み直しが済んだら並べる。
-      if (result.stale) setTimeout(()=>{ if (token === ticket) { first = -1; draw(); } },300);
     } catch {
       if (token !== ticket) return;
       retry.hidden = false;
@@ -206,12 +310,13 @@ globalThis.netRefsWide = (() => {
     const lane = $("refLane");
     const right = lane.classList.contains("expanded") ? Math.min(top.right,lane.getBoundingClientRect().left) : top.right;
     Object.assign(root.style,{left:top.left+"px",top:top.top+"px",width:right-top.left+"px",height:bottom.bottom-top.top+"px"});
-    const index = Math.floor(grid.scrollTop/pitch)*columns, offset = grid.scrollTop%pitch;
-    columns = Math.max(1,Math.floor(grid.clientWidth/188));
-    width = grid.clientWidth/columns;
-    height();
-    grid.scrollTop = Math.floor(index/columns)*pitch+offset;
-    if (width !== lastWidth || grid.clientHeight !== lastHeight) first = -1;
+    const line = lines[at(grid.scrollTop)], offset = grid.scrollTop-(line?.top || 0);
+    width = grid.clientWidth;
+    if (width !== lastWidth && line && ratios) {
+      arrange();
+      grid.scrollTop = lines[places[line.start].line].top+offset;
+    }
+    if (ratios && (width !== lastWidth || grid.clientHeight !== lastHeight)) first = -1;
     lastWidth = width;
     lastHeight = grid.clientHeight;
     draw();
@@ -226,13 +331,33 @@ globalThis.netRefsWide = (() => {
     retry.hidden = true;
     tag.value = "";
     tag.hidden = true;
-    query = {text:text.value.trim(),media:type.value ? type.value.split(",") : [],
+    ratios = matches = null;
+    query = {text:bar.querySelector(".nrQuery").value.trim(),media:type.value ? type.value.split(",") : [],
       ids:onlyHere() ? netRefs.ids() : [],site:site.value,tool:tool.value};
-    height();
+    arrange();
     paint();
-    draw();
+    if (source) results(source);
+    else draw();
   }
-  text.oninput = reset;
+  function results(rows) {
+    if (root.hidden) return;
+    if (source !== rows || !rows) {
+      if (source && source !== rows) undo = null;
+      source = rows;
+      return reset();
+    }
+    update(site,[...new Set(rows.map(r=>r.site).filter(Boolean))]);
+    tool.hidden = true;
+    matches = rows.filter(r=>(!query.media.length || query.media.includes(r.medium)) &&
+      (!site.value || site.value===r.site) && (!onlyHere() || netRefs.here(r)));
+    if (!ratios) ratios = [];
+    if (matches.length !== total) {
+      for (let i=total;i<matches.length;i++) ratios.push(ratio(matches[i]));
+      total = matches.length;
+      arrange(Math.max(0,lines.length-1));
+      draw();
+    } else paint();
+  }
   type.onchange = site.onchange = tool.onchange = reset;
   netRefs.subscribe(()=>{
     if (root.hidden) return;
@@ -247,7 +372,8 @@ globalThis.netRefsWide = (() => {
     const batch = [], expected = total;
     busy = true;
     try {
-      for (let n=0;n<indices.length;) {
+      if (matches) batch.push(...indices.map(i=>matches[i]).filter(r=>r.id && !r.missing));
+      else for (let n=0;n<indices.length;) {
         const from = indices[n];
         let count = 1;
         while (count<200 && indices[n+count] === from+count) count++;
@@ -271,7 +397,7 @@ globalThis.netRefsWide = (() => {
     } finally { busy = false; }
   }
   async function remove(batch) {
-    const ids = batch.map(r=>r.id), current = session;
+    const ids = batch.map(r=>r.id), current = session, original = source?.slice();
     await request("hide",{ids});
     netRefs.refresh(ids);
     if (current !== session) return;
@@ -279,7 +405,7 @@ globalThis.netRefsWide = (() => {
     grid.focus({preventScroll:true});
     undo = async ()=>{
       await request("show",{ids});
-      netRefs.refresh();
+      netRefs.refresh([],original);
       if (current !== session) return;
       undo = null;
       reset();
@@ -343,7 +469,7 @@ globalThis.netRefsWide = (() => {
     stopPolling();
     if (!menu.hidden) return browser("state");
   });
-  bar.append(text,type,here,site,tool,actions,retry,more,button("×","閉じる",close));
+  bar.append(type,here,site,tool,actions,retry,more,button("×","閉じる",close));
   grid.onpointerdown = e=>{
     if (e.button || e.target.closest(".nwCard") || e.offsetX>=grid.clientWidth) return;
     const r = grid.getBoundingClientRect();
@@ -361,9 +487,10 @@ globalThis.netRefsWide = (() => {
     box.hidden = false;
     Object.assign(box.style,{left:left+"px",top:top+"px",width:right-left+"px",height:bottom-top+"px"});
     chosen = new Set(drag.add ? drag.prior : []);
-    for (let i=Math.floor(top/pitch)*columns;i<total && Math.floor(i/columns)*pitch<bottom;i++) {
-      const cx = i%columns*width, cy = Math.floor(i/columns)*pitch;
-      if (cx+4<right && cx+width-4>left && cy+4<bottom && cy+pitch-4>top) chosen.add(i);
+    for (let i=lines[at(top)]?.start;i<total;i++) {
+      const {left:x,w,line} = places[i], row = lines[line];
+      if (row.top>=bottom) break;
+      if (selectable(i) && x<right && x+w>left && row.top+4<bottom && row.bottom-4>top) chosen.add(i);
     }
     paint();
   };
@@ -384,21 +511,29 @@ globalThis.netRefsWide = (() => {
       if (drag) finish(true);
       else close();
     } else if (!root.contains(e.target) || e.target.matches("input")) return;
-    else if (e.target === type && e.code !== "Space") return;
+    else if (e.target.matches("select") && e.code !== "Space") return;
     else if (ctrl && key === "z" && undo) restore();
     else if (ctrl && key === "a") {
-      chosen = new Set(Array.from({length:total},(_,i)=>i));
+      chosen = new Set(Array.from({length:total},(_,i)=>i).filter(selectable));
       paint();
     } else if (e.code === "Space") {
       if (!e.repeat) $("play").click();
     } else if (key === "enter" && e.target === grid) cards.get(cursor)?.firstChild.click();
     else if (total && ["ArrowRight","ArrowLeft","ArrowUp","ArrowDown"].includes(e.key)) {
-      const delta = {ArrowRight:1,ArrowLeft:-1,ArrowDown:columns,ArrowUp:-columns};
-      cursor = clamp(cursor+delta[e.key],0,total-1);
-      const y = Math.floor(cursor/columns)*pitch;
+      const {line,left,w} = places[cursor];
+      if (key==="arrowleft" || key==="arrowright") cursor = clamp(cursor+(key==="arrowleft" ? -1 : 1),0,total-1);
+      else {
+        const next = lines[line+(key==="arrowup" ? -1 : 1)];
+        let best = Infinity;
+        if (next) for (let i=next.start;i<next.end;i++) {
+          const distance = Math.abs(places[i].left+places[i].w/2-left-w/2);
+          if (distance<best) { best = distance; cursor = i; }
+        }
+      }
+      const {top:y,bottom} = lines[places[cursor].line];
       grid.focus({preventScroll:true});
       if (y<grid.scrollTop) grid.scrollTop = y;
-      else if (y+pitch>grid.scrollTop+grid.clientHeight) grid.scrollTop = y+pitch-grid.clientHeight;
+      else if (bottom>grid.scrollTop+grid.clientHeight) grid.scrollTop = bottom-grid.clientHeight;
       paint();
     } else return;
     e.preventDefault();
@@ -409,7 +544,7 @@ globalThis.netRefsWide = (() => {
     before = document.activeElement;
     status.textContent = "";
     detach.hidden = true;
-    text.value = site.value = tool.value = "";
+    site.value = tool.value = "";
     site.hidden = tool.hidden = true;
     here.setAttribute("aria-pressed","false");
     type.replaceChildren(new Option(media.length ? "絵・動画" : "すべて",media.join(",")));
@@ -417,7 +552,9 @@ globalThis.netRefsWide = (() => {
       if (!media.length || media.includes(value)) type.add(new Option(name,value));
     root.hidden = false;
     $("refLane").classList.add("besideWide");
+    source = netRefs.controls(bar,grid);
     total = 0;
+    lines = [];
     layout();
     reset();
     for (const node of [$("timeline"),$("rollArea"),$("refLane"),grid]) resize.observe(node);
@@ -431,10 +568,11 @@ globalThis.netRefsWide = (() => {
     resize.disconnect();
     clear();
     if (undo) callout.close();
-    shelf = query = undo = null;
+    shelf = query = undo = source = matches = null;
+    netRefs.controls();
     menu.hidden = steps.hidden = root.hidden = true;
     $("refLane").classList.remove("besideWide");
     before?.focus({preventScroll:true});
   }
-  return {open,close};
+  return {open,close,results};
 })();

@@ -20,6 +20,8 @@ use tiny_http::{Header, Method, Request, Response};
 
 #[path = "net-refs/search.rs"]
 mod search;
+#[path = "net-refs/shape.rs"]
+mod shape;
 #[cfg(test)]
 #[path = "net-refs/tests.rs"]
 mod tests;
@@ -79,7 +81,7 @@ pub fn called() -> bool {
     }
     true
 }
-fn launch(target: &std::ffi::OsStr) -> Result<(), &'static str> {
+pub fn launch(target: &std::ffi::OsStr) -> Result<(), &'static str> {
     if headless() {
         return Ok(());
     }
@@ -114,6 +116,27 @@ fn launch(target: &std::ffi::OsStr) -> Result<(), &'static str> {
     .spawn()
     .map_err(|_| BAD)?;
     Ok(())
+}
+/// 窓を開かず本人のブラウザーへ渡す番地。自分の番地と別窓のパネルは渡さない。
+pub fn outside<'a>(uri: &'a str, home: &str) -> Option<&'a str> {
+    let web = ["http://", "https://"].iter().any(|s| uri.starts_with(s));
+    (web && !uri.starts_with(home)).then_some(uri)
+}
+/// 右の列に出す、サイトの公式の画面。
+#[cfg(any(test, not(windows)))]
+pub fn player(uri: &str) -> bool {
+    [
+        "www.youtube.com",
+        "www.youtube-nocookie.com",
+        "player.vimeo.com",
+        "embed.nicovideo.jp",
+        "w.soundcloud.com",
+        "open.spotify.com",
+        "embed.music.apple.com",
+        "bandcamp.com",
+    ]
+    .iter()
+    .any(|host| uri.starts_with(&format!("https://{host}/")))
 }
 fn registration(action: &str) -> Answer {
     let dir = root()?.join("browser-extension");
@@ -277,7 +300,7 @@ fn reload(host: &str, lock: &mut Option<Own>) -> Result<Loaded, &'static str> {
         .map(|v| {
             (
                 string(&v["id"]).to_owned(),
-                (v["_ext"].clone(), v["tool"].clone(), v["_created"].clone()),
+                [&v["_ext"], &v["tool"], &v["_created"], &v["_ratio"]].map(Value::clone),
             )
         })
         .collect();
@@ -285,15 +308,21 @@ fn reload(host: &str, lock: &mut Option<Own>) -> Result<Loaded, &'static str> {
     let mut texts = BTreeMap::new();
     for hit in own.search("", usize::MAX) {
         let id = hit.id;
-        let (ext, tool, created) = if let Some(pair) = previous.get(&id) {
+        let [ext, tool, created, ratio] = if let Some(pair) = previous.get(&id) {
             pair.clone()
         } else {
             let Ok(info) = s.info(&id) else { continue };
-            (
+            let ext = string(&info["ext"]).to_ascii_lowercase();
+            let ratio = ["png", "jpg", "jpeg", "webp", "gif", "bmp"]
+                .contains(&ext.as_str())
+                .then(|| shape::ratio(s.source(&id).ok()?))
+                .flatten();
+            [
                 info["ext"].clone(),
                 info["tool"].clone(),
                 info["created"].clone(),
-            )
+                json!(ratio),
+            ]
         };
         let r = hit.reference;
         let text = Text::new(&r);
@@ -301,6 +330,7 @@ fn reload(host: &str, lock: &mut Option<Own>) -> Result<Loaded, &'static str> {
         let mut v = saved(&id, &info, host);
         v["_ext"] = ext;
         v["_created"] = created;
+        v["_ratio"] = ratio;
         texts.insert(id, text);
         rows.push(v);
         if previous.is_empty() && rows.len() % 128 == 0 {
@@ -385,6 +415,8 @@ fn select(cache: &Cache, q: &Value) -> Value {
             .collect();
     }
     let total = rows.len();
+    let ratios: Option<Vec<_>> =
+        (q["ratios"] == true).then(|| rows.iter().map(|v| v["_ratio"].clone()).collect());
     let page: Vec<_> = rows
         .into_iter()
         .skip(q["from"].as_u64().unwrap_or(0) as usize)
@@ -397,7 +429,7 @@ fn select(cache: &Cache, q: &Value) -> Value {
             v
         })
         .collect();
-    json!({"rows":page,"total":total,"sites":common(&cache.rows, "site"),"tools":common(&cache.rows, "tool"),"loading":cache.refreshed.is_none(),"stale":cache.loading})
+    json!({"rows":page,"total":total,"ratios":ratios,"sites":common(&cache.rows, "site"),"tools":common(&cache.rows, "tool"),"loading":cache.refreshed.is_none(),"stale":cache.loading})
 }
 
 fn created(v: &Value) -> u64 {

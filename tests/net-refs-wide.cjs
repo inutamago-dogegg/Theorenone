@@ -14,7 +14,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
       state.library.get("1").site = "空の棚";
       await page.goto(url);
       await page.evaluate(()=>{ setSong(blank,"小径"); ViewMenu.showReference(); });
-      const opener = page.locator('.nrSearch [title="一覧を開く"]');
+      const opener = page.locator(':is(.nrSearch,.nwBar) [title="一覧を開く"]');
       await page.waitForSelector(".nrView");
       const query = page.locator(".nrQuery");
       await query.focus();
@@ -41,12 +41,24 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
       await card(0).waitFor();
       const open = Date.now()-start;
       assert.equal(await page.locator(".nrRow:visible").count(),0);
+      await page.waitForFunction(()=>new Set([...document.querySelectorAll(".nwView img")].filter(i=>i.naturalWidth)
+        .map(i=>i.naturalWidth/i.naturalHeight)).size===3);
+      assert(await grid.evaluate(el=>{
+        const ends = new Map();
+        for (const card of el.querySelectorAll(".nwCard")) {
+          const r = card.getBoundingClientRect(), img = card.querySelector("img,video").getBoundingClientRect();
+          if (r.width<99.9 || Math.abs(img.width-r.width)>.1) return false;
+          ends.set(r.top,Math.max(ends.get(r.top) || 0,r.right));
+        }
+        return ends.size>1 && [...ends.values()].every(x=>Math.abs(x-el.getBoundingClientRect().left-el.clientWidth+4)<1);
+      }));
       await bounded();
       assert.deepEqual(await bounds(),before);
       if (width===1366) {
         start = Date.now();
         await grid.evaluate(el=>el.scrollTop=el.scrollHeight);
         await card(own-1).waitFor();
+        assert.equal(state.calls.filter(c=>c.name==="own" && c.ratios).length,1);
         const scroll = Date.now()-start;
         await bounded();
         assert(!await card(0).count());
@@ -129,7 +141,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
         await play.click();
         assert.equal(await play.textContent(),"Ⅱ");
         await query.fill("雨の庭");
-        await page.locator(".nrView",{hasText:"雨の庭"}).first().waitFor();
+        await card(0).getByText(/雨の庭/).waitFor();
         assert.equal(await play.textContent(),"Ⅱ");
         await action("その他").click();
         await page.click('.nwMenu [title="ブラウザーから残せるようにする"]');
@@ -158,6 +170,31 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
       await grid.waitFor({state:"hidden"});
       await opener.click();
       await action("閉じる").click();
+      if (width!==1920 && own===300) {
+        state.offset = own;
+        state.hold = true;
+        await opener.click();
+        assert.equal(await page.locator('input[aria-label="参考を探す"]:visible').count(),1);
+        assert.equal(await page.locator("#netRefs > :not(.nrCurrent):visible").count(),0);
+        await query.fill("静かなピアノ");
+        await query.press("Enter");
+        await page.waitForSelector("#netRefsWide .nrProgress:text('検索中')");
+        await card(0).getByText(/静かなピアノ/).waitFor();
+        const add = card(8).locator(".nrKeep");
+        await page.waitForFunction(()=>document.querySelectorAll(".nrRow").length>8);
+        await grid.evaluate(el=>el.scrollTop=el.scrollHeight);
+        await add.click();
+        await page.waitForSelector('.nwCard .nrKeep:text("✓")');
+        assert(await page.evaluate(()=>netRefs.ids().includes("301")));
+        const calls = ()=>state.calls.filter(c=>c.name==="find").length;
+        assert.equal(calls(),1);
+        await action("閉じる").click();
+        assert.equal(await query.inputValue(),"静かなピアノ");
+        await page.locator(".nrRow").nth(8).locator('.nrKeep[aria-pressed=true]').waitFor();
+        await page.waitForSelector('#netRefs .nrProgress [title="止める"]');
+        await page.waitForResponse(r=>r.url().endsWith("/refs/more"));
+        assert.equal(calls(),1);
+      }
       assert.deepEqual(await bounds(),before);
       assert.deepEqual(errors,[]);
       await page.close();

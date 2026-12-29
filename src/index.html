@@ -2356,11 +2356,13 @@
     .nwMenu {position:absolute;right:6px;top:40px;z-index:2;padding:8px;background:var(--panel);border:1px solid var(--edge);line-height:2;}
     .nwGrid {flex:1;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;overscroll-behavior:contain;outline:none;user-select:none;}
     .nwSpace {position:relative;}
-    .nwCard {position:absolute;box-sizing:border-box;border:1px solid transparent;border-radius:4px;overflow:hidden;}
+    .nwCard {position:absolute;box-sizing:border-box;border-radius:4px;overflow:hidden;}
     .nwCard.selected,.nwBox {background:color-mix(in srgb,var(--accent) 18%,transparent);}
     .nwBox {position:absolute;pointer-events:none;border:1px solid var(--accent);box-sizing:border-box;z-index:1;}
     .nwCard .nwView {display:block;width:100%;height:100%;text-align:left;}
-    .nwView :is(img,video) {display:block;width:100%;height:130px;object-fit:contain;background:var(--surface);}
+    #netRefsWide .nwCard.current {outline:1px solid var(--accent);}
+    #netRefsWide .nwView {padding:0;border:0;}
+    .nwView :is(img,video) {display:block;width:100%;height:calc(100% - 40px);background:var(--surface);}
     .nwView :is(span,small) {display:block;padding-right:24px;line-height:20px;}
     .nwView small {font-size:11px;color:var(--muted);}
     .nwCard .nwMark {position:absolute;bottom:5px;right:3px;}
@@ -2476,7 +2478,12 @@
     #netRefs .nrMenu button { width:100%; text-align:left; }
     #netRefs .nrPicture { max-width:100%; max-height:200px; }
     /* 広い一覧と同じ物を、右の列にもう一度並べない。 */
-    #refLane.besideWide #netRefs .kept { visibility:hidden!important; }
+    #refLane.besideWide #netRefs > :not(.nrCurrent) { display:none!important; }
+    #refLane.besideWide.expanded #referenceDesk:not(.loaded) { display:none; }
+    #netRefsWide .nrHistory { overflow:auto; max-height:120px; }
+    #netRefsWide .nrHistory button { display:block; width:100%; text-align:left; }
+    #netRefsWide .nrProgress { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--muted); }
+    #netRefsWide .nrProgress button { flex:none; }
     #netRefs .nrMoments { max-height:64px; margin-top:6px; }
     #netRefs .nrTime { width:100%; }
     #netRefs .nrProgress { font-size:12px; color:var(--muted); }
