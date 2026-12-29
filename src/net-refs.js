@@ -8,11 +8,13 @@ globalThis.netRefs = (() => {
   }
   async function request(name,data={}) {
     const file = data instanceof File;
-    const answer = await fetch("/refs/"+name+(file ? "?name="+encodeURIComponent(data.name) : ""),{
+    const answer = await fetch("/refs/"+name+(file ? "/"+encodeURIComponent(data.name) : ""),{
       method:"POST",headers:{"X-Theorenone":"1","Content-Type":file ? data.type || "application/octet-stream" : "application/json"},
       body:file ? data : JSON.stringify(data)
     });
-    const result = JSON.parse(await answer.text() || "{}");
+    const body = await answer.text();
+    if (name === "own" && (answer.status === 404 || body === "unknown route" || /^\s*</.test(body))) throw Error("unavailable");
+    const result = JSON.parse(body || "{}");
     if (!answer.ok || (result.problem && name !== "more")) throw Error(result.problem || "other");
     return result;
   }
@@ -41,7 +43,7 @@ globalThis.netRefs = (() => {
   let key = draftKey, identity = songIdentity, links = read(key);
   let root, input, back, filters, list, progress, current, historyBox, file, wide;
   let opened, frame, clock, pauseWithSong = true, wasPlaying = playing, visible = false;
-  let search, ticket = 0, previous = [], rows = [], medium = "", undo, selection = 0;
+  let search, ticket = 0, previous = [], rows = [], mine, medium = "", undo, selection = 0;
   const link = row => links.find(x=>x.id === row.id);
   const write = () => personalRecords.write("codex","netRefs",links,key);
   function changed() {
@@ -69,23 +71,32 @@ globalThis.netRefs = (() => {
   }
   function paint(b,row) {
     const on = !!link(row);
-    b.textContent = on ? "★" : "☆";
-    b.title = on ? "この曲から外す" : "残す";
+    b.textContent = on ? "✓" : "＋";
+    b.title = on ? "この曲から外す" : "この曲の参考に入れる";
     b.setAttribute("aria-label",b.title);
     b.setAttribute("aria-pressed",on);
   }
-  function actions(row) {
-    const save = button("","残す",()=>setHere(row,!link(row)));
+  function mark(row) {
+    const save = button("","",()=>setHere(row,!link(row)));
     save.className = "nrKeep";
     save.row = row;
     paint(save,row);
-    if (row.missing) return [save];
-    const similar = button("≈","似た物を探す",()=>{
+    return save;
+  }
+  function similar(row) {
+    const b = button("似た物","似た物を探す",()=>{
       input.value = [row.title,row.author].filter(Boolean).join(" ");
       return find(false);
     });
-    similar.className = "nrSimilar";
-    return [similar,save];
+    b.className = "nrSimilar";
+    return b;
+  }
+  // 開いている一つの題とボタン。
+  function about(row,first=[],rest=[]) {
+    const head = el("div","nrHead"), tools = el("div","nrTools");
+    head.append(description(row),mark(row));
+    tools.append(...first,similar(row),...(row.url ? [site(row)] : []),button("閉じる","閉じる",close),...rest);
+    return [head,tools];
   }
   function description(row) {
     const box = el("span","nrName");
@@ -114,21 +125,30 @@ globalThis.netRefs = (() => {
     display(rows);
     const source = rows;
     changed();
-    callout.show(row.title,list.children[index] || list,{label:"戻す",run:()=>restore().catch(e=>warn(e.message))});
+    callout.show(row.title,line(index) || list,{label:"戻す",run:()=>restore().catch(e=>warn(e.message))});
   }
-  const kinds = [["","すべて"],["music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ページ"]];
+  const kinds = [["","すべて"],["music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ほか"]];
+  const line = i=>list.querySelectorAll(".nrRow")[i];
   const kind = row => ["audio","midi","song"].includes(row.medium) ? "music" : row.medium;
   function filter() {
     const types = new Set(rows.map(kind));
     if (types.size < 2 || !types.has(medium)) medium = "";
     filters.style.visibility = types.size > 1 ? "visible" : "hidden";
     for (const b of filters.children) b.setAttribute("aria-pressed",b.value === medium);
-    for (const line of list.children) line.hidden = !!medium && line.dataset.kind !== medium;
+    let head;
+    for (const item of list.children) {
+      if (item.matches("h4")) { head = item; head.hidden = true; continue; }
+      item.hidden = !!medium && item.dataset.kind !== medium;
+      if (head && !item.hidden) head.hidden = false;
+    }
   }
   function append(batch) {
     for (const row of batch) {
       if (rows.some(r=>r.id === row.id && row.id || r.url && r.url === row.url)) continue;
+      const last = rows.at(-1);
       rows.push(row);
+      if (mine && (!last || mine.has(last) !== mine.has(row)))
+        list.append(el("h4","",mine.has(row) ? "この曲" : "これまでに残した物"));
       const line = el("div","nrRow");
       line.dataset.kind = kind(row);
       const view = button("",row.title,()=>open(row));
@@ -143,7 +163,7 @@ globalThis.netRefs = (() => {
         view.append(pic);
       }
       view.append(description(row));
-      line.append(view,...actions(row));
+      line.append(view,...(row.missing ? [] : [similar(row)]),...(row.missing && !link(row) ? [] : [mark(row)]));
       line.oncontextmenu = e=>{
         if (!row.kept || row.open || row.missing) return;
         e.preventDefault();
@@ -165,19 +185,25 @@ globalThis.netRefs = (() => {
     if (search) search.busy = false;
     progress.replaceChildren();
   }
-  async function own() {
+  async function own(again) {
     const token = ++ticket, text = input.value.trim();
     const local = ReferenceDesk.rows().filter(r=>r.title.toLowerCase().includes(text.toLowerCase()));
     const query = (ids=[])=>request("own",{text,media:[],ids,from:0,count:Math.max(300,ids.length)});
-    const ids = text ? [] : links.filter(l=>!local.some(r=>r.id === l.id)).map(l=>l.id);
+    const pinnedLinks = links.slice(0,300);
+    const ids = text ? [] : pinnedLinks.filter(l=>!local.some(r=>r.id === l.id)).map(l=>l.id);
     try {
       const [recent,pinned] = await Promise.all([query(),ids.length ? query(ids) : {rows:[]}]);
       if (token !== ticket) return;
       const all = [...local,...pinned.rows,...recent.rows];
-      const first = text ? [] : links.map(l=>all.find(r=>r.id === l.id) || {...l,missing:true});
-      display([...first,...local,...recent.rows]);
+      const first = text ? [] : pinnedLinks.map(l=>all.find(r=>r.id === l.id) || {...l,missing:true});
+      const next = [...first,...local,...recent.rows], key = JSON.stringify(next);
+      // 読み直した後に同じ中身なら、見ている所を動かさない。
+      if (again !== key) mine = text ? null : new Set(first);
+      if (again !== key) display(next,again ? list.scrollTop : 0);
+      if (recent.loading || recent.stale) setTimeout(()=>{ if (token === ticket) own(key); },300);
     } catch (e) {
       if (token === ticket) {
+        mine = null;
         display(local);
         if (text) warn(e.message,input);
       }
@@ -192,6 +218,7 @@ globalThis.netRefs = (() => {
     search = item;
     input.value = item.text;
     medium = item.medium || "";
+    mine = null;
     display(item.rows,item.top);
     back.hidden = !previous.length;
     historyBox.replaceChildren();
@@ -208,6 +235,7 @@ globalThis.netRefs = (() => {
     search = {text,busy:true};
     back.hidden = !previous.length;
     medium = "";
+    mine = null;
     display([]);
     const status = el("span","");
     progress.replaceChildren(status,button("■","止める",cancel));
@@ -222,16 +250,27 @@ globalThis.netRefs = (() => {
       const {find} = await request("find",{text,after});
       if (token !== ticket) return request("stop",{find});
       search.find = find;
-      let seen = 0;
+      let seen = 0, warned;
+      const received = [];
       while (token === ticket && search.busy) {
         const part = await request("more",{find,seen});
         if (token !== ticket) return;
         if (!Array.isArray(part.rows) || typeof part.done !== "boolean") throw Error("other");
+        for (const {at,near} of part.changed || []) {
+          const row = received[at], shown = line(rows.indexOf(row));
+          if (!shown || row.near === near) continue;
+          row.near = near;
+          shown.querySelector(".nrView").lastElementChild.replaceWith(description(row));
+        }
+        received.push(...part.rows);
         append(part.rows);
         seen += part.rows.length;
-        if (part.problem) warn(part.problem,input);
+        if (part.problem && warned !== part.problem) {
+          warned = part.problem;
+          warn(warned,input);
+        }
         if (part.done) break;
-        status.textContent = (part.doing?.host ? part.doing.host+"を見ています　" : "")+Math.floor(part.seconds || 0)+"秒";
+        status.textContent = (part.doing?.host ? part.doing.host+"　" : "")+Math.floor(part.seconds || 0)+"秒";
         await new Promise(resolve=>setTimeout(resolve,300));
       }
     } catch (e) {
@@ -306,12 +345,11 @@ globalThis.netRefs = (() => {
     current.replaceChildren();
   }
   function site(row) {
-    const label = row.site+"で開く";
-    return button(label,label,()=>request("site",{url:row.url}));
+    return button("サイトで開く",row.site+"で開く",()=>request("site",{url:row.url}));
   }
   function refused() {
     frame = null;
-    current.replaceChildren(site(opened));
+    current.replaceChildren(...about(opened));
   }
   const stamp = t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
   function moments(row,box,items,focus) {
@@ -347,7 +385,7 @@ globalThis.netRefs = (() => {
     if (result.row || result.moments) throw Error("other");
     return next;
   }
-  async function mark(row,box,at) {
+  async function markMoment(row,box,at) {
     const item = {at,text:""};
     await setHere(row);
     const items = await saveMoment(row,item);
@@ -365,34 +403,50 @@ globalThis.netRefs = (() => {
     f.allow = "autoplay; encrypted-media";
     f.onload = ()=>{ if (frame === f) send("init"); };
     f.onerror = ()=>{ if (frame === f) refused(); };
+    // 前に止めた所、リンクに付いた時刻から始める。
+    const from = Math.floor(link(row)?.at || row.at || 0);
+    if (from && f.api === youtube) url.searchParams.set("start",from);
+    if (from && url.hostname === "player.vimeo.com") url.hash = "t="+from+"s";
     f.src = url.href;
-    const tools = el("div","nrTools"), box = el("div","nrMoments");
-    const toggle = button("Ⅱ","曲を鳴らしたら止める",b=>{
+    const box = el("div","nrMoments"), menu = el("div","nrMenu");
+    const toggle = button("曲を鳴らしたら止める","曲を鳴らしたら止める",()=>{
       pauseWithSong = !pauseWithSong;
-      b.setAttribute("aria-pressed",pauseWithSong);
+      check();
     });
-    toggle.setAttribute("aria-pressed",pauseWithSong);
-    const add = button("◷","今の所を残す",()=>{
-      if (clock != null) return mark(row,box,clock);
+    const check = ()=>{
+      toggle.textContent = (pauseWithSong ? "✓ " : "　 ")+toggle.title;
+      toggle.setAttribute("aria-pressed",pauseWithSong);
+    };
+    check();
+    menu.hidden = true;
+    menu.append(toggle);
+    const more = button("…","その他",()=>{
+      menu.hidden = !menu.hidden;
+      more.setAttribute("aria-expanded",!menu.hidden);
+    });
+    more.setAttribute("aria-expanded",false);
+    const add = button("今の所を残す","今の所を残す",()=>{
+      if (clock != null) return markMoment(row,box,clock);
       const time = el("input","nrTime");
       time.setAttribute("aria-label","時刻");
       time.onkeydown = e=>{
         if (e.key === "Escape") time.remove();
         if (e.key !== "Enter" || !/^(?:\d+:)?\d+(?:\.\d+)?$/.test(time.value)) return;
         const at = time.value.split(":").reduce((a,b)=>60*a+Number(b),0);
-        if (Number.isFinite(at)) mark(row,box,at).catch(err=>warn(err.message,add));
+        if (Number.isFinite(at)) markMoment(row,box,at).catch(err=>warn(err.message,add));
       };
       box.querySelector(".nrTime")?.remove();
       box.prepend(time);
       time.focus();
     });
-    tools.append(...actions(row),add,toggle,site(row),button("×","閉じる",close));
-    current.append(f,description(row),tools,box);
+    current.append(f,...about(row,[add],[more]),menu,box);
     if (row.kept) request("item",{id:row.id}).then(data=>{
       if (frame === f && !box.childElementCount) moments(row,box,data.moments || []);
     }).catch(e=>warn(e.message,add));
   }
   async function open(row) {
+    if (row.kept && (row.medium === "picture" || row.medium === "video" && !row.embed && !row.url))
+      return beside.pick(row);
     ViewMenu.showReference();
     close();
     const token = selection;
@@ -409,20 +463,15 @@ globalThis.netRefs = (() => {
       if (token === selection) await ReferenceDesk.open(new File([blob],row.title,{type:blob.type}));
       return;
     }
-    if (row.kept && (row.medium === "picture" || row.medium === "video" && !row.embed && !row.url)) {
-      const place = personalRecords.value("codex","beside",key) || {floating:false,x:0,y:0,width:320,height:280};
-      personalRecords.write("codex","beside",{...place,id:row.id},key);
-      return beside.restore();
-    }
     const url = https(row.embed);
     if (url && url.origin !== location.origin) player(row,url);
     else if (row.medium === "picture" && (https(row.cover) || /^\/beside\/[\w-]+$/.test(row.cover))) {
       const img = el("img","nrPicture");
       img.src = row.cover;
       img.alt = row.title;
-      current.append(img,description(row),...actions(row),site(row),button("×","閉じる",close));
+      current.append(img,...about(row));
     } else if (row.url && ["page","comic"].includes(row.medium)) {
-      current.append(description(row),...actions(row),site(row),button("×","閉じる",close));
+      current.append(...about(row));
     } else if (row.url) refused();
     else warn("missing");
   }
@@ -522,8 +571,11 @@ globalThis.netRefs = (() => {
     file.hidden = true;
     file.onchange = importFile;
     wide = button("⤢","一覧を開く",()=>globalThis.netRefsWide?.open());
+    wide.onmousedown = e=>e.preventDefault();
     wide.hidden = !globalThis.netRefsWide?.open;
-    bar.append(back,input,button("＋","ファイルを開く",()=>file.click()),file,wide);
+    const local = button("","パソコンの曲を開く",()=>file.click());
+    local.innerHTML = '<svg viewBox="0 0 16 14" aria-hidden="true"><path d="M1.5 12V2h4.6l1.6 2h6.8v8z"/></svg>';
+    bar.append(back,input,local,file,wide);
     historyBox = el("div","nrHistory");
     current = el("div","nrCurrent");
     filters = el("div","nrTools nrFilters");
@@ -538,7 +590,7 @@ globalThis.netRefs = (() => {
       e.preventDefault();
       const down = e.key === "ArrowDown";
       let line = e.target.closest(".nrRow");
-      do { line = down ? line.nextElementSibling : line.previousElementSibling; } while (line?.hidden);
+      do { line = down ? line.nextElementSibling : line.previousElementSibling; } while (line && (line.hidden || !line.matches(".nrRow")));
       if (line) line.querySelector("button:enabled").focus();
       else if (!down) input.focus();
     };
@@ -554,7 +606,8 @@ globalThis.netRefs = (() => {
     const shown = !document.hidden && !!input.getClientRects().length && !document.querySelector("dialog:modal");
     if ((visible && !shown) || (playing && !wasPlaying && pauseWithSong)) pause();
     if (shown && !visible) {
-      if (frame || !$("referenceDesk").classList.contains("loaded")) ReferenceDesk.show(false);
+      if (!$("refManager").matches(":popover-open") && (frame || !$("referenceDesk").classList.contains("loaded")))
+        ReferenceDesk.show(false);
       if (!search && !last) own();
     }
     if (!shown && !lane.classList.contains("expanded") && lane.classList.contains("deskAway")) ReferenceDesk.show(true);
@@ -563,12 +616,14 @@ globalThis.netRefs = (() => {
     wide.hidden = !globalThis.netRefsWide?.open;
   }
   new MutationObserver(sync).observe(lane,{childList:true,attributes:true,attributeFilter:["class"]});
-  // 「＋ 参考曲」など、一覧の外から開いた手元の曲。題は開くたびに書かれる。
+  // 「＋ 参考曲」など、一覧の外から手元の曲を開いたら、サイトの曲を閉じる。題は開くたびに書かれる。
   new MutationObserver(list=>{
-    if (!list.some(m=>m.target.id === "refTrack") || !lane.classList.contains("deskAway")) return;
-    close();
-    ReferenceDesk.show(true);
+    if (list.some(m=>m.target.id === "refTrack") && lane.classList.contains("deskAway")) close();
   }).observe(lane,{subtree:true,attributes:true,attributeFilter:["title"]});
+  // 残した参考曲の一覧は、隠れた再生の欄の中から開く。
+  lane.addEventListener("beforetoggle",e=>{
+    if (e.target.id === "refManager" && e.newState === "open") ReferenceDesk.show(true);
+  },true);
   new MutationObserver(syncSong).observe($("dirty"),{childList:true});
   document.addEventListener("visibilitychange",sync);
   window.addEventListener("pagehide",pause);
@@ -586,7 +641,7 @@ globalThis.netRefs = (() => {
       if (!e.repeat) $("play").click();
       return;
     }
-    if (!undo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z" ||
+    if (e.target.closest?.("#netRefsWide") || !undo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z" ||
         e.target.closest("input,textarea,[contenteditable]") || !visible) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -595,7 +650,33 @@ globalThis.netRefs = (() => {
   },true);
   setInterval(sync,150);
   sync();
-  return {request,open,setHere,here:row=>!!link(row),subscribe(run) {
+  function addHere(batch) {
+    syncSong();
+    const ids = new Set(links.map(l=>l.id)), added = [];
+    for (const {id,title} of batch) if (id && !ids.has(id)) {
+      added.push({id,title,at:opened?.id === id ? clock ?? 0 : 0,text:""});
+      ids.add(id);
+    }
+    links = added.concat(links);
+    write();
+    changed();
+    refresh();
+  }
+  function refresh(hidden=[]) {
+    if (opened && hidden.includes(opened.id)) close();
+    if (root && !search && visible) own();
+    else if (list && hidden.length) display(rows.filter(r=>!hidden.includes(r.id)),list.scrollTop);
+  }
+  // 一覧は総数でスクロール位置を決めるため、初回の途中の件数を確定しない。
+  async function listRequest(name,data) {
+    let part = await request(name,data);
+    while (name === "own" && part.loading) {
+      await new Promise(resolve=>setTimeout(resolve,300));
+      part = await request(name,data);
+    }
+    return part;
+  }
+  return {request:listRequest,open,setHere,addHere,refresh,ids:()=>links.map(l=>l.id),here:row=>!!link(row),subscribe(run) {
     listeners.add(run);
     return ()=>listeners.delete(run);
   }};

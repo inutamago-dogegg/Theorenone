@@ -31,8 +31,11 @@ const url = require("./app.cjs").url;
       await page.evaluate(()=>setSong(blank,"小径"));
       const bounds = ()=>page.evaluate(()=>["timeline","arr","roll","grid"].map(id=>$(id).getBoundingClientRect().toJSON()));
       // 狭い窓では、参考の欄を開いた時に右へ場所を取る。その後は動かない。
-      if (width<1000) await page.evaluate(()=>ViewMenu.showReference());
-      const before = await bounds();
+      if (width<1000) {
+        await page.evaluate(()=>ViewMenu.showReference());
+        await page.waitForSelector(".nrView");
+      }
+      const before = await fake.settled(page,bounds);
       await page.evaluate(()=>ViewMenu.showReference());
       const first = page.locator(".nrView").first(), query = page.locator(".nrQuery");
       await first.waitFor();
@@ -41,6 +44,8 @@ const url = require("./app.cjs").url;
         r.scrollWidth<=r.clientWidth && r.querySelector(".nrName").clientWidth>0 &&
         r.querySelector(".nrKeep").getBoundingClientRect().right<=innerWidth)));
       assert(await page.locator(".nrFilters").isVisible());
+      assert(await page.evaluate(()=>[...document.querySelectorAll(".nrFilters button")].every(b=>b.scrollWidth<=b.clientWidth)));
+      assert.deepEqual(await page.locator(".nrList h4").allTextContents(),["これまでに残した物"]);
       await page.click('.nrFilters button:has-text("絵")');
       assert.equal(await page.locator(".nrRow:visible").count(),1);
       await page.click('.nrFilters button:first-child');
@@ -64,6 +69,14 @@ const url = require("./app.cjs").url;
         return r.width>=200 && r.height>=200 && [1,r.width/2,r.width-1].every(x=>
           [1,r.height/2,r.height-1].every(y=>document.elementFromPoint(r.x+x,r.y+y)===f));
       }));
+      // 埋め込みと並びの右端がそろい、開いている一つのボタンは一段で全部読める。
+      const line = await page.evaluate(()=>{
+        const right = s=>document.querySelector(s).getBoundingClientRect().right;
+        const tools = [...document.querySelectorAll(".nrCurrent > .nrTools button")];
+        return {gap:right("#netRefs iframe")-right(".nrRow"),cut:tools.filter(b=>b.scrollWidth>b.clientWidth).map(b=>b.title),
+          steps:new Set(tools.map(b=>b.offsetTop)).size};
+      });
+      assert(Math.abs(line.gap)<=1 && !line.cut.length && line.steps===1,width+JSON.stringify(line));
       if (width!==1366) { await page.close(); continue; }
       await play.click();
       const roll = await page.locator("#roll").boundingBox(), notes = await page.evaluate(()=>c.notes.length);
@@ -90,6 +103,7 @@ const url = require("./app.cjs").url;
       await frame.getByText("▶").waitFor();
       await page.keyboard.press("Space");
       await page.waitForFunction(()=>!playing);
+      await page.click('.nrCurrent [title="その他"]');
       await page.click('[title="曲を鳴らしたら止める"]');
       await play.click();
       await page.click("#play");

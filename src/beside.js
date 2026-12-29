@@ -1,15 +1,12 @@
 // This view belongs to the local song record, never to the score.
 globalThis.beside = (() => {
   const rail = $("aiRail"), timeline = $("timeline");
-  const picker = document.createElement("dialog"), panel = document.createElement("div");
-  picker.id = "besidePicker";
-  picker.innerHTML = '<div class="besideBar"><input type="search" placeholder="題・メモ" aria-label="題・メモ"><select aria-label="残したツール"></select><button>閉じる</button></div><div class="besideList"></div>';
+  const panel = document.createElement("div");
   panel.id = "beside";
   panel.hidden = true;
   panel.innerHTML = '<div class="besideBar"><button class="besideTitle"></button><button aria-label="閉じる">×</button></div><div class="besideBody"></div><div class="besideEdge"></div><div class="besideCorner"></div>';
-  document.body.append(picker, panel);
-  const search = picker.querySelector("input"), tool = picker.querySelector("select");
-  const list = picker.lastElementChild, title = panel.querySelector(".besideTitle");
+  document.body.append(panel);
+  const title = panel.querySelector(".besideTitle");
   const body = panel.querySelector(".besideBody");
   let place, generation = 0, stopMedia, large = false;
   const saved = () => personalRecords.value("codex","beside",draftKey);
@@ -21,89 +18,16 @@ globalThis.beside = (() => {
     if (!response.ok) throw Error(data.error);
     return data;
   }
-  const visible = new IntersectionObserver(entries => {
-    for (const {target,isIntersecting} of entries) {
-      if (!isIntersecting || !target.isConnected) continue;
-      visible.unobserve(target);
-      target.src = target.dataset.src;
-    }
-  }, {root:list});
-  picker.querySelector("button").onclick = () => picker.close();
-  function message(text) {
-    list.classList.add("message");
-    list.textContent = text;
+  function choose() {
+    netRefsWide.open(["picture","video"]);
   }
-  // 見本の動画の読み込みを止める。残すと、選んだ同じ動画がその終わりを待つ。
-  function release() {
-    visible.disconnect();
-    for (const video of list.querySelectorAll("video")) {
-      video.removeAttribute("src");
-      video.load();
-    }
-    list.replaceChildren();
-  }
-  function clearList() {
-    list.classList.remove("message");
-    release();
-    search.oninput = tool.onchange = null;
-  }
-  picker.onclose = clearList;
-  async function choose() {
+  async function pick(row) {
     const token = ++generation;
-    clearList();
-    search.value = "";
-    tool.replaceChildren(new Option("すべてのツール",""));
-    search.hidden = tool.hidden = true;
-    if (!picker.open) picker.showModal();
-    let rows;
-    try { rows = await items(); }
-    catch (e) {
-      if (token !== generation || !picker.open) return;
-      message(/棚/.test(e.message) ? e.message : "棚を読み取れません");
-      const retry = document.createElement("button");
-      retry.textContent = "もう一度開く";
-      retry.onclick = choose;
-      list.append(retry);
-      return;
-    }
-    if (token !== generation || !picker.open) return;
-    if (!rows.length) {
-      message("TheorendererやTheopuzzleで残した絵や動画が、ここに並びます");
-      return;
-    }
-    search.hidden = tool.hidden = false;
-    for (const name of new Set(rows.map(r=>r.tool).filter(Boolean))) tool.add(new Option(name,name));
-    function draw() {
-      list.classList.remove("message");
-      release();
-      list.scrollTop = 0;
-      for (const row of rows) {
-        if (tool.value && row.tool !== tool.value ||
-            ![row.title,row.memo].join(" ").toLowerCase().includes(search.value.toLowerCase())) continue;
-        const button = document.createElement("button");
-        button.textContent = row.title;
-        button.disabled = !row.id;
-        if (row.id) {
-          const thumb = document.createElement(row.kind === "video" ? "video" : "img");
-          if (row.kind === "video") { thumb.preload = "metadata"; thumb.muted = true; }
-          // 同じ場所の動画は、読み込みを分け合って終わりを待つことがある。見本だけ別の場所として読む。
-          thumb.dataset.src = url(row)+(row.kind === "video" ? "?sample" : "");
-          button.prepend(thumb);
-          visible.observe(thumb);
-          button.title = [row.memo,row.tool,row.created].filter(Boolean).join("\n");
-          button.onclick = () => {
-            picker.close();
-            show(row);
-            save();
-          };
-        }
-        list.append(button);
-      }
-      if (!list.childElementCount) message("見つかりません");
-    }
-    search.oninput = tool.onchange = draw;
-    draw();
-    search.focus();
+    if (!row.kind) row = (await items()).find(item=>item.id === row.id);
+    if (token !== generation) return;
+    if (!row?.id) throw Error("missing");
+    show(row);
+    save();
   }
 
   function layout() {
@@ -227,6 +151,10 @@ globalThis.beside = (() => {
     reset();
     place = {...(position || {floating:false,x:0,y:0,width:320,height:280}),id:row.id};
     title.textContent = row.title;
+    if (!place.floating && getComputedStyle(rail).visibility === "hidden") {
+      const edge = timeline.getBoundingClientRect();
+      Object.assign(place,{floating:true,x:edge.right-place.width,y:edge.top});
+    }
     panel.hidden = false;
     layout();
     const video = row.kind === "video";
@@ -331,7 +259,7 @@ globalThis.beside = (() => {
   };
   async function restore() {
     const token = ++generation;
-    picker.close();
+    globalThis.netRefsWide?.close();
     reset();
     const position = saved();
     if (!position) return;
@@ -344,5 +272,5 @@ globalThis.beside = (() => {
     if (key !== draftKey) personalRecords.write("codex","beside",saved() ?? null,key);
   }
   restore();
-  return {choose,restore,copyTo};
+  return {choose,pick,restore,copyTo};
 })();

@@ -2338,14 +2338,30 @@
     :root .tools #otherParts.on {background:var(--panel);color:var(--accent);border-color:var(--accent);}
     #count {display:none;}
     #addParts button {padding-inline:5px;font-size:12px;word-spacing:-3px;white-space:nowrap;}
-    #besidePicker {width:min(720px,92vw);max-height:85vh;background:var(--panel);color:var(--ink);}
     .besideBar {display:flex;align-items:center;gap:5px;min-width:0;}
     .besideBar :is(input,select,.besideTitle) {flex:1;min-width:0;}
     .besideBar input + input {flex:.55;}
-    .besideList {display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;overflow:auto;max-height:65vh;margin-top:10px;}
-    .besideList.message {display:block;}
-    .besideList button,.besideTitle {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-    .besideList :is(img,video) {display:block;width:100%;height:96px;object-fit:contain;margin-bottom:4px;}
+    .besideTitle {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    #netRefsWide:not([hidden]) {position:fixed;z-index:24;display:flex;flex-direction:column;background:var(--panel);color:var(--ink);font-size:13px;overflow:hidden;}
+    #netRefsWide [hidden] {display:none!important;}
+    #netRefsWide :is(button,input,select,span,small) {min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+    #netRefsWide button {background:transparent;color:var(--ink);border:1px solid transparent;padding:3px 5px;min-height:26px;}
+    #netRefsWide button:is(:hover,[aria-pressed=true]),#netRefsWide .nwCard.current {color:var(--accent);border-color:var(--accent);}
+    .nwBar,.nwActions {display:flex;gap:4px;align-items:center;flex-wrap:wrap;}
+    .nwBar {padding:6px;border-bottom:1px solid var(--edge);}
+    .nwBar input {width:105px;flex:1;}
+    .nwBar select {max-width:115px;}
+    .nwMenu {position:absolute;right:6px;top:40px;z-index:2;padding:8px;background:var(--panel);border:1px solid var(--edge);line-height:2;}
+    .nwGrid {flex:1;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;overscroll-behavior:contain;outline:none;user-select:none;}
+    .nwSpace {position:relative;}
+    .nwCard {position:absolute;box-sizing:border-box;border:1px solid transparent;border-radius:4px;overflow:hidden;}
+    .nwCard.selected,.nwBox {background:color-mix(in srgb,var(--accent) 18%,transparent);}
+    .nwBox {position:absolute;pointer-events:none;border:1px solid var(--accent);box-sizing:border-box;z-index:1;}
+    .nwCard .nwView {display:block;width:100%;height:100%;text-align:left;}
+    .nwView :is(img,video) {display:block;width:100%;height:130px;object-fit:contain;background:var(--surface);}
+    .nwView :is(span,small) {display:block;padding-right:24px;line-height:20px;}
+    .nwView small {font-size:11px;color:var(--muted);}
+    .nwCard .nwMark {position:absolute;bottom:5px;right:3px;}
     :root body #aiRail.besideRow {padding-right:214px;}
     #aiRail.besideDocked::after {content:"";display:block;height:80px;}
     #beside:not([hidden]) {display:flex;flex-direction:column;position:fixed;z-index:18;box-sizing:border-box;background:var(--panel);overflow:hidden;padding:4px;}
@@ -2417,7 +2433,7 @@
     #refLane.expanded:has(.nrSearch) { display:flex; flex-direction:column; }
     #refLane.expanded:has(.nrSearch) > * { flex:none; }
     #refLane.expanded #netRefs { display:contents; font-size:13px; }
-    #refLane.expanded #referenceDesk { order:1; }
+    #refLane.expanded #referenceDesk { order:1; width:100%; }
     #refLane.expanded :is(.nrFilters,.nrList,.nrProgress) { order:2; }
     #refLane.expanded .refSource { position:static; }
     #netRefs :is(button,input,span,small) { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
@@ -2425,26 +2441,33 @@
     #netRefs button:hover, #netRefs button[aria-pressed=true] { color:var(--accent); border-color:var(--edge); }
     #netRefs :is(.nrTools,.nrRow,.nrView) { display:flex; align-items:center; gap:3px; }
     #netRefs .nrTools > button { flex:none; }
-    #netRefs .nrTools > button[title$="で開く"] { flex:1; }
+    #netRefs .nrSearch svg { display:block; width:16px; height:14px; fill:none; stroke:currentColor; stroke-width:1.4; }
     #netRefs :is(.nrQuery,.nrView,.nrNote,.nrProgress span) { flex:1; }
     #netRefs .nrSearch { position:sticky; top:0; z-index:4; background:var(--panel); padding:6px 0; }
     #netRefs .nrFilters { height:32px; justify-content:space-between; }
-    #netRefs .nrFilters button { flex:1; }
     #netRefs :is(.nrHistory,.nrList,.nrMoments) { overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; }
     #netRefs .nrHistory { max-height:120px; }
     #netRefs .nrHistory button { display:block; width:100%; text-align:left; }
-    #netRefs .nrList { flex:0 1 auto; scrollbar-gutter:stable; overflow-anchor:none; }
-    #netRefs .nrList:has(> :nth-child(4)) { min-height:min(196px,24vh); }
-    #netRefs .nrRow { border-bottom:1px solid var(--edge); }
+    #netRefs .nrList { flex:none; margin-right:-10px; scrollbar-gutter:stable; overflow-anchor:none; }
+    #netRefs .nrList:has(> :nth-child(4)) { flex:0 1 auto; min-height:min(196px,24vh); }
+    #netRefs .nrRow { position:relative; border-bottom:1px solid var(--edge); }
+    #netRefs .nrList h4 { margin:0; padding:8px 0 3px; font-size:11px; font-weight:normal; color:var(--muted); }
+    #netRefs .nrKeep { flex:none; width:28px; font-size:15px; }
+    #netRefs .nrRow .nrSimilar { position:absolute; right:31px; background:var(--panel); }
     #netRefs .nrRow:not(:hover,:focus-within) .nrSimilar { opacity:0; }
     #netRefs .nrView { text-align:left; gap:7px; padding:5px 0; }
     #netRefs .nrView img { flex:none; width:36px; height:36px; object-fit:cover; border-radius:3px; background:var(--edge); }
     #netRefs .nrName, #netRefs .nrName > * { display:block; }
     #netRefs small { color:var(--muted); font-size:11px; }
     #netRefs iframe { display:block; border:0; width:100%; min-width:200px; height:200px; }
-    #netRefs .nrCurrent > .nrName { margin-top:4px; }
+    #netRefs .nrCurrent:not(:empty) { padding-bottom:12px; }
+    #netRefs .nrHead { display:flex; align-items:center; gap:3px; margin-top:10px; }
+    #netRefs .nrHead .nrName { flex:1; }
+    #netRefs .nrCurrent > .nrTools { flex-wrap:wrap; margin-top:8px; }
+    #netRefs .nrCurrent > .nrTools button { padding-inline:4px; border-color:var(--edge); }
+    #netRefs .nrMenu button { width:100%; text-align:left; }
     #netRefs .nrPicture { max-width:100%; max-height:200px; }
-    #netRefs .nrMoments { max-height:64px; }
+    #netRefs .nrMoments { max-height:64px; margin-top:6px; }
     #netRefs .nrTime { width:100%; }
     #netRefs .nrProgress { font-size:12px; color:var(--muted); }
     body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
@@ -2876,6 +2899,7 @@
   <script src="/view-menu.js"></script>
   <script src="/beside.js"></script>
   <script src="/net-refs.js"></script>
+  <script src="/net-refs-wide.js"></script>
   <script src="/feel-panel.js"></script>
   <script src="/chord-rhythm.js"></script>
   <script src="/chord-model.js"></script>

@@ -924,6 +924,7 @@ fn html() -> &'static [u8] {
         embed!("melody", "melody.js");
         embed!("reference", "reference.js");
         embed!("net-refs", "net-refs.js");
+        embed!("net-refs-wide", "net-refs-wide.js");
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
         embed!("recent-songs", "recent-songs.js");

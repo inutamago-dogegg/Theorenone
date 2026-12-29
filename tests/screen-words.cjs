@@ -15,6 +15,17 @@ const states = {
     await page.click("#tabReference");
     await page.waitForSelector(".nrView");
   },
+  netRefsWide: async page=>{
+    await states.netRefs(page);
+    await page.click('[title="一覧を開く"]');
+    await page.waitForSelector(".nwView");
+  },
+  netRefsBrowser: async page=>{
+    await states.netRefsWide(page);
+    await page.click('.nwBar [title="その他"]');
+    await page.click('.nwMenu [title="ブラウザーから残せるようにする"]');
+    await page.waitForSelector(".nwMenu div:not([hidden])");
+  },
   netRefsPlaying: async page=>{
     await states.netRefs(page);
     await page.fill(".nrQuery","静かなピアノ");
@@ -61,7 +72,7 @@ function sentences() {
   for (const e of document.querySelectorAll("body *")) {
     if (e.closest("script,style,option,datalist,textarea,.note,svg,#status,#callout,#logEntries,#answer,.ideas,.historyEntry") || !seen(e)) continue;
     const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").replace(/\s+/g," ").trim();
-    if (sentence(own,e)) out.add(own);
+    if (sentence(own,e) || (own && e.matches(".nwMenu > div > div"))) out.add(own);
     if (e.placeholder && !e.value && sentence(e.placeholder,e)) out.add(e.placeholder);
     for (const side of ["::before","::after"]) {
       const text = getComputedStyle(e,side).content.replace(/^"|"$/g,"");

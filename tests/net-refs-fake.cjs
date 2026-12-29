@@ -4,7 +4,7 @@ const names = ["淡野 澄","空井 岳","汐路 凪","水庭 透"];
 function row(i,saved=false) {
   const medium = ["song","video","picture","comic","page"][i%5], id = String(i+1);
   const title = titles[i%20]+(i>=20 ? "　"+titles[Math.floor(i/20)%20] : "");
-  return {id,title,author:names[i%4],site:"水辺文庫",medium,cover:"/beside/"+id,length:145,at:0,
+  return {id,title,author:names[i%4],site:"水辺文庫",tool:i%2 ? "色箱" : "音箱",medium,cover:"/beside/"+id,length:145,at:0,
     near:i===5 ? "雨の音、右手だけ" : "",kept:saved,here:false,url:"https://example.com/"+id,
     embed:i%5<2 ? "https://player.vimeo.com/video/"+id : ""};
 }
@@ -17,6 +17,9 @@ module.exports = async function fake(page,options={}) {
     library.set(r.id,r);
   }
   state.library = library;
+  state.hidden = hidden;
+  state.details = details;
+  state.browsers = [];
   await page.route("**/*",async route=>{
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
     const json = data=>route.fulfill({json:data});
@@ -45,16 +48,24 @@ module.exports = async function fake(page,options={}) {
         <path d="M0 60L45 43L80 55V80H0" fill="#355060"/></svg>`});
     }
     if (!path.startsWith("/refs/")) return route.fallback();
-    const name = path.slice(6), data = name==="file" ? {} : req.postDataJSON();
+    const name = path.startsWith("/refs/file/") ? "file" : path.slice(6), data = name==="file" ? {} : req.postDataJSON();
     state.calls.push({name,...data});
     if (req.method()!=="POST" || req.headers()["x-theorenone"]!=="1") return route.abort();
     const job = jobs.find(j=>j.find===data.find);
     switch (name) {
       case "own": {
-        const rows = [...library.values()].reverse().filter(r=>!hidden.has(r.id) && (!data.ids.length || data.ids.includes(r.id)) &&
-          (!data.media.length || data.media.includes(r.medium)) && data.text.split(/\s+/).every(w=>(r.title+r.author+r.site).includes(w)));
-        return json({rows:rows.slice(data.from,data.from+data.count),total:rows.length});
+        const ids = new Set(data.ids);
+        const rows = [...library.values()].reverse().filter(r=>!hidden.has(r.id) && (!ids.size || ids.has(r.id)) &&
+          (!data.media.length || data.media.includes(r.medium)) && (!data.site || r.site===data.site) &&
+          (!data.tool || r.tool===data.tool) && data.text.split(/\s+/).every(w=>
+            [r.title,r.author,r.site,...(details.get(r.id)?.tags || [])].join(" ").includes(w)));
+        if (ids.size) rows.sort((a,b)=>data.ids.indexOf(a.id)-data.ids.indexOf(b.id));
+        return json({rows:rows.slice(data.from,data.from+data.count),total:rows.length,loading:false});
       }
+      case "browser":
+        if (data.do==="install") state.folder = "extension";
+        if (data.do==="remove") { state.folder = ""; state.browsers = []; }
+        return json({folder:state.folder || "",browsers:state.browsers});
       case "find":
         jobs.unshift({find:jobs.length+1,text:data.text,rows:[],start:Date.now(),offset:jobs.length*20});
         return json({find:jobs[0].find});
@@ -67,7 +78,7 @@ module.exports = async function fake(page,options={}) {
           return library.get(r.id) || r;
         });
         job.rows.push(...rows);
-        return json({rows,seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
+        return json({rows,changed:state.changed || [],seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
           problem:state.problem,done:!!state.problem || !!job.stop || job.rows.length>=state.count});
       }
       case "stop": job.stop = true; return json({});
@@ -76,16 +87,16 @@ module.exports = async function fake(page,options={}) {
       case "file":
       case "keep": {
         if (name==="file") state.audio = req.postDataBuffer();
-        const r = name==="file" ? {id:"900",medium:"audio",title:url.searchParams.get("name"),kept:true} : {...data.row,kept:true};
+        const r = name==="file" ? {id:"900",medium:"audio",title:decodeURIComponent(path.slice("/refs/file/".length)),kept:true} : {...data.row,kept:true};
         const already = library.has(r.id);
         library.set(r.id,r);
         hidden.delete(r.id);
         return json({row:r,already});
       }
-      case "item": return json({row:library.get(data.id),moments:[],seen:0,...details.get(data.id)});
+      case "item": return json({row:library.get(data.id),moments:[],memo:"",tags:[],seen:0,...details.get(data.id)});
       case "change": {
         const old = details.get(data.id) || {seen:0};
-        if (old.seen!==data.seen) return json(old);
+        if (old.seen!==data.seen) return json({row:library.get(data.id),moments:[],memo:"",tags:[],...old});
         details.set(data.id,{...old,...data,seen:data.seen+1});
         return json({seen:data.seen+1});
       }
@@ -97,4 +108,15 @@ module.exports = async function fake(page,options={}) {
     }
   });
   return state;
+};
+// 欄を開いた直後は道具の列が組み直され、狭い窓では折り返しが一段増える。落ち着いた位置を返す。
+module.exports.settled = async (page,read)=>{
+  let last = await read();
+  for (let calm=0;calm<8;) {
+    await page.waitForTimeout(100);
+    const now = await read();
+    calm = JSON.stringify(now)===JSON.stringify(last) ? calm+1 : 0;
+    last = now;
+  }
+  return last;
 };
