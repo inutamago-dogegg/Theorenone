@@ -306,8 +306,7 @@ function referencePanel(expanded = true) {
   lane.innerHTML =
     `
 <div id="referenceDesk">
-<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" aria-label="保存済みの参考曲"></select><button id="refManage" aria-expanded="false" title="検索と登録解除">管理</button><button id="library" aria-expanded="false">詳細</button></div>
-<div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">似ている順</button><button id="deleteRef">参考曲の登録を解除</button></div>
+<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" hidden></select><button id="refManage" popovertarget="refManager" aria-haspopup="dialog" title="残した参考曲を選ぶ"></button><div id="refManager" popover="auto"><input id="searchRef" autofocus aria-label="参考曲を探す" placeholder="曲名・範囲の名前・メモで探す"><div id="refShelf"></div><div class="refManagerFoot"><button id="similar">似ている順</button><button id="deleteRef">この参考曲の登録を解除</button></div></div><button id="library" aria-expanded="false">詳細</button></div>
 <div class="refPlayer">
 <div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで拍に合わせて区間選択・Altで自由に選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
@@ -316,7 +315,7 @@ function referencePanel(expanded = true) {
 <button id="listen" title="再生" aria-label="再生" disabled></button><button id="stopRef" title="停止" aria-label="停止"></button><button id="refLoop" title="区間リピート" aria-label="区間リピート" aria-pressed="false"></button><button id="monoRef" title="モノラル" aria-pressed="false">モノラル</button>
 <div class="refLevel"><button id="refMute" aria-label="ミュート" title="ミュート" aria-pressed="false"></button><input type="range" min="0" max="100" id="refVolume" aria-label="試聴音量"><output id="refLevel"></output></div></div>
 </div>
-<div id="refShelf"></div><div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">全区間</button><button id="analyze">再解析</button><button id="abortAnalysis" hidden>中止</button></div>
+<div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">全区間</button><button id="analyze">再解析</button><button id="abortAnalysis" hidden>中止</button></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
 <div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">テンポを適用</button></div>
 <div class="refLine"><button id="refGuess">コード推定</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">曲に入れる</button></div>
@@ -616,13 +615,20 @@ function referencePanel(expanded = true) {
     () => repeating,
     (v) => (repeating = v),
   );
-  $("refManage").onclick = () => {
-    $("refManager").hidden = !$("refManager").hidden;
-    desk.classList.toggle("managerVisible", !$("refManager").hidden);
-    $("refManage").setAttribute(
-      "aria-expanded",
-      String(!$("refManager").hidden),
-    );
+  const picker = $("refManager");
+  picker.addEventListener("beforetoggle", e => {
+    if (e.newState !== "open") return;
+    const at = $("refManage").getBoundingClientRect();
+    picker.style.left = Math.max(4,Math.min(at.left,innerWidth-364))+"px";
+    picker.style.top = at.bottom+2+"px";
+    picker.style.maxHeight = Math.max(160,innerHeight-at.bottom-10)+"px";
+    $("searchRef").value = "";
+    list();
+  });
+  $("searchRef").onkeydown = e => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    $("refShelf").querySelector("button")?.click();
   };
   const tabs = desk.querySelectorAll("[data-ref]");
   function page(key) {
@@ -1039,6 +1045,9 @@ function referencePanel(expanded = true) {
     list(distance);
     notice("音量・左右の差・判明したテンポが近い順です");
   };
+  function nameChosen() {
+    $("refManage").textContent = (fileName || "残した参考曲")+" ▾";
+  }
   function list(distance) {
     marks.draw();
     fitReference();
@@ -1056,8 +1065,10 @@ function referencePanel(expanded = true) {
       const row = document.createElement("button");
       row.type = "button";
       row.title = ref.impression || ref.name;
+      row.dataset.uuid = ref.uuid;
+      if (ref.uuid === selected) row.setAttribute("aria-current","true");
       for (const value of [
-        ref.name,
+        ref.name + (ref.rangeName ? "　" + ref.rangeName : ""),
         ref.bpm ? ref.bpm + " BPM" : "—",
         time((ref.b - ref.a) / 44100),
       ]) {
@@ -1066,6 +1077,7 @@ function referencePanel(expanded = true) {
         row.append(cell);
       }
       row.onclick = () => {
+        picker.hidePopover();
         $("refList").value = ref.uuid;
         $("refList").dispatchEvent(new Event("change"));
       };
@@ -1081,6 +1093,7 @@ function referencePanel(expanded = true) {
       $("refList").value = selected;
       if ($("refList").selectedIndex<0) $("refList").selectedIndex=0;
     }
+    nameChosen();
   }
   const unsubscribe = Moments.subscribe(ids => {
     if (canvas !== $("waveform")) return false;
@@ -1514,6 +1527,7 @@ function referencePanel(expanded = true) {
     $("refTrack").textContent = "原音　"+fileName;
     // 保存する前でも、開いている曲の名前が一覧に出る。
     $("refList").options[0].textContent = fileName;
+    nameChosen();
     $("refTrack").title = fileName;
     $("refHint").hidden = true;
     $("listen").disabled = false;

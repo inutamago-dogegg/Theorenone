@@ -7,9 +7,10 @@ exports.reveal = async (page,id) => {
   const way = await page.evaluate(id => {
     const el = document.getElementById(id);
     const menu = el?.closest("[popover]"), fold = el?.closest("details:not([open])");
+    if (el?.closest("#refLane.idle")) return "#addReference";
     if (menu && !menu.matches(":popover-open")) return '[popovertarget="'+menu.id+'"]';
     if (fold && !el.matches("summary")) return "#"+fold.id+" > summary";
-    return el?.closest("#refLane.idle") ? "#addReference" : null;
+    return null;
   },id);
   if (way) await page.click(way);
 };
@@ -18,4 +19,10 @@ exports.home = async page => {
   const close = page.locator("dialog.docked[open] > .dockHandle > button",{hasText:/^閉じる$/});
   while (await close.count()) await close.first().click();
   await page.click('[data-view="Arrange"]');
+};
+
+// 残した参考曲を、一覧から選ぶ。
+exports.reference = async (page,uuid) => {
+  if (!await page.locator("#refManager").evaluate(el=>el.matches(":popover-open"))) await exports.press(page,"refManage");
+  await page.click('#refShelf [data-uuid="'+uuid+'"]');
 };

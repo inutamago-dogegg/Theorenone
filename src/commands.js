@@ -57,7 +57,7 @@ const actionNames = {
   recoverPanels: "別の窓をここに戻す",
   deviceSettings: "音声・MIDI機器",
   library: "参考曲の詳細",
-  refManage: "参考曲の管理",
+  refManage: "残した参考曲を選ぶ",
   songMeter: "全体の音の大きさ",
 };
 function macShortcuts() {

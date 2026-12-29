@@ -1526,23 +1526,21 @@
     .refTransport,
     .refLevel,
     .refReadout,
-    .refTabs,
-    #refManager {
+    .refTabs {
       display: flex;
       align-items: center;
       gap: 7px;
     }
     .refSource,
     .refLine,
-    .refRegion,
-    #refManager {
+    .refRegion {
       margin: 6px 0;
       flex-wrap: wrap;
     }
     #referenceDesk :is(select, input) {
       min-width: 0;
     }
-    #referenceDesk :is(#refList, #refHarmony, #impression, #searchRef) {
+    #referenceDesk :is(#refHarmony, #impression, #searchRef) {
       flex: 1;
       min-width: 88px;
       max-width: 100%;
@@ -1771,12 +1769,18 @@
       display: none;
     }
     #referenceDesk:not(.loaded) [data-ref]:not([data-ref="memory"]),
-    #referenceDesk:not(.loaded) #similar,
-    #referenceDesk.loaded:not(:is(.managerVisible,#refManager:not([hidden]))) #refShelf {
+    #referenceDesk:not(.loaded) .refManagerFoot {
       display: none;
     }
+    #refManager[popover] { position:fixed; margin:0; inset:auto; width:360px; padding:8px; border:1px solid var(--edge); border-radius:5px; background:var(--panel); color:var(--ink); box-shadow:0 6px 22px #0004; }
+    #refManager:popover-open { display:flex; flex-direction:column; align-items:stretch; flex-wrap:nowrap; gap:6px; }
+    #referenceDesk #searchRef { flex:none; height:30px; }
+    #referenceDesk #refManage { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
+    #refLane.expanded #refManage { max-width:420px; }
+    .refManagerFoot { display:flex; gap:6px; justify-content:space-between; }
+    #referenceDesk #refShelf button[aria-current] { background:var(--surface); font-weight:600; }
     #refShelf {
-      max-height: 200px;
+      min-height: 0;
       overflow: auto;
       scrollbar-width: thin;
     }
@@ -1940,7 +1944,6 @@
     #refLane:not(.expanded) #referenceDesk { max-width:none; display:grid; grid-template-columns:var(--trackSize,275px) minmax(0,1fr); }
     #refLane:not(.expanded) #referenceDesk > :not(.refSource,.refPlayer) { display:none; }
     #refLane:not(.expanded) .refSource { padding:0 8px; margin:0; gap:5px; flex-wrap:nowrap; }
-    #refLane:not(.expanded) #refManage { display:none; }
     #refLane:not(.expanded) .refPlayer { display:grid; grid-template-columns:minmax(105px,1fr) auto;
       grid-template-rows:23px var(--waveSize,32px); gap:0 8px; padding:2px 6px; margin:0; border-radius:0; }
     .waveViewport { overflow:hidden; min-width:0; }
