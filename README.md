@@ -22,7 +22,7 @@
 
 - **Windows版だけで使えるもの**　VST3、Windowsの直接出力、波形分離
 - **できないこと**　マイクからの録音(入れる予定はありません)
-- **まだ確かめていないこと**　本物のVST3とSoundFontでの一部の動き、実機のMIDI鍵盤、MacとLinuxでの手作業の確認。[残っていること](docs/Theorenone-Product.md)に一覧があります
+- **まだ確かめていないこと**　本物のマイクでの音声入力、本物のVST3とSoundFontでの一部の動き、実機のMIDI鍵盤、MacとLinuxでの手作業の確認、聴こえ方。[残っていること](docs/Theorenone-Product.md)に一覧があります
 
 ## 使い方
 
@@ -62,7 +62,7 @@ VST3などの追加機能、画面の試験、配布版の作り方は [開発�
 
 ## 文書
 
-- [使い方](docs/Manual.md)、[変更の記録](CHANGELOG.md)
+- [使い方](docs/Manual.md)、[曲作りで止まった所](docs/Walks.md)、[変更の記録](CHANGELOG.md)
 - [開発の手引き](docs/Development.md)、[外から操作するAPI](API.md)、[AIとの接続](CHATGPT.md)
 - [実装の要件](Theorenone-Implementation-Kit/README.md)、[要件と試験の対応](tests/ACCEPTANCE.md)、[試験の結果](tests/VALIDATION.md)
 

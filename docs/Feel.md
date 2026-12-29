@@ -1,6 +1,6 @@
 # 0.13.0　叩いたノリを残すか、そろえるか、耳で決める
 
-[製品目標](../Theorenone-Implementation-Kit/Theorenone-Implementation-Spec.md#part-01)に沿い、好きな刻みのどこに惹かれたかを、同じ伴奏で叩き方だけ変えて探り、別の場所にも応用できるようにする。[七回目](Walk-7.md)の8音は自動操作の例。50msを補正値にはしない。[依頼](tasks/feel.md)どおり初めはそろえ、聴いて選んだ時だけ配置に保存する。以下は実装前の契約。行番号は調査時の src/ 配下。
+[製品目標](../Theorenone-Implementation-Kit/Theorenone-Implementation-Spec.md#part-01)に沿い、好きな刻みのどこに惹かれたかを、同じ伴奏で叩き方だけ変えて探り、別の場所にも応用できるようにする。[通しで試した刻み](Walks.md)は一例。50msを補正値にはしない。[依頼](tasks/feel.md)どおり初めはそろえ、聴いて選んだ時だけ配置に保存する。以下は実装前の契約。行番号は調査時の src/ 配下。
 
 ## 1　定番の操作
 
