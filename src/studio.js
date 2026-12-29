@@ -959,6 +959,8 @@ function renderPanel(stem = -1) {
  <label for="exportRate" data-for="audio game">音質</label>
  <div data-for="audio game"><select id="exportRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="88200">88.2 kHz</option><option value="96000">96 kHz</option></select> 16 bit ステレオ
   <label><input type="checkbox" id="tail">余韻（最長10秒）</label></div>
+ <label for="exportLoud" data-for="audio">大きさ</label>
+ <div data-for="audio"><select id="exportLoud"><option value="">曲のまま</option><option value="1" title="−14 LUFS、山は−1 dBまで。各トラックを個別に出す時は変わらない">配信の曲に合わせる</option></select></div>
  </div>
  <details id="outputOptions" data-for="audio game"><summary>細かい設定<small></small></summary>
  <label data-for="audio"><input type="checkbox" id="monitorBounce">聴きながら書き出す</label>
@@ -975,6 +977,8 @@ function renderPanel(stem = -1) {
     const kind = ["game","daw"].includes(format) ? format : ["midi","midi0","mpe","musicxml"].includes(format) ? "score" : "audio";
     for (const row of $("exportPane").querySelectorAll("[data-for]")) row.hidden = !row.dataset.for.split(" ").includes(kind);
     const names = {monitorBounce:"実時間", dry:"処理前"};
+    // パートごとの音は、互いの大きさの差を残す。
+    $("exportLoud").disabled = $("stem").value !== "-1";
     $("outputOptions").querySelector("summary small").textContent = kind !== "audio" ? "" :
       Object.keys(names).filter(id => $(id).checked).map(id => names[id]).join("・");
   }
@@ -1110,6 +1114,7 @@ function renderPanel(stem = -1) {
     format: $("format").value,
     dry: $("dry").checked,
     tail: $("tail").checked,
+    loud: !!$("exportLoud").value,
   });
   click("saveOutput", () => {
     localStorage.exportPreset = JSON.stringify(settings());
@@ -1122,6 +1127,7 @@ function renderPanel(stem = -1) {
     $("exportRate").value = preset.rate ?? 44100;
     $("exportRate").onchange();
     for (const k of ["dry", "tail"]) $(k).checked = !!preset[k];
+    $("exportLoud").value = preset.loud ? "1" : "";
     $("tail").dataset.chosen = "1";
     summaries();
     syncExportTail(frame(plan.end), true);
@@ -1158,6 +1164,7 @@ function renderPanel(stem = -1) {
         tail,
         dry: $("dry").checked,
         ...(monitor && { monitor }),
+        loud: !!$("exportLoud").value,
         stem: +$("stem").value,
         formats: format === "all" ? outputFormats : [format],
       }, "range");

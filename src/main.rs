@@ -907,6 +907,7 @@ fn html() -> &'static [u8] {
         embed!("functions", "functions.js");
         embed!("model", "model.js");
         embed!("export-tail", "export-tail.js");
+        embed!("export-loudness", "export-loudness.js");
         embed!("finish-tools", "finish-tools.js");
         embed!("song-volume", "song-volume.js");
         embed!("bounce", "bounce.js");

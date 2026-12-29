@@ -104,6 +104,31 @@ const { chromium } = require("playwright");
     assert.ok(await p.isChecked("#tail"));
     await p.uncheck("#tail");
     assert.equal((await save("#bounce")).length, dry.length);
+    // 「配信の曲に合わせる」は、測った大きさを−14 LUFSへ寄せ、山を−1 dBまでに収める。
+    const loudness = () => p.evaluate(list => {
+      const data = new Int16Array(Uint8Array.from(list).buffer,44), n = data.length/2;
+      const side = c => Float32Array.from({length:n},(_,i)=>data[2*i+c]/32768);
+      return [measureLoudness(side(0),side(1),44100),data.reduce((a,v)=>Math.max(a,Math.abs(v)),0)/32768];
+    },Array.from(kept));
+    // 規格の基準: 左右とも−23 dBFSの1 kHzは−23 LUFS。
+    assert(Math.abs(await p.evaluate(()=>{
+      const s=Float32Array.from({length:480000},(_,i)=>10**(-23/20)*Math.sin(2*Math.PI*1000*i/48000));
+      return measureLoudness(s,s,48000);
+    })+23)<0.1);
+    await p.evaluate(()=>{ for (const n of model.plan.notes) n.vel = 45; });
+    let kept = await save("#bounce");
+    const [before] = await loudness();
+    await p.selectOption("#exportLoud","1");
+    const quiet = kept.length;
+    kept = await save("#bounce");
+    const [after,top] = await loudness();
+    assert.equal(kept.length,quiet);
+    assert(Math.abs(after+14)<0.5 && Math.abs(before+14)>1,before+" -> "+after);
+    assert(top<=10**(-1/20)+1e-4,String(top));
+    await p.selectOption("#stem","-2");
+    assert(await p.isDisabled("#exportLoud"));
+    await p.selectOption("#stem","-1");
+    await p.selectOption("#exportLoud","");
     await p.selectOption("#exportWhere",{label:"小節で指定"});await p.click("#frameOptions summary");
     await p.fill("#fromFrame", "107");
     await p.fill("#toFrame", "44207");
