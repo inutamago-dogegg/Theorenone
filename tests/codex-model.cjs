@@ -71,6 +71,10 @@ vm.runInContext("("+async function check(){
     assert.equal(song.tracks.at(-1).name,"Keys");
     assert.equal(song.tracks.length,model.tracks.length+1);
     const sections={line:1,before:[],after:["arrangement {","  section Intro 2bars","  section サビ 2bars","}"]};
+    const tempo=score.find(([,s])=>/^\s*tempo /.test(s));
+    const both={line:tempo[0],before:[tempo[1]],after:["tempo 94",...sections.after]};
+    const slower=parse(applyScoreLines(src,read([both]).changes));
+    assert(slower.arrangement.barNames.some(n=>n.name==="サビ"));
     const existing=src+'\narrangement {\n  section Intro 2bars\n}\nbars_name 3 1 "元の名前"';
     const target={...job,base:existing,where:{bars:[3,4]}};
     const show=codexScore(parse(existing));
