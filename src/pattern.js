@@ -242,15 +242,16 @@ function stepPanel() {
 }
 
 const drumPads = [["キック",36],["スネア",38],["ハット",42],["タム",45],["手拍子",39],["ライド",51],["オープンハット",46],["クラッシュ",49]];
-const drumNames = new Map([...drumPads,["シェイカー",82]].map(([name,key])=>[key,name]));
+const drumNames = new Map([...drumPads,["シェイカー",82],["キック2",35],["リム",37],["スネア2",40],["ペダルハット",44],
+  ["ハイタム",50],["ミドルタム",48],["タム2",47],["フロアタム",43],["フロアタム2",41]].map(([name,key])=>[key,name]));
 const hasSteps = () => model.patterns.some(x=>x.steps);
 const stepPattern = () => model.patterns.find(x=>x.name===tr.apply && x.steps);
 const externalKit = () => tr.vst || tr.zones?.length;
 const drumName = pitch => (!externalKit() && drumNames.get(pitch)) || label(pitch)+" "+pitch;
-// 見出しの幅は決まっているので、長い名前は小さくし、段が高い時は二行にする。
+// 見出しの幅は決まっているので、長い名前は小さくし、段が高い時は二行に、低い時は横に縮める。
 const drumLabel = pitch => {
   const name=drumName(pitch), long=/^[ァ-ー]{5,}$/.test(name);
-  return long ? '<span class="long'+(name.length<=5 || rowHeight<20 ? "" : rowHeight>=26 ? " two" : " tight")+'">'+name.replace("ハット","<wbr>ハット")+"</span>" : name;
+  return long ? '<span class="long'+(name.length<=5 ? "" : rowHeight<20 ? " thin" : rowHeight>=26 ? " two" : " tight")+'">'+name.replace("ハット","<wbr>ハット")+"</span>" : name;
 };
 let drumRows;
 const pitchRow = pitch => drumRows ? drumRows.indexOf(pitch) : 127-pitch;

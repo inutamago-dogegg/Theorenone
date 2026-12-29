@@ -34,7 +34,7 @@ function changedBars(base, proposal, name) {
   for (const bar of [...bars].sort((a,b)=>a-b))
     if (runs.at(-1)?.[1] === bar-1) runs.at(-1)[1] = bar;
     else runs.push([bar,bar]);
-  return runs.length ? " "+runs.map(([a,b]) => a === b ? a : a+"〜"+b).join("、")+"小節" : "";
+  return runs.length ? " "+runs.map(([a,b]) => a === b ? a : a+"〜"+b).join("、")+(bars.size === 1 ? "小節目" : "小節") : "";
 }
 function trackChanges(base, proposal) {
   const added = [], changed = [], gone = [], same = [];
@@ -81,6 +81,19 @@ function showProposed() {
   review.from ??= [tr.name,pi];
   select(found.i,j,true);
   $("roll").scrollLeft = Math.max(0,Math.floor((found.at-p.start)/model.bar)*model.bar/p.factor/960*zoom);
+  // 止まっている時は、つながりを聴けるよう変わった小節の1小節前へ動かす。捨てたら元の位置に戻る。
+  // 待つ間に位置を動かしたり曲を直したりしていたら、作る人の位置を優先する。
+  const first = Math.floor(model.grid.number(found.at+model.bar/32)), at = model.grid.at(first);
+  const lead = model.grid.at(Math.max(1,first-1)), end = model.grid.at(first+1);
+  const still = !codexJob || codexJob.tick0 === tick && codexJob.base === original;
+  if (!playing && still && (tick < lead || tick >= end)) {
+    review.back ??= tick;
+    seek(lead,false);
+    review.lead = tick;
+  }
+  const line = $("timeline"), left = at/model.bar*barWidth;
+  if (left < line.scrollLeft || left > line.scrollLeft+line.clientWidth-trackWidth-barWidth)
+    line.scrollLeft = Math.max(0,left-barWidth);
 }
 function returnTo([name,place]) {
   const i = model.tracks.findIndex(t => t.name === name);
@@ -118,7 +131,7 @@ function proposalSummary() {
   heading.className = "proposalHeader";
   const count = review.active.filter(Boolean).length;
   const name = review.options?.[review.choice]?.name;
-  $("accept").textContent = src !== review.expected ? "直した案を採用" : (name ? "「"+name+"」" : "") +
+  $("accept").textContent = src === original ? "変更なし" : src !== review.expected ? "直した案を採用" : (name ? "「"+name+"」" : "") +
     (count < review.active.length ? "選んだ"+count+"件を採用" : name ? "を採用" : "採用");
   let total = document.createElement("strong");
   total.textContent = "変更 " + count + " / " + review.active.length + " 件　";

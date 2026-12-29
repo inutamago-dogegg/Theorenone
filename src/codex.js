@@ -550,7 +550,7 @@ async function askCodex(prompt,action) {
   lastExplanation = "";
   $("answer").textContent = "";
   const job = codexJob = {key:draftKey,base:src,prompt,scope:editScope,lock:protection,
-    target:{track:tr.name,clip:p.name,bar:p.bar},start:Date.now(),stage:"connecting"};
+    target:{track:tr.name,clip:p.name,bar:p.bar},start:Date.now(),stage:"connecting",tick0:tick};
   if (session) Object.assign(job,{
     base:original,asked:src,scope:session.scope,lock:session.protection,target:session.target,
     parent:session.changes.filter((_,i)=>session.active[i]),room:codexMaxIdeas-session.options.length,

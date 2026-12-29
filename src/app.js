@@ -234,7 +234,7 @@ function finish(adopt) {
     }
   }
   let chosen = adopt ? src : original;
-  const from = !adopt && review?.from;
+  const from = !adopt && review?.from, back = !adopt && !playing && tick === review?.lead ? review.back : null;
   const asked = !adopt && review?.codex && review.prompt;
   src = original;
   original = null;
@@ -247,6 +247,7 @@ function finish(adopt) {
   if (asked && !requestDraft) setAsk(asked);
   update(chosen);
   if (from) returnTo(from);
+  if (back != null) seek(back,false);
   msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
 }
 click("accept", () => finish(true));

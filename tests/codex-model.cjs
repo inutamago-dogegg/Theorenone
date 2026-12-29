@@ -17,6 +17,7 @@ vm.runInContext("("+async function check(){
   globalThis.model = parse(src);
   globalThis.tr = model.tracks[0];
   globalThis.c = tr.clips[0];
+  globalThis.tick = 0;
   let range=null;
   globalThis.repeatSelection={range:()=>range};
   const score = codexScore();
@@ -132,7 +133,7 @@ vm.runInContext("("+async function check(){
   globalThis.trackLabel ??= t=>t.name;
   const two=text+"\n"+trackText("Pad");
   const touched=two.replace("C4:1/4","D4:1/4").replace(/instrument "[^"]*"/,'instrument "Finger Bass"')+"\n"+trackText("Bass");
-  assert.equal(trackChanges(parse(two),parse(touched)),"足すパート　Bass\n変わるパート　"+parse(text).tracks[0].name+"（音符と音色） 1小節\nそのまま　Pad");
+  assert.equal(trackChanges(parse(two),parse(touched)),"足すパート　Bass\n変わるパート　"+parse(text).tracks[0].name+"（音符と音色） 1小節目\nそのまま　Pad");
   assert.equal(trackChanges(parse(two),parse(text)),"消えるパート　Pad\nそのまま　"+parse(text).tracks[0].name);
   // Exercise the real request and response handlers without a server or WebView.
   const saved = new Map(), answer = {};

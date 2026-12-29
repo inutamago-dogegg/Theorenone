@@ -19,6 +19,22 @@ function writeNotes(song,place,clip,local,changed,added,to) {
   return lines.join("\n");
 }
 
+// 選んだ小節に、戻す音があるか。パートの外の設定が変わった案は、小節ごと戻せるようにあると答える。
+const canRevert=(()=>{
+  let text, before;
+  const outside=m=>m.lines.filter((_,i)=>!m.tracks.some(t=>t.row<=i && i<=t.end)).join("\n");
+  return (song,previous,first,last)=>{
+    if (text!==previous) before=parse(text=previous);
+    if (outside(song)!==outside(before)) return true;
+    const heard=m=>{
+      const a=m.grid.at(first), b=m.grid.at(last);
+      return m.plan.notes.filter(n=>n.start<b && n.start+n.len>a)
+        .map(n=>[m.tracks[n.track].name,n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0].join(":")).sort().join();
+    };
+    return heard(song)!==heard(before);
+  };
+})();
+
 // 選んだ小節の音だけを、前の譜面の同じパートと同じ所の音に戻す。配置が違って重ねられない時は null。
 function revertNotes(source,previous,first,last) {
   const before=parse(previous), sound=n=>[n.start,n.pitch,n.len,n.vel,n.offsetMs??0,n.cents??0,n.played??0].join(":");

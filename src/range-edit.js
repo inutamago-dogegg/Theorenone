@@ -49,7 +49,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     e.stopPropagation();
     const [first,last] = get();
     commit(()=>({source:revertNotes(src,original,first,last) ?? restoreBars(src,original,first,last).source,first,last,
-      message:first+(last>first+1 ? "〜"+(last-1) : "")+"小節を変更前に戻しました"}),"restore");
+      message:barSpan(first,last)+"を変更前に戻しました"}),"restore");
   };
   group.append(undoBars,action,extend,redo,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
@@ -146,6 +146,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (drag && drag.song!==model) endDrag();
     const range = get();
     if (!range) return handle.remove();
+    undoBars.disabled = !!review && (showA || !canRevert(model,original,...range));
     const next = ContinueBars.plan(model,ti,...range);
     // 続けられない小節を選んだ時は出さない。押した後は隣のボタンが指の下へ来ないよう、場所を残す。
     extend.disabled = !next;
