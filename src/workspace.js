@@ -1211,13 +1211,18 @@ function setupEditorSizes() {
   try { saved = JSON.parse(localStorage.editorSizes || "{}") || {}; } catch {}
   const compact = () => innerWidth <= 1000 && !body.classList.contains("withDock");
   const number = (key, fallback) => Number.isFinite(saved[key]) ? saved[key] : fallback;
-  let ranges = {};
+  let ranges = {}, reference = 0;
+  // 参考曲の欄を開いた分だけ並びの場所を広げ、パートの見える数を変えない。
+  const songHeight = fallback => Number.isFinite(saved.songSize) ?
+    saved.songSize + reference - (saved.songReference ?? reference) : fallback + reference;
   function layout() {
+    const lane = $("refLane");
+    if (!lane.classList.contains("expanded")) reference = lane.classList.contains("idle") ? 0 : lane.offsetHeight;
     const small = compact();
     const available = innerHeight - 196 - (body.classList.contains("comparing") ? 44 : 0);
     function size(key, fallback, min, max) {
       max = Math.max(min, Math.floor(max));
-      const value = clamp(Math.round(number(key,fallback)), min, max);
+      const value = clamp(Math.round(key === "songSize" ? songHeight(fallback) : number(key,fallback)), min, max);
       ranges[key] = {min,max,value};
       body.style.setProperty("--"+key, value+"px");
       return value;
@@ -1260,6 +1265,7 @@ function setupEditorSizes() {
     const persist = () => localStorage.editorSizes = JSON.stringify(saved);
     const change = (key, next) => {
       saved[key] = clamp(next,ranges[key].min,ranges[key].max);
+      if (key === "songSize") saved.songReference = reference;
       layout();
     };
     el.onpointerdown = e => {
