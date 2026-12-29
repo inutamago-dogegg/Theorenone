@@ -261,6 +261,7 @@ const NoteTools = (() => {
       '<button id="hearRamp">変更案を聴く</button><button id="applyRamp">強さを変える</button></details>' : "");
     field.closest(".noteEditor").append(panel);
     ChordPanel.selectedRhythm(panel,items);
+    Harmony.tools(panel,items);
     if (items.length>1) field.closest(".noteEditor").querySelector("strong").textContent=items.length+"音";
     const hear=$("hearNotes");
     if (tr.vst && tr.vst.freeze!=="-") {
@@ -442,11 +443,12 @@ const NoteTools = (() => {
       {id:"alignNotes",title:"音符をグリッドにそろえる",disabled:!gridNotes.length,run:align},
       {id:"noteStrength",title:"音符の強さ",run:()=>focusControl("vel")},
       {id:"noteTiming",title:"音符のずれ (ms)",run:()=>focusControl("noteOffset")},
+      ...Harmony.commands(selectedNotes()),
       {id:"rampNotes",title:"強さを線で変える",disabled:!$("noteRamp"),run:()=>{
         $("noteRamp").open=true;
         focusControl("noteFrom");
       }}
     ];
   }
-  return {key,commands,inspector,marquee,drag,silence,freeMove,ramp,velocities,octave,intersects,excerpt};
+  return {key,commands,inspector,marquee,drag,silence,freeMove,ramp,velocities,octave,intersects,excerpt,listen};
 })();
