@@ -13,6 +13,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const notes=()=>page.evaluate(()=>c.notes.map(n=>[n.start,n.pitch]));
     for(const width of [1366,980]) {
       await page.setViewportSize({width,height:800});
+      // 窓の大きさを変えた知らせは次の描画で届く。人が見る形になってから測る。
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       const sizes=await page.evaluate(()=>{
         const keys=[...$("soundPads").children], r=i=>keys[i].getBoundingClientRect();
         return [keys.length,r(0).width,r(15).width,$("roll").clientHeight,

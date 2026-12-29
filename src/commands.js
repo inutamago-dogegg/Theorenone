@@ -170,7 +170,6 @@ const commandSoundHints = {
   compReset:"大きな音を抑える処理を外し、強弱の差を元に戻します。",
   removeFx:"EQは音域ごとの強さを変え、コンプレッサーは大きな音を抑えます。",
   feel:"裏拍を遅らせると、リズムが跳ねて聞こえます。",
-  chordButton:"同じメロディーでも、重ねる音によって響きの明るさや緊張感が変わります。",
 };
 function commandActions() {
   const actions = [...document.querySelectorAll("button[id]")]
