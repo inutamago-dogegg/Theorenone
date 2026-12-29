@@ -197,7 +197,8 @@ pub trait Tool: Sized {
     fn status(&mut self, id: &str, time: Option<u64>) -> Result<RequestStatus>;
     /// 同じ依頼の結果を返す。番号だけが同じなら Reused。
     fn previous(&mut self, id: &str, body: &str) -> Result<Option<Confirmation>>;
-    /// 現在の編集状態を読む。
+    /// 現在の編集状態を読む。絵は `"image":{"mimeType":"image/png","data":Base64}` で返すと、
+    /// MCP の相手には見られる絵として届く。
     fn read(&self, call: &Call) -> Result<Value>;
     /// 版を照合し、統合できない場合は Stale を返す。
     fn check(&self, base: &str) -> Result<()>;
