@@ -1857,6 +1857,7 @@ function syncParts(explicit = false) {
     center = partsCenter = showParts ? collectParts(stop) : undefined;
   }
   showSelectedNotes(explicit, center);
+  if (typeof ChordTones !== "undefined") ChordTones.draw();
   if (!partsFrame) partsFrame = requestAnimationFrame(() => {
     partsFrame = 0;
     paintParts();
@@ -1985,7 +1986,7 @@ function piano(ruler, explicit) {
           (isDrums ? drumLabel(rowPitch(i)) : rowHeight<14 && (127-i+shift)%12 ? "" : gridLabel(127-i,shift)) +
           "</div></div>",
       ).join("") +
-      '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
+      '<div id="chordTones" aria-hidden="true"></div><div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
   } else if (g.dataset.scale !== scale) {
     g.dataset.scale = scale;
     g.querySelector(".ruler").outerHTML = ruler(gridClip.bars, 54, model.bar * unit, p.bar);

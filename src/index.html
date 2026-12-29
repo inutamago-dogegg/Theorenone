@@ -325,6 +325,7 @@
       background-position: 54px 0;
       cursor: crosshair;
     }
+    #chordTones > i {position:absolute;top:25px;pointer-events:none;--chordTone:color-mix(in srgb,var(--accent) 17%,transparent);}
     #otherNotes {
       position: absolute;
       inset: 0;
@@ -2509,7 +2510,7 @@
       <option value="1/12">1/12(八分三連)</option>
       <option value="1/24">1/24(十六分三連)</option></select></label
     ><label class="noteLength">音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
-    <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
+    <button id="otherParts" title="ほかのパートの音と、その和音に合う高さをマス目に出す">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
     <span title="横の拡大">↔</span><button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
     <span title="縦の拡大">↕</span><button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
@@ -2710,6 +2711,7 @@
   <script src="/bass-line.js"></script>
   <script src="/bass-part.js"></script>
   <script src="/chord-panel.js"></script>
+  <script src="/chord-tones.js"></script>
   <script src="/note-tools.js"></script>
   <script src="/velocity-lane.js"></script>
   <script src="/drum-beats.js"></script>

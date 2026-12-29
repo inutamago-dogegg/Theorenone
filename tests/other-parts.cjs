@@ -67,5 +67,24 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await page.click("#otherParts");
     assert.equal(await page.evaluate(()=>$("roll").scrollTop),before);
     console.log("other-parts OK");
+    // 旋律を書くパートには、同じ小節の和音に合う高さだけが付く。移調したクリップでは、鳴る高さで合わせる。
+    await page.evaluate(()=>{
+      const chords=[["C4","E4","G4"],["F3","A3","C4"]].map((notes,i)=>notes.map(n=>"    at "+i+"/1 "+n+":1/2").join("\n")).join("\n");
+      if (!update(blank.replace("bars 4","bars 2\n"+chords)+"\n"+trackText("Top").replace("bars 4","bars 2").replace("use part1","use part1 transpose=2"))) throw Error("chords");
+      localStorage.otherParts="on"; if (!showParts) $("otherParts").click();
+      select(1,0);
+    });
+    const tones=page.locator("#chordTones i");
+    assert.deepEqual(await tones.evaluateAll(all=>all.map(e=>e.dataset.chord)),["C","F"]);
+    const lit=(k,pitch)=>tones.nth(k).evaluate((e,pitch)=>{
+      const row=pitchRow(pitch)%12, color=getComputedStyle(e).backgroundImage.match(/(rgba?\([^)]*\)|color\([^)]*\)|transparent)/g)[row*2];
+      return !/rgba\(0, 0, 0, 0\)|transparent/.test(color);
+    },pitch);
+    assert.deepEqual([await lit(0,58),await lit(0,60),await lit(1,63),await lit(1,62)],[true,false,true,false]);
+    await page.click("#otherParts");
+    assert.equal(await tones.count(),0);
+    await page.click("#otherParts");
+    await page.evaluate(()=>select(0,0));
+    assert.equal(await tones.count(),0);
   } finally { await browser.close(); }
 })();
