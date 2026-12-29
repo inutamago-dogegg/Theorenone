@@ -313,6 +313,9 @@ function mixView() {
       .join("\n");
     strip.querySelector("p").textContent =
       t.vst?.plugin ?? (t.zones ? "Sampler" : voiceLabel(t.voice));
+    // 名前が楽器のままの間は、同じ言葉を二度出さない。段の高さは変えない。
+    strip.querySelector("p").style.visibility =
+      trackLabel(t).startsWith(strip.querySelector("p").textContent) ? "hidden" : "";
     strip.querySelectorAll("input").forEach((slider, k) => {
       FinishTools.bind(slider, slider.nextSibling, i, k ? "pan" : "gain");
     });

@@ -1504,8 +1504,7 @@ function fxPanel(lane = 0, relative = false) {
     "ミキサー　/　" + trackLabel(tr),
     `
 
- <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button></div>
- <button id="partInserts">インサート</button>
+ <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button> <button id="partInserts">インサート</button></div>
  <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>

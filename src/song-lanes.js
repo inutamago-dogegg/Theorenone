@@ -87,7 +87,7 @@ function createSongLanes() {
     box.setAttribute("style","left:"+item.left+"px;width:"+item.width+"px"+item.shape);
     box.textContent = item.place.name;
     clipEdit.decorate(box,model.tracks[i],j);
-    clipShape.label(box,item.place.name);
+    clipShape.label(box,item.place.name,model.tracks[i]);
     const clip = box, d = item.d;
     const badge = document.createElement("button");
     badge.className = d ? "intent" : "intent empty";

@@ -1319,18 +1319,21 @@ function draw(selectionOnly = false, geometryOnly = false) {
   inspect(selectionOnly === true);
   piano(ruler, selectionOnly);
 }
-function trackLabel(t, numbered = true) {
+// 名前を付けていないパートは楽器の名前で呼ぶ。同じ楽器がもう一つある時だけ番号を付ける。
+function trackLabel(t, numbered) {
   if (t.meta?.display_name) return t.meta.display_name;
   if (!/^Track_\d+$/.test(t.name)) return t.name;
   const instrument = t.vst?.plugin ?? voiceLabel(t.voice);
+  numbered ??= model.tracks.some(x => x.name !== t.name && !x.meta?.display_name && /^Track_\d+$/.test(x.name) &&
+    (x.vst?.plugin ?? voiceLabel(x.voice)) === instrument);
   return numbered ? instrument + " " + Number(t.name.slice(6)) : instrument;
 }
 function midiPlan(song) {
-  return {...song.plan, track_names: song.tracks.map(t => trackLabel(t))};
+  return {...song.plan, track_names: song.tracks.map(t => trackLabel(t, true))};
 }
 function midiExportNames(plan, data) {
   const {parts} = midiImport.partNames(data);
-  const labels = parts.map(p => trackLabel({name:p.name, voice:voices.indexOf(p.voice), meta:{display_name:p.display}}));
+  const labels = parts.map(p => trackLabel({name:p.name, voice:voices.indexOf(p.voice), meta:{display_name:p.display}}, true));
   const names = plan.track_names;
   if (names.length === parts.length && names.every((name,i) =>
     name === labels[i] || (name === "MIDI_" + (i+1) && !labels.includes(name))))
