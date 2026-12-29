@@ -8,6 +8,7 @@ fn fixture() -> Plan {
         track_name_bytes: vec![],
         controls: None,
         midi_mix: false,
+        midi_levels: vec![],
         zones: vec![],
         channels: vec![],
         regions: vec![],
@@ -44,6 +45,23 @@ fn imported_mix_only_skips_initial_playback_controls() {
     let data = import::read(&plan.midi().unwrap()).unwrap();
     let doc: serde_json::Value = serde_json::from_slice(&data).unwrap();
     assert_eq!(doc["controls"], serde_json::json!(events));
+}
+#[test]
+fn imported_levels_follow_changes_without_counting_the_mix_twice() {
+    let mut plan = fixture();
+    plan.midi_mix = true;
+    plan.midi_levels = vec![Some((100, 32))];
+    // 0から立ち上がり、基準の大きさに着いてから半分に下がる。左右も動く。
+    plan.controls = Some(vec![
+        (0, 0, 0, 7, 0), (0, 0, 0, 10, 32), (120, 0, 0, 7, 100),
+        (240, 0, 0, 11, 64), (360, 0, 0, 10, 64),
+    ]);
+    let states = performance::channels(&plan, |tick| tick as usize);
+    let at = |tick| *states[0].iter().rfind(|s| s.at <= tick).unwrap();
+    assert_eq!((at(0).gain, at(0).pan), (0., 0.));
+    assert!((at(120).gain - 1.).abs() < 1e-6);
+    assert!((at(240).gain - 64. / 127.).abs() < 1e-6);
+    assert_eq!(at(360).pan, 0.5);
 }
 #[test]
 fn midi_ticks_survive_roundtrip() {

@@ -148,7 +148,7 @@ const {chromium} = require("playwright");
     const buffer = Buffer.from([...Buffer.from("MThd"),0,0,0,6,0,0,0,1,3,192,
       ...Buffer.from("MTrk"),0,0,0,events.length,...events]);
     await midiPage.setInputFiles("#file",{name:"parts.mid",mimeType:"audio/midi",buffer});
-    await midiPage.waitForFunction(()=>$("status").textContent.includes("2つのパート、1小節"));
+    await midiPage.waitForFunction(()=>$("status").textContent.includes("2パート、1小節"));
     assert.deepEqual(await midiPage.evaluate(()=>model.tracks.map(t=>[t.name,voices[t.voice],t.clips[0].span])),
       [["弦_ch1","Violin",3840],["弦_ch10","Drum Kit",3840]]);
     const [wav] = await Promise.all([midiPage.waitForEvent("download"),require("./menu.cjs").press(midiPage,"wav")]);
