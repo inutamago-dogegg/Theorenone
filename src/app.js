@@ -1982,7 +1982,7 @@ function piano(ruler, explicit) {
   if (typeof DrumBeats !== "undefined") DrumBeats.sync();
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
-  $("extendDrums").textContent=(gridNotes.length ? (p.bar+beatBar())+"小節目の" : "")+"刻みを全部の小節へ上書き"+(shared?"（連動コピーも）":"");
+  $("extendDrums").textContent=(selectedNotes().length>1 ? "選んだ音" : gridNotes.length ? (p.bar+beatBar())+"小節目の音" : "音")+"をクリップ全体に足す"+(shared?"（連動コピーも）":"");
   $("extendDrums").disabled=showA || !gridNotes.length || (gridClip.span??gridClip.bars*model.bar)<=model.bar;
   g.style.setProperty("--row",rowHeight+"px");
   g.classList.toggle("compact",rowHeight<14);
@@ -2338,7 +2338,6 @@ for (const id of ["timeline", "roll"]) $(id).addEventListener("scroll", wakeCloc
 draw();
 referencePanel(false);
 setupListening();
-click("control", () => $("prompt").focus());
 initWorkspace();
 if (earlierTakesEnabled) globalThis.theoTakes = startTakeStore();
 if (rejectedScore() && src === blank)

@@ -113,7 +113,7 @@ async function layout(page, view, panel) {
     await hit("キック", 0);
     await hit("スネア", 1);
     const button = name => page.getByRole("button", {name, exact:true});
-    await edit("刻み", () => page.getByRole("button", {name:/全部の小節へ/}).click());
+    await edit("刻み", () => page.click("#extendDrums"));
     const hits = () => page.evaluate(() => model.plan.notes.filter(n => n.track === ti)
       .map(n => [n.start, n.pitch]).sort((a,b) => a[0] - b[0]));
     const pattern = count => Array.from({length:count}, (_, i) =>
