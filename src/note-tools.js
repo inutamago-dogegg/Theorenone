@@ -348,6 +348,7 @@ const NoteTools = (() => {
       const rows=notes.map(n=>pitchRow(n.pitch));
       const top=rows.length?Math.min(...rows):0, bottom=rows.length?Math.max(...rows):(drumRows?.length??128)-1;
       zoom=limit((roll.clientWidth-70)*960/Math.max(1,end-start),0.01,320);
+      wakeClock();
       rowHeight=limit(Math.floor((roll.clientHeight-32)/(bottom-top+1)),1,36);
       draw();
       roll.scrollTo((start+end)*zoom/1920-(roll.clientWidth-54)/2,

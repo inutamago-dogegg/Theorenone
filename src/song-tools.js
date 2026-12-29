@@ -139,6 +139,7 @@ const SongTools = (() => {
     pinned=loop && bars ? bars.map(n=>model.grid.at(n)) : null;
     intro=false;
     if (pinned) tick=pinned[0];
+    wakeClock();
     mark();
   }
   function mark() {

@@ -109,9 +109,9 @@ function drawSongPeak(data, frame) {
   }
   const row = data?.master.findLast(([at]) => at <= frame);
   const pair = row?.[2] ?? [0, 0];
-  panel?.querySelectorAll("meter").forEach((meter, i) => {
-    meter.value = 20 * Math.log10(Math.max(0.001, pair[i]));
-  });
+  const outputs = panel?.getElementsByTagName("meter");
+  for (let i = 0; i < outputs?.length; i++)
+    setLevel(outputs[i], 20 * Math.log10(Math.max(0.001, pair[i])), false);
   // A slow paint can span multiple blocks. Retain short peaks between paints.
   let peak = Math.max(...pair);
   if (data) {

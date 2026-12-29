@@ -107,6 +107,7 @@ const takeRail = (() => {
     const restoreTick = !before && view && !playing && !view.playing && tick === view.previewTick;
     compare(before, before);
     if (restoreTick) tick = view.tick;
+    wakeClock();
     if (!view) return;
     if (before) {
       view.previewTick = tick;

@@ -1105,19 +1105,21 @@ function drawStripPeaks() {
   const audible = data && now < data.start ? data.previous : data;
   const frame = audible ? (now - audible.when) * 44100 : 0;
   drawSongPeak(audible, frame);
-  if (baseView() !== "Mix") return;
+  if (baseView() !== "Mix") return !!audible;
   const values = new Map(
     audible?.peaks.findLast(([at]) => at <= frame)?.[1] ?? [],
   );
-  document.querySelectorAll("#rack .strip:not(#songVolume) .stripMeters").forEach((pair, i) => {
-    const v = values.get(i) ?? [0, 0];
+  let i = 0;
+  for (const pair of $("rack").getElementsByClassName("stripMeters")) {
+    if (pair.closest("#songVolume")) continue;
+    const v = values.get(i++) ?? [0, 0];
     for (let k = 0; k < 2; k++) {
       const meter = pair.children[k],
         db = 20 * Math.log10(Math.max(0.001, v[k]));
-      meter.value = db;
-      meter.title = db.toFixed(1) + " dBFS";
+      setLevel(meter, db);
     }
-  });
+  }
+  return !!audible;
 }
 
 function openSplit() {
