@@ -115,7 +115,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     closeMenu();
     if (group.contains(e.target) || e.target===button) return;
     // The chosen bars are what "この小節だけ戻す" brings back, so keep them while using that column. The loop and export buttons read them too.
-    if (e.target.closest("#aiRail,#takeRail,#loop,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#chordButton,#chordPanel,#drumBeats")) return;
+    if (e.target.closest("#aiRail,#takeRail,#loop,#render,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#chordButton,#chordPanel,#drumBeats")) return;
     const ruler = e.target.closest("#arr .ruler");
     // Let the original clip or piano-roll handler receive this same press.
     if (!ruler) return clear();
