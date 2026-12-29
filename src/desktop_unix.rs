@@ -37,9 +37,12 @@ pub fn song_path(dir: &std::path::Path, name: Option<&str>) -> Option<PathBuf> {
             .save_file()
     } else {
         dialog
+            .add_filter(
+                "開ける曲",
+                &["theo", "theopack", "mid", "midi", "musicxml", "xml", "dawproject"],
+            )
             .add_filter("Theorenone", &["theo", "theopack"])
-            .add_filter("楽曲", &["theo"])
-            .add_filter("素材付き", &["theopack"])
+            .add_filter("MIDI", &["mid", "midi"])
             .add_filter("すべてのファイル", &["*"])
             .pick_file()
     }
