@@ -754,6 +754,7 @@ function clickAt(time, accent) {
   clickNodes.add(source);
   source.onended = () => clickNodes.delete(source);
   source.start(time);
+  wakeClock();
 }
 function scheduleClicks(from, to, when) {
   for (const [at, accent] of model.grid.beatsBetween(from, to))
@@ -825,6 +826,7 @@ function stop(betweenTurns = false, keepPreview = false) {
   clickNodes.clear();
   stopHardware();
   playing = false;
+  wakeClock();
   generation++;
   nodes.forEach((x) => x.stop());
   nodes = [];
@@ -839,6 +841,7 @@ function refresh() {
 function seek(v, manual = true) {
   if (manual) clipEdit.seek();
   tick = clamp(v, 0, model.plan.end);
+  wakeClock();
   $("listening").seekInput?.();
   refresh();
 }
@@ -858,6 +861,7 @@ async function start(experiment = null, switching = false, turn = null, count = 
   }
   if (experiment) $("listening").started(experiment.name);
   playing = true;
+  wakeClock();
   if (resumePreview) resumePreview();
   $("play").classList.toggle("on", !turn);
   $("play").textContent = turn ? "▶" : "Ⅱ";
@@ -1038,6 +1042,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
         if (pending.tap) {
           node.connect(outputNode());
           node.start(0,0,0.14);
+          wakeClock();
         }
         return;
       }
@@ -1048,6 +1053,7 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
       // Keep the release callback until key-up even if the sample ends first.
     } else node.connect(outputNode());
     node.start();
+    wakeClock();
   } catch (e) {
     if (!sample) msg(e.message);
     else if (sample === voiceSample) notice(e.message);
@@ -1069,10 +1075,26 @@ click("loop", () => {
   displayPlayback();
   refresh();
 });
+let clockFrame, clockTimer, activeUntil = 0;
+function wakeClock() {
+  clearTimeout(clockTimer);
+  activeUntil = performance.now() + 250;
+  if (clockFrame == null) clockFrame = requestAnimationFrame(clock);
+}
+
+function moveHead(head, x, hidden) {
+  // CSS serializes fractional pixels with limited precision.
+  if (head.clockX !== x) {
+    head.style.left = x + "px";
+    head.clockX = x;
+  }
+  if (head.hidden !== hidden) head.hidden = hidden;
+}
+
 let lastTrackPaint = 0;
 function updateSoundingTracks() {
   const now = performance.now();
-  if (now-lastTrackPaint < 55) return;
+  if (playing && now-lastTrackPaint < 55) return;
   lastTrackPaint = now;
   const active = new Set();
   if (playing && anchor != null && ctx.currentTime >= anchor) {
@@ -1082,12 +1104,16 @@ function updateSoundingTracks() {
     for (const r of plan.regions)
       if (r.start<=tick && speed.seconds(tick)-speed.seconds(r.start)<Math.round(r.length*(r.stretch??100)/100)/44100) active.add(r.track);
   }
-  $("arr").querySelectorAll(".lane").forEach((row,i)=>row.classList.toggle("sounding",active.has(i)));
+  const lanes = $("arr").getElementsByClassName("lane");
+  for (let i = 0; i < lanes.length; i++) {
+    const classes = lanes[i].classList;
+    if (classes.contains("sounding") !== active.has(i)) classes.toggle("sounding", active.has(i));
+  }
 }
 $("songMeter").onclick = () => workspace("Mix");
 function clock() {
-  drawLevels();
-  drawStripPeaks();
+  const levelsMoving = drawLevels();
+  const stripsMoving = drawStripPeaks();
   if (playing && anchor != null) {
     // A live edit can extend the score beyond the audio already scheduled.
     const end = playbackBus.end;
@@ -1122,19 +1148,22 @@ function clock() {
   const partX = 54 + ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom;
   // 左へ送った線は、パートの名前や鍵盤の上に出さない。
   const songAway = songX < $("timeline").scrollLeft + trackWidth, partAway = partX < $("roll").scrollLeft + 54;
-  $("pos").textContent =
+  const label =
     pad(position.bar, 3) +
     "." +
     pad(position.beat, 2) +
     "." +
     pad(position.tick, 3);
-  $("songHead").style.left = songX + "px";
-  $("songHead").hidden = songAway;
-  $("partHead").style.left = partX + "px";
-  $("partHead").hidden = partAway || tick < p.start || tick >= p.stop;
+  if ($("pos").textContent !== label) $("pos").textContent = label;
+  moveHead($("songHead"), songX, songAway);
+  moveHead($("partHead"), partX, partAway || tick < p.start || tick >= p.stop);
   if (listeningRange) $("listening").clock(tick);
   updateSoundingTracks();
-  requestAnimationFrame(clock);
+  clockFrame = null;
+  if (playing || liveKeys.size || levelsMoving || stripsMoving || performance.now() < activeUntil)
+    clockFrame = requestAnimationFrame(clock);
+  else
+    clockTimer = setTimeout(() => { clockFrame = requestAnimationFrame(clock); }, 250);
 }
 function mix(t, values) {
   let v = { ...t, ...values };
@@ -1247,6 +1276,7 @@ function compareNotes(unit,otherPlace) {
 }
 
 function draw(selectionOnly = false, geometryOnly = false) {
+  wakeClock();
   if (!checkedRecordedSounds) checkRecordedSounds(model.tracks);
   if (document.body.classList.contains("mixView")) mixView();
   if (selected === -1 && !noteGroup.size && /^\d+ 音を選択$/.test($("status").textContent))
@@ -2245,8 +2275,8 @@ click("locate", () => {
     ((tick - p.start) / p.factor / 960) * zoom - 50,
   );
 });
+for (const id of ["timeline", "roll"]) $(id).addEventListener("scroll", wakeClock);
 draw();
-clock();
 referencePanel(false);
 setupListening();
 click("control", () => $("prompt").focus());

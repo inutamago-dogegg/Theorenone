@@ -83,6 +83,7 @@ const ChordPanel = (() => {
     a.node?.stop();
     if (a.s.song === model && a.ticket === generation && !playing && a.target === chosen()) {
       tick = a.tick;
+      wakeClock();
       loop = a.loop;
     }
     ghost?.replaceChildren();

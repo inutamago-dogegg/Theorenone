@@ -786,6 +786,7 @@ function referencePanel(expanded = true) {
         alternate = null;
         stopSample();
         tick = savedTick;
+        wakeClock();
         relocate(savedPosition);
         // Listening in turns must not move the place where the next note goes.
         if (place === [ti,pi].join()) $("listening").moveInput(input);
@@ -843,6 +844,7 @@ function referencePanel(expanded = true) {
     if (live && anchorRange) {
       const ratio = (at-live.a)/(live.b-live.a);
       tick = clamp(Math.round(anchorRange.start + ratio*(anchorRange.stop-anchorRange.start)),0,model.plan.end);
+      wakeClock();
     }
     stopSample();
     relocate(at);
