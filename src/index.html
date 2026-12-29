@@ -1960,7 +1960,8 @@
     #referenceDesk:not(.loaded) #pinReference { display:none; }
     #alternate, #refTone, #turnStatus, #momentRange { white-space:nowrap; font-size:11px; flex:none; }
     #turnStatus:empty { display:none; }
-    #turnStatus { color:white; font-weight:bold; }
+    .refReadout.tight #alternate span { display:none; }
+    #turnStatus { color:var(--ink,#17242d); font-weight:bold; }
     #referenceDesk #alternate[aria-pressed=true] { background:#79e2ce; color:#092d36; font-weight:bold; }
     #refLane.listening .refPlayer { box-shadow:inset 3px 0 #60e3c2; }
     #refLane.listening #refTrack:before { content:"再生中　"; color:#89dfcf; }

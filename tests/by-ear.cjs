@@ -31,7 +31,9 @@ function reference() {
         await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
         if(turn) {
           await p.locator("#turnStatus").filter({hasText:turn}).waitFor({timeout:12000});
-          assert(await p.isVisible("#momentRange") && await p.isVisible("#refClock"));
+          // 交互に聴きながら使う操作は欄に残す。時刻は「…」でも見られる。
+          assert(await p.isVisible("#refTone") && await p.isVisible("#refBack"));
+          assert(await p.locator("#momentRange").count()===1 && await p.locator("#refClock").count()===1);
           assert(await p.locator(".refReadout").evaluate(row=>{
             const title=row.querySelector("#refTrack");
             return row.scrollWidth<=row.clientWidth && (title.scrollWidth<=title.clientWidth || getComputedStyle(title).visibility==="hidden");

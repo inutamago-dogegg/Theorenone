@@ -89,7 +89,21 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await page.evaluate(()=>$("listening").inputPosition()),960);
     await page.evaluate(()=>$("listening").moveInput(0));
     assert.deepEqual(await state(),[changed[0],...base.slice(1)]);
-    assert.equal(await button.innerText(),"自分の曲の5〜8小節と交互に聴く");
+    assert.equal(await button.textContent(),"自分の曲の5〜8小節と交互に聴く");
+    // 選んだ小節だけが自分の番に鳴る。参考曲の一か所を繰り返す間も、低い音へ絞る・戻す・広げる操作は欄に残る。
+    await page.evaluate(()=>repeatSelection.choose(6,8));
+    assert.equal(await button.textContent(),"自分の曲の6〜7小節と交互に聴く");
+    await button.click();
+    await turn("自分の曲");
+    assert.deepEqual(await page.evaluate(()=>[playbackBus.position(0),playbackBus.end]),
+      await page.evaluate(()=>[model.grid.at(6),model.grid.at(8)]));
+    await button.click();
+    await stopped();
+    await page.evaluate(()=>repeatSelection.clear());
+    for (const width of [1366,980]) {
+      await page.setViewportSize({width,height:800});
+      for (const id of ["refTone","refBack","refMoment"]) await page.locator("#"+id).waitFor({timeout:3000});
+    }
     await page.setViewportSize({width:980,height:800});
     await button.click();
     await turn("参考曲");

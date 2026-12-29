@@ -404,8 +404,9 @@ function referencePanel(expanded = true) {
     playFrom(ref.a/44100);
     analyze(ref).catch(e=>notice(e.message));
   });
-  const movable = [$("monoRef"), $("refVolume").parentElement, $("pinReference"), $("refBack"), $("refMoment"),
-    $("refMarks"), $("refTone"), $("momentRange"), $("refClock"), $("alternate"), $("keepRange")];
+  // 狭い時に「…」へ移す順。一か所を繰り返しながら使う、音域と、範囲の選び直しを最後まで残す。
+  const movable = [$("monoRef"), $("refVolume").parentElement, $("pinReference"), $("momentRange"), $("refClock"),
+    $("refMarks"), $("keepRange"), $("refBack"), $("refMoment"), $("refTone"), $("alternate")];
   const slots = movable.map(el => {
     const slot = document.createComment("");
     el.before(slot);
@@ -424,6 +425,8 @@ function referencePanel(expanded = true) {
     if (!readout.clientWidth) return;
     movable.forEach((el,i) => slots[i].after(el));
     more.hidden = true;
+    readout.classList.remove("tight");
+    readout.classList.toggle("tight", readout.scrollWidth > readout.clientWidth);
     for (const el of movable) {
       if (el.hidden) continue;
       if (readout.scrollWidth <= readout.clientWidth && transport.parentElement.scrollWidth <= transport.parentElement.clientWidth && getComputedStyle(el).display !== "none") continue;
@@ -581,7 +584,8 @@ function referencePanel(expanded = true) {
         idle();
         if (turn && alternate === turn) {
           turn.reference = false;
-          start(null, false, {start:p.start, stop:p.stop, next:() => turn.next()});
+          const [first,last] = ownBars();
+          start(null, false, {start:model.grid.at(first), stop:model.grid.at(last), next:() => turn.next()});
         }
       }
     };
@@ -770,6 +774,18 @@ function referencePanel(expanded = true) {
     } catch { return []; }
   };
   const alternateButton = $("alternate");
+  // 交互に聴く自分の側。選んだ小節、選んだ音のある小節、開いているクリップの順。
+  function ownBars() {
+    const bars = repeatSelection.range(), grid = model.grid, notes = bars ? [] : selectedNotes();
+    if (bars) return bars;
+    const at = tick => Math.max(p.start,Math.min(p.stop,p.start + tick*p.factor));
+    if (notes.length > 1 && !p.reverse) {
+      const first = Math.floor(grid.number(at(Math.min(...notes.map(n=>n.start)))));
+      const last = Math.ceil(grid.number(at(Math.max(...notes.map(n=>n.start+1)))));
+      if (last > first) return [first,last];
+    }
+    return [Math.floor(grid.number(p.start)),Math.ceil(grid.number(p.stop))];
+  }
   lane.paintAlternate = () => {
     let selected = false;
     if (buffer) {
@@ -780,16 +796,20 @@ function referencePanel(expanded = true) {
     }
     marks.select(selected);
     if (!selected && alternateButton.hidden && !alternate) return;
-    const first = Math.floor(model.grid.number(p.start));
-    const last = Math.ceil(model.grid.number(p.stop)) - 1;
+    const [first,end] = ownBars(), last = end-1;
     const bars = first === last ? first : first + "〜" + last;
     const label = alternate ? (alternate.reference ? "参考曲" : "自分の曲") + "の番" : "";
     $("turnStatus").textContent = label;
-    const text = alternate ? "交互を止める（今は" + label + "）" : "自分の曲の" + bars + "小節と交互に聴く";
+    const text = alternate ? "交互を止める（今は" + label.slice(0,-2) + "）" : "自分の曲の" + bars + "小節と交互に聴く";
     if (alternateButton.hidden === !selected && alternateButton.textContent === text) return;
     alternateButton.hidden = !selected;
     alternateButton.setAttribute("aria-pressed", String(!!alternate));
-    alternateButton.textContent = text;
+    // 狭い時は小節の番号を畳む。
+    const numbers = document.createElement("span");
+    numbers.textContent = "の" + bars + "小節";
+    alternateButton.replaceChildren(...(alternate ? [text] : ["自分の曲",numbers,"と交互に聴く"]));
+    alternateButton.title = text;
+    alternateButton.setAttribute("aria-label",text);
     fitReference();
   };
   run("alternate", () => {
