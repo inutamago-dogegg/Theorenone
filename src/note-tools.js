@@ -365,12 +365,31 @@ const NoteTools = (() => {
       if (!action.disabled && !(id==="zoomNotes" && e.repeat)) action.run();
       return true;
     }
-    if (e.code!=="ArrowUp" && e.code!=="ArrowDown") return false;
+    if (!["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)) return false;
     const items=selectedNotes();
     if (!items.length) return false;
+    if (e.code==="ArrowLeft" || e.code==="ArrowRight") {
+      changes(items,longer(items,(e.code==="ArrowRight"?1:-1)*step()));
+      return true;
+    }
     changes(items,octave(items,e.code==="ArrowUp"?1:-1));
     followMovedNotes();
     return true;
+  }
+  // 一番短い音がなくなる所では、まとめて止める。
+  function longer(items,by) {
+    if (Math.min(...items.map(n=>n.len))+by<=0) return items;
+    return items.map(n=>({...n,len:n.len+by}));
+  }
+  function align() {
+    const items=selectedNotes().length?selectedNotes():gridNotes, grid=step();
+    const end=c.span ?? c.bars*model.bar;
+    const next=items.map(n=>{
+      const at=Math.round(n.start/grid)*grid;
+      return {...n,start:at<end ? at : at-grid,offsetMs:0,played:0};
+    });
+    if (items.every((n,i)=>n.start===next[i].start && !n.offsetMs && !n.played)) return msg("もうグリッドにそろっています");
+    changes(items,next);
   }
   function choose() {
     const doc=$("grid").ownerDocument, dialog=doc.createElement("dialog");
@@ -397,6 +416,7 @@ const NoteTools = (() => {
     return [
       {id:"zoomNotes",title:"選んだ所を拡大（音符・クリップ）",run:focus},
       {id:"pickNote",title:"音符を選択",disabled:!gridNotes.length,run:choose},
+      {id:"alignNotes",title:"音符をグリッドにそろえる",disabled:!gridNotes.length,run:align},
       {id:"noteStrength",title:"音符の強さ",run:()=>focusControl("vel")},
       {id:"noteTiming",title:"音符のずれ (ms)",run:()=>focusControl("noteOffset")},
       {id:"rampNotes",title:"強さを線で変える",disabled:!$("noteRamp"),run:()=>{

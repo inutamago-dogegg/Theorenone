@@ -167,6 +167,7 @@ const ChordPanel = (() => {
           a.node?.stop();
           Object.assign(a,{node,ready:version,heard:{pick,choice,result}});
           reflect();
+          if (a.place === version) commit();
         } catch { if (current()) { cancel(); say(failed); } }
       };
       drain();
@@ -218,6 +219,12 @@ const ChordPanel = (() => {
     finally { saving = false; }
   }
 
+  // 二度押すと、聴いた和音を置いて次の小節へ進む。
+  function place(e) {
+    if (!active || !e.target.closest("button")) return;
+    active.place = active.version;
+    commit();
+  }
   function locate(a,b,track = ti) {
     const list = model.tracks[track].places;
     const selected = track === ti && list[pi]?.start <= a && list[pi].stop >= b;
@@ -354,7 +361,7 @@ const ChordPanel = (() => {
     // 開いた「ほかの和音」と選んだ種類は、次の場所でもそのまま使う。
     const roots = Array.from({length:12},(_,i)=>ChordModel.choice(session,i,""));
     $("chordRoot").replaceChildren(...roots.map((c,i)=>new Option(c.tones[0],i)));
-    $("chordChoices").title = "下線は、今鳴っている音と同じ音";
+    $("chordChoices").title = "ダブルクリックで置いて次へ。下線は、今鳴っている音と同じ音";
     $("chordChoices").replaceChildren(...choices.slice(0,6).map(c=>{
       const el = document.createElement("button");
       const name = document.createElement("strong");
@@ -824,6 +831,7 @@ const ChordPanel = (() => {
       if (!sheet.hidden) fitChoices();
       if (active?.result && small) revealPitches(active.result.pitches);
     };
+    $("chordChoices").ondblclick = $("chordFamily").ondblclick = place;
     const observer = new ResizeObserver(resize);
     for (const id of ["rollDesk","roll","listening","timeline","refLane"]) observer.observe($(id));
     const content = new ResizeObserver(()=>{

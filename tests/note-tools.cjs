@@ -291,6 +291,19 @@ async function screen() {
     for (let i=0;i<5;i++) { await page.keyboard.press("Shift+ArrowDown"); assert(await inView()); }
     for (let i=0;i<14;i++) await page.keyboard.press("ArrowUp");
     assert(await inView());
+    // 長さと、グリッドにそろえるのを、マスから手を離さずにできる。取り消すと元の形に戻る。
+    const shape=()=>page.evaluate(()=>[gridNotes.map(n=>[n.start,n.len]).sort((a,b)=>a[0]-b[0]),step()]);
+    const [was,grid]=await shape();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Shift+ArrowRight");
+    assert.deepEqual((await shape())[0],was.map(([at,len])=>[at,len+grid]));
+    await page.keyboard.press("Shift+ArrowLeft");
+    assert.deepEqual((await shape())[0],was);
+    const played=await page.evaluate(()=>src);
+    await page.keyboard.press("q");
+    assert(await page.evaluate(()=>gridNotes.every(n=>n.start%step()===0 && !n.played && !n.offsetMs)));
+    await page.keyboard.press("ControlOrMeta+z");
+    assert.equal(await page.evaluate(()=>src),played);
     await page.keyboard.press("Escape");
     await page.setViewportSize({width:980,height:800});
     assert(await page.evaluate(()=>["snap","noteLength","rowPlus"].every(id=>{

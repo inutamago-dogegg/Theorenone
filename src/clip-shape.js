@@ -51,12 +51,12 @@ const clipShape = (() => {
     return entry.style = ";--shape:url('data:image/svg+xml,"+svg+"')";
   }
   // 自動で付いた名前は、同じクリップを何か所かで使っていて見分けが要る時だけ出す。
+  const plain = (name, track) => track && /^(part|chord|clip)\d+$/.test(name) &&
+    track.places.filter(q => q.name === name).length === 1;
   function label(box, name, track) {
-    const plain = track && /^(part|chord|clip)\d+$/.test(name) &&
-      track.places.filter(q => q.name === name).length === 1;
     // The selection alone can change too; the name is added once.
     if (box.dataset.clipName == null) box.title = box.title ? name + "　" + box.title : name;
-    box.dataset.clipName = plain ? "" : name;
+    box.dataset.clipName = plain(name, track) ? "" : name;
     if (parseFloat(box.style.width) < 70) box.classList.add("compactName");
   }
   function preview(place,boxes,scale,drums) {
@@ -69,7 +69,7 @@ const clipShape = (() => {
     });
     return style(copy,scale,drums);
   }
-  return {add, style, label, preview};
+  return {add, style, label, plain, preview};
 })();
 
 if (typeof document !== "undefined") {

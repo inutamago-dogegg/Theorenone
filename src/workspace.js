@@ -127,7 +127,7 @@ function diagnostics() {
   renderDiagnostics();
 }
 function audioDevicesPanel() {
-  panel("音声・MIDI機器", '<section class="taskPane"><button id="showLog">ログへ</button><p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label class="inputSwitch" title="鍵盤で弾いた音を曲に入れる"><input type="checkbox" id="keyboardPlayIn">弾いて入力</label> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details></section>');
+  panel("音声・MIDI機器", '<section class="taskPane"><p>音声出力 <select id="speaker"></select> <button id="chooseSpeaker">出力先を選択</button></p><p>サンプルレート <select id="playRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz</p><button id="reconnect">音声出力に再接続</button> <button id="showLog">ログ</button><p><button id="scanKeyboard">MIDI 鍵盤を検出</button><select id="keyboardInput"></select> <label class="inputSwitch" title="鍵盤で弾いた音を曲に入れる"><input type="checkbox" id="keyboardPlayIn">弾いて入力</label> <button id="allOff">鳴り続ける音を止める</button></p><details id="nativeOut"></details></section>');
   click("showLog", diagnostics);
   devicePanel();
   hardwarePanel();
@@ -832,7 +832,7 @@ function syncBoard() {
     model.tracks.forEach((t, i) =>
       t.places.forEach((place, j) =>
         selector.add(
-          new Option(t.name + " · " + place.name + " / " + (j + 1), i + "," + j),
+          new Option(trackLabel(t) + "　" + (Math.floor(place.bar)) + "小節目から", i + "," + j),
         ),
       ),
     );
@@ -994,7 +994,10 @@ function initWorkspace() {
   }
   restoreTheme();
   window.addEventListener("storage", (e) => {
-    if (e.key === "theme" && !appearance.open) restoreTheme();
+    if (e.key === "theme") {
+      restoreTheme();
+      theme.value = localStorage.theme || "urban";
+    }
   });
   click("appearance", () => {
     theme.value = localStorage.theme || "urban";
@@ -1007,17 +1010,11 @@ function initWorkspace() {
     $("speaker").closest("details[data-name]")?.setAttribute("open", "");
     $("speaker").focus();
   });
-  theme.onchange = () => displayTheme(theme.value);
-  click("applyTheme", () => {
+  theme.onchange = () => {
     localStorage.theme = theme.value;
-    appearance.close();
-  });
-  click("cancelTheme", () => appearance.close());
-  click("resetTheme", () => {
-    theme.value = "urban";
-    displayTheme("urban");
-  });
-  appearance.onclose = restoreTheme;
+    displayTheme(theme.value);
+  };
+  click("closeSettings", () => appearance.close());
   window.addEventListener("resize", () => {
     for (const d of document.querySelectorAll("dialog.floating[open]"))
       floatPanel(d, d.getBoundingClientRect());
@@ -1161,7 +1158,7 @@ function restoreLayout(layout) {
 function layoutOptions() {
   const box = $("layoutOptions");
   box.innerHTML =
-    '<summary>画面配置を管理</summary><input id="layoutName" maxlength="40" placeholder="配置の名前"><button id="storeLayout">保存</button><div></div>';
+    '<summary>並びに名前を付けて残す</summary><input id="layoutName" maxlength="40" placeholder="配置の名前"><button id="storeLayout">保存</button><div></div>';
   const presets = getList("presets");
   const save = next => {
     if (saveList("presets", next, presets)) layoutOptions();

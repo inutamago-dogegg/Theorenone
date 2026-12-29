@@ -25,6 +25,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
  await p.locator('#commandList').evaluate(el=>el.style.width='')
  await p.fill('#commandSearch','消える')
  assert.match(await p.locator('#commandList p small').first().textContent(),/だんだん消せます/)
+ // ほかの制作ソフトから来た人が打つ言葉で、目当ての操作が先頭に出る。
+ for(const [word,title] of [['履歴','前の形'],['もどす','元に戻す'],['エクスポート','WAV 書き出し'],['クオンタイズ','音符をグリッドにそろえる'],['スウィング','ノリ'],['分割','再生位置でクリップを切る'],['ﾌｪｰﾄﾞ','音量の線']]){
+  await p.fill('#commandSearch',word)
+  assert.equal(await p.locator('#commandList p button:first-child').first().textContent(),title,word)
+ }
  await p.fill('#commandSearch','どこにもない言葉')
  assert.match(await p.locator('#commandList').textContent(),/見つかりません/)
  await p.fill('#commandSearch','ログ')
