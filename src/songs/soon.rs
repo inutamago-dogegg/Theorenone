@@ -186,6 +186,35 @@ mod tests {
     }
 
     #[test]
+    fn many_quick_edits_never_go_back() {
+        let p = temp();
+        draft(&p, &text(1, "a")).unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            // 裏の書き込みが、新しい内容を古い内容で上書きしない。
+            let watch = scope.spawn(|| {
+                let mut seen = 1;
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let now = version(&read(&p).unwrap().unwrap());
+                    assert!(now >= seen, "{now} after {seen}");
+                    seen = now;
+                    std::thread::sleep(Duration::from_millis(3));
+                }
+                seen
+            });
+            for n in 2..200 {
+                draft_soon(&p, &text(n, &n.to_string())).unwrap();
+                // ここでアプリが落ちても、受け取った最後の編集から続けられる。
+                assert_eq!(opened(&p), n.to_string());
+                std::thread::sleep(Duration::from_millis(n % 11));
+            }
+            wait(&p, &text(199, "199"));
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert!(watch.join().unwrap() > 1);
+        });
+    }
+
+    #[test]
     fn a_failed_write_is_told_on_the_next_edit() {
         let p = temp();
         draft(&p, &text(1, "a")).unwrap();

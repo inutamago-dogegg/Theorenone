@@ -99,6 +99,14 @@ for (let i=0;i<1000;i++) {
   let top = two;
   assert.throws(()=>{ for (;;) top = strengthenBars(top,1,5,10).source; },/これ以上強く/);
   assert(vel(top).every(n=>n[3]===127));
+  // 上限まで強くしてから戻しても、音どうし、パートどうしの差はつぶれない。
+  let back = top;
+  while (parse(back).tracks.some(t=>t.places.some(q=>q.velocity!=null))) back = strengthenBars(back,1,5,-10).source;
+  assert.deepEqual(vel(back),vel(two));
+  let soft = two;
+  assert.throws(()=>{ for (;;) soft = strengthenBars(soft,1,5,-10).source; },/これ以上弱く/);
+  while (parse(soft).tracks.some(t=>t.places.some(q=>q.velocity!=null))) soft = strengthenBars(soft,1,5,10).source;
+  assert.deepEqual(vel(soft),vel(two));
   assert.throws(()=>strengthenBars(two,1,5,10,{manual:["Low"]}),/Low.*固定/);
   assert.throws(()=>strengthenBars(blank,1,5,10),/ありません/);
 }

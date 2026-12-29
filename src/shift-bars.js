@@ -164,16 +164,16 @@ function strengthenBars(source,first,last,delta,lock=null) {
   });
   check(song,n=>n);
   const lines = song.lines.slice(), totals = new Set();
-  let moved = false;
+  let room = false, within = true;
   each("強さを変えられません",(t,q,events)=>{
-    const value = Math.max(10,Math.min(400,(q.velocity ?? 100)+delta));
-    // もう端まで来ているパートは、押し続けても戻す時に遅れないように、そのままにする。
-    if (value===(q.velocity ?? 100) || events.every(n=>n.vel===(delta>0 ? 127 : 1))) return;
-    moved = true;
+    const value = (q.velocity ?? 100)+delta;
+    within &&= value>=10 && value<=400;
+    room ||= events.some(n=>n.vel!==(delta>0 ? 127 : 1));
     totals.add(value);
     placeOption(lines,t,q,"velocity",value,100);
   });
-  if (!moved) throw Error("これ以上"+(delta>0 ? "強く" : "弱く")+"できません"+notice);
+  // 端に届いたパートだけを止めると、戻した時にパートどうしの釣り合いが変わる。全部が届くまで一緒に動かす。
+  if (!room || !within) throw Error("これ以上"+(delta>0 ? "強く" : "弱く")+"できません"+notice);
   const value = totals.values().next().value;
   const sum = totals.size!==1 ? "" : value===100 ? "(もとの強さ)" : "(もとの"+value+"%)";
   return {source:lines.join("\n"),first,last,
