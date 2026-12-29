@@ -2448,7 +2448,7 @@
       position:fixed; inset:var(--dockTop) 0 30px auto; z-index:19;
       width:var(--assistantWidth); padding:10px; background:var(--panel);
       border-left:1px solid var(--edge); color:var(--ink); display:grid;
-      grid-template: auto auto auto minmax(0,1fr) auto / minmax(0,1fr);
+      grid-template: auto auto auto auto minmax(0,1fr) auto / minmax(0,1fr);
       gap:8px; overflow-wrap:anywhere; font-size:13px;
     }
     #soundPicker:not([hidden]) + #aiRail {visibility:hidden;}
@@ -2457,6 +2457,8 @@
     #soundPicker button {padding:5px; height:auto; white-space:normal; overflow-wrap:anywhere;}
     #soundNow {max-height:4em; overflow:auto;}
     #soundQuery {min-width:0; width:100%;}
+    #soundKinds {max-height:142px; overflow:auto;}
+    #soundKinds button {padding:2px 6px; font-size:12px; min-height:24px;}
     #soundResults {overflow:auto; overscroll-behavior:contain;}
     .soundRow {display:grid; grid-template-columns:32px minmax(0,1fr); gap:3px; margin-bottom:4px;}
     .soundRow button:last-child {text-align:left;}

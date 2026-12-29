@@ -224,6 +224,7 @@ const soundPicker = (() => {
       <div><strong>楽器</strong><button id="soundDetails">音源・素材を開く</button><button id="soundClose">閉じる</button></div>
       <div><strong id="soundNow"></strong><span id="sampleOption"></span></div>
       <input id="soundQuery" aria-label="名前で探す" placeholder="楽器名・種類・音源で探す" title="↑↓で試聴、Alt+Enterで星、Enterで決定">
+      <div id="soundKinds" role="group" aria-label="種類"></div>
       <div id="soundResults"></div>
       <div><button id="soundAccept">この音にする</button><button id="soundUndo">元に戻す</button></div>`;
     root.hidden = false;
@@ -321,7 +322,15 @@ const soundPicker = (() => {
           fragment.append(clear);
         }
       }
+      const heads = [...fragment.querySelectorAll("strong")];
       results.replaceChildren(fragment);
+      // 下の方にあるドラムやベースへ、送らずに飛ぶ。
+      $("soundKinds").replaceChildren(...(heads.length > 1 ? heads : []).map(head => {
+        const jump = document.createElement("button");
+        jump.textContent = head.textContent;
+        jump.onclick = () => results.scrollTop += head.getBoundingClientRect().top - results.getBoundingClientRect().top;
+        return jump;
+      }));
       results.scrollTop = pos;
       if (restore) restore.focus({preventScroll:true});
       else if (held && !held.isConnected) query.focus({preventScroll:true});
