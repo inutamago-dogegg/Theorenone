@@ -56,7 +56,7 @@ function samplerPanel() {
     "サンプラー　/　" + trackLabel(tr),
     `
 
- <button id="chooseSample" title="素材を選び「鍵盤に割当」で追加">素材を選ぶ</button>
+ <button id="chooseSample" title="素材を選び「鍵盤で弾けるようにする」で追加">素材を選ぶ</button>
  <div id="mapping"></div>`,
   );
   click("chooseSample", () => {
@@ -306,36 +306,35 @@ function referencePanel(expanded = true) {
   lane.innerHTML =
     `
 <div id="referenceDesk">
-<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" aria-label="保存済みの参考曲"></select><button id="refManage" aria-expanded="false" title="検索と登録解除">管理</button><button id="library" aria-expanded="false">詳細</button></div>
-<div id="refManager" hidden><input id="searchRef" placeholder="曲名・メモで検索"><button id="similar">似ている順</button><button id="deleteRef">参考曲の登録を解除</button></div>
+<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" hidden></select><button id="refManage" popovertarget="refManager" aria-haspopup="dialog" title="残した参考曲を選ぶ"></button><div id="refManager" popover="auto"><input id="searchRef" autofocus aria-label="参考曲を探す" placeholder="曲名・範囲の名前・メモで探す"><div id="refShelf"></div><div class="refManagerFoot"><button id="similar">今の参考曲に似た順</button><button id="deleteRef">この参考曲の登録を解除</button></div></div><button id="library" aria-expanded="false">詳細</button></div>
 <div class="refPlayer">
-<div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
+<div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップの長さにそろえる</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで拍に合わせて区間選択・Altで自由に選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
 <button id="listen" title="再生" aria-label="再生" disabled></button><button id="stopRef" title="停止" aria-label="停止"></button><button id="refLoop" title="区間リピート" aria-label="区間リピート" aria-pressed="false"></button><button id="monoRef" title="モノラル" aria-pressed="false">モノラル</button>
 <div class="refLevel"><button id="refMute" aria-label="ミュート" title="ミュート" aria-pressed="false"></button><input type="range" min="0" max="100" id="refVolume" aria-label="試聴音量"><output id="refLevel"></output></div></div>
 </div>
-<div id="refShelf"></div><div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">全区間</button><button id="analyze">再解析</button><button id="abortAnalysis" hidden>中止</button></div>
+<div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">曲全体</button><button id="analyze">調べ直す</button><button id="abortAnalysis" hidden>中止</button></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
-<div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">テンポを適用</button></div>
-<div class="refLine"><button id="refGuess">コード推定</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">曲に入れる</button></div>
-<div id="guessInfo"></div><details id="refBand"><summary>推定コードを楽器で鳴らす</summary>
+<div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">自分の曲をこの速さにする</button></div>
+<div class="refLine"><button id="refGuess">和音を調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony" title="再生位置から">選んだパートに入れる</button></div>
+<div id="guessInfo"></div><details id="refBand"><summary>調べた和音を楽器で鳴らす</summary>
 <div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
 <div class="bandVoices"><label>高音<select id="refHigh"></select></label><label>中音<select id="refMid"></select></label><label>低音<select id="refLow"></select></label></div>
-<div class="refLine"><button id="bandPlay" title="楽器で試聴" aria-label="楽器で試聴">▶</button><button id="bandStop" title="停止" aria-label="試聴停止">■</button><button id="bandEdit" class="hot">変更案として開く</button><button id="bandSave">別の曲として保存</button></div></details><details id="refFine"><summary>拍の調整・解析設定</summary>
+<div class="refLine"><button id="bandPlay" title="楽器で試聴" aria-label="楽器で試聴">▶</button><button id="bandStop" title="停止" aria-label="試聴停止">■</button><button id="bandEdit" class="hot">変更案として開く</button><button id="bandSave">別の曲として保存</button></div></details><details id="refFine"><summary>拍の細かい調整</summary>
 <div class="refLine"><label>拍数 <input type="number" id="refBeats" min="1" max="12" value="4"></label><label>強拍 (0始まり) <input type="number" id="refAccent" min="0" max="11" value="0"></label><label>拍の開始 (秒) <input id="beatOffset" type="number" step="0.001" min="0" value="0"></label></div>
 <div class="refLine"><label>基準 MIDI <input type="number" id="refRoot"></label><select id="analysisMode"><option value="energy">音量変化</option><option value="transient">高域の変化</option></select><button id="resetEstimate">推定値に戻す</button></div><span id="estimates"></span><span id="correction"></span></details></div>
 <div id="balance" class="refPage" hidden><div id="metrics" aria-live="polite"></div><div class="refLine"><button id="compareA">A　参考曲</button><button id="compareB">B　制作中</button><select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select></div><output id="matchInfo"></output></div>
-<div id="use" class="refPage" hidden><div class="refLine"><button id="bringAudio">トラックに配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div></div>
-<div class="refLine refSave"><input id="impression" placeholder="区間メモ" aria-label="区間メモ"><button id="saveRef">区間を保存</button></div>
- <details id="midiSource"><summary>参考 MIDI からトラックと範囲を選択</summary>
+<div id="use" class="refPage" hidden><div class="refLine"><button id="bringAudio" title="再生位置から">選んだパートに置く</button><button id="bringSample">鍵盤で弾けるようにする</button><button id="zones">割り当て一覧</button></div></div>
+<div class="refLine refSave"><input id="impression" placeholder="この範囲のメモ" aria-label="この範囲のメモ"><button id="saveRef">メモを付けて残す</button></div>
+ <details id="midiSource"><summary>参考の MIDI から音符を写す</summary>
 <input id="refMidi" type="file" accept=".mid,.midi"><select id="refMidiTrack"></select>
 <p>開始（四分音符＝960目盛） <input type="number" min="0" id="refMidiStart"> 終了（含まない）<input type="number" min="1" id="refMidiEnd"></p>
 <label><input id="refMidiSeconds" type="checkbox">元の演奏時間を維持</label>
 <p><button id="listenMidi">選択範囲を試聴</button><button id="stopMidi">停止</button><button id="copyMidi">選択クリップのカーソル位置に追加</button></p>
 <output id="midiRangeInfo"></output></details>
- <details id="partTools"><summary>成分分離・単音採譜・区間の変化</summary>
+ <details id="partTools"><summary>音を分ける・音符にする</summary>
 <p>最大60秒・採譜は単音の推定</p>
 <select id="partMethod"><option value="parts">周波数変化 v1</option><option value="persistent">持続音と広帯域打音 v1</option><option value="onnx">ONNX 波形分離</option></select><span id="modelOptions" hidden><input type="file" accept=".onnx" id="partModel"><label><input type="checkbox" id="gpuParts" checked>DirectML優先</label> 信頼できる44.1kHzステレオモデルのみ使用</span><button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
 <div id="partResults" hidden>
@@ -347,9 +346,10 @@ function referencePanel(expanded = true) {
 <button id="fixPart">修正</button><button id="restorePart">推定値に戻す</button><button id="partSong">曲に入れる</button><button id="partMidi">採譜 MIDI</button><p>選択中の音符に先頭から順に反映 <label><input id="reusePitch" type="checkbox">音高</label><label><input id="reuseTiming" type="checkbox">発音位置</label><label><input id="reuseHold" type="checkbox">音長</label><label><input id="reuseVelocity" type="checkbox">強さ</label><button id="reusePart">選択項目だけ反映</button></p>
 </div></details>
  <div id="memory" class="refPage" hidden>
- <div class="panel"><select id="kind"><option value="本人の明言">自分で伝えた好み</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
- <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
+ <div class="panel"><select id="kind"><option value="本人の明言">自分で伝えた好み</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">今の曲も一緒に残す</label><button id="addPref">好みを残す</button></div>
+ <p><label><input type="checkbox" id="useMemory">残した好みをこの曲で使う</label> <button id="recommend">近い設定を探す</button></p>
  <div id="recommendations"></div><div id="prefs"></div></div></div>`;
+  nameFilePickers(lane);
   click("library", () => referencePanel(!lane.classList.contains("expanded")));
   lane.classList.add("idle");
   let buffer = null,
@@ -616,13 +616,20 @@ function referencePanel(expanded = true) {
     () => repeating,
     (v) => (repeating = v),
   );
-  $("refManage").onclick = () => {
-    $("refManager").hidden = !$("refManager").hidden;
-    desk.classList.toggle("managerVisible", !$("refManager").hidden);
-    $("refManage").setAttribute(
-      "aria-expanded",
-      String(!$("refManager").hidden),
-    );
+  const picker = $("refManager");
+  picker.addEventListener("beforetoggle", e => {
+    if (e.newState !== "open") return;
+    const at = $("refManage").getBoundingClientRect();
+    picker.style.left = Math.max(4,Math.min(at.left,innerWidth-364))+"px";
+    picker.style.top = at.bottom+2+"px";
+    picker.style.maxHeight = Math.max(160,innerHeight-at.bottom-10)+"px";
+    $("searchRef").value = "";
+    list();
+  });
+  $("searchRef").onkeydown = e => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    $("refShelf").querySelector("button")?.click();
   };
   const tabs = desk.querySelectorAll("[data-ref]");
   function page(key) {
@@ -820,7 +827,7 @@ function referencePanel(expanded = true) {
     wave.style.width = pinned ? (anchorRange.stop-anchorRange.start)*barWidth/model.bar+"px" : "";
     wave.style.left = pinned ? (anchorRange.start*barWidth/model.bar-$("timeline").scrollLeft)+"px" : "";
     $("pinReference").setAttribute("aria-pressed", String(!!anchorRange));
-    $("pinReference").textContent = anchorRange ? "固定を解除" : "クリップに固定";
+    $("pinReference").textContent = anchorRange ? "そろえるのをやめる" : "クリップの長さにそろえる";
     $("pinReference").title = anchorRange
       ? "自曲 " + model.grid.number(anchorRange.start) + " 小節からの表示に対応"
       : "参考曲の波形を選択クリップの幅に合わせて表示";
@@ -1039,6 +1046,9 @@ function referencePanel(expanded = true) {
     list(distance);
     notice("音量・左右の差・判明したテンポが近い順です");
   };
+  function nameChosen() {
+    $("refManage").textContent = (fileName || "残した参考曲")+" ▾";
+  }
   function list(distance) {
     marks.draw();
     fitReference();
@@ -1056,8 +1066,10 @@ function referencePanel(expanded = true) {
       const row = document.createElement("button");
       row.type = "button";
       row.title = ref.impression || ref.name;
+      row.dataset.uuid = ref.uuid;
+      if (ref.uuid === selected) row.setAttribute("aria-current","true");
       for (const value of [
-        ref.name,
+        ref.name + (ref.rangeName ? "　" + ref.rangeName : ""),
         ref.bpm ? ref.bpm + " BPM" : "—",
         time((ref.b - ref.a) / 44100),
       ]) {
@@ -1066,6 +1078,7 @@ function referencePanel(expanded = true) {
         row.append(cell);
       }
       row.onclick = () => {
+        picker.hidePopover();
         $("refList").value = ref.uuid;
         $("refList").dispatchEvent(new Event("change"));
       };
@@ -1081,6 +1094,7 @@ function referencePanel(expanded = true) {
       $("refList").value = selected;
       if ($("refList").selectedIndex<0) $("refList").selectedIndex=0;
     }
+    nameChosen();
   }
   const unsubscribe = Moments.subscribe(ids => {
     if (canvas !== $("waveform")) return false;
@@ -1514,6 +1528,7 @@ function referencePanel(expanded = true) {
     $("refTrack").textContent = "原音　"+fileName;
     // 保存する前でも、開いている曲の名前が一覧に出る。
     $("refList").options[0].textContent = fileName;
+    nameChosen();
     $("refTrack").title = fileName;
     $("refHint").hidden = true;
     $("listen").disabled = false;
@@ -1794,7 +1809,7 @@ function referencePanel(expanded = true) {
   run("saveRef", () => saveRange(false));
   async function saveRange(quick) {
     const [a, b] = range();
-    if (!analysis && !quick) throw Error("再解析してから登録してください");
+    if (!analysis && !quick) throw Error("「調べ直す」を押してから登録してください");
     const source=buffer, version=loadId;
     const data=analysis ?? {};
     const item = {
@@ -1933,7 +1948,7 @@ function referencePanel(expanded = true) {
       try {
         if (action === "bandEdit" && original !== null)
           throw Error("現在の比較を終了してから開いてください");
-        if (!analysis) throw Error("音源と区間を選んで再解析してください");
+        if (!analysis) throw Error("参考曲と範囲を選び、「調べ直す」を押してください");
         const bank = bankMenu.selectedOptions[0]?.bank;
         if (!bank) throw Error("音源でSF2を読み込んでください");
         const base = revision;
@@ -2192,7 +2207,7 @@ function setupParts(getAudio, range, run, stopSample, monitor, commitMelody) {
       cache.a !== a ||
       cache.b !== b
     )
-      throw Error("区間を再解析してください");
+      throw Error("「調べ直す」を押してください");
   }
   function selectNote() {
     const item = cache.corrected[note.selectedIndex];
@@ -2513,7 +2528,7 @@ function midiReference(run, stopSample, monitor) {
   let data,
     version = 0;
   function selection() {
-    if (!data) throw Error("参考 MIDI を選択してください");
+    if (!data) throw Error("参考の MIDI を選んでください");
     const lo = a.valueAsNumber,
       hi = b.valueAsNumber;
     if (

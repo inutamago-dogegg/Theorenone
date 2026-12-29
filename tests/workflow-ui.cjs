@@ -278,7 +278,7 @@ const root = require("./app.cjs").url;
       await click("openSoundList");
       await click("soundDetails");
       await page.click('[data-sound="3"]');
-      if(!await page.isVisible("#testFactor")) await page.click("#voicePalette summary");
+      if(!await page.isVisible("#testFactor")) await page.click('[data-sound="3"]');
       await page.selectOption("#testFactor",mode);
       await page.fill("#testAmount","99");
       assert(await page.isDisabled("#chooseSound"));

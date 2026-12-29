@@ -2,6 +2,9 @@ const oldDefaults = {
   play:"Space", undo:"Ctrl+KeyZ", redo:"Ctrl+KeyY", saveAs:"Ctrl+Shift+KeyS",
   save:"Ctrl+KeyS", open:"Ctrl+KeyO", del:"Delete", commands:"Ctrl+KeyK",
 };
+// 画面の見出しと同じ名前で並べる。
+const panelNames = {"配置の変換":"移調・変換", コンソール:"ログ", "区間・ステム書き出し":"書き出し", 和声:"コード進行・役割",
+  ライブラリ:"参考曲・素材", "AI 操作・外部連携":"AI編集", "プロジェクト・復旧":"素材をまとめて保存・復旧"};
 const localCommandKeys = {home:["Home"], zoomNotes:["Shift+Z"], alignNotes:["Q"], "song.fit":["Shift+X"]};
 const commandIds = {saveAs:"save-as", del:"delete", copy:"clipDuplicate", fresh:"new"};
 // 前から使われている呼び名、ほかの制作ソフトの呼び名でも見つかるようにする。
@@ -9,7 +12,7 @@ const commandWords = {
   earlierTakes:"履歴 戻す 過去 バージョン バックアップ 自動保存 history", new:"新しい曲 新規作成 new", open:"読み込む ファイル load",
   recent:"前に作った曲", undo:"もどす", redo:"もう一度", save:"上書き", wav:"エクスポート バウンス ミックスダウン 音声ファイルにする mp3 export bounce",
   midi:"MIDIエクスポート ほかの制作ソフトへ midiexport", render:"エクスポート音声 ステム mp3 フラック パラデータ stem export",
-  "panel.区間・ステム書き出し":"エクスポート パラデータ stem export", recovery:"バックアップ まとめて保存",
+  recovery:"バックアップ まとめて保存",
   addReference:"耳コピ 採譜 手本 リファレンス", library:"耳コピ", refManage:"登録した参考曲",
   "panel.ライブラリ":"資料 棚 クリップ 残した範囲 耳コピ", refMarks:"資料 棚 クリップ 残した所",
   addAudio:"サンプル 声 ボーカル 歌 オーディオ 録音 ループ素材 audio", newtrack:"ベース ドラム ピアノ メロディ 楽器 パート",
@@ -24,7 +27,7 @@ const commandWords = {
   "song.fit":"ズーム 縮小 全部見る zoom", zoomNotes:"ズーム zoom", plus:"ズーム 広げる", minus:"ズーム",
   "workspace.Mix":"マスター 音量 バランス ソロ ミュート フェーダー mixer master", songMeter:"マスター ピーク 音割れ",
   "workspace.Arrange":"ノート 打ち込み ベロシティ piano roll", "panel.構成と配置":"サビ Aメロ イントロ マーカー 展開",
-  metaEdit:"リネーム パート名", openSoundList:"プラグイン VST SoundFont 音源 シンセ", "panel.音源・素材":"プラグイン VST3 SoundFont サンプル",
+  metaEdit:"リネーム パート名", openSoundList:"プラグイン VST SoundFont 音源 シンセ", sound:"プラグイン VST3 SoundFont サンプル",
   "panel.サンプラー":"サンプル sampler", deviceSettings:"スピーカー イヤホン キーボード オーディオ ASIO", appearance:"テーマ ダークモード 環境設定 オプション",
   control:"依頼 頼む 音声入力 話す AI 生成 作ってもらう", execute:"依頼 AI 生成 作ってもらう", commands:"ショートカット キーボード ヘルプ",
   "focus.tempo":"タップ", tapTempo:"タップ", compare:"A/B", deleteTrack:"パートを削除", allOff:"音が止まらない パニック",
@@ -57,7 +60,7 @@ const actionNames = {
   recoverPanels: "別の窓をここに戻す",
   deviceSettings: "音声・MIDI機器",
   library: "参考曲の詳細",
-  refManage: "参考曲の管理",
+  refManage: "残した参考曲を選ぶ",
   songMeter: "全体の音の大きさ",
 };
 function macShortcuts() {
@@ -167,7 +170,6 @@ const commandSoundHints = {
   compReset:"大きな音を抑える処理を外し、強弱の差を元に戻します。",
   removeFx:"EQは音域ごとの強さを変え、コンプレッサーは大きな音を抑えます。",
   feel:"裏拍を遅らせると、リズムが跳ねて聞こえます。",
-  chordButton:"同じメロディーでも、重ねる音によって響きの明るさや緊張感が変わります。",
 };
 function commandActions() {
   const actions = [...document.querySelectorAll("button[id]")]
@@ -197,13 +199,13 @@ function commandActions() {
   for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
-      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name === "コンソール" ? "ログ" : name === "区間・ステム書き出し" ? "書き出し" : name),
+      title: panelNames[name] || name,
       run: () => revealTile(name),
     });
   FinishTools.actions(actions);
   for (const option of document.querySelectorAll("button[data-view]"))
     actions.push({
-      title: "画面 " + option.textContent,
+      title: option.textContent,
       id: "workspace." + option.dataset.view,
       run: () => workspace(option.dataset.view),
     });
@@ -231,13 +233,19 @@ function commandPalette() {
       return !!b?.closest?.("#takeRail,#chordMore,#chordFoot,#comparison,#listenHeader,#listenButtons,#listenActions,#partResults,#refFine,#refBand") &&
         !b.getClientRects().length;
     };
+    // 参考曲を置く前は、参考曲だけの操作を並べない。
+    const idle = id => !["library","addReference"].includes(id) && !!$(id)?.closest?.("#refLane.idle");
+    // 同じ所を開く名前が二つある時は、ボタンの方だけを出す。
+    const level = id => id.startsWith("panel.") ? 2 : id.startsWith("workspace.") ? 1 : 0;
+    const twice = a => level(a.id) && !commandLabel(a.id) &&
+      actions.some(b=>level(b.id)<level(a.id) && b.title.trim()===a.title.trim());
     const rank = ({title,id}) => {
       const name = searchText(title.trim().replace(/^＋ /,""));
       return !wanted ? 0 : name===wanted ? 0 : name.startsWith(wanted) ? 1 : name.includes(wanted) ? 2 :
         searchText(commandWords[id] || "").split(" ").includes(wanted) ? 3 : 4;
     };
     let found = false;
-    for (const { title, id, run, disabled } of actions.filter(a=>!shut(a.id)).sort((a,b)=>rank(a)-rank(b))) {
+    for (const { title, id, run, disabled } of actions.filter(a=>!shut(a.id) && !idle(a.id) && !twice(a)).sort((a,b)=>rank(a)-rank(b))) {
       const reference = query === "reference" && id === "panel.ライブラリ";
       const alias = ({
         console:"コンソール ログ・音声機器の復旧", deviceSettings:"音声・MIDI機器 音声機器の復旧",
@@ -264,12 +272,12 @@ function commandPalette() {
         metronome:"拍のみ 拍だけ鳴る",
         "panel.ライブラリ":"Mono モノラル Tap 拍に合わせて押す",
         "panel.構成と配置":"SECTIONS セクション",
-        "panel.区間・ステム書き出し":"マーカー JSON ↓ マーカーを保存",
-        "panel.音源・素材":"FX エフェクト 音量だけ 選んだ小節だけ",
+        render:"マーカー JSON ↓ マーカーを保存",
+        sound:"FX エフェクト 音量だけ 選んだ小節だけ",
         effectsTab:"tick 目盛 オートメーション",
         feel:"ノリ スウィング クオンタイズ はねる 揺らす グルーヴ",
         chordButton:"和音 コード",
-        "panel.配置の変換":"時刻の丸め幅 tick",
+        transform:"時刻の丸め幅 tick",
         compare:"比較を開始 今の曲を残して聴き比べる", b:"B 変更後", accept:"Bを採用", cancel:"Bを破棄",
         refMoment:"3秒ループ", hearTrial:"変更後", hearOriginal:"元の音",
         revert:"現在の版を再読込 下書きを退避して現在の曲に戻す", validateDraft:"検証のみ", apply:"検証して反映",

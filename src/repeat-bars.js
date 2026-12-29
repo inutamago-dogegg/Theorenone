@@ -32,7 +32,7 @@ const repeatSelection = (() => {
     action.title=commandHint("全パートの小節を直後に複製","duplicate");
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
-    button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
+    button.textContent = action.textContent = "この" + (last-first) + "小節を複製";
     button.hidden = !!range || !model.plan.notes.length;
     if (!range) {
       band.remove();
@@ -65,7 +65,7 @@ const repeatSelection = (() => {
   }
   function commit(change,op) {
     if ($("pinReference")?.getAttribute("aria-pressed") === "true")
-      return msg("参考曲の固定を解除してから小節を編集してください");
+      return msg("参考曲の「そろえるのをやめる」を押してから、小節を編集してください");
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください");
     if (showA) return msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");

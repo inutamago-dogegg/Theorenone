@@ -119,7 +119,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     }));
     for(const width of [1366,980]){
       await p.setViewportSize({width,height:800});
-      await p.screenshot({path:"docs/images/play-and-extend/drums-"+width+".png"});
+      if (process.env.THEORENONE_SHOTS==="1")
+        await p.screenshot({path:"docs/images/play-and-extend/drums-"+width+".png"});
     }
     await p.focus("#rest");
     await p.keyboard.press("a");

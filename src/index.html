@@ -1063,7 +1063,7 @@
     .boardGrid > details > .tileBody {
       padding: 10px;
     }
-    #studio.board .dockHandle > :is(.dockPosition, .expandDock) {
+    #studio.board .dockMenu > :is(.dockPosition, .expandDock) {
       display: none;
     }
     body:is(.fixedBoard,#studio.board[open]:not(.floating)),
@@ -1146,13 +1146,12 @@
     #studio #chords {
       height: 72px;
     }
-    #studio .dockHandle button:nth-child(5) {
-      margin-left: auto;
-      order: 5;
-    }
-    #studio .dockHandle button.dockPosition {
-      min-width: 32px;
-    }
+    .dockHandle .closeDock { margin-left:auto; }
+    .tools .zoom { display:inline-flex; align-items:center; border:1px solid var(--edge); border-radius:4px; background:var(--panel); }
+    .tools .zoom i { font-style:normal; color:var(--muted); }
+    :root body .tools .zoom button { min-width:22px; padding:2px 5px; border:0; background:none; font-size:15px; }
+    :root body .tools .zoom button:hover { color:var(--accent); }
+    .dockMenu select { margin:4px 12px 2px; }
     :root body button {
       border-radius: 4px;
       font-weight: 500;
@@ -1334,7 +1333,7 @@
     .taskPane input[type=number] { width:8em; }
     .taskPane summary { cursor:pointer; }
     .taskPane summary small { margin-inline-start:.6em; }
-    #studio.fitBody:not(.docked,.board) { width:min(470px,96vw); }
+    #studio.fitBody:not(.docked,.board) { width:min(470px,96vw); margin-top:12vh; }
     #studio #exportPane [hidden] { display:none; }
     .exportRows { display:grid; grid-template-columns:4em minmax(0,1fr); gap:12px 10px; margin-block:8px 14px; }
     #studio .exportRows label { margin-block:5px 0; }
@@ -1393,7 +1392,7 @@
     .designDesk :is(th,td) { padding: 6px; vertical-align: top; border-bottom: 1px solid #8886; overflow-wrap: anywhere; }
     .designDesk th { position: sticky; top: 0; background: var(--panel,#eee); }
     .designDesk small { display:block; margin:4px 0; }
-    .designEvents { white-space: pre-wrap; max-height: 8em; overflow: auto; min-width: 14em; font: 12px/1.6 monospace; }
+    .designEvents { white-space: pre-wrap; max-height: 8em; overflow: auto; min-width: 11em; font: 12px/1.6 monospace; }
     #designFields { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; }
     #designFields input { display:block; width:100%; box-sizing:border-box; }
     .chordFields {
@@ -1526,23 +1525,21 @@
     .refTransport,
     .refLevel,
     .refReadout,
-    .refTabs,
-    #refManager {
+    .refTabs {
       display: flex;
       align-items: center;
       gap: 7px;
     }
     .refSource,
     .refLine,
-    .refRegion,
-    #refManager {
+    .refRegion {
       margin: 6px 0;
       flex-wrap: wrap;
     }
     #referenceDesk :is(select, input) {
       min-width: 0;
     }
-    #referenceDesk :is(#refList, #refHarmony, #impression, #searchRef) {
+    #referenceDesk :is(#refHarmony, #impression, #searchRef) {
       flex: 1;
       min-width: 88px;
       max-width: 100%;
@@ -1771,12 +1768,18 @@
       display: none;
     }
     #referenceDesk:not(.loaded) [data-ref]:not([data-ref="memory"]),
-    #referenceDesk:not(.loaded) #similar,
-    #referenceDesk.loaded:not(:is(.managerVisible,#refManager:not([hidden]))) #refShelf {
+    #referenceDesk:not(.loaded) .refManagerFoot {
       display: none;
     }
+    #refManager[popover] { position:fixed; margin:0; inset:auto; width:360px; padding:8px; border:1px solid var(--edge); border-radius:5px; background:var(--panel); color:var(--ink); box-shadow:0 6px 22px #0004; }
+    #refManager:popover-open { display:flex; flex-direction:column; align-items:stretch; flex-wrap:nowrap; gap:6px; }
+    #referenceDesk #searchRef { flex:none; height:30px; }
+    #referenceDesk #refManage { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
+    #refLane.expanded #refManage { max-width:420px; }
+    .refManagerFoot { display:flex; gap:6px; justify-content:space-between; }
+    #referenceDesk #refShelf button[aria-current] { background:var(--surface); font-weight:600; }
     #refShelf {
-      max-height: 200px;
+      min-height: 0;
       overflow: auto;
       scrollbar-width: thin;
     }
@@ -1874,7 +1877,7 @@
 
     .soundTabs {
       display: flex;
-      overflow: auto;
+      flex-wrap: wrap;
       border-bottom: 1px solid var(--edge);
       margin-bottom: 14px;
     }
@@ -1940,7 +1943,6 @@
     #refLane:not(.expanded) #referenceDesk { max-width:none; display:grid; grid-template-columns:var(--trackSize,275px) minmax(0,1fr); }
     #refLane:not(.expanded) #referenceDesk > :not(.refSource,.refPlayer) { display:none; }
     #refLane:not(.expanded) .refSource { padding:0 8px; margin:0; gap:5px; flex-wrap:nowrap; }
-    #refLane:not(.expanded) #refManage { display:none; }
     #refLane:not(.expanded) .refPlayer { display:grid; grid-template-columns:minmax(105px,1fr) auto;
       grid-template-rows:23px var(--waveSize,32px); gap:0 8px; padding:2px 6px; margin:0; border-radius:0; }
     .waveViewport { overflow:hidden; min-width:0; }
@@ -1985,7 +1987,7 @@
       #aiRail .asking > #speechNotice { order:-1; margin-top:4px; }
       #aiRail .asking > :is(#answer,#codexState):not(:empty) { order:-1; margin:6px 0 0; }
       #aiRail .asking .requestLine #prompt { flex:1 0 100% !important; }
-      #aiRail .asking.inWords #prompt { min-height:84px; }
+      #aiRail .asking.inWords #prompt { min-height:140px; }
       #aiRail .asking #execute { flex:1; min-height:36px; }
       #aiRail .asking #speakRequest { align-self:stretch; min-width:44px; }
       #aiRail .asking #requestTrack { margin-top:10px; }
@@ -1995,6 +1997,8 @@
     #refLane:not(.expanded) #pinReference { flex-shrink:0; }
     @media(max-width:1000px) {
       body:not(.withDock) { --assistantWidth:0px; grid-template-rows:48px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) var(--railBottom,116px) 30px; }
+      /* 案が届いたら、中身を読める高さにする。 */
+      body.comparing:not(.withDock) { grid-template-rows:48px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) max(var(--railBottom,116px),27vh) 30px; }
       body:not(.withDock) #aiRail { position:static; width:auto; grid-row:6; padding:4px 10px; display:flex; gap:12px; border-top:1px solid var(--edge); }
       body:not(.withDock) #aiContent { flex:1; display:grid; grid-template-columns: minmax(300px,1fr) 1fr; align-items:start; gap:6px; }
       body:not(.withDock) #aiContent > div:first-child { grid-row:1 / span 4; }
@@ -2173,7 +2177,6 @@
       body .tools {padding-inline:4px;gap:1px;}
       body .tools button {padding-inline:2px;font-size:12px;white-space:nowrap;}
       dialog.docked .dockHandle button {padding-inline:3px;white-space:nowrap;}
-      #studio .dockHandle button.dockPosition {min-width:24px;}
       #inspect :is(#resync,#independent), #soundPicker #soundDetails, #takeRail #takeRows button:last-child {font-size:12px;padding-inline:4px;white-space:nowrap;}
       #studio :is(#renderSF,#fxRegion,#saveOutput,#loadOutput,#savePart,#deleteRef,#setAux,#boardCompare),
       #editor :is(#revert,#restoreDraft), #rescue, #splitFiles {font-size:12px;padding-inline:4px;max-width:100%;height:auto;white-space:normal;}
@@ -2266,7 +2269,7 @@
     header #title {width:170px;}
     header #dirty {width:10px;}
     header #render {white-space:nowrap;flex:none;}
-    @media(max-width:1100px) {header #render {padding:0 4px;}header {gap:4px;padding:0 6px;}header #title {width:84px;}header #transport {gap:3px;margin-left:4px;}header #transport #pos {padding:0 3px;}header #transport #countIn {width:52px;min-width:0;padding:0 1px;}}
+    @media(max-width:1100px) {header #render {padding:0 4px;}header {gap:4px;padding:0 6px;}header #title {width:84px;padding-inline:4px;}header #transport {gap:3px;margin-left:4px;}header #transport #pos {padding:0 3px;}header #transport #countIn {width:52px;min-width:0;padding:0 1px;}}
     .menu[popover] {position:fixed;margin:0;inset:auto;padding:5px;min-width:190px;border:1px solid var(--edge);border-radius:5px;background:var(--panel);color:var(--ink);box-shadow:0 6px 22px #0004;}
     .menu[popover]:popover-open {display:grid;}
     :root .menu[popover] button {display:block;width:100%;height:30px;margin:0;padding:0 12px;border:0;background:transparent;text-align:left;font-size:13px;font-weight:400;color:inherit;}
@@ -2344,7 +2347,7 @@
     .tools #explore:not([hidden]) {color:var(--accent);border:1px solid var(--accent);background:var(--raised);}
     body .tools :is(#explore,#otherParts) {margin-left:8px;padding-inline:9px;}
     body .tools .noteLength {margin-left:8px;}
-    body .tools :is(#snap,#noteLength) {margin-left:6px;}
+    body .tools :is(#snap,#noteLength) {margin-left:6px;width:80px;font-size:12px;padding-inline:5px 0;}
     .tools #explore[aria-expanded=true] {background:var(--accent);color:var(--on);}
     #rollDesk #listening {font-size:12px;margin:0;padding:7px 10px;border:0;border-top:1px solid var(--edge);background:var(--panel);max-height:60%;overflow:auto;flex:none;}
     #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
@@ -2517,18 +2520,18 @@
     <button id="clipMenuButton" popovertarget="clipActions">クリップ ▾</button><button id="explore" title="元の演奏と別の弾き方を聴き比べる" hidden aria-expanded="false" aria-controls="listening">聴き比べ</button><button id="steps">ステップ入力</button>
     <div id="clipActions" class="menu" popover><button id="add">新しいクリップ</button><button id="copy">複製</button><button id="link" title="片方を直すと、もう片方も変わります">連動コピー</button><button id="structure">構成</button><button id="locate">再生位置を表示</button><button id="repeatBars" title="全パートの小節を直後に複製"></button><button id="unlink">連動を解除</button><button id="remove">クリップを削除</button></div>
     <div class="spacer"></div>
-    <label>グリッド<select id="snap" style="field-sizing:content">
+    <label>グリッド<select id="snap">
       <option>1/4</option>
       <option>1/8</option>
       <option selected>1/16</option>
       <option>1/32</option>
-      <option value="1/12">1/12(八分三連)</option>
-      <option value="1/24">1/24(十六分三連)</option></select></label
-    ><label class="noteLength">音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
+      <option value="1/12">1/12 三連</option>
+      <option value="1/24">1/24 三連</option></select></label
+    ><label class="noteLength">音の長さ<select id="noteLength"><option value="960">1/4</option><option value="grid">グリッド</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12 三連</option><option value="160">1/24 三連</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
     <button id="otherParts" title="ほかのパートの音と、その和音に合う高さをマス目に出す">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
-    <span title="横の拡大">↔</span><button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
-    <span title="縦の拡大">↕</span><button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
+    <span class="zoom" role="group" aria-label="横の拡大"><button id="minus" title="横に縮小">−</button><i>↔</i><button id="plus" title="横に拡大">+</button></span>
+    <span class="zoom" role="group" aria-label="縦の拡大"><button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><i>↕</i><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">+</button></span>
   </div>
   <section id="rollArea">
     <div id="rack"></div>
@@ -2650,6 +2653,7 @@
   <script src="/song-volume.js"></script>
   <dialog id="studio"></dialog>
   <script src="/export-tail.js"></script>
+  <script src="/export-loudness.js"></script>
   <script src="/finish-tools.js"></script>
   <script src="/bounce.js"></script>
   <script src="/records.js"></script>
@@ -2678,13 +2682,10 @@
   <script src="/exchange.js"></script>
   <dialog id="palette">
     <h3>コマンド検索</h3>
-    <div class="searchLine"><input id="commandSearch" placeholder="操作名・画面名" /><button
-      id="defaultKeys"
-    >
-      キーの割り当てを初期設定に戻す</button
-    ><button onclick="this.closest('dialog').close()">閉じる</button></div>
+    <div class="searchLine"><input id="commandSearch" placeholder="操作名・画面名" /><button onclick="this.closest('dialog').close()">閉じる</button></div>
     <div id="keyNotice" role="status" style="min-height:1.6em"></div>
     <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
+    <button id="defaultKeys" style="margin-top:8px">キーの割り当てを初期設定に戻す</button>
   </dialog>
   <script src="/menus.js"></script>
   <script src="/selection.js"></script>

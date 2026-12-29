@@ -127,12 +127,12 @@ function referenceMarks(readout,canvas,key,save,recall) {
   readout.append(menu);
   let left=0,right=0,busy=false,selected=false;
   function select(value) {
-    const label=busy ? "保存中…" : "この範囲を残す";
+    const label=busy ? "保存中…" : "この範囲を保存";
     if (selected===value && keep.textContent===label) return;
     selected=value;
     keep.disabled=busy || !value;
     keep.textContent=label;
-    keep.title=value ? "名前を付けて残す" : "波形をドラッグして範囲を選んでください";
+    keep.title=value ? "名前を付けて保存" : "波形をドラッグして範囲を選んでください";
     keep.setAttribute("aria-label",keep.textContent+(value ? "" : "（"+keep.title+"）"));
   }
   select(false);

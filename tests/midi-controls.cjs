@@ -18,6 +18,16 @@ assert.deepEqual(await p.evaluate(()=>model.plan.controls),[[0,0,0,11,0]])
 await p.selectOption("#controlPick","0")
 await p.click("#ctlDelete")
 assert.deepEqual(await p.evaluate(()=>model.plan.controls),[])
+// 位置は、再生位置と同じ小節.拍.細かい位置で書ける。
+await p.fill("#ctlTime","2.3.120")
+await p.click("#ctlSave")
+assert.equal(await p.evaluate(()=>model.plan.controls[0][0]),3840+2*960+120)
+await p.selectOption("#controlPick","0")
+assert.equal(await p.inputValue("#ctlTime"),"2.3.120")
+await p.click("#ctlDelete")
+await p.fill("#pitchHz","442")
+await p.press("#pitchHz","Enter")
+assert.equal(await p.evaluate(()=>model.tuning),442)
 await p.keyboard.press("Escape")
 await songs.open(p,short);
 const result=await p.evaluate(async()=>{

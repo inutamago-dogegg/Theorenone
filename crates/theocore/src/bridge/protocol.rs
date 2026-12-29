@@ -207,6 +207,18 @@ fn command<T: Tool>(cmd: &str, args: &[String]) -> Result<Option<Value>> {
 fn error(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
 }
+/// 絵は、文字のままではAIが見られないので、MCP の絵として分けて渡す。
+fn content(bad: bool, mut data: Value) -> Value {
+    let image = &data["image"];
+    let picture = (!bad && image["mimeType"].is_string() && image["data"].is_string())
+        .then(|| json!({"type":"image","mimeType":image["mimeType"],"data":image["data"]}));
+    if picture.is_some() {
+        data.as_object_mut().unwrap().remove("image");
+    }
+    let mut list = vec![json!({"type":"text","text":data.to_string()})];
+    list.extend(picture);
+    json!({"content":list,"structuredContent":data,"isError":bad})
+}
 fn rpc<T: Tool>(v: &Value, work: Option<&Path>, legacy: bool) -> Value {
     let id = &v["id"];
     let p = &v["params"];
@@ -265,7 +277,7 @@ fn rpc<T: Tool>(v: &Value, work: Option<&Path>, legacy: bool) -> Value {
                 Ok(v) => (false, json!({"result":v})),
                 Err(e) => (true, failure::<T>(&e)),
             };
-            json!({"content":[{"type":"text","text":data.to_string()}],"structuredContent":data,"isError":bad})
+            content(bad, data)
         }
         _ => return error(id, -32601, "メソッドがありません"),
     };
@@ -365,4 +377,25 @@ fn mcp<T: Tool>(work: Option<PathBuf>) -> Result<()> {
     pending.lock().unwrap().clear();
     drop(tx);
     worker.join().map_err(|_| Error::Disconnected)
+}
+
+#[test]
+fn pictures_are_shown_not_spelled_out() {
+    let picture = json!({"mimeType":"image/png","data":"iVBORw=="});
+    let v = content(false, json!({"width":4,"image":picture}));
+    assert_eq!(
+        v["content"][1],
+        json!({"type":"image","mimeType":"image/png","data":"iVBORw=="})
+    );
+    assert_eq!(v["structuredContent"], json!({"width":4}));
+    assert_eq!(v["content"][0]["text"], r#"{"width":4}"#);
+    // 名前が同じだけの普通の値と、失敗の返事は、そのまま返す。
+    for (bad, data) in [
+        (false, json!({"image":"空.png"})),
+        (true, json!({"image":picture})),
+    ] {
+        let v = content(bad, data.clone());
+        assert_eq!(v["content"].as_array().unwrap().len(), 1);
+        assert_eq!(v["structuredContent"], data);
+    }
 }

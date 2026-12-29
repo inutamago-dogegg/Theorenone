@@ -495,6 +495,13 @@ function setupListening() {
   }
   lower.onclick=()=>shift(-12);
   higher.onclick=()=>shift(12);
+  // まだ音のないパートは、窓を縮めても下の鍵盤と同じ高さが見えるように、下の端を保つ。
+  let rollHeight=0;
+  new ResizeObserver(()=>{
+    const now=$("roll").clientHeight, before=rollHeight;
+    rollHeight=now;
+    if(before>25 && now>25 && before!==now && !gridNotes?.length && !drums) $("roll").scrollTop+=before-now;
+  }).observe($("roll"));
   box.syncPads=()=>{
     if(song!==songIdentity) {
       song=songIdentity;
@@ -507,8 +514,7 @@ function setupListening() {
     const last=(pads.dataset.layout ?? "").split("/");
     if(!drums && last[0]===String(song) && last[1]===String(ti) && (last[3]!==String(base) || last[5]!==String(gridShift())) &&
       !gridNotes.length && $("roll").clientHeight>25)
-      $("roll").scrollTop=base===60 ? (67.5+gridShift())*rowHeight-($("roll").clientHeight-25)/2 :
-        (129-base+gridShift())*rowHeight-($("roll").clientHeight-25);
+      $("roll").scrollTop=(129-base+gridShift())*rowHeight-($("roll").clientHeight-25);
     const layout=[song,ti,drums,base,!!externalKit(),gridShift()].join("/");
     if(pads.dataset.layout===layout) return;
     pads.dataset.layout=layout;

@@ -64,7 +64,6 @@ const limit = setTimeout(() => {
     assert.equal(await page.evaluate(() => src), source);
     await page.click("#soundDetails");
     await page.click('[data-sound="3"]');
-    await page.click("#voicePalette summary");
     const saved = page.locator("#voicePalette [data-voice-sample]");
     assert.equal(await saved.isChecked(), false);
     await page.selectOption("#soundChoice", "1");

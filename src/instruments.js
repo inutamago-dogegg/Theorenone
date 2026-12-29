@@ -623,8 +623,9 @@ async function renderFx(input, chain, track) {
 let fxDestination = -1;
 function insertPanel(target, current, select) {
   const menu = $("fxTarget");
-  for (let id = -1; id <= 32; id++)
-    menu.add(new Option(id < 0 ? "トラック" : id ? "Bus " + id : "Master", id));
+  menu.add(new Option(trackLabel(target), -1));
+  menu.add(new Option("曲全体", 0));
+  for (let id = 1; id <= 32; id++) menu.add(new Option("バス " + id, id));
   menu.value = fxDestination;
   menu.onchange = () => {
     fxDestination = +menu.value;
@@ -647,27 +648,35 @@ function insertPanel(target, current, select) {
         ? [v.io.source, v.io.tap, v.io.level, v.io.input, v.io.output]
         : []),
     ].join(" ");
-  $("saveChain").disabled = !rows.length;
+  $("chainRow").hidden = !rows.length;
   $("saveChain").onclick = () => {
     try {
       current();
       const name = $("chainName").value.trim();
-      if (!name) throw Error("チェーン名を入力してください");
+      if (!name) throw Error("並びの名前を入力してください");
       const entries = getList("insertChains");
       if (entries.some((c) => c.name === name))
-        throw Error("別のチェーン名を指定してください");
+        throw Error("同じ名前の並びがあります。別の名前にしてください");
       const effects = rows.map(({ row, ...v }) => v);
       if (saveList("insertChains", [{ name, effects }, ...entries])) {
-        $("indexSearch").value = name;
-        document.querySelector('[data-sound="3"]')?.click();
-        $("soundIndex").open = true;
-        $("indexSearch").dispatchEvent(new Event("input"));
+        listChains();
+        $("chainName").value = "";
       }
     } catch (e) {
       notice(e.message);
     }
   };
-  $("soundIndex").addEventListener("applyChain", ({ detail }) => {
+  function listChains() {
+    $("chainPick").replaceChildren(...getList("insertChains").map(({name},i)=>new Option(name,i)));
+    $("chainLoad").hidden = !$("chainPick").options.length;
+  }
+  listChains();
+  $("chainRemove").onclick = () => {
+    const chains = getList("insertChains");
+    if (saveList("insertChains",chains.filter((_,i)=>i!==+$("chainPick").value),chains)) listChains();
+  };
+  $("applyChain").onclick = () => {
+    const detail = getList("insertChains")[$("chainPick").value];
     current();
     if (detail.effects.length + rows.length > 16)
       return notice("挿入できるのは16段までです");
@@ -682,7 +691,7 @@ function insertPanel(target, current, select) {
     )
       soundPanel();
     else notice($("status").textContent);
-  });
+  };
   async function configure(v) {
     try {
       current();
@@ -715,8 +724,8 @@ function insertPanel(target, current, select) {
   }
   const builtin = document.createElement("div");
   builtin.innerHTML =
-    '<select><option value="limiter">リミッター 上限</option><option value="gain">ゲイン</option></select> <input type="number" min="-48" max="0" value="-1" style="width:68px"> dB <button>挿入</button>';
-  holder.before(builtin);
+    '<select><option value="limiter">リミッター 上限</option><option value="gain">ゲイン</option></select> <input type="number" min="-48" max="0" value="-1" style="width:68px"> dB <button>足す</button>';
+  $("fxAdd").before(builtin);
   const [kind, value, add] = builtin.children;
   kind.onchange = () => (value.max = kind.value === "gain" ? 18 : 0);
   add.onclick = () => {
@@ -737,7 +746,7 @@ function insertPanel(target, current, select) {
     }
   };
   click("addInsert", () => configure(null));
-  $("enableInserts").disabled = !rows.length;
+  $("enableInserts").disabled = !rows.some(v => !v.native);
   click("enableInserts", () => {
     try {
       current();
@@ -755,7 +764,7 @@ function insertPanel(target, current, select) {
       i +
       1 +
       "　" +
-      v.plugin +
+      ({limiter:"リミッター 上限",gain:"ゲイン"}[v.native ? v.plugin : ""] ?? v.plugin) +
       "　" +
       (v.native || enabledStates.has(stateKey(v)) ? "" : "未有効　") +
       (delay == null ? "" : "報告値 " + delay + " samples　");
@@ -793,12 +802,18 @@ function insertPanel(target, current, select) {
       db.value = v.state;
       db.style.width = "65px";
       el.append(db, " dB ");
-      btn("反映", () => {
-        if (!db.value || !db.checkValidity())
-          throw Error("dB値を確認してください");
-        replace(v.row, line({ ...v, state: +db.value }));
-        soundPanel();
-      });
+      db.setAttribute("aria-label", "dB");
+      db.onchange = () => {
+        try {
+          current();
+          if (!db.value || !db.checkValidity())
+            throw Error("dB値を確認してください");
+          replace(v.row, line({ ...v, state: +db.value }));
+          soundPanel();
+        } catch (e) {
+          notice(e.message);
+        }
+      };
     } else {
       btn("設定", () => configure(v));
       const box = document.createElement("details");
@@ -885,7 +900,7 @@ function insertPanel(target, current, select) {
       };
       el.append(box);
     }
-    btn(v.bypass ? "復帰" : "バイパス", () => {
+    btn(v.bypass ? "バイパスを解除" : "バイパス", () => {
       replace(v.row, line({ ...v, bypass: !v.bypass }));
       soundPanel();
     });
@@ -1009,13 +1024,19 @@ function voicePalette(target, current, index) {
     });
   }
   refreshChoices();
-  search.oninput = refreshChoices;
+  search.oninput = () => { refreshChoices(); saved(); };
   const pick = () => {
     const item = choices()[selected.value];
     if (!item) throw Error("音色を選択してください");
     return item;
   };
   bindVoiceSample(selected, pick);
+  const saved = () => {
+    $("deleteSound").hidden = !(+selected.value >= voices.length);
+    $("enableChoice").hidden = !choices()[selected.value]?.vst;
+  };
+  selected.addEventListener("change",saved);
+  saved();
   stopPalette = () => {
     stopVoiceSample();
     palettePlaying = false;
@@ -1049,6 +1070,7 @@ function voicePalette(target, current, index) {
       search.value = "";
       refreshChoices();
       selected.value = choices().length - 1;
+      saved();
       notice("音色を登録しました。素材と設定ファイルはこのPCから読み込みます");
     }
   });
@@ -1060,6 +1082,7 @@ function voicePalette(target, current, index) {
     if (saveList("voiceLibrary", next, library)) {
       library = getList("voiceLibrary");
       refreshChoices();
+      saved();
     }
   });
   function apply(lines, item) {
@@ -1109,6 +1132,7 @@ function voicePalette(target, current, index) {
     const factor = $("testFactor").value, amount = Number($("testAmount").value);
     const gain = factor === "gain";
     scope.hidden = !gain;
+    $("testAmount").hidden = factor === "voice";
     const limited = gain && $("barGain").checked;
     $("gainBars").hidden = !limited;
     const label = trackLabel(target) +
@@ -1201,7 +1225,7 @@ function voicePalette(target, current, index) {
 
 // Store only measurements and labels. Files stay in the chosen folders.
 const indexedSounds = new Map();
-function soundIndex(current, plugins) {
+function soundIndex(current) {
   const box = $("soundIndex"),
     menu = $("indexMatches"),
     search = $("indexSearch"),
@@ -1255,18 +1279,15 @@ function soundIndex(current, plugins) {
   const audio = /\.(wav|mp3|m4a|flac|ogg|opus|aac)$/i;
   function show() {
     const item = visible[menu.selectedIndex];
-    $("chainRemove").disabled = !item?.chain;
     $("indexTags").value = item?.tags ?? "";
     $("indexTags").disabled = $("indexSave").disabled = !item?.file;
     $("indexListen").disabled = !audio.test(item?.path);
     $("indexUse").disabled = !item;
-    $("indexUse").textContent = item?.chain
-      ? "挿入先の末尾に追加"
-      : item?.project
-        ? "プロジェクトを開く"
-        : audio.test(item?.path)
-          ? "現在位置に配置"
-          : "音源欄で選択";
+    $("indexUse").textContent = item?.project
+      ? "曲を開く"
+      : !item || audio.test(item.path)
+        ? "再生位置に置く"
+        : "楽器で使う";
     $("indexInfo").textContent = item
       ? [item.path, item.summary ?? "解析値なし", item.tags]
           .filter(Boolean)
@@ -1278,6 +1299,9 @@ function soundIndex(current, plugins) {
     const terms = search.value.normalize("NFKC").toLowerCase().split(/\s+/);
     const previous = visible[menu.selectedIndex]?.path;
     visible = [];
+    $("indexBody").hidden = !indexedSounds.size;
+    $("indexStop").hidden = !task;
+    $("indexAnalyze").hidden = !!task || ![...indexedSounds.values()].some(v => audio.test(v.path) && !v.summary);
     menu.replaceChildren();
     function add(item) {
       const data = [item.path, item.tags, item.summary]
@@ -1291,27 +1315,6 @@ function soundIndex(current, plugins) {
         visible.push(item);
       }
     }
-    [...voices.map((_, voice) => ({ name:voiceLabel(voice), voice })), ...getList("voiceLibrary")].forEach(
-      (sound, voice) =>
-        add({
-          voice,
-          sound,
-          path: "音色 / " + sound.name + (sound.vst ? " / " + sound.vst.plugin : ""),
-        }),
-    );
-    const chains = getList("insertChains");
-    for (const chain of chains)
-      add({
-        chain,
-        chains,
-        path: "FX / " + chain.name,
-        summary: chain.effects
-          .map((v) => v.plugin + (v.bypass ? " (無効)" : ""))
-          .join(" → "),
-      });
-    for (const option of plugins.options)
-      if (option.value)
-        add({ plugin: option.value, path: "VST3 / " + option.text });
     if (compare.value === "") {
       for (const item of indexedSounds.values()) add(item);
     } else {
@@ -1350,17 +1353,13 @@ function soundIndex(current, plugins) {
     preview = null;
   }
   $("studio").addEventListener("close", stop, { once: true });
-  box.ontoggle = () => {
-    if (box.open) refresh();
-    else stop();
-  };
+  $("pickFolder").onclick = () => $("indexFiles").click();
   search.oninput = refresh;
   menu.onchange = show;
-  bindVoiceSample(menu, () => visible[menu.selectedIndex]?.sound);
   $("indexStop").onclick = () => {
-    stopVoiceSample();
     stop();
-    report.textContent = "停止しました";
+    refresh();
+    report.textContent = "途中で止めた";
   };
   function handle(id, fn) {
     $(id).onclick = async () => {
@@ -1402,6 +1401,7 @@ function soundIndex(current, plugins) {
   handle("indexAnalyze", async () => {
     stop();
     const active = (task = new AbortController());
+    refresh();
     let done = 0,
       hit = 0,
       failed = 0;
@@ -1417,7 +1417,9 @@ function soundIndex(current, plugins) {
         else if (audio.test(item.path)) {
           if (playing) {
             report.textContent =
-              "再生中は解析を休止します。停止後に再開してください";
+              "再生中は休み";
+            task = null;
+            refresh();
             return;
           }
           const buf = await decode(item.file);
@@ -1468,13 +1470,11 @@ function soundIndex(current, plugins) {
         ++done +
         " / " +
         indexedSounds.size +
-        " 件　キャッシュ " +
-        hit +
-        " 件　解析失敗 " +
-        failed +
-        " 件";
+        " 件" + (failed ? "　読めない " + failed + " 件" : "");
+      report.title = "前に調べた " + hit + " 件";
       if (done % 20 === 0) refresh();
     }
+    task = null;
     refresh();
   });
   handle("indexSave", async (item) => {
@@ -1497,7 +1497,7 @@ function soundIndex(current, plugins) {
     }
     indexedSounds.clear();
     refresh();
-    report.textContent = "選択したフォルダーの索引を解除しました";
+    report.textContent = "選んだフォルダーを一覧から外しました";
   });
   handle("indexListen", async (item) => {
     stop();
@@ -1512,35 +1512,16 @@ function soundIndex(current, plugins) {
     preview.connect(ctx.destination);
     preview.start(0, 0, Math.min(15, buf.duration));
   });
-  handle("chainRemove", (item) => {
-    if (
-      saveList(
-        "insertChains",
-        item.chains.filter((c) => c !== item.chain),
-        item.chains,
-      )
-    )
-      refresh();
-  });
   handle("indexUse", async (item) => {
     stop();
-    if (item.chain) {
-      box.dispatchEvent(new CustomEvent("applyChain", { detail: item.chain }));
-    } else if (item.voice != null) {
-      $("soundSearch").value = "";
-      $("soundSearch").dispatchEvent(new Event("input"));
-      $("soundChoice").value = item.voice;
-      $("voicePalette").open = true;
-    } else if (item.plugin) {
-      plugins.value = item.plugin;
-      plugins.dispatchEvent(new Event("change"));
-    } else if (item.project) {
+    if (item.project) {
       $("studio").close();
       await openProjectFile(item.file);
     } else if (audio.test(item.path)) {
       await insertAudioFiles([item.file]);
       soundPanel();
     } else {
+      document.querySelector('[data-sound="0"]').click();
       const input = $(/\.sf2$/i.test(item.path) ? "fontFile" : "preset"),
         dt = new DataTransfer();
       dt.items.add(item.file);
@@ -1548,6 +1529,5 @@ function soundIndex(current, plugins) {
       input.dispatchEvent(new Event("change"));
     }
   });
-  plugins.addEventListener("indexReady", refresh);
   refresh();
 }

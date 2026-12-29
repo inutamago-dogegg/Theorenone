@@ -22,7 +22,6 @@ const p=await b.newPage()
 await p.goto(require("./app.cjs").url)
 await songs.open(p,short);
 await require("./menu.cjs").press(p,"sound")
-await p.getByText("SoundFont 2",{exact:true}).click()
 await p.setInputFiles("#fontFile",{name:"fixture.sf2",mimeType:"application/octet-stream",buffer:bank})
 await p.waitForFunction(()=>$("notice").textContent!=="SoundFont 読込中…"&&$("notice").textContent.length)
 assert.equal(await p.locator("#program option").count(),1,await p.textContent("#notice"))

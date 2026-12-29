@@ -55,7 +55,7 @@ function showSelectedNotes(explicit, center) {
     if (now.drums) return void (roll.scrollTop = 0);
     if (center != null && pitchRow(center) >= 0)
       roll.scrollTop = 25 + (pitchRow(center)+.5) * rowHeight - roll.clientHeight/2;
-    else if (!before || before.drums) roll.scrollTop = 25 + 67 * rowHeight - roll.clientHeight/2;
+    else if (!before || before.drums) roll.scrollTop = 57.25 * rowHeight;
     return;
   }
   const bounds = roll.getBoundingClientRect();

@@ -13,14 +13,15 @@ function historyDB() {
   });
 }
 async function snapshot(text, title) {
-  const backupOnly = !!globalThis.theoTakes;
+  // 下書きは編集のたびに別に残る。ここへ書くのは、前の形を残せない時だけ。
+  if (globalThis.theoTakes && !theoTakes.failed) return;
   let db = await historyDB();
   let tx = db.transaction("edits", "readwrite");
   let table = tx.objectStore("edits");
   let last = table.openCursor(null, "prev");
   last.onsuccess = () => {
     if (last.result?.value.text !== text)
-      table.add({ title, text, time: Date.now(), backupOnly });
+      table.add({ title, text, time: Date.now() });
     let keys = table.getAllKeys();
     keys.onsuccess = () => {
       for (let id of keys.result.slice(0, -60)) table.delete(id);
@@ -263,16 +264,16 @@ async function recoveryPanel() {
  <label title="人に渡すときは、再配布の条件を確かめてください"><input type="checkbox" id="packBanks">SF2も含める</label>
  <label><input type="checkbox" id="packMix">今のミックスの音声も含める</label>
  <div id="includedMix"></div>
- <details><summary>この曲で未使用の素材と定義</summary><ul id="unusedInSong"></ul></details><details><summary>曲のテキストを分ける・まとめる（.music）</summary><input title="project.music を含むフォルダー" id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><div id="fileChoices"></div></details><button id="splitFiles" title="指定がなければ共有定義を library に分けます">ZIPに保存</button></details>
+ <details><summary>この曲で使っていない素材と定義</summary><ul id="unusedInSong"></ul></details><details><summary>曲のテキストを分ける・まとめる（.music）</summary><input title="project.music を含むフォルダー" id="musicFolder" type="file" webkitdirectory multiple><details><summary>分割対象と保存先を指定</summary><div id="fileChoices"></div></details><button id="splitFiles" title="指定がなければ共有定義を library に分けます">ZIPに保存</button></details>
  </section><section class="taskPane"><h3>見つからない素材を探す</h3>
- <button id="checkFiles">不足素材を確認</button>
+ <button id="checkFiles">足りない素材を調べる</button>
  <label title="中身が同じ音声だけをつなぎ直します">フォルダーから探す <input type="file" id="mediaFolder" webkitdirectory multiple></label>
  <p id="fileReport"></p></section>
  <section class="taskPane"><h3>前の状態へ戻す</h3>
- <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外部音源・サンプラーを無効化</option><option value="source">内蔵音源のみ（素材も除外）</option></select></p>
+ <p>音声の復旧モード <select id="safeMode"><option value="normal">通常</option><option value="all">外の音源とサンプラーを止める</option><option value="source">内蔵音源だけで鳴らす</option></select></p>
  <button id="rescue" hidden>読めない自動保存から曲のテキストを取り出す</button>
  <div id="legacyPoints">
- <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h4>復旧点　・　直近60件</h4><div id="backups"></div></div></section>`,
+ <p><input id="snapshotName" placeholder="復旧点の名前"><button id="makeSnapshot">復旧点を保存</button></p><div id="namedList"></div><h4 title="新しい60件">復旧点</h4><div id="backups"></div></div></section>`,
   );
   let song = model;
   if (packageAudio) {

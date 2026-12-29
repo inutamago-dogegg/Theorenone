@@ -17,7 +17,7 @@ assert.equal(await p.evaluate(()=>model.plan.regions.length),0)
 await p.click('[data-sound="1"]')
 for(const id of ["0","3"]){
 await p.selectOption("#fxTarget",id)
-await p.getByRole("button",{name:"挿入",exact:true}).click()
+await p.getByRole("button",{name:"足す",exact:true}).click()
 assert.equal(await p.evaluate(id=>model.plan.outputFx[id]?.[0]?.plugin,id),"limiter")
 }
 await p.keyboard.press("Escape")

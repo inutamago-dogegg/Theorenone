@@ -78,6 +78,26 @@ fn take(k: &mut Keys, id: &str, s: &str) {
     k.assign(id, vec![key(s)], Replace::Take).unwrap()
 }
 
+/// 変換する前のかなや英語で打っても、共通の操作が見つかる。
+#[test]
+fn common_actions_answer_to_what_people_type() {
+    for (typed, id) in [
+        ("もどす", "undo"),
+        ("undo", "undo"),
+        ("やりなおす", "redo"),
+        ("ほぞん", "save"),
+        ("ひらく", "open"),
+        ("こぴー", "copy"),
+        ("けす", "delete"),
+        ("さいせい", "play"),
+    ] {
+        let a = common(id).unwrap();
+        assert!(
+            a.name.contains(typed) || a.words.iter().any(|w| w.contains(typed)),
+            "{typed}"
+        );
+    }
+}
 #[test]
 fn cases() {
     let t = Temp::new();
@@ -211,7 +231,7 @@ fn validation() {
         "fit-selection",
     ] {
         let mut a = common(id).unwrap();
-        assert!((1..=4).contains(&a.words.len()));
+        assert!(!a.words.is_empty());
         a.scopes.push("page".into());
         assert_eq!(check(vec![a.clone()]), None);
         a.name.clear();

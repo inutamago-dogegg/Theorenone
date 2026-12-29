@@ -12,7 +12,6 @@ await page.click("#openSoundList")
 await page.click("#soundDetails")
 await page.click('[data-sound="3"]')
 
-await page.click("#voicePalette summary")
 await page.fill("#soundName","favorite")
 await page.click("#saveSound")
 await page.selectOption("#soundChoice","1")
