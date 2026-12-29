@@ -1164,6 +1164,12 @@ function select(i, j, keepPosition = false) {
     ({ Compose: harmonyPanel, Sound: soundPanel })[
       $("workspace").value
     ]?.();
+  // ミキサーや届いた案から選んだパートが、並びの外に隠れていたら見せる。
+  const list = $("timeline"), lane = $("arr").querySelector(".row.active")?.closest(".lane");
+  if (lane && (lane.offsetTop+lane.offsetHeight <= list.scrollTop+25 || lane.offsetTop >= list.scrollTop+list.clientHeight))
+    lane.scrollIntoView({block:"center", inline:"nearest"});
+  if (document.body.classList.contains("mixView"))
+    $("rack").querySelector("[aria-current]")?.scrollIntoView({block:"nearest", inline:"nearest"});
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start, false);
   const view = $("timeline"), left = p.start/model.bar*barWidth, right = p.stop/model.bar*barWidth;
@@ -1502,20 +1508,21 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("render", renderPanel);
   soundPicker.attach();
   $("rename").onchange = (e) => {
-    if (e.target.value === trackLabel(tr)) return;
+    const name = e.target.value.trim().slice(0,80);
+    if (name === trackLabel(tr)) return;
+    if (!name && !tr.meta?.display_name) return void (e.target.value = trackLabel(tr));
+    // 空白や記号のある名前、ほかのパートと同じ名前は、曲の記法に使えないので表示名にする。
+    const plain = /^[\wぁ-龥ー-]+$/.test(name) && !model.tracks.some(t => t !== tr && t.name === name);
     edit((lines) => {
-      if (tr.meta?.display_name) {
-        lines[tr.metaRow] = "  // @track-meta " + JSON.stringify({...tr.meta, display_name:e.target.value});
-        return;
-      }
-      patch(lines, tr.row, "track " + e.target.value + " {");
+      if (tr.meta?.display_name || !plain) return writeMetadata(lines, tr, {...tr.meta, display_name:name});
+      patch(lines, tr.row, "track " + name + " {");
       for (let other of model.tracks) {
         let r = other.route;
         if (r?.source === tr.name)
           patch(
             lines,
             r.row,
-            ["route", r.bus, e.target.value, r.depth].join(" "),
+            ["route", r.bus, name, r.depth].join(" "),
           );
       }
     });
@@ -1929,7 +1936,7 @@ function piano(ruler, explicit) {
           '<div class="pitch ' +
           (!isDrums && gridLabel(127-i,shift).includes("#") ? "black" : "") +
           '"><div class="key" aria-label="'+(isDrums ? drumName(rowPitch(i)) : gridLabel(127-i,shift))+'" title="Shift＋クリックで、この高さの音をまとめて選ぶ">' +
-          (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i+shift)%12 ? "" : gridLabel(127-i,shift)) +
+          (isDrums ? drumLabel(rowPitch(i)) : rowHeight<14 && (127-i+shift)%12 ? "" : gridLabel(127-i,shift)) +
           "</div></div>",
       ).join("") +
       '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
@@ -2016,7 +2023,7 @@ function piano(ruler, explicit) {
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
       if(e.button===0 && e.shiftKey) return NoteTools.marquee(e,g,()=>hit && toggleNote(hit));
-      if(hit && e.button===0 && primaryModifier(e)) return toggleNote(hit);
+      if(hit && e.button===0 && primaryModifier(e)) return copyOrToggle(hit,true);
       if(hit && e.button===0 && e.altKey) {
         selectForDrag(hit);
         return NoteTools.drag(e,el,hit,unit,s,max,true);
@@ -2059,9 +2066,21 @@ function piano(ruler, explicit) {
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
-    if (e.shiftKey || primaryModifier(e)) return toggleNote(n);
+    if (e.shiftKey) return toggleNote(n);
+    if (primaryModifier(e)) return copyOrToggle(n);
     selectForDrag(n);
     NoteTools.drag(e,el,n,unit,s,max);
+    // 押しただけなら選択の足し引き、そのまま引けば複製。
+    function copyOrToggle(n,drums=false) {
+      const before=[...noteGroup], last=selected;
+      selectForDrag(n);
+      NoteTools.drag(e,el,n,unit,s,max,drums,()=>{
+        noteGroup.clear();
+        for (const key of before) noteGroup.add(key);
+        selected=last;
+        toggleNote(n);
+      });
+    }
     function selectForDrag(n) {
       // Pointer selection and dragging mutate the markup outside piano().
       layer.renderedNotes = null;

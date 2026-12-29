@@ -19,7 +19,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       update(blank.replace("Piano","Drums").replace("bars 4","bars 4\n    at 1/1 C2:1/4(vel=70)\n    at 2/1 D#5:1/4"));
       select(0,0);
     });
-    assert.deepEqual(await p.locator(".pitch .key").allTextContents(),["D#5 75","ライド","タム","ハット","手拍子","スネア","キック"]);
+    assert.deepEqual(await p.locator(".pitch .key").allTextContents(),["D#5 75","ライド","クラッシュ","オープンハット","タム","ハット","手拍子","スネア","キック"]);
     assert(!await p.isVisible("#steps"));
     await tap(36,0);
     assert.deepEqual((await notes()).at(-1),[0,36,240,88]);

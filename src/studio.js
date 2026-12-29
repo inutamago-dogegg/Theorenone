@@ -1277,7 +1277,7 @@ function designPanel() {
       btn.onclick = () => choose(from,to);
       cell.append(btn);
       const meta = document.createElement("small");
-      meta.textContent = [voiceLabel(track.voice), track.follow, track.apply].filter(Boolean).join(" / ");
+      meta.textContent = [voiceLabel(track.voice) === btn.textContent ? "" : voiceLabel(track.voice), track.follow, track.apply].filter(Boolean).join(" / ");
       cell.append(meta);
       const intent = row.insertCell();
       for (const d of track.designs ?? []) {
@@ -1360,8 +1360,9 @@ function harmonyPanel() {
   designPanel();
   for (let name of [...names, "Db", "Eb", "Gb", "Ab", "Bb"])
     $("tonic").add(new Option(name, name, false, name === model.key));
-  for (let name of ["close", "open", "root", "inversion", "drop2", "drop3"])
-    $("voicing").add(new Option(name, name, false, name === tr.voicing));
+  const voicings = {close:"狭く重ねる", open:"広げる", root:"根音を一番下", inversion:"転回", drop2:"ドロップ2", drop3:"ドロップ3"};
+  for (let name in voicings)
+    $("voicing").add(new Option(voicings[name], name, false, name === tr.voicing));
   for (let g of model.progressions)
     $("groups").add(new Option(g.name, g.name, false, g.name === tr.follow));
   $("chordRange").value = tr.range?.map(label).join("..") ?? "";
@@ -1839,7 +1840,7 @@ function structurePanel() {
 
  <div id="sectionList"></div>
  <div class="panel"><input id="newName" placeholder="セクション名" size="14"><input type="number" id="newLength" min="1" value="4"> 小節<button id="createSection">末尾に追加</button></div>
- <hr><div class="panel">配置先 <select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>
+ <div class="panel">配置先 <select id="anchor"></select> <select id="fit"><option value="none">長さを維持</option><option value="loop">反復</option><option value="stretch">伸縮</option><option value="trim">切り詰め</option></select> <button id="attach">配置</button></div>
  <div class="panel">マーカー <input id="markerName" size="12"><select id="markerEdge"><option value="">区間の先頭</option><option value=".end">区間末尾</option></select> <button id="mark">追加</button></div>
  <p id="marks"></p>`,
   );
@@ -1879,7 +1880,8 @@ function structurePanel() {
     $("sectionList").append(row);
   });
   $("fit").value = p.fill ?? "none";
-  $("attach").disabled = $("mark").disabled = !a.sections.length;
+  // 区間がまだ無い間は、選べる物の無い欄を出さない。
+  for (const id of ["attach","mark"]) if (!a.sections.length) $(id).closest("div").style.display = "none";
   click("attach", () =>
     apply((l) =>
       patch(

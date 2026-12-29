@@ -189,6 +189,15 @@ const {choose,open}=require("./sound-steps.cjs");
         }),width+" "+theme);
       }
     }
+    // 一覧の下の方にある種類も、種類の名前を押せばすぐ見える。
+    await page.locator("#soundQuery").fill("");
+    await page.waitForFunction(()=>document.querySelectorAll("#soundKinds button").length>5);
+    await page.locator("#soundKinds button").last().click();
+    assert(await page.evaluate(()=>{
+      const list=document.getElementById("soundResults").getBoundingClientRect();
+      const head=[...document.querySelectorAll("#soundResults > strong")].at(-1).getBoundingClientRect();
+      return head.top>=list.top-1 && head.bottom<=list.bottom;
+    }));
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

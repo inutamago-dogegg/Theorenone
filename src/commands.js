@@ -3,12 +3,12 @@ const oldDefaults = {
   save:"Ctrl+KeyS", open:"Ctrl+KeyO", del:"Delete", commands:"Ctrl+KeyK",
 };
 const localCommandKeys = {home:["Home"], zoomNotes:["Shift+Z"], alignNotes:["Q"], "song.fit":["Shift+X"]};
-const commandIds = {saveAs:"save-as", del:"delete", copy:"clipDuplicate"};
+const commandIds = {saveAs:"save-as", del:"delete", copy:"clipDuplicate", fresh:"new"};
 // 前から使われている呼び名、ほかの制作ソフトの呼び名でも見つかるようにする。
 const commandWords = {
-  earlierTakes:"履歴 戻す 過去 バージョン バックアップ 自動保存 history", fresh:"新しい曲 新規作成 new", open:"読み込む ファイル load",
+  earlierTakes:"履歴 戻す 過去 バージョン バックアップ 自動保存 history", new:"新しい曲 新規作成 new", open:"読み込む ファイル load",
   recent:"前に作った曲", undo:"もどす", redo:"もう一度", save:"上書き", wav:"エクスポート バウンス ミックスダウン 音声ファイルにする mp3 export bounce",
-  midi:"エクスポート ほかの制作ソフトへ export", render:"エクスポート ステム パラデータ stem export",
+  midi:"MIDIエクスポート ほかの制作ソフトへ midiexport", render:"エクスポート ステム パラデータ stem export",
   "panel.区間・ステム書き出し":"エクスポート パラデータ stem export", recovery:"バックアップ まとめて保存",
   addReference:"耳コピ 採譜 手本 リファレンス", library:"耳コピ", refManage:"登録した参考曲",
   "panel.ライブラリ":"資料 棚 クリップ 残した範囲 耳コピ", refMarks:"資料 棚 クリップ 残した所",
@@ -33,7 +33,7 @@ const commandWords = {
 const searchText = text => text.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
 const editNames = {cut:"切り取り",copy:"コピー",paste:"貼り付け",duplicate:"複製","select-all":"すべて選択",delete:"音符を削除"};
 const commandId = id => Object.hasOwn(commandIds,id) ? commandIds[id] : id;
-const sharedCommands = new Set([...Object.keys(oldDefaults).map(commandId), ...Object.keys(editNames)]);
+const sharedCommands = new Set([...Object.keys(oldDefaults).map(commandId), ...Object.keys(editNames), "new"]);
 let commandRows = [], commandTable = [], commandDraw;
 function previousKeys() {
   try {
@@ -332,7 +332,8 @@ function commandPalette() {
     if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
       e.stopPropagation();
-      list.querySelector("p button:first-child:not(:disabled)")?.click();
+      // 先頭が今は押せない時に、次の操作を代わりに動かさない。
+      list.querySelector("p button:first-child")?.click();
     }
   };
   $("defaultKeys").title="元に戻す、保存などは、ほかのTheoのツールでも初期設定に戻ります";
