@@ -428,7 +428,8 @@ function setAsk(text) {
   keepAsk();
 }
 function loadAsk() {
-  requestDraft = codexReply()?.prompt ?? personalRecords.value("codex","draft",draftKey) ?? "";
+  // 書きかけは、待っている案の頼み文より先。逆にすると、次の保存で書きかけが消える。
+  requestDraft = personalRecords.value("codex","draft",draftKey) || codexReply()?.prompt || "";
   assistantHistory.splice(0,Infinity,...personalRecords.value("codex","log",draftKey) ?? []);
 }
 function addAsk(text) {
