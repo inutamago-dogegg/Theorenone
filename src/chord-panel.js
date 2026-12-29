@@ -575,6 +575,7 @@ const ChordPanel = (() => {
     drawStrip();
   }
   function back() {
+    if ($("bassShortcut").matches(":popover-open")) return $("bassShortcut").hidePopover();
     if (ChordTap.state()) return ChordTap.end();
     if (active) { cancel(); drawStrip(true); }
     else { toggle(false); followPressed(entry); }
@@ -705,6 +706,7 @@ const ChordPanel = (() => {
       const at = $("bassButton").getBoundingClientRect(), box = basses.getBoundingClientRect();
       basses.style.left = Math.max(4,Math.min(at.right-box.width,innerWidth-box.width-4))+"px";
       basses.style.top = Math.max(4,Math.min(at.bottom+2,innerHeight-box.height-4))+"px";
+      basses.querySelector("button:not(:disabled)")?.focus({focusVisible:false});
     });
     bindBass();
     buttons($("chordFoot"),rhythm,changeRhythm);

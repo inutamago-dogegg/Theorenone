@@ -17,6 +17,10 @@ const assert=require("node:assert/strict");
     // 選んでも一覧は開いたまま。聴き比べは一押しずつでできる。
     const open=()=>page.click("#bassButton");
     await page.click("#chordButton");await open();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.isVisible("#bassShortcut"),false);
+    assert(await page.isVisible("#chordPanel"));
+    await open();
     assert.equal(await page.textContent("#bassBars"),"1〜4小節");
     assert(await page.isDisabled('[data-bass="kick"]'));
     await press("hold");
