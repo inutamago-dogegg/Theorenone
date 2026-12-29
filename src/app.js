@@ -48,7 +48,8 @@ function recordTitle() {
   clearTimeout(titleTimer);
   const name = $("title").value;
   if (name === recordedTitle || !diskVersion || diskVersion !== draftVersion) return;
-  if (personalRecords.write("title","title",{version:diskVersion,name})) recordedTitle = name;
+  recordedTitle = name;
+  personalRecords.writeSoon("title",{version:diskVersion,name}).catch(() => { if (recordedTitle === name) recordedTitle = undefined; });
 }
 $("title").oninput = () => {
   clearTimeout(titleTimer);

@@ -83,7 +83,7 @@ exports.run = async (files, args = []) => {
       await wait(100);
     }
     for (const filename of files) {
-      fs.rmSync(path.join(root, "draft.json"), {force:true});
+      for (const end of ["next1","next2","json"]) fs.rmSync(path.join(root, "draft."+end), {force:true});
       fs.rmSync(path.join(root, "records"), {recursive:true,force:true});
       if (interrupted) break;
       if (failure) throw failure;

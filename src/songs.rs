@@ -9,6 +9,7 @@ use std::{
 static SESSION: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 mod recent;
 mod requests;
+mod soon;
 pub(crate) use requests::{Numbered, commit, lookup};
 pub(crate) fn id(value: impl Hash) -> String {
     let mut h = DefaultHasher::new();
@@ -69,7 +70,7 @@ pub fn handle(action: &str, data: &[u8]) -> io::Result<Vec<u8>> {
     let root = root.parent().unwrap();
     if action == "draft" {
         fs::create_dir_all(root)?;
-        return draft(&root.join("draft.json"), data);
+        return draft_soon(&root.join("draft.json"), data);
     }
     let index = root.join("recent-songs.json");
     if matches!(action, "trash" | "restore") {
@@ -95,10 +96,31 @@ pub(crate) fn take_path(root: &Path, key: &str) -> io::Result<PathBuf> {
 }
 
 pub(crate) fn draft(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
-    write_draft(path, data, None)
+    write_draft(path, data, None, false)
 }
-fn write_draft(path: &Path, data: &[u8], request: Option<(&Numbered, &Value)>) -> io::Result<Vec<u8>> {
-    static WRITER: Mutex<()> = Mutex::new(());
+/// 画面が待つ途中保存。ディスクが混んでいても、すぐ戻る。
+fn draft_soon(path: &Path, data: &[u8]) -> io::Result<Vec<u8>> {
+    write_draft(path, data, None, true)
+}
+fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    for left in (0..20).rev() {
+        match fs::read(path) {
+            Ok(bytes) => return Ok(Some(bytes)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            // Windowsでは、裏で入れ替えている一瞬だけ開けない。
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied && left > 0 => {
+                std::thread::sleep(std::time::Duration::from_millis(10))
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!()
+}
+// 確実に書く間は SETTLE を持つ。SETTLE、WRITER の順に取る。
+static SETTLE: Mutex<()> = Mutex::new(());
+static WRITER: Mutex<()> = Mutex::new(());
+fn write_draft(path: &Path, data: &[u8], request: Option<(&Numbered, &Value)>, soon: bool) -> io::Result<Vec<u8>> {
+    let _order = (!soon && !data.is_empty()).then(|| SETTLE.lock().unwrap_or_else(|e| e.into_inner()));
     let _writer = WRITER.lock().map_err(|_| io::Error::other("下書きを開き直してください"))?;
     let _guard = if data.is_empty() { None } else {
         let file = fs::OpenOptions::new().create(true).truncate(false).write(true)
@@ -106,15 +128,13 @@ fn write_draft(path: &Path, data: &[u8], request: Option<(&Numbered, &Value)>) -
         file.try_lock().map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?;
         Some(file)
     };
-    let old = match fs::read(path) {
-        Ok(bytes) => Some(bytes),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
-    };
+    let disk = read(path)?;
+    let newer = soon::newer(path, disk.as_deref());
+    let old = newer.as_ref().or(disk.as_ref());
     if data.is_empty() {
-        return Ok(old.unwrap_or_else(|| b"{}".to_vec()));
+        return Ok(old.cloned().unwrap_or_else(|| b"{}".to_vec()));
     }
-    let (current, records) = requests::split(old.as_deref().unwrap_or(b"{}"))?;
+    let (current, records) = requests::split(old.map_or(b"{}", |b| b))?;
     let next: Value = serde_json::from_slice(data)?;
     if next.get("controlState").is_some() {
         return Err(io::Error::other("操作の記録を変更できません"));
@@ -135,7 +155,15 @@ fn write_draft(path: &Path, data: &[u8], request: Option<(&Numbered, &Value)>) -
         return Err(io::Error::other("下書きが更新されています"));
     }
     let bytes = records.map(|text| requests::join(data, text));
-    replace_known(path, bytes.as_deref().unwrap_or(data), old.as_deref())?;
+    let bytes = bytes.as_deref().unwrap_or(data);
+    if soon {
+        if soon::keep(path, bytes, disk.as_deref()) {
+            return Ok(vec![]);
+        }
+        drop((_guard, _writer));
+        return write_draft(path, data, None, false);
+    }
+    replace_known(path, bytes, disk.as_deref())?;
     Ok(vec![])
 }
 fn snapshot(index: &Path, session: &[PathBuf]) -> io::Result<(Option<Vec<u8>>, Vec<PathBuf>)> {
