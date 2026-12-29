@@ -174,12 +174,15 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       preview=(...args)=>{heard.push(args[0]);return sound(...args)};
     });
     await p.click("#play");
-    await p.waitForFunction(()=>playing && anchor!==null && tick>0);
-    await p.evaluate(()=>{
+    // 曲に入る場所は、音が耳に届くまでの遅れを引いて決まる。遅れは機器ごとに違うので、
+    // 引いても同じ目盛りになる所(次の目盛りの少し手前)で弾く。
+    await p.waitForFunction(()=>{
+      if (!playing || anchor===null || tick<=0 || tick/step()%1<.8) return false;
       window.pass=generation;
-      window.expected=Math.round(tick/step())*step();
+      window.expected=Math.ceil(tick/step())*step();
       window.began=ctx.currentTime;
       send(65);
+      return true;
     });
     await p.waitForTimeout(180);
     const held=await p.evaluate(()=>{const seconds=ctx.currentTime-began;send(65,0);return seconds});
