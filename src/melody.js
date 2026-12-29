@@ -104,8 +104,8 @@ function harmonyScore(song,target,at,text,bpm) {
     const bar = first+Math.floor(c.start/song.bar), a = grid.at(bar)+c.start%song.bar, b = Math.min(grid.at(bar+1),a+c.len);
     if (b <= a) continue;
     before = nearVoicing(c.pitches,before);
-    for (const n of ChordRhythm.notes(a,b,before,grid,"quarter"))
-      notes.push({...n,start:n.start-origin,vel:96});
+    for (const {soft=0,...n} of ChordRhythm.notes(a,b,before,grid,"quarter"))
+      notes.push({...n,start:n.start-origin,vel:96-soft});
   }
   const occupied = t => t.performance?.length || t.regions?.length;
   const lines = song.lines.slice(), empty = !song.tracks.some(occupied);

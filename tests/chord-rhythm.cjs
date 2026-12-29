@@ -20,6 +20,15 @@ for (const [n,d] of [[3,4],[6,8]]) {
   assert.deepEqual(starts(notes("quarter",g.at(2),g)),[0,960,1920]);
   assert.equal(notes("eighth",g.at(2),g).length,18);
 }
+// 小節の頭が一番強く、拍の間が一番弱い。前の版の、同じ強さで並べた刻みも同じ刻みと読む。
+const strength=id=>parse(C.write(C.open(blank,parse(blank),{ti:0,pi:0,a:0,b:3840}),
+  {root:0,kind:"",replace:false,rhythm:id},blank)).plan.notes.filter(n=>n.pitch===60).map(n=>n.vel);
+assert.deepEqual(strength("quarter"),[88,76,82,76]);
+assert.deepEqual(strength("eighth"),[88,70,76,70,82,70,76,70]);
+assert.deepEqual(strength("off"),[88,76,82,76]);
+const flat=R.analyze(notes("eighth").map(n=>({...n,vel:88})),grid);
+assert.equal(flat.current,"eighth");
+assert.ok(flat.apply("hold").every(n=>n.vel===88));
 const change=meterGrid(4,4,[[3840,3,8],[5280,6,8]]);
 assert.deepEqual(starts(notes("quarter",6300,change,3800)),[3800,3840,4800,5280,6240]);
 assert.equal(notes("quarter",6300,change,3800).at(-1).len,60);
@@ -67,7 +76,8 @@ for (const shared of [false,true]) {
   const picked=result.indices.map(i=>places[0].clip.notes[i]);
   const low=picked.filter(n=>n.pitch===60);
   assert.deepEqual(low.map(n=>n.len),[960,240]);
-  assert.ok(low.every(n=>n.vel===65 && n.cents===11 && n.offsetMs===3 && !n.played));
+  assert.deepEqual(low.map(n=>n.vel),[65,53]);
+  assert.ok(low.every(n=>n.cents===11 && n.offsetMs===3 && !n.played));
   assert.ok(picked.every(n=>n.pitch!==62));
   if (shared) {
     assert.equal(edit.notice,"このクリップだけ変わります");

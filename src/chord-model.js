@@ -285,8 +285,8 @@ const ChordModel = (() => {
       }
     }
     if (!pick.indices && pick.rhythm) {
-      for (const n of ChordRhythm.notes(a,b,pitches,s.song.grid,pick.rhythm))
-        additions.push({...n,start:n.start-start,vel:88,offsetMs:0});
+      for (const {soft=0,...n} of ChordRhythm.notes(a,b,pitches,s.song.grid,pick.rhythm))
+        additions.push({...n,start:n.start-start,vel:88-soft,offsetMs:0});
     } else for (const pitch of pitches) additions.push({start:a-start,len:b-a,pitch,vel:88,offsetMs:0});
     if (!p) {
       let serial=1;
