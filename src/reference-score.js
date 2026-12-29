@@ -280,20 +280,34 @@ const ReferenceScore = (() => {
     return data && midiImport.build(data).source;
   }
   const midi = file => /\.midi?$/i.test(file.name);
+  const originalOf = text => /^midi_original (\S+)/m.exec(text)?.[1];
   // 入れたMIDIは、押さなくても残す。同じ中身は増やさない。
   async function keep(name,source) {
     const rows = list(), id = "score-"+[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(source)))].slice(0,12).map(b => b.toString(16).padStart(2,"0")).join("");
-    if (!rows.some(r => r.id === id)) {
-      await personalRecords.putScore({id,text:source,start:0});
-      const {plan} = parse(source);
-      personalRecords.save("scoreReferences",[{id,name,bpm:plan.bpm,length:timeline(plan).seconds(plan.end)},...rows],rows);
-    }
+    if (rows.some(r => r.id === id)) return id;
+    // 前の版で入れた同じMIDIは、読み取った形が違っても一つにまとめる。
+    const file = originalOf(source);
+    for (const row of file ? rows : [])
+      if (originalOf((await personalRecords.getScore(row.id))?.text ?? "") === file) return row.id;
+    await personalRecords.putScore({id,text:source,start:0});
+    const {plan} = parse(source);
+    personalRecords.save("scoreReferences",[{id,name,bpm:plan.bpm,length:timeline(plan).seconds(plan.end)},...rows],rows);
     return id;
+  }
+  // 前の版で入れたMIDIは、残してある元のファイルから、途中の音量と左右の動きを読み直す。
+  async function renew(text) {
+    const original = !/^midi_level /m.test(text) && originalOf(text);
+    if (!original) return text;
+    try {
+      const bytes = Uint8Array.from(atob(original.replaceAll("-","+").replaceAll("_","/")),c => c.charCodeAt(0));
+      const response = await fetch("/import",{method:"POST",body:bytes}), data = response.ok && await response.json();
+      return data?.tracks ? midiImport.build(data).source : text;
+    } catch { return text; }
   }
   async function load(id) {
     const row = list().find(r => r.id === id), saved = await personalRecords.getScore(id);
     if (!row || !saved) throw Error("この参考曲の譜面が見つかりません");
-    return {id,name:row.name,source:saved.text};
+    return {id,name:row.name,source:await renew(saved.text)};
   }
   async function remove(id) {
     const rows = list();

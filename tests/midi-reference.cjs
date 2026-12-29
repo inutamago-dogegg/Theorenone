@@ -190,6 +190,15 @@ function midi() {
     assert.equal(await page.evaluate(() => src),song);
     // 同じ中身は、一覧に増えない。
     assert.equal(await page.evaluate(() => ReferenceScore.list().length),1);
+    // 前の版で残した同じMIDIは増えず、途中の音量の動きも読める形で開く。
+    assert.deepEqual(await page.evaluate(async bytes => {
+      const [row] = ReferenceScore.list(), now = await ReferenceScore.load(row.id);
+      const old = now.source.replace(/^midi_level .*\n/gm,"");
+      await ReferenceScore.remove(row.id);
+      const id = await ReferenceScore.keep(row.name,old), opened = await ReferenceScore.load(id);
+      const again = await ReferenceScore.keep(row.name,await ReferenceScore.read(new File([new Uint8Array(bytes)],"a.mid")));
+      return [old !== now.source,opened.source === now.source,again === id,ReferenceScore.list().length];
+    },[...midi()]),[true,true,true,1]);
     // ほかの画面からも、残した参考曲を開き、波形と譜面を出し入れできる。
     assert.deepEqual(await page.evaluate(() => ReferenceDesk.rows().filter(r => r.medium === "midi").map(r => [r.title,r.length > 0])),[["好きな曲",true]]);
     await page.click("#listen");

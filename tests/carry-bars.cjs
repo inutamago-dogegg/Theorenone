@@ -15,6 +15,17 @@ function midi() {
     ...part(0,0,"Keys",[[0,3840,60],[3840,3840,64]]),...part(1,33,"Bass",bass),
     ...part(9,0,"Drums",[0,1,2,3].flatMap(b => [0,960].map(t => [b*1920+t,120,36])))]);
 }
+// 1小節目は普段の大きさ、2小節目は半分、3小節目は右寄り、4小節目は全音上げて伸ばす。頭は無音から立ち上がる。
+function moves() {
+  const cc = (k,v)=>[176,k,v], events = [
+    [0,...cc(7,0)],[0,...cc(10,64)],[0,192,80],[0,144,60,100],[0,...cc(7,100)],[1900,128,60,0],
+    [1920,...cc(11,64)],[1920,144,60,100],[3820,128,60,0],
+    [3840,...cc(11,127)],[3840,...cc(10,100)],[3840,144,60,100],[5740,128,60,0],
+    [5760,...cc(10,64)],[5760,144,60,100],[5800,224,0,80],[5840,224,0,127],[5840,224,127,127],[7660,128,60,0]];
+  let last = 0;
+  const body = events.flatMap(([at,...e])=>{ const d = at-last; last = at; return [...(d < 128 ? [d] : [d>>7|128,d&127]),...e]; }).concat(0,255,47,0);
+  return Buffer.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,body.length>>8,body.length&255,...body]);
+}
 (async()=>{
   const browser = await chromium.launch({channel:"msedge"}), errors = [];
   try {
@@ -96,6 +107,33 @@ function midi() {
     await page.keyboard.press("ControlOrMeta+v");
     await page.waitForFunction(()=>model.plan.notes.length === 2);
     assert.equal(await page.evaluate(()=>model.tracks.length),1);
+    // 途中で音量と左右が変わり、音を曲げるMIDI。写した小節は、元の曲で聴いた大きさと高さで鳴る。
+    const moving = await page.evaluate(async bytes=>{
+      const data = await importMidiFile(new Blob([Uint8Array.from(bytes)]));
+      const source = midiImport.build(data).source, from = parse(source);
+      const mine = ["tempo 100","meter 4/4","track P {",'  instrument "Piano"',"  mix 80 0 0 0","  clip part1 {","    bars 1","  }","  at bar 1 use part1","}"].join("\n");
+      const level = async (plan,a,b)=>{
+        const wav = new Int16Array(await request("audio/"+a+"/"+b,plan),44);
+        const sum = side=>{ let t=0; for (let i=side;i<wav.length;i+=2) t += (wav[i]/32768)**2; return Math.sqrt(t/(wav.length/2)); };
+        return [sum(0),sum(1)];
+      };
+      const out = [];
+      for (let bar=1;bar<=4;bar++) {
+        const to = parse(CarryBars.add(mine,{source,first:bar,last:bar+1},1).source);
+        out.push({from:await level(from.plan,(bar-1)*3840,bar*3840),to:await level(to.plan,0,3840),
+          lines:to.tracks[1].combined?.length ?? 0,cents:to.plan.notes.map(n=>Math.round(n.detune ?? 0))});
+      }
+      // 続けて写しても、前に写した小節の大きさは変わらない。
+      const once = CarryBars.add(mine,{source,first:1,last:2},1).source, twice = parse(CarryBars.add(once,{source,first:2,last:3},2).source);
+      return {out,twice:await level(twice.plan,0,3840),tracks:twice.tracks.length};
+    },[...moves()]);
+    console.log(JSON.stringify(moving));
+    for (const {from,to} of moving.out) for (const side of [0,1])
+      assert(from[side] > .001 && Math.abs(to[side]/from[side]-1) < .05,"写した音の大きさが違います "+JSON.stringify(moving.out));
+    for (const side of [0,1]) assert(Math.abs(moving.twice[side]/moving.out[0].from[side]-1) < .05);
+    assert.equal(moving.tracks,3);
+    assert.deepEqual(moving.out.map(x=>x.lines > 0),[false,true,true,false]);
+    assert.deepEqual(moving.out[3].cents,[200]);
     assert.deepEqual(errors,[]);
     console.log("carry bars OK");
   } finally { await browser.close(); }
