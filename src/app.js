@@ -268,6 +268,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   keepAsk();
   keepPlace();
   draftKey = key;
+  globalThis.beside?.restore();
   songIdentity++;
   delete $("inspect").dataset.target;
   activeFile = file;
@@ -516,6 +517,7 @@ function removeSavedDraft(text, file) {
   }
   if (pending || remaining.length !== history.length) storeDrafts(remaining);
   moveCodexReply(draftKey, file.id);
+  globalThis.beside?.copyTo(file.id);
   draftKey = file.id;
 }
 function songChanged() {

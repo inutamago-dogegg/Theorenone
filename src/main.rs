@@ -756,6 +756,7 @@ impl Plan {
 mod songs;
 mod records;
 mod moments;
+mod beside;
 mod takes;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if path == "/sounds" {
@@ -973,6 +974,7 @@ fn html() -> &'static [u8] {
         embed!("sound-panel", "sound-panel.js");
         embed!("midi-import", "midi-import.js");
         embed!("app", "app.js");
+        embed!("beside", "beside.js");
         embed!("chord-rhythm", "chord-rhythm.js");
         embed!("chord-model", "chord-model.js");
         embed!("chord-tap", "chord-tap.js");
@@ -1047,6 +1049,10 @@ fn serve(server: Server, host: &str) {
                         continue;
                     }
                     let path = req.url().to_owned();
+                    if path.starts_with("/beside/") {
+                        beside::dispatch(req);
+                        continue;
+                    }
                     if path == "/sounds" && req.method() != &tiny_http::Method::Post {
                         let _ = req.respond(Response::empty(405));
                         continue;

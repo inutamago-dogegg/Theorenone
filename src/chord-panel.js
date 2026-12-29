@@ -195,13 +195,16 @@ const ChordPanel = (() => {
   }
   function commit() {
     const a = active;
-    if (!a || saving || a.ready !== a.version) return;
-    if (!valid(a)) { cancel(); return say(stale); }
+    if (saving || (a && a.ready !== a.version)) return;
+    if (!a && (!session || !$("chordMore")?.open)) return;
+    if (a ? !valid(a) : session.source!==src || session.song!==model) { cancel(); return say(stale); }
     saving = true;
     try {
       const beside = $("chordMode")?.value === "part";
-      const next = beside ? besideMelody(a) : ChordModel.write(a.s,a.pick,src);
-      if (!valid(a)) throw Error();
+      const s=a?.s ?? session;
+      const pick=a?.pick ?? {root:+$("chordRoot").value,kind:$("chordKind").value,rhythm,replace:$("chordMode").value==="replace"};
+      const next = beside ? besideMelody(s,pick) : ChordModel.write(s,pick,src);
+      if (a && !valid(a)) throw Error();
       cancel();
       if (next !== src && !update(next,true,false)) throw Error();
       if (beside) {
@@ -214,7 +217,7 @@ const ChordPanel = (() => {
       session = null;
       if (sheet) {
         markers();
-        const {a:start,b:end} = a.s.range;
+        const {a:start,b:end} = s.range;
         const length = end-start;
         const at = end+length <= model.plan.end ? end : start;
         choose({...cell(at),a:at},{...cell(at+length-1),b:at+length});
@@ -248,24 +251,88 @@ const ChordPanel = (() => {
     });
   }
   // 旋律のすぐ下に、同じ小節の和音のパートを足す。
-  function besideMelody(a) {
-    const place = model.tracks[ti].places[pi];
+  function addChordPart(range) {
+    const place = model.tracks[ti].places[locate(range.a,range.b).pi];
     let name = "和音", i = 2;
     while (model.tracks.some(t=>t.name===name)) name = "和音"+i++;
     const lines = src.split("\n"), row = tr.end+1;
-    const bar = model.grid.position(place?.start ?? a.s.range.a).bar;
-    const last = model.grid.position((place?.stop ?? a.s.range.b)-1).bar;
+    const bar = model.grid.position(place?.start ?? range.a).bar;
+    const last = model.grid.position((place?.stop ?? range.b)-1).bar;
     lines.splice(row,0,...trackText(name).replace("bars 4","bars "+(last-bar+1)).replace("at bar 1 use","at bar "+bar+" use").split("\n"));
-    const source = lines.join("\n"), song = parse(source);
-    const s = ChordModel.open(source,song,{...a.s.range,ti:ti+1,pi:0});
-    return ChordModel.write(s,a.pick,source);
+    return lines.join("\n");
   }
-  function locate(a,b,track = ti) {
-    const list = model.tracks[track].places;
+  function besideMelody(base,pick) {
+    const source = addChordPart(base.range), song = parse(source);
+    const s = ChordModel.open(source,song,{...base.range,ti:ti+1,pi:0});
+    return ChordModel.write(s,pick,source);
+  }
+  function locate(a,b,track = ti,song = model) {
+    const list = song.tracks[track].places;
     const selected = track === ti && list[pi]?.start <= a && list[pi].stop >= b;
     const index = selected ? pi : list.findIndex(q=>q.start < b && q.stop > a);
     return {ti:track,pi:index < 0 ? null : index,a,b};
   }
+  function writeSequence({bars,groups}) {
+    const mode=$("chordMode").value, beside=mode==="part", track=ti+Number(beside);
+    const top=active?.pick.top ?? null, sequence={};
+    const pattern=(!active && existing?.current) || rhythm;
+    let at=selection.a, source=src, song=model;
+    if (bars) at=song.grid.at(song.grid.position(at).bar);
+    if (beside) {
+      source=addChordPart({a:at,b:cell(at).b});
+      song=parse(source);
+    }
+    for (const group of groups) {
+      const end=bars?song.grid.at(song.grid.position(at).bar+1):cell(at).b;
+      const boundary=i=>at+Math.round((end-at)*i/group.length);
+      for (const [i,picks] of group.entries()) {
+        const left=boundary(i), width=boundary(i+1)-left;
+        const split=j=>left+Math.round(width*j/picks.length);
+        for (const [j,pick] of picks.entries()) {
+          const range=locate(split(j),split(j+1),track,song);
+          const s=ChordModel.open(source,song,range);
+          source=ChordModel.write(s,{...pick,rhythm:pattern,top,replace:mode==="replace"},source,sequence);
+          song=parse(source);
+        }
+      }
+      at=end;
+    }
+    return {source,song,at,beside,mode,pattern};
+  }
+  function typeNames(input) {
+    if (saving || !input.value.trim()) return;
+    try {
+      const sequence=ChordModel.readNames(input.value);
+      if (!selection) choose(cell(Math.max(view.origin,tick)),undefined,false);
+      if (!session) return;
+      if (session.source!==src || session.song!==model) return say(stale);
+      saving=true;
+      const {source,song,at,beside,mode,pattern}=writeSequence(sequence);
+      cancel();
+      if (!update(source,true,false,null,song)) return;
+      rhythm=pattern;
+      if (beside) {
+        select(ti+1,0);
+        lastHeight=null;
+        lastScroll=$("timeline").scrollTop;
+        revealTrack();
+      }
+      guide=ti;
+      markers();
+      input.value="";
+      choose(cell(at),undefined,false);
+      if (session && !beside) {
+        $("chordMode").value=mode;
+        reflect();
+      }
+      panel.scrollTop=$("feelPanel").offsetHeight;
+      input.focus();
+    } catch (e) {
+      if (e.at!=null) input.setSelectionRange(e.at,e.at+e.len);
+      say(e.at!=null || e.code ? e.message : "和音を置けません。置く場所を選び直してください");
+    } finally { saving=false; }
+  }
+
   function cell(at) {
     const grid = model.grid, pos = grid.position(Math.max(view.origin,Math.floor(at)));
     const start = grid.at(pos.bar), end = grid.at(pos.bar+1);
@@ -468,7 +535,7 @@ const ChordPanel = (() => {
     const a = active, ready = a && a.ready === a.version;
     markRhythm(!a && existing ? existing.current : rhythm);
     $("chordRhythmTarget").textContent=!a && existing ? "今の和音" : "";
-    $("chordAccept").disabled = !ready;
+    $("chordAccept").disabled = a ? !ready : !session || !$("chordMore").open;
     const choice = a?.choice;
     const status = ready ? "試聴中" : a ? "準備中…" : "";
     say(choice ? choice.name+"　"+choice.tones.join(" ")+"　"+status : "");
@@ -679,6 +746,7 @@ const ChordPanel = (() => {
       <div id="chordHead">
         <div class="chordLine"><select aria-label="和音の区切り" id="chordUnit"><option>小節ごと</option><option>拍ごと</option></select>
           <label id="chordGuideRow">目印 <select id="chordGuide"></select></label>
+          <input id="chordType" aria-label="和音を打つ" placeholder="C  F  G7  C" autocomplete="off" spellcheck="false">
           <span id="chordStatus" role="status"></span><span id="chordFocus"></span>
           <button id="bassButton" popovertarget="bassShortcut" aria-haspopup="menu">ベース ▾</button></div>
         <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
@@ -761,7 +829,10 @@ const ChordPanel = (() => {
       #chordHead,#chordFoot {position:sticky;background:var(--panel);z-index:2}
       #chordHead {top:0}
       #chordHead .chordLine {flex-wrap:nowrap}
-      #chordFocus {white-space:nowrap}
+      #chordType {flex:1 1 12ch;min-width:8ch;max-width:32ch;height:22px;box-sizing:border-box;font:inherit;padding:1px 5px}
+      #chordFocus {white-space:nowrap;min-width:0}
+      #chordHead #chordGuideRow:not([hidden]) {display:flex;align-items:center;gap:3px}
+      #chordPanel.narrow #chordGuide {max-width:10ch}
       #chordFoot {bottom:0;padding:3px;display:flex;align-items:center;border-top:1px solid var(--edge)}
       #chordFoot > button {margin-inline:3px;flex:none}
       .chordLine {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;padding:2px 5px;min-width:0}
@@ -779,6 +850,8 @@ const ChordPanel = (() => {
       #chordStatus {flex:1 1 0;min-width:0;padding-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       #chordPanel.narrow {scroll-padding-top:104px}
       #chordPanel.narrow #chordHead .chordLine {flex-wrap:wrap}
+      #chordPanel.narrow #chordFocus {max-width:20%}
+      #chordPanel.narrow #chordType {flex-basis:8ch}
       #chordPanel.narrow #chordStatus {flex:1 0 100%;order:1;min-height:17px}
       #chordBody {display:grid;gap:2px;padding:3px}
       #chordChoices {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
@@ -814,7 +887,22 @@ const ChordPanel = (() => {
       #chordGhost i.cut {border:none;background:repeating-linear-gradient(135deg,var(--ink) 0 2px,transparent 2px 5px)}
     `;
     document.head.append(style);
-    for (const k of ["","m","7","maj7","m7","sus4","sus2","dim","aug","6","add9","m7b5"])
+    const input=$("chordType");
+    input.onkeydown=e=>{
+      e.stopPropagation();
+      if (e.isComposing || e.keyCode===229) return;
+      if (e.key==="Escape") {
+        e.preventDefault();
+        input.blur();
+      } else if (primaryModifier(e) && e.code==="KeyZ" && !e.shiftKey && !input.value) {
+        e.preventDefault();
+        if (!e.repeat) $("undo").click();
+      } else if (e.key==="Enter") {
+        e.preventDefault();
+        if (!e.repeat) typeNames(input);
+      }
+    };
+    for (const k of ChordModel.kinds)
       $("chordKind").add(new Option(k === "m" ? "マイナー" : k || "メジャー",k));
     entry.onclick = e=>{
       toggle(panel.hidden);
@@ -836,6 +924,7 @@ const ChordPanel = (() => {
       else drawStrip();
     };
     $("chordMore").ontoggle = e=>{
+      reflect();
       if (!e.target.open) return;
       $("chordRoot").value = active?.choice.root ?? 0;
       if (active) $("chordKind").value = active.choice.kind;
