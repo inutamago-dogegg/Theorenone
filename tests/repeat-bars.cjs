@@ -34,7 +34,7 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await drag();
     // 選んだ小節の頭から聴けて、マス目も同じ所を見せる。
     assert.equal(await page.evaluate(()=>tick),0);
-    assert.equal(await page.textContent("#repeatRange"),"この4小節をもう一回");
+    assert.equal(await page.textContent("#repeatRange"),"この4小節を複製");
     await press("Escape");
     assert.equal(await range.count(),0);
     await drag();
@@ -75,7 +75,7 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     assert.equal(await score(),held);
     await page.evaluate(source=>update(source),source);
     await page.evaluate(()=>update(src.replace("use part1","use part1 scale=150")));
-    assert.equal(await page.textContent("#repeatBars"),"この6小節をもう一回");
+    assert.equal(await page.textContent("#repeatBars"),"この6小節を複製");
     const pinned = await score();
     // 参考曲の描き直しが、見本に付けた印を間で戻すことがある。印を付けた所で押す。
     await page.evaluate(()=>{$("pinReference").setAttribute("aria-pressed","true");$("repeatBars").click();});

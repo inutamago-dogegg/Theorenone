@@ -45,7 +45,7 @@
 
 [使い方](docs/Manual.md)から、[録音を曲に合わせる](docs/Manual.md#録音を曲に合わせる)、[書き出す範囲を選ぶ](docs/Manual.md#書き出す範囲を選ぶ)などの手順を探せます。
 
-読み込んだ音声などの素材は、Windowsでは `%LOCALAPPDATA%\Theorenone`、Macでは `~/Library/Application Support/Theorenone`、Linuxでは `~/.local/share/Theorenone` に入ります。「この範囲を残す」と「区間を保存」で残した瞬間は、ドキュメントの「Theo Clips」に一件ずつ入り、Theopuzzleからも聴けます。Theorendererでは一覧に出ますが、音はまだ鳴りません。参考曲、その分析、残した瞬間や好みのメモ、設定は、このパソコンの中だけに残します。配布版には、曲も分析の結果も入っていません。別のパソコンへ移すときは「ファイル」→「素材をまとめて保存・復旧」→「素材を含めて保存」を使ってください。
+読み込んだ音声などの素材は、Windowsでは `%LOCALAPPDATA%\Theorenone`、Macでは `~/Library/Application Support/Theorenone`、Linuxでは `~/.local/share/Theorenone` に入ります。「この範囲を保存」と「区間を保存」で残した瞬間は、ドキュメントの「Theo Clips」に一件ずつ入り、Theopuzzleからも聴けます。Theorendererでは一覧に出ますが、音はまだ鳴りません。参考曲、その分析、残した瞬間や好みのメモ、設定は、このパソコンの中だけに残します。配布版には、曲も分析の結果も入っていません。別のパソコンへ移すときは「ファイル」→「素材をまとめて保存・復旧」→「素材を含めて保存」を使ってください。
 
 曲の編集にインターネットは要りません。AI編集でCodexを選んで依頼欄に入るか、マイクを押すか、頼み方や頼む先をCodexに切り替えると、曲を送らずに接続を準備します。「Codexに頼む」を使うと、依頼文、曲の譜面と小節の名前が、パソコンに入っているCodex CLIを通してOpenAIへ送られます。聴き比べ中も、選んだ案の譜面と元の曲からの変更を送って、続けて頼めます。Codexに音声は送りません。「話して入力」はWindowsの音声入力を使い、声はMicrosoftへ送られます。Theorenoneは声を受け取らず、録音もしません。
 

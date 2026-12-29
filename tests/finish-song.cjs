@@ -119,7 +119,7 @@ async function layout(page, view, panel) {
     const pattern = count => Array.from({length:count}, (_, i) =>
       [[bar*i,36], [bar*i+960,38]]).flat();
     assert.deepEqual(await hits(), pattern(4));
-    await edit("繰り返し", () => button("この4小節をもう一回").click());
+    await edit("繰り返し", () => button("この4小節を複製").click());
     assert.equal(await page.evaluate(() => model.plan.end), end);
     assert.deepEqual(await hits(), pattern(8));
     assert.equal(await page.evaluate(() => p.start), 4 * bar);

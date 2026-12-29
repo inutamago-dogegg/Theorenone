@@ -161,7 +161,7 @@ function songBarEdit(left,right,before,after,oldNames,newNames) {
   while (tail<Math.min(before,after) && x[before-tail-1]===y[after-tail-1]) tail++;
   const exact = (names,first,last) => names.find(n=>n.first===first && n.last===last+1)?.name;
   function result(kind,first,last,to) {
-    const adding=kind==="追加", repeat=kind==="もう一回";
+    const adding=kind==="追加", repeat=kind==="複製";
     const size=last-first+1;
     let namesChanged=false;
     if (oldNames.length || newNames.length) {
@@ -191,7 +191,7 @@ function songBarEdit(left,right,before,after,oldNames,newNames) {
     const size=Math.abs(before-after), overlap=lo+tail-Math.min(before,after);
     // The possible insertions span exactly one copy of the repeated phrase.
     if (after>before && overlap===size && x.slice(lo-size,lo).some(row=>row!=="[]"))
-      return result("もう一回",lo-size+1,lo);
+      return result("複製",lo-size+1,lo);
     if (overlap!==0) return;
     return result(before<after?"追加":"削除",lo+1,lo+size);
   }

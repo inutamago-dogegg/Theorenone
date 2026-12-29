@@ -32,7 +32,7 @@ const repeatSelection = (() => {
     action.title=commandHint("全パートの小節を直後に複製","duplicate");
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
-    button.textContent = action.textContent = "この" + (last-first) + "小節をもう一回";
+    button.textContent = action.textContent = "この" + (last-first) + "小節を複製";
     button.hidden = !!range || !model.plan.notes.length;
     if (!range) {
       band.remove();

@@ -1998,7 +1998,7 @@
     @media(max-width:1000px) {
       body:not(.withDock) { --assistantWidth:0px; grid-template-rows:48px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) var(--railBottom,116px) 30px; }
       /* 案が届いたら、中身を読める高さにする。 */
-      body.comparing:not(.withDock) { grid-template-rows:48px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) max(var(--railBottom,116px),34vh) 30px; }
+      body.comparing:not(.withDock) { grid-template-rows:48px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) max(var(--railBottom,116px),27vh) 30px; }
       body:not(.withDock) #aiRail { position:static; width:auto; grid-row:6; padding:4px 10px; display:flex; gap:12px; border-top:1px solid var(--edge); }
       body:not(.withDock) #aiContent { flex:1; display:grid; grid-template-columns: minmax(300px,1fr) 1fr; align-items:start; gap:6px; }
       body:not(.withDock) #aiContent > div:first-child { grid-row:1 / span 4; }
@@ -2269,7 +2269,7 @@
     header #title {width:170px;}
     header #dirty {width:10px;}
     header #render {white-space:nowrap;flex:none;}
-    @media(max-width:1100px) {header #render {padding:0 4px;}header {gap:4px;padding:0 6px;}header #title {width:84px;}header #transport {gap:3px;margin-left:4px;}header #transport #pos {padding:0 3px;}header #transport #countIn {width:52px;min-width:0;padding:0 1px;}}
+    @media(max-width:1100px) {header #render {padding:0 4px;}header {gap:4px;padding:0 6px;}header #title {width:84px;padding-inline:4px;}header #transport {gap:3px;margin-left:4px;}header #transport #pos {padding:0 3px;}header #transport #countIn {width:52px;min-width:0;padding:0 1px;}}
     .menu[popover] {position:fixed;margin:0;inset:auto;padding:5px;min-width:190px;border:1px solid var(--edge);border-radius:5px;background:var(--panel);color:var(--ink);box-shadow:0 6px 22px #0004;}
     .menu[popover]:popover-open {display:grid;}
     :root .menu[popover] button {display:block;width:100%;height:30px;margin:0;padding:0 12px;border:0;background:transparent;text-align:left;font-size:13px;font-weight:400;color:inherit;}
