@@ -1502,20 +1502,21 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("render", renderPanel);
   soundPicker.attach();
   $("rename").onchange = (e) => {
-    if (e.target.value === trackLabel(tr)) return;
+    const name = e.target.value.trim().slice(0,80);
+    if (name === trackLabel(tr)) return;
+    if (!name && !tr.meta?.display_name) return void (e.target.value = trackLabel(tr));
+    // 空白や記号のある名前、ほかのパートと同じ名前は、曲の記法に使えないので表示名にする。
+    const plain = /^[\wぁ-龥ー-]+$/.test(name) && !model.tracks.some(t => t !== tr && t.name === name);
     edit((lines) => {
-      if (tr.meta?.display_name) {
-        lines[tr.metaRow] = "  // @track-meta " + JSON.stringify({...tr.meta, display_name:e.target.value});
-        return;
-      }
-      patch(lines, tr.row, "track " + e.target.value + " {");
+      if (tr.meta?.display_name || !plain) return writeMetadata(lines, tr, {...tr.meta, display_name:name});
+      patch(lines, tr.row, "track " + name + " {");
       for (let other of model.tracks) {
         let r = other.route;
         if (r?.source === tr.name)
           patch(
             lines,
             r.row,
-            ["route", r.bus, e.target.value, r.depth].join(" "),
+            ["route", r.bus, name, r.depth].join(" "),
           );
       }
     });

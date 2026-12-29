@@ -14,11 +14,14 @@ const SongTools = (() => {
     let index=i;
     if (clone) {
       index=ids.length;
+      // 自動の名前のパートは、写しも自動の番号にして、楽器の名前で見せる。
+      const auto=/^Track_\d+$/.test(t.name), stem=auto ? "Track_" : t.name+"_";
       let n=2;
-      while (names.includes(t.name+"_"+n)) n++;
-      names.push(t.name+"_"+n);
+      while (names.includes(stem+String(n).padStart(auto?2:1,"0"))) n++;
+      const name=stem+String(n).padStart(auto?2:1,"0");
+      names.push(name);
       const block=lines.slice(t.row,t.end+1);
-      block[0]=block[0].replace(/(track\s+)\S+/,"$1"+t.name+"_"+n);
+      block[0]=block[0].replace(/(track\s+)\S+/,"$1"+name);
       // Local definitions shadow shared clips so editing the copy cannot edit its source.
       for (const c of t.clips) if (c.row<t.row || c.row>t.end)
         block.splice(1,0,...isolatedText(c,c.name));
@@ -354,6 +357,6 @@ const SongTools = (() => {
   function inputHead(place,limit) {
     return Math.max(0,Math.round((range()[0]-place.start)/place.factor))%limit;
   }
-  return {pinned:()=>!!pinned,loop:range,keepLoop,hearing,leadIn:()=>intro,home,jump,toggle,mark,key,commands,join,sectionButton,inputLimit,inputHead,
+  return {clone:()=>track(ti,ti,true),pinned:()=>!!pinned,loop:range,keepLoop,hearing,leadIn:()=>intro,home,jump,toggle,mark,key,commands,join,sectionButton,inputLimit,inputHead,
     resetZoom:()=>zoom=null,header,layout,watch,edges,drag,order,arrange,transfer,reshape,bounds};
 })();

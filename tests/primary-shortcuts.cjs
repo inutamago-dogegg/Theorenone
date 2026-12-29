@@ -57,7 +57,7 @@ const actions=env.commandActions(), ids=new Set(actions.map(a=>a.id));
 assert.equal(ids.size,actions.length);
 for (const b of buttons) assert(ids.has(run("commandId("+JSON.stringify(b.id)+")")),b.id);
 for (const id of ["cut","copy","paste","duplicate","delete","select-all","focus.pan","panel.テスト","song.fit"]) assert(ids.has(id),id);
-for (const id of ["new","find","saveAs","del"]) assert(!ids.has(id));
+for (const id of ["fresh","find","saveAs","del"]) assert(!ids.has(id));
 env.rows=actions.map(({id})=>({id,scopes:[],keys:(defaults.get(id)||run("localCommandKeys")[id]||[]).map(key=>({key}))}));
 const keys=env.rows.flatMap(r=>r.keys.map(k=>k.key));
 assert.equal(new Set(keys).size,keys.length);
