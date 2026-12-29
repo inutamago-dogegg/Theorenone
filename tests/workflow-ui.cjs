@@ -47,7 +47,18 @@ const root = require("./app.cjs").url;
     await page.setInputFiles("#refFile",require("node:path").join(__dirname,"../src/tick.wav"));
     await page.waitForSelector("#refLane.expanded #referenceDesk.loaded");
     // 狭い窓のAI編集は、押すと開き、もう一度押すと閉じる。閉じた分はトラックと音に回る。
-    const grid = ()=>page.evaluate(()=>$("rollArea").offsetHeight+$("songArea").offsetHeight);
+    // 参考の欄が開いて幅が狭くなると、次の描画で音符の道具が2段になる。並びが落ち着いてから測る。
+    const grid = ()=>page.evaluate(async()=>{
+      const size = ()=>$("rollArea").offsetHeight+$("songArea").offsetHeight;
+      let last = size();
+      for (let still=0,i=0; still<10 && i<200; i++) {
+        await new Promise(requestAnimationFrame);
+        const now = size();
+        still = now===last ? still+1 : 0;
+        last = now;
+      }
+      return last;
+    });
     const state = ()=>page.evaluate(()=>[innerWidth,innerHeight,document.body.className,$("aiRail").offsetHeight,$("refLane").className,$("refLane").offsetHeight,$("status").innerText].join("|"));
     const before = await grid(), closed = await state();
     await page.click("#control");

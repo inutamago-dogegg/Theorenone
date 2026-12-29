@@ -26,7 +26,7 @@ assert.deepEqual(song.plan.controls,data.controls);
 assert.equal(song.plan.original,data.original);
 assert.equal(song.plan.notes.find(n=>n.track===1).pitch,38);
 assert.equal(song.plan.end,6720);
-assert.match(message,/4つのパート、2小節.*途中/);
+assert.match(message,/4パート、2小節.*途中/);
 data.end = 6720;
 data.names = [[],[0x81],Buffer.from("長".repeat(90)),Buffer.from("長".repeat(90))];
 const again = parse(midiImport.build(data).source);
