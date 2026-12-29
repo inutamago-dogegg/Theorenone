@@ -507,7 +507,7 @@ function setupListening() {
     const last=(pads.dataset.layout ?? "").split("/");
     if(!drums && last[0]===String(song) && last[1]===String(ti) && (last[3]!==String(base) || last[5]!==String(gridShift())) &&
       !gridNotes.length && $("roll").clientHeight>25)
-      $("roll").scrollTop=base===60 ? (67.5+gridShift())*rowHeight-($("roll").clientHeight-25)/2 :
+      $("roll").scrollTop=base===60 ? (62.5+gridShift())*rowHeight-($("roll").clientHeight-25)/2 :
         (129-base+gridShift())*rowHeight-($("roll").clientHeight-25);
     const layout=[song,ti,drums,base,!!externalKit(),gridShift()].join("/");
     if(pads.dataset.layout===layout) return;
