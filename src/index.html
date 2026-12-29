@@ -1392,7 +1392,7 @@
     .designDesk :is(th,td) { padding: 6px; vertical-align: top; border-bottom: 1px solid #8886; overflow-wrap: anywhere; }
     .designDesk th { position: sticky; top: 0; background: var(--panel,#eee); }
     .designDesk small { display:block; margin:4px 0; }
-    .designEvents { white-space: pre-wrap; max-height: 8em; overflow: auto; min-width: 14em; font: 12px/1.6 monospace; }
+    .designEvents { white-space: pre-wrap; max-height: 8em; overflow: auto; min-width: 11em; font: 12px/1.6 monospace; }
     #designFields { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; }
     #designFields input { display:block; width:100%; box-sizing:border-box; }
     .chordFields {
@@ -1997,6 +1997,8 @@
     #refLane:not(.expanded) #pinReference { flex-shrink:0; }
     @media(max-width:1000px) {
       body:not(.withDock) { --assistantWidth:0px; grid-template-rows:48px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) var(--railBottom,116px) 30px; }
+      /* 案が届いたら、中身を読める高さにする。 */
+      body.comparing:not(.withDock) { grid-template-rows:48px var(--compareHeight) var(--songSize,28vh) var(--toolsHeight,40px) minmax(125px,1fr) max(var(--railBottom,116px),34vh) 30px; }
       body:not(.withDock) #aiRail { position:static; width:auto; grid-row:6; padding:4px 10px; display:flex; gap:12px; border-top:1px solid var(--edge); }
       body:not(.withDock) #aiContent { flex:1; display:grid; grid-template-columns: minmax(300px,1fr) 1fr; align-items:start; gap:6px; }
       body:not(.withDock) #aiContent > div:first-child { grid-row:1 / span 4; }
@@ -2680,13 +2682,10 @@
   <script src="/exchange.js"></script>
   <dialog id="palette">
     <h3>コマンド検索</h3>
-    <div class="searchLine"><input id="commandSearch" placeholder="操作名・画面名" /><button
-      id="defaultKeys"
-    >
-      キーの割り当てを初期設定に戻す</button
-    ><button onclick="this.closest('dialog').close()">閉じる</button></div>
+    <div class="searchLine"><input id="commandSearch" placeholder="操作名・画面名" /><button onclick="this.closest('dialog').close()">閉じる</button></div>
     <div id="keyNotice" role="status" style="min-height:1.6em"></div>
     <div id="commandList" style="max-height: 55vh; overflow: auto"></div>
+    <button id="defaultKeys" style="margin-top:8px">キーの割り当てを初期設定に戻す</button>
   </dialog>
   <script src="/menus.js"></script>
   <script src="/selection.js"></script>

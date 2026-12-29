@@ -306,9 +306,9 @@ function referencePanel(expanded = true) {
   lane.innerHTML =
     `
 <div id="referenceDesk">
-<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" hidden></select><button id="refManage" popovertarget="refManager" aria-haspopup="dialog" title="残した参考曲を選ぶ"></button><div id="refManager" popover="auto"><input id="searchRef" autofocus aria-label="参考曲を探す" placeholder="曲名・範囲の名前・メモで探す"><div id="refShelf"></div><div class="refManagerFoot"><button id="similar">似ている順</button><button id="deleteRef">この参考曲の登録を解除</button></div></div><button id="library" aria-expanded="false">詳細</button></div>
+<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" hidden></select><button id="refManage" popovertarget="refManager" aria-haspopup="dialog" title="残した参考曲を選ぶ"></button><div id="refManager" popover="auto"><input id="searchRef" autofocus aria-label="参考曲を探す" placeholder="曲名・範囲の名前・メモで探す"><div id="refShelf"></div><div class="refManagerFoot"><button id="similar">今の参考曲に似た順</button><button id="deleteRef">この参考曲の登録を解除</button></div></div><button id="library" aria-expanded="false">詳細</button></div>
 <div class="refPlayer">
-<div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップに固定</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
+<div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップの長さにそろえる</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで拍に合わせて区間選択・Altで自由に選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
@@ -317,8 +317,8 @@ function referencePanel(expanded = true) {
 </div>
 <div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">曲全体</button><button id="analyze">調べ直す</button><button id="abortAnalysis" hidden>中止</button></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
-<div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">曲の速さにする</button></div>
-<div class="refLine"><button id="refGuess">和音を調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">曲に入れる</button></div>
+<div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">自分の曲をこの速さにする</button></div>
+<div class="refLine"><button id="refGuess">和音を調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony" title="再生位置から">選んだパートに入れる</button></div>
 <div id="guessInfo"></div><details id="refBand"><summary>調べた和音を楽器で鳴らす</summary>
 <div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
 <div class="bandVoices"><label>高音<select id="refHigh"></select></label><label>中音<select id="refMid"></select></label><label>低音<select id="refLow"></select></label></div>
@@ -326,7 +326,7 @@ function referencePanel(expanded = true) {
 <div class="refLine"><label>拍数 <input type="number" id="refBeats" min="1" max="12" value="4"></label><label>強拍 (0始まり) <input type="number" id="refAccent" min="0" max="11" value="0"></label><label>拍の開始 (秒) <input id="beatOffset" type="number" step="0.001" min="0" value="0"></label></div>
 <div class="refLine"><label>基準 MIDI <input type="number" id="refRoot"></label><select id="analysisMode"><option value="energy">音量変化</option><option value="transient">高域の変化</option></select><button id="resetEstimate">推定値に戻す</button></div><span id="estimates"></span><span id="correction"></span></details></div>
 <div id="balance" class="refPage" hidden><div id="metrics" aria-live="polite"></div><div class="refLine"><button id="compareA">A　参考曲</button><button id="compareB">B　制作中</button><select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select></div><output id="matchInfo"></output></div>
-<div id="use" class="refPage" hidden><div class="refLine"><button id="bringAudio">トラックに配置</button><button id="bringSample">鍵盤で弾けるようにする</button><button id="zones">割り当て一覧</button></div></div>
+<div id="use" class="refPage" hidden><div class="refLine"><button id="bringAudio" title="再生位置から">選んだパートに置く</button><button id="bringSample">鍵盤で弾けるようにする</button><button id="zones">割り当て一覧</button></div></div>
 <div class="refLine refSave"><input id="impression" placeholder="この範囲のメモ" aria-label="この範囲のメモ"><button id="saveRef">メモを付けて残す</button></div>
  <details id="midiSource"><summary>参考の MIDI から音符を写す</summary>
 <input id="refMidi" type="file" accept=".mid,.midi"><select id="refMidiTrack"></select>
@@ -838,7 +838,7 @@ function referencePanel(expanded = true) {
     wave.style.width = pinned ? (anchorRange.stop-anchorRange.start)*barWidth/model.bar+"px" : "";
     wave.style.left = pinned ? (anchorRange.start*barWidth/model.bar-$("timeline").scrollLeft)+"px" : "";
     $("pinReference").setAttribute("aria-pressed", String(!!anchorRange));
-    $("pinReference").textContent = anchorRange ? "固定を解除" : "クリップに固定";
+    $("pinReference").textContent = anchorRange ? "そろえるのをやめる" : "クリップの長さにそろえる";
     $("pinReference").title = anchorRange
       ? "自曲 " + model.grid.number(anchorRange.start) + " 小節からの表示に対応"
       : "参考曲の波形を選択クリップの幅に合わせて表示";

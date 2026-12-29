@@ -354,7 +354,7 @@ const FeelPanel = (() => {
     const sheet=document.createElement("style");
     sheet.textContent=`
       body .tools.feelTools {display:block;min-width:0;padding:0;overflow:hidden}
-      .feelBar {display:flex;align-items:center;gap:2px;padding-inline:0 10px;overflow:auto;height:39px;scrollbar-width:thin}
+      .feelBar {display:flex;align-items:center;gap:2px;padding-inline:0 10px;flex-wrap:wrap;min-height:39px}
       .feelBar #part {min-width:0;overflow:hidden;text-overflow:ellipsis}
       .feelBar button,.feelBar select {flex-shrink:0}
       @media(max-width:1150px){.feelBar {font-size:12px;padding-inline:0 3px;gap:1px}
@@ -383,7 +383,12 @@ const FeelPanel = (() => {
       '<div><label class="feelHead" for="feelTake">ほかのクリップのノリを借りる</label><button id="feelTake" aria-haspopup="listbox" aria-controls="feelList" aria-expanded="false">なし</button>'+
       '<div id="feelList" role="listbox" aria-label="借りるノリ" tabindex="0" hidden></div></div>'+
       '<div id="feelOld"></div><div role="status" id="feelReason"></div>';
-    const resize=()=>document.body.style.setProperty("--toolsHeight",40+root.offsetHeight+"px");
+    // 横のパネルを開いて幅が足りない時は、二段に折り返して、右のボタンを隠さない。
+    const resize=()=>{
+      document.body.style.setProperty("--barHeight",1+bar.offsetHeight+"px");
+      document.body.style.setProperty("--toolsHeight",1+bar.offsetHeight+root.offsetHeight+"px");
+    };
+    new ResizeObserver(resize).observe(bar);
     new ResizeObserver(resize).observe(root);
     $("feel").onclick=()=>{
       if (root.hidden && showA) {
