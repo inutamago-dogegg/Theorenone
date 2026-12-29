@@ -147,6 +147,8 @@ function midi() {
     const side = await places();
     await view("viewAbove");
     assert(await page.evaluate(() => $("refLane").getBoundingClientRect().bottom <= $("timeline").getBoundingClientRect().top+1));
+    // 参考曲のために広げた幅は、AI編集だけの欄には使わない。
+    assert(await page.evaluate(() => $("aiRail").offsetWidth) < wide);
     await view("viewAbove");
     assert.deepEqual(await places(),side);
     // AI編集と上下に並べると、両方が見える。
