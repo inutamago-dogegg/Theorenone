@@ -292,6 +292,16 @@ function referenceBeatState(saved) {
   };
 }
 
+// ほかの画面から参考曲を使う口。
+const ReferenceDesk = {
+  // 手元の音声かMIDIを開き、右の欄に出す。読めなければ、理由を持つ失敗を返す。
+  open: file => $("refFile").openAudio(file),
+  // 波形と譜面の部分を出し入れする。隠す時は止める。
+  show(on) { $("refLane").showDesk(on); },
+  // 残した参考曲とMIDI。新しい順。
+  rows: () => $("refLane").references(),
+};
+
 function referencePanel(expanded = true) {
   const lane = $("refLane");
   lane.classList.toggle("expanded", expanded);
@@ -304,6 +314,7 @@ function referencePanel(expanded = true) {
   }
   lane.innerHTML =
     `
+<div id="netRefs"></div>
 <div id="referenceDesk">
 <div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*,.mid,.midi"></label><select id="refList" hidden></select><button id="refManage" popovertarget="refManager" aria-haspopup="dialog" title="残した参考曲を選ぶ"></button><div id="refManager" popover="auto"><input id="searchRef" autofocus aria-label="参考曲を探す" placeholder="曲名・範囲の名前・メモで探す"><div id="refShelf"></div><div class="refManagerFoot"><button id="similar">今の参考曲に似た順</button><button id="deleteRef">この参考曲の登録を解除</button></div></div><button id="library" aria-expanded="false">詳細</button></div>
 <div class="refPlayer">
@@ -1137,8 +1148,7 @@ function referencePanel(expanded = true) {
       }
       row.onclick = () => {
         picker.hidePopover();
-        $("refList").value = ref.uuid;
-        $("refList").dispatchEvent(new Event("change"));
+        void openMoment(ref.uuid);
       };
       shelf.append(row);
       $("refList").add(
@@ -1159,9 +1169,9 @@ function referencePanel(expanded = true) {
         cell.textContent = value;
         row.append(cell);
       }
-      row.onclick = async () => {
+      row.onclick = () => {
         picker.hidePopover();
-        try { await openScore(await ReferenceScore.load(ref.id)); } catch (e) { notice(e.message); }
+        void openKept(ref.id);
       };
       shelf.prepend(row);
     }
@@ -1171,6 +1181,25 @@ function referencePanel(expanded = true) {
     }
     nameChosen();
   }
+  const openMoment = uuid => {
+    lane.showDesk(true);
+    if ($("searchRef").value) { $("searchRef").value = ""; list(); }
+    $("refList").value = uuid;
+    return $("refList").onchange();
+  };
+  async function openKept(id) {
+    lane.showDesk(true);
+    try { await openScore(await ReferenceScore.load(id)); } catch (e) { notice(e.message); }
+  }
+  lane.showDesk = on => {
+    if (!on) stopSample();
+    lane.classList.toggle("deskAway",!on);
+    if (on) lane.alignWave?.();
+  };
+  lane.references = () => [
+    ...ReferenceScore.list().map(r => ({id:r.id,title:r.name,medium:"midi",length:r.length,open:() => openKept(r.id)})),
+    ...Moments.all().map(r => ({id:r.uuid,title:r.name+(r.rangeName ? "　"+r.rangeName : ""),medium:"audio",length:(r.b-r.a)/44100,open:() => openMoment(r.uuid)})),
+  ];
   const unsubscribe = Moments.subscribe(ids => {
     if (canvas !== $("waveform")) return false;
     const previous=$("refList").value;
@@ -1716,6 +1745,7 @@ function referencePanel(expanded = true) {
   };
   // 開けた時だけ、右の欄を参考に替える。自分の曲の並びと編集欄は動かさない。
   function revealReference() {
+    lane.showDesk(true);
     if (!document.body.classList.contains("refAbove")) ViewMenu.showReference();
     // 開けたら、前に失敗した時の知らせを残さない。
     if ($("status").dataset.level === "Error") logStatus("「"+$("refTrack").textContent+"」を開きました");

@@ -2409,6 +2409,7 @@
     #refLane.expanded #referenceDesk.score #waveform { height:52px; }
     .scoreRoll .zoom { position:absolute; top:0; right:0; display:flex; align-items:center; background:var(--panel); color:var(--muted); }
     #referenceDesk .scoreRoll .zoom button { min-width:26px; height:20px; padding:0; border:0; background:none; font-size:15px; line-height:1; }
+    #refLane.deskAway #referenceDesk, #refLane:not(.expanded) #netRefs { display:none; }
     body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
     #refScore[hidden], #refLane:not(.expanded) #refScore { display:none; }
     .scoreRoll { position:relative; height:clamp(170px,34vh,420px); overflow:hidden; border:1px solid var(--edge); border-radius:4px; }

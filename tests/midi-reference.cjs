@@ -150,6 +150,8 @@ function midi() {
     // 参考曲のために広げた幅は、AI編集だけの欄には使わない。
     assert(await page.evaluate(() => $("aiRail").offsetWidth) < wide);
     await view("viewAbove");
+    // 並べ直しは次の描画で済む。落ち着いた後の位置を比べる。
+    for (let i=0;i<20 && JSON.stringify(await places()) !== JSON.stringify(side);i++) await page.waitForTimeout(50);
     assert.deepEqual(await places(),side);
     // AI編集と上下に並べると、両方が見える。
     await view("viewBoth");
@@ -175,6 +177,14 @@ function midi() {
     assert.equal(await page.evaluate(() => src),song);
     // 同じ中身は、一覧に増えない。
     assert.equal(await page.evaluate(() => ReferenceScore.list().length),1);
+    // ほかの画面からも、残した参考曲を開き、波形と譜面を出し入れできる。
+    assert.deepEqual(await page.evaluate(() => ReferenceDesk.rows().filter(r => r.medium === "midi").map(r => [r.title,r.length > 0])),[["好きな曲",true]]);
+    await page.click("#listen");
+    await page.waitForFunction(() => audition);
+    await page.evaluate(() => ReferenceDesk.show(false));
+    assert(!await page.isVisible("#referenceDesk") && await page.evaluate(() => !audition));
+    await page.evaluate(() => ReferenceDesk.rows()[0].open());
+    assert(await page.isVisible(".scoreRoll"));
     await drop();
     await page.click('dialog.choices button[value="open"]');
     await page.waitForFunction(() => model.tracks.length === 3);
