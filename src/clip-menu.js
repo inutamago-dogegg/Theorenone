@@ -174,7 +174,7 @@ const clipEdit = (() => {
       if (why) {
         button.setAttribute("aria-disabled","true");
         button.style.opacity = ".65";
-        button.innerHTML += '<small style="grid-column:1/-1">'+why+'</small>';
+        button.title = why;
       }
       button.onclick = ()=>{
         if (why) return;

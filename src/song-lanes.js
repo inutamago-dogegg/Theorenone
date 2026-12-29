@@ -184,10 +184,12 @@ function createSongLanes() {
           const tracks = model.tracks;
           let n = tracks.length + 1;
           while (tracks.some((x) => x.name === "Track_" + n)) n++;
-          // 選んでいたクリップと同じ所に、同じ長さで足す。
-          const near = tr?.places[pi], grid = model.grid;
-          const first = near ? Math.floor(grid.number(near.start)) : 1;
-          const size = near && near.start === grid.at(first) ? near.stop-near.start : 0;
+          // 選んだ小節があればそこへ。なければ、選んでいたクリップと同じ所から、名前を付けた区間かクリップの終わりまで。
+          const near = tr?.places[pi], grid = model.grid, range = repeatSelection.range();
+          const first = range ? range[0] : near ? Math.floor(grid.number(near.start)) : 1, begin = grid.at(first);
+          const section = model.arrangement?.sections.find(s=>s.begin === begin);
+          const stop = range ? grid.at(range[1]) : near?.start === begin ? Math.max(near.stop,section?.stop ?? 0) : begin;
+          const size = stop-begin;
           const count = Math.max(4,Math.ceil(size/model.bar));
           const text = trackText("Track_" + n).replace("bars 4","bars "+count+(count*model.bar > size && size > 3*model.bar ? "\n    span "+size : "")).replace("at bar 1 ","at bar "+first+" ");
           if (update(src + "\n" + text)) {

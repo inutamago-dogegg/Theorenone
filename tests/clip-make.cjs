@@ -46,6 +46,10 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     // 途中の小節で作っているときに足したトラックは、同じ所から始まる。
     await page.click("#newtrack");
     assert.deepEqual(await places(1),[[5,9]]);
+    // 名前を付けた区間の頭で足したトラックは、区間の終わりまで弾ける長さになる。
+    await page.evaluate(()=>{ if (!update(blank+"\narrangement {\n  section A 4bars\n  section B 8bars\n}\n"+trackText("Top").replace("at bar 1 ","at bar 5 "))) throw Error("sections"); select(1,0); });
+    await page.click("#newtrack");
+    assert.deepEqual(await places(2),[[5,13]]);
     // 足すと楽器の一覧も開き、押して選んだ後は、続けて弾いた音が全部入る。ほかの所を押すと閉じる。
     await page.locator(".soundRow button:last-child").nth(3).click();
     await page.waitForFunction(()=>tr.voice!==voices.indexOf("Grand Piano") && !$("soundUndo").matches(":enabled"));
