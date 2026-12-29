@@ -111,6 +111,7 @@ function mixProposal(t, values, reason) {
       after.delay,
       Number(t.fx?.mono ?? false),
       Number(t.fx?.invert ?? false),
+      ...(after.send && reverbSpace(t) ? [reverbSpace(t)] : t.fx?.space ? [t.fx.space] : []),
     ].join(" "),
   );
   return changes;

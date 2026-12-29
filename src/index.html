@@ -1188,14 +1188,16 @@
       vertical-align: middle;
       min-width: 0;
       --fill: 0%;
+      --from: 0%;
     }
     input[type="range"]::-webkit-slider-runnable-track {
       height: 4px;
       border-radius: 2px;
       background: linear-gradient(
         to right,
-        var(--accent) var(--fill),
-        var(--edge) var(--fill)
+        var(--edge) min(var(--from), var(--fill)),
+        var(--accent) 0 max(var(--from), var(--fill)),
+        var(--edge) 0
       );
     }
     input[type="range"]::-webkit-slider-thumb {

@@ -361,6 +361,7 @@ function volumeLine(el, track, index) {
     if (add.length) visibleVolumes.add(track.name);
     const tag = old && model.lines[old.row].match(fadeTag)?.[0];
     const lines = model.lines.slice();
+    if (lane === 1 && add.length) startReverb(lines,track);
     if (tag) for (const p of own) {
       if (lines[p.row].endsWith(tag)) lines[p.row] = lines[p.row].slice(0,-tag.length);
     }

@@ -68,7 +68,9 @@ const EffectLines = (() => {
   function preview(plan,track,lane,list) {
     const old=plan.channels.find(c=>c.track===track) ??
       {track,lowpass:22000,drive:0,send:0,delay:0,mono:false,invert:false,automation:[]};
-    return {...old,automation:[...old.automation.filter(p=>p.lane!==lane),...list.map(p=>({...p,lane}))]};
+    const fresh=lane===1 && !old.send && ![old.automation,old.modulators].some(items=>items?.some(p=>p.lane===1));
+    const space=old.space ?? (fresh ? "hall" : "");
+    return {...old,...(space ? {space} : {}),automation:[...old.automation.filter(p=>p.lane!==lane),...list.map(p=>({...p,lane}))]};
   }
   function writable() {
     if (showA || alternate || listeningRange || liveEffects.comparing()) {
@@ -127,5 +129,5 @@ const EffectLines = (() => {
       keys.forEach((id,i)=>mark($(id)?.closest(".fader,.effectRow"),active(track,i)));
     });
   }
-  return {names,selected,range,format,moved,modulation,wave,shared,preview,writable,follow};
+  return {names,selected,range,format,moved,modulation,wave,shared,preview,writable,active,follow};
 })();

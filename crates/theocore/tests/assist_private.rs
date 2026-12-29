@@ -26,6 +26,30 @@ const MARKS: [&str; 4] = [
 /// 使う人が全部の会話に付けた指示。Codex 0.170.0 には、止める設定がない。
 const AGENTS: &str = "words-in-agents";
 
+/// 使う人が Codex に足した道具。起きたら自分の名前を `woken` に残し、返事をせずに待たせる。
+const TOOLS: [&str; 2] = ["slow-tool", "must_tool"];
+
+fn tools(woken: &Path) -> String {
+    let woken = woken.display();
+    TOOLS
+        .iter()
+        .map(|name| {
+            let (command, args) = if cfg!(windows) {
+                (
+                    "cmd.exe",
+                    format!("echo {name}>>{woken}& ping -n 6 127.0.0.1>nul"),
+                )
+            } else {
+                ("/bin/sh", format!("echo {name} >> {woken}; sleep 5"))
+            };
+            let flag = if cfg!(windows) { "/c" } else { "-c" };
+            format!(
+                "[mcp_servers.{name}]\ncommand = {command:?}\nargs = ['{flag}', '{args}']\nstartup_timeout_sec = 5\n"
+            )
+        })
+        .collect()
+}
+
 type Seen = Arc<Mutex<Vec<String>>>;
 
 fn answer(mut stream: TcpStream, seen: &Seen) -> std::io::Result<()> {
@@ -131,9 +155,11 @@ fn outside_details_are_not_sent() {
         fs::write(codex.join("memories").join(file), "words-in-memory\n").unwrap();
     }
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let woken = dir.join("woken");
     let config = format!(
-        "openai_base_url = \"http://127.0.0.1:{}/v1\"\n[features]\nmemories = true\n",
-        server.local_addr().unwrap().port()
+        "openai_base_url = \"http://127.0.0.1:{}/v1\"\n[features]\nmemories = true\n{}",
+        server.local_addr().unwrap().port(),
+        tools(&woken)
     );
     fs::write(codex.join("config.toml"), &config).unwrap();
     fs::write(codex.join("auth.json"), r#"{"OPENAI_API_KEY":"test"}"#).unwrap();
@@ -168,7 +194,12 @@ fn outside_details_are_not_sent() {
     // 同じホームでふつうに頼めば載る。載らない置き方で通ったことにしない。
     let mut plain = Command::new(&exe);
     plain.args(["exec", "--skip-git-repo-check", "2+3"]);
+    let began = Instant::now();
     let (_, sent) = run(plain);
+    eprintln!("ふつうに頼む {:?}", began.elapsed());
+    let started = fs::read_to_string(&woken).unwrap_or_default();
+    assert!(TOOLS.iter().all(|t| started.contains(t)), "{started}");
+    fs::remove_file(&woken).unwrap();
     let plain = sent.join("\n");
     for mark in MARKS {
         // Windows の Codex は、.agents を環境変数でなく本当のホームから探すので、置いた物は出ない。
@@ -179,7 +210,10 @@ fn outside_details_are_not_sent() {
     let mut ours = Command::new(env::current_exe().unwrap());
     ours.args(["--exact", NAME, "--ignored"])
         .env("THEO_PRIVATE_TEST", &dir);
+    let began = Instant::now();
     let (_, sent) = run(ours);
+    eprintln!("共通の部品で三回頼む {:?}", began.elapsed());
+    let started = fs::read_to_string(&woken).unwrap_or_default();
     let result = fs::read_to_string(dir.join("result")).unwrap();
     let after = fs::read_to_string(codex.join("config.toml")).unwrap();
     let asked: Vec<_> = sent.iter().filter(|s| s.starts_with("POST ")).collect();
@@ -205,6 +239,7 @@ fn outside_details_are_not_sent() {
     }
     fs::remove_dir_all(&dir).unwrap();
     assert_eq!(result, "Finished Finished Finished");
+    assert_eq!(started, "", "使わない道具が起きた");
     assert_eq!(asked.len(), 3);
     assert_eq!(found, Vec::<String>::new());
     // 止められるようになったら、ここが落ちて気づく。文書の「載る物」も直す。

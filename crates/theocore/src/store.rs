@@ -5,10 +5,11 @@ use crate::sync;
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     path::{Path, PathBuf},
     thread,
 };
+mod journal;
 pub(crate) mod state;
 mod transaction;
 pub use state::{BranchStatus, Confirmation, RequestStatus, stamp};
@@ -60,6 +61,11 @@ pub struct Store {
     queued: bool,
     notify: bool,
     displaced: Option<Files>,
+    set_aside: Option<PathBuf>,
+    /// 続けて足せる控え。失敗した後や外で変わった後は、読み直してから使う。
+    tail: Option<journal::Tail>,
+    /// 控えにまだ足していない、手元の原文が変わった名前。
+    drift: BTreeSet<String>,
     #[cfg(any(test, feature = "fault"))]
     step: Option<Box<dyn FnMut(usize) -> io::Result<()> + Send>>,
     warnings: std::collections::VecDeque<Error>,
@@ -84,6 +90,9 @@ impl Store {
             queued: false,
             notify: false,
             displaced: None,
+            set_aside: None,
+            tail: None,
+            drift: BTreeSet::new(),
             #[cfg(any(test, feature = "fault"))]
             step: None,
             warnings: Default::default(),
@@ -211,16 +220,11 @@ impl Store {
     }
     fn save_locked(&mut self, lock: File, next: Files) -> Result<()> {
         let _lock = self.resume_with(lock)?;
-        let mut patch = self.changes(&next)?;
+        let patch = self.changes(&next)?;
         if patch.is_empty() {
             return Ok(());
         }
         self.check_disk(&patch)?;
-        if !self.raw.is_empty() && patch.keys().any(|k| !(self.layout.ephemeral)(k)) {
-            let prev = self.previous_name();
-            self.path(&prev)?;
-            patch.insert(prev, Some(json(&self.raw)));
-        }
         self.commit_patch(patch, next)
     }
     fn changes(&self, next: &Files) -> Result<Patch> {
@@ -266,15 +270,19 @@ impl Store {
         Ok(())
     }
     fn commit_patch(&mut self, mut patch: Patch, next: Files) -> Result<()> {
+        self.keep_previous(&patch)?;
         let mut committed = false;
         let result = self.transaction(&patch, &mut committed);
-        patch.remove(&self.previous_name());
         patch.remove(&self.internal("state.json"));
         if let Err(e) = result {
+            self.tail = None;
             if committed {
                 self.pending = Some((patch, next));
             }
             return Err(e);
+        }
+        if patch.keys().all(|k| (self.layout.ephemeral)(k)) {
+            self.drift.extend(patch.keys().cloned());
         }
         self.finish(patch, next);
         Ok(())
@@ -321,6 +329,7 @@ impl Store {
             self.validate(files)?;
         }
         self.stamps.adopt(self.layout, &self.raw, &raw);
+        self.tail = None;
         let old = std::mem::replace(&mut self.raw, raw);
         if self.notify && self.displaced.is_none() {
             self.displaced = Some(old);

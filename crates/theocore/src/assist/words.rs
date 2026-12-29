@@ -1,18 +1,16 @@
 use super::{Failure, State};
 
-/// 起きたこと、次の行動、残った分の案内。
+/// 起きたことと、次の行動。残った分は、画面に出ている物で分かるので文にしない。
 #[derive(Debug, PartialEq, Eq)]
 pub struct Words {
     pub what: String,
     pub next: Option<String>,
-    pub kept: Option<String>,
 }
 
-fn words(what: &str, next: Option<&str>, kept: bool) -> Words {
+fn words(what: &str, next: Option<&str>) -> Words {
     Words {
         what: what.into(),
         next: next.map(Into::into),
-        kept: kept.then(|| "届いた分は残っています。".into()),
     }
 }
 
@@ -34,7 +32,7 @@ impl State {
 
 impl Failure {
     /// 戻る時刻には、本人の地域に合わせた表示を渡す。
-    pub fn words(&self, kept: bool, returns: Option<&str>) -> Words {
+    pub fn words(&self, returns: Option<&str>) -> Words {
         let retry = "もう一度頼んでください。";
         let (what, next) = match self {
             Self::Missing => (
@@ -54,7 +52,7 @@ impl Failure {
                     || "上限が戻ってから、もう一度頼んでください。".into(),
                     |t| format!("再開予定　{t}"),
                 );
-                return words("利用上限に達しました。", Some(&next), kept);
+                return words("利用上限に達しました。", Some(&next));
             }
             Self::Offline => (
                 "Codexに接続できませんでした。",
@@ -83,13 +81,13 @@ impl Failure {
                 "Codexの設定を確認してください。",
             ),
         };
-        words(what, Some(next), kept)
+        words(what, Some(next))
     }
 }
 
 /// 取りやめたときの案内。
-pub fn cancelled_words(kept: bool) -> Words {
-    words("依頼をやめました。", None, kept)
+pub fn cancelled_words() -> Words {
+    words("依頼をやめました。", None)
 }
 
 /// 保存できなくなったときの案内。
@@ -97,6 +95,5 @@ pub fn not_kept_words() -> Words {
     words(
         "この返事は保存されません。",
         Some("閉じる前に、必要な部分をコピーしてください。"),
-        false,
     )
 }

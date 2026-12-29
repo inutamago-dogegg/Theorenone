@@ -36,7 +36,7 @@ fn alternate_client_and_folder() {
 
 use super::*;
 use crate::assist::{Turn, start};
-use compat::{REQUIRED, compatible, list_args, overrides};
+use compat::{REQUIRED, compatible, overrides};
 use std::io;
 impl Codex {
     fn trace(&self) -> Vec<Value> {
@@ -278,6 +278,21 @@ fn stdio() {
                     thread::sleep(Duration::from_secs(120));
                 }
             }
+            "config/read" => {
+                if case == "listing" {
+                    fs::write("../listing", "ready").unwrap();
+                    thread::sleep(Duration::from_secs(120));
+                }
+                let name = if case == "bad-name" {
+                    "private.url"
+                } else {
+                    "fake"
+                };
+                println!(
+                    "{}",
+                    json!({"id":8,"result":{"config":{"mcp_servers":{(name):{"command":"private"}}},"origins":{}}})
+                );
+            }
             "thread/start" | "thread/resume" => {
                 let p = &r["params"];
                 assert_eq!(p["sandbox"], "read-only");
@@ -411,6 +426,14 @@ fn stdio() {
                     println!(
                         "{}",
                         json!({"method":"item/started","params":{"threadId":id,"item":{"type":"webSearch","action":{"type":"openPage","url":"https://example.org/secret"}}}})
+                    )
+                }
+                if input == "research" {
+                    println!(
+                        "{}",
+                        json!({"method":"item/completed","params":{"threadId":id,"item":{"type":"webSearch","action":{"type":"other"},"results":[
+                            {"ref_id":"turn1view0","url":"https://museum.example/private"},
+                            {"ref_id":"turn0search0","url":"https://listed.example/"}]}}})
                     )
                 }
                 if input == "hook" {
@@ -621,11 +644,48 @@ fn search_events_are_specific_to_the_transport() {
 }
 
 #[test]
+fn only_pages_that_opened_count() {
+    let other = json!({"action":{"type":"other"},"results":[
+        {"ref_id":"turn0search0","url":"https://listed.example/"},
+        {"ref_id":"turn12view3","url":"https://opened.example/"},
+        {"ref_id":"turn1view1"},
+        {"ref_id":"turnview1","url":"https://broken.example/"},
+        {"ref_id":"xturn1view1","url":"https://broken.example/"},
+        {"url":"https://unnamed.example/"}]});
+    for k in ["item/completed", "item.completed"] {
+        assert_eq!(opened(k, &other), ["https://opened.example/"]);
+    }
+    assert!(opened("item/started", &other).is_empty());
+    // まとめて開くと、action には最初の一つしか入らない。
+    let both = json!({"action":{"type":"openPage","url":"https://a.example/"},"results":[
+        {"ref_id":"turn1view0","url":"https://a.example/"},
+        {"ref_id":"turn1view1","url":"https://b.example/"}]});
+    assert_eq!(
+        opened("item/completed", &both),
+        ["https://a.example/", "https://b.example/"]
+    );
+    // 開けなかったページ。
+    let failed = json!({"action":{"type":"openPage","url":"https://a.example/"},"results":[{"ref_id":"turn1view0"}]});
+    assert!(opened("item/completed", &failed).is_empty());
+    // results を返さない版。
+    let old = json!({"action":{"type":"openPage","url":"https://a.example/"},"results":null});
+    assert_eq!(opened("item/completed", &old), ["https://a.example/"]);
+}
+
+#[test]
 fn only_research_can_open_pages() {
     CASE.set("normal");
     let c = Codex::new(settings());
     let events = play(&c, "research");
-    assert!(events.contains(&Event::State(State::Opening("example.org".into()))));
+    let opened: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::State(State::Opening(host)) => Some(host.as_str()),
+            _ => None,
+        })
+        .collect();
+    // 番号で開いたページも届き、検索に出ただけのページは届かない。
+    assert_eq!(opened, ["example.org", "museum.example"]);
     assert_eq!(events.last(), Some(&Event::Finished));
     assert_eq!(
         play(&c, "web").last(),
@@ -681,30 +741,26 @@ fn check_each_feature() {
 }
 #[test]
 fn inherited_settings_are_not_sent() {
-    let args = overrides(
-            r#"[{"name":"my-server","transport":{"command":"private-label"}},{"name":"other","enabled":false}]"#,
-        )
-        .unwrap();
+    let read = |servers: Value| overrides(&json!({"config":{"mcp_servers":servers}}));
     assert_eq!(
-        args,
-        json!({"mcp_servers":{"my-server":{"enabled":false},"other":{"enabled":false}}})
+        read(json!({"my-server":{"command":"private-label"},"other":{"enabled":false}})),
+        Some(json!({"mcp_servers":{"my-server":{"enabled":false},"other":{"enabled":false}}}))
     );
-    assert_eq!(overrides("[]"), Some(json!({"mcp_servers":{}})));
-    for invalid in [
-        "",
-        "{}",
-        "[{}]",
-        r#"[{"name":"ok"},{"name":"a.b"}]"#,
-        r#"[{"name":"https://private"}]"#,
-    ] {
-        assert!(overrides(invalid).is_none());
+    for empty in [json!({"config":{}}), json!({"config":{"mcp_servers":null}})] {
+        assert_eq!(overrides(&empty), Some(json!({"mcp_servers":{}})));
     }
+    for invalid in [
+        json!([]),
+        json!({"ok":{},"a.b":{}}),
+        json!({"https://private":{}}),
+    ] {
+        assert!(read(invalid).is_none());
+    }
+    assert!(overrides(&Value::Null).is_none());
 }
 #[test]
-fn discovery_uses_the_same_restrictions_as_startup() {
-    let policy: Vec<String> = serde_json::from_str(include_str!("policy.json")).unwrap();
-    let args = list_args(&policy);
-    assert!(args.ends_with(&["mcp", "list", "--json"]));
+fn startup_restrictions() {
+    let args: Vec<String> = serde_json::from_str(include_str!("policy.json")).unwrap();
     for key in [
         "apps",
         "hooks",
@@ -713,10 +769,10 @@ fn discovery_uses_the_same_restrictions_as_startup() {
         "remote_plugin",
         "enable_mcp_apps",
     ] {
-        assert!(args.contains(&format!("features.{key}=false").as_str()));
+        assert!(args.contains(&format!("features.{key}=false")));
     }
     // 使う人のスキルの名前、説明、場所を依頼に載せない。
-    assert!(args.contains(&"skills.include_instructions=false"));
+    assert!(args.contains(&"skills.include_instructions=false".into()));
 }
 
 mod tree_tests {
@@ -875,7 +931,13 @@ fn fake() {
         let methods = |names: &[&str]| json!({"oneOf":names.iter().map(|n|json!({"properties":{"method":{"const":n}}})).collect::<Vec<_>>()});
         save(
             "ClientRequest",
-            methods(&[&REQUIRED[..4], &["mcpServerStatus/list", "account/read"]].concat()),
+            methods(
+                &[
+                    &REQUIRED[..4],
+                    &["mcpServerStatus/list", "account/read", "config/read"],
+                ]
+                .concat(),
+            ),
         );
         save("ServerNotification", methods(&REQUIRED[4..]));
         let mut schema = json!({"properties":{},"definitions":{"UserInput":{"oneOf":[{"properties":{"type":{"enum":["image"]},"url":{"type":"string"}}}]}}});
@@ -906,15 +968,6 @@ fn fake() {
         for name in ["ThreadStartParams", "ThreadResumeParams", "TurnStartParams"] {
             save(&format!("v2/{name}"), schema.clone())
         }
-    } else if args.ends_with(&["mcp".into(), "list".into(), "--json".into()]) {
-        if case == "listing" {
-            marker("listing")
-        }
-        probe(if case == "bad-name" {
-            r#"[{"name":"private.url"}]"#
-        } else {
-            r#"[{"name":"fake","token":"private"}]"#
-        })
     } else if args == ["exec", "--help"] {
         if !matches!(case.as_str(), "old" | "noschema") {
             probe(
@@ -1475,18 +1528,16 @@ fn record_command(args: &[String]) {
         "version"
     } else if args.iter().any(|a| a == "generate-json-schema") {
         "schema"
-    } else if args.iter().any(|a| a == "mcp") {
-        "list"
     } else if args[0] == "exec" {
         "exec"
     } else {
         "server"
     };
     record(name);
-    if Path::new("../barrier").exists() && matches!(name, "version" | "schema" | "list") {
+    if Path::new("../barrier").exists() && matches!(name, "version" | "schema") {
         fs::write(name.to_owned() + ".ready", []).unwrap();
         wait_for(|| {
-            ["version.ready", "schema.ready", "list.ready"]
+            ["version.ready", "schema.ready"]
                 .iter()
                 .all(|p| Path::new(p).exists())
         });
@@ -1495,13 +1546,7 @@ fn record_command(args: &[String]) {
         record(&format!("held-{name}"));
         wait_for(|| Path::new("../release").exists());
     }
-    if name == "list" && Path::new("../bad-list").exists() {
-        eprintln!("offline");
-        fs::write("../failed", []).unwrap();
-        std::process::exit(1);
-    }
     if name == "version" && Path::new("../bad-version").exists() {
-        wait_for(|| Path::new("../failed").exists());
         eprintln!("unauthorized");
         std::process::exit(1);
     }
@@ -1519,6 +1564,9 @@ fn record_rpc(r: &Value) -> bool {
     let response = match method.as_str() {
         "account_read" if Path::new("../login").exists() => {
             json!({"id":6,"result":{"requiresOpenaiAuth":true,"account":null}})
+        }
+        "config_read" if Path::new("../bad-config").exists() => {
+            json!({"id":8,"error":{"code":-32000,"message":"offline"}})
         }
         "mcpServerStatus_list" if Path::new("../blocked").exists() => {
             json!({"id":5,"result":{"data":[{"name":"fake","runtimeStatus":"connected"}]}})
@@ -1652,25 +1700,25 @@ impl Fixture {
 fn probes_overlap_and_keep_priority() {
     let f = Fixture::new(&["barrier"]);
     f.c.check(&|| false).unwrap();
-    assert_eq!(f.calls("list"), 1);
-    let f = Fixture::new(&["barrier", "bad-version", "bad-list", "hold-schema"]);
+    assert_eq!(f.calls("config_read"), 1);
+    let f = Fixture::new(&["barrier", "bad-version", "hold-schema"]);
     assert_eq!(f.c.check(&|| false), Err(Failure::Login));
     f.assert_stopped();
     assert_eq!(f.calls("server"), 0);
-    let f = Fixture::new(&["bad-list", "bad-schema"]);
+    let f = Fixture::new(&["bad-schema"]);
     f.c.check(&|| false).unwrap();
     assert_eq!(f.calls("exec"), 1);
     f.assert_stopped();
-    let f = Fixture::new(&["bad-list"]);
-    assert_eq!(f.c.check(&|| false), Err(Failure::Offline));
-    fs::remove_file(f.root.0.join("bad-list")).unwrap();
+    let f = Fixture::new(&["bad-config"]);
+    assert!(f.c.check(&|| false).is_err());
+    assert_eq!(f.calls("thread_start"), 0);
+    fs::remove_file(f.root.0.join("bad-config")).unwrap();
     f.c.check(&|| false).unwrap();
-    assert_eq!(f.calls("version"), 2);
 }
 
 #[test]
 fn cancel_preparation_at_each_stage() {
-    for name in ["version", "schema", "list", "account_read"] {
+    for name in ["version", "schema", "account_read"] {
         let f = Fixture::new(&[&format!("hold-{name}")]);
         let marker = if name == "account_read" {
             name.to_owned()
@@ -1706,7 +1754,7 @@ fn cached_shape_never_skips_isolation() {
     for key in ["version", "schema"] {
         assert_eq!(f.calls(key), 1);
     }
-    for key in ["list", "mcpServerStatus_list"] {
+    for key in ["config_read", "mcpServerStatus_list"] {
         assert_eq!(f.calls(key), 2);
     }
     assert_eq!(f.calls("turn_start"), 0);
@@ -1719,9 +1767,9 @@ fn cache_requires_stable_executable() {
     f.replace();
     f.c.check(&|| false).unwrap();
     assert_eq!(f.calls("version"), 2);
-    let f = Fixture::new(&["copy", "hold-list"]);
+    let f = Fixture::new(&["copy", "hold-schema"]);
     let job = f.prepare();
-    wait_for(|| f.calls("held-list") == 1);
+    wait_for(|| f.calls("held-schema") == 1);
     f.replace();
     f.mark("release");
     job.join().unwrap().unwrap();
@@ -1738,7 +1786,7 @@ fn fallback_forgets_shape() {
     f.c.check(&|| false).unwrap();
     assert_eq!(f.calls("version"), 3);
     assert_eq!(f.calls("schema"), 2);
-    assert_eq!(f.calls("list"), 2);
+    assert_eq!(f.calls("config_read"), 2);
 }
 
 #[test]

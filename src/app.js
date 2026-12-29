@@ -2371,5 +2371,7 @@ function paintFader(el) {
     "--fill",
     ((el.valueAsNumber - min) / (max - min || 1)) * 100 + "%",
   );
+  // 左右や増減のつまみは、真ん中から塗る。
+  if (min < 0 && min === -max) el.style.setProperty("--from", "50%");
 }
 document.addEventListener("input", (e) => paintFader(e.target), true);
