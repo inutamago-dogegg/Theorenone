@@ -66,7 +66,7 @@ vm.runInContext("("+async function check(){
     const part={line:999,before:[],after:trackText("Keys").trim().split("\n")};
     const broken={...part,after:trackText("Flute").trim().replace("bars 4","bars bad").split("\n")};
     const kept=read([part,broken]);
-    assert.match(kept.summary,/Fluteは読めず外した/);
+    assert.match(kept.summary,/「Flute」は読めなかったので外しました/);
     const song=parse(applyScoreLines(src,kept.changes));
     assert.equal(song.tracks.at(-1).name,"Keys");
     assert.equal(song.tracks.length,model.tracks.length+1);
