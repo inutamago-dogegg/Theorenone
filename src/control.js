@@ -607,7 +607,7 @@ function scopePanel() {
   if (!p.overrides && !c.generated) {
     select.add(new Option("このクリップの音符だけ", "range"));
     for (const [i, s] of model.arrangement.sections.entries())
-      select.add(new Option(s.name + " の音符だけ", "section" + i));
+      select.add(new Option("このクリップの" + s.name + "の音符だけ", "section" + i));
   }
   if (editScope)
     select.add(
@@ -625,6 +625,20 @@ function scopePanel() {
   select.disabled = original !== null;
   select.onchange = () => {
     if (select.value === "fixed") return;
+    const bars = select.selectedOptions[0].bars;
+    if (bars) {
+      editScope = null;
+      // 選んだ小節を、曲の並びとマス目の両方で見せる。
+      const a = model.grid.at(bars[0]), b = model.grid.at(bars[1]);
+      if (p.start >= b || p.stop <= a) {
+        const place = tr.places.findIndex(q=>q.start < b && q.stop > a);
+        if (place >= 0) window.select(ti,place,true);
+      }
+      repeatSelection.choose(...bars);
+      showSpan(a,b);
+      $("roll").scrollLeft = p.start < b && p.stop > a ? Math.max(0,(a-p.start)/p.factor/960*zoom) : 0;
+      return controlPanel();
+    }
     editScope =
       select.value === "all"
         ? null
@@ -655,8 +669,8 @@ function scopePanel() {
       end = $("scopeEnd"),
       field = $("scopeField");
     select.syncTarget = () => {
-      select.options[1].textContent = "トラック　" + trackLabel(tr);
-      select.options[2].textContent = "共有クリップ　" + c.name;
+      select.querySelector('[value="track"]').textContent = "トラック　" + trackLabel(tr);
+      select.querySelector('[value="clip"]').textContent = "共有クリップ　" + c.name;
       start.value = Math.floor(model.grid.number(p.start));
       end.value = Math.max(+start.value, Math.ceil(model.grid.number(p.stop)) - 1);
       field.selectedIndex = 0;

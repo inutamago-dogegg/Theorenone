@@ -128,7 +128,7 @@ const clipEdit = (() => {
       {label:"色、役割、メモ",run:metaPanel},
       {label:"楽器を変える",why:locked,run:()=>$("openSoundList").click()},
       {label:"複製",why:locked,run:()=>SongTools.clone()},
-      {label:"区間書き出し",run:()=>$("render").click()},
+      {label:"このパートを書き出し",run:()=>renderPanel(ti)},
       {label:"トラックを削除",why:locked || ($("deleteTrack").disabled ? "最後のトラックは残ります" : ""),run:()=>$("deleteTrack").click()},
     ]);
   }
@@ -174,7 +174,7 @@ const clipEdit = (() => {
       if (why) {
         button.setAttribute("aria-disabled","true");
         button.style.opacity = ".65";
-        button.innerHTML += '<small style="grid-column:1/-1">'+why+'</small>';
+        button.title = why;
       }
       button.onclick = ()=>{
         if (why) return;

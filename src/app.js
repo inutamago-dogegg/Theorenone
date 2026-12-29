@@ -226,6 +226,7 @@ function finish(adopt) {
   }
   let chosen = adopt ? src : original;
   const from = !adopt && review?.from;
+  const asked = !adopt && review?.codex && review.prompt;
   src = original;
   original = null;
   review = null;
@@ -233,6 +234,8 @@ function finish(adopt) {
   showA = false;
   [past, future] = historyA;
   if (adopt) globalThis.theoTakes?.capture("save", "BeforeAi");
+  // 案を捨てたら、頼み文を直してすぐ頼み直せるように欄へ戻す。
+  if (asked && !requestDraft) setAsk(asked);
   update(chosen);
   if (from) returnTo(from);
   msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
@@ -262,6 +265,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   const persisted = keepSongDraft();
   disconnectControl();
   clearDraft();
+  keepAsk();
   draftKey = key;
   songIdentity++;
   delete $("inspect").dataset.target;
@@ -270,10 +274,7 @@ function setSong(text, name, mixAudio = null, file = null, key = file?.id || cry
   past = []; future = [];
   stop();
   $("refLane").resetSong?.();
-  requestDraft = codexReply()?.prompt ?? personalRecords.value("codex","draft",draftKey) ?? "";
-  if (personalRecords.value("codex","draft",draftKey) != null)
-    personalRecords.write("codex","draft",null,draftKey);
-  assistantHistory.length = 0;
+  loadAsk();
   $("inspect").removeAttribute("data-target");
   $("aiContent").replaceChildren();
   delete $("aiContent").dataset.target;
@@ -353,23 +354,32 @@ window.addEventListener("drop", async (e) => {
   }
 });
 
+// 見出しと、縦に並ぶ選択肢。先頭が、いちばん多く選ばれる物。
+async function pickOne(title, options) {
+  const d = document.createElement("dialog"), head = document.createElement("h2"), form = document.createElement("form");
+  d.className = "choices";
+  d.setAttribute("aria-labelledby","pickTitle");
+  head.id = "pickTitle";
+  head.textContent = title;
+  form.method = "dialog";
+  for (const [value, label] of [...options, ["","取消"]]) {
+    const button = document.createElement("button");
+    button.value = value;
+    button.textContent = label;
+    form.append(button);
+  }
+  d.append(head, form);
+  document.body.append(d);
+  d.showModal();
+  await new Promise(resolve => (d.onclose = resolve));
+  d.remove();
+  return d.returnValue;
+}
 // 落とした音声も、「＋ 音声」で選んだ音声も、同じ所で使い方を選ぶ。
 async function useAudioFiles(files) {
   const before=model, target=tr, at=Math.floor(tick);
   if (files.length === 1) {
-    const d = document.createElement("dialog");
-    d.setAttribute("aria-labelledby","audioUse");
-    d.className = "choices";
-    d.innerHTML = `<h2 id="audioUse">音声の使い方</h2><form method="dialog">
-      <button autofocus value="pitch">旋律を音符にする</button>
-      <button value="place">録音をそのまま曲に置く</button>
-      <button value="library">参考曲にする</button>
-      <button value="">取消</button></form>`;
-    document.body.append(d);
-    d.showModal();
-    await new Promise((resolve) => (d.onclose = resolve));
-    const action = d.returnValue;
-    d.remove();
+    const action = await pickOne("音声の使い方", [["pitch","旋律を音符にする"],["place","録音をそのまま曲に置く"],["library","参考曲にする"]]);
     if (!action) return;
     if (model !== before) return msg("曲が変わりました。もう一度音声を選んでください");
     if (action === "pitch") return await $("refFile").insertMelody(files[0],target,at);
@@ -467,7 +477,7 @@ if (savedTitle?.version <= diskVersion) {
   recordedTitle = savedTitle.name;
   if (restoredDiskSong && localStorage.title == null) $("title").value = savedTitle.name;
 }
-requestDraft = codexReply()?.prompt ?? personalRecords.value("codex","draft",draftKey) ?? "";
+loadAsk();
 let temporaryDrafts;
 function songDrafts() {
   return temporaryDrafts ?? personalRecords.read("songDrafts");
@@ -541,6 +551,7 @@ async function saveSong(as, packOptions) {
   if (saving || globalThis.theoTakes?.closing) return;
   saving = true;
   const current = activeFile, base = takeRail.active && showA ? parse(src) : model, text = src, title = $("title").value || "Untitled", identity = songIdentity;
+  let failed;
   try {
     const packed = !!packOptions || !!current?.packed;
     const options = packOptions ?? current?.options;
@@ -559,11 +570,22 @@ async function saveSong(as, packOptions) {
     // After the message, so a failed record is added to it and never replaces it.
     if (takes) globalThis.theoTakes.saved(file, committed);
   } catch(e) {
-    if (identity === songIdentity && confirm("保存できません。"+e.message+"\n別名で保存しますか？")) setTimeout(()=>saveSong(true,packOptions));
+    failed = e.message;
   } finally { saving = false; }
+  if (failed == null || identity !== songIdentity) return;
+  const again = [["again","もう一度保存"],["as","別名で保存"]];
+  // 元のファイルへはもう書けない時だけ、別名を先に出す。
+  if (failed.includes("別名で保存")) again.shift();
+  const next = await pickOne(failed, again);
+  if (next && identity === songIdentity) return saveSong(as || next === "as",packOptions);
 }
 click("save",()=>saveSong(false));
 click("saveAs",()=>saveSong(true));
+click("render",()=>{
+  if (lastBounce?.state !== "running" || !$("render").dataset.cancel) return renderPanel();
+  lastBounce.cancelled = true;
+  msg("書き出しを中止中…");
+});
 const recentBox = $("recentList");
 $("closeRecent").onclick = () => recentBox.close();
 recentBox.onclick = e => {
@@ -610,7 +632,7 @@ function flushSourceDraft() {
   else $("error").textContent = personalRecords.failure;
 }
 $("editor").addEventListener("close",flushSourceDraft);
-document.addEventListener("visibilitychange",()=>{ if (document.hidden) flushSourceDraft(); });
+document.addEventListener("visibilitychange",()=>{ if (document.hidden) { flushSourceDraft(); keepAsk(); } });
 window.addEventListener("pagehide",()=>{
   flushSourceDraft();
   if (pendingSource) personalRecords.sendSourceOnExit(pendingSource,sourceExpected);
@@ -680,10 +702,6 @@ async function request(path, plan) {
 for (let ext of ["wav", "midi"])
   click(ext, async () => {
     try {
-      if (ext === "wav" && lastBounce?.state === "running" && $("wav").dataset.cancel) {
-        lastBounce.cancelled = true;
-        return msg("書き出しを中止中…");
-      }
       msg("書き出し中…");
       if (ext === "wav") return exportAudio(model, { tail: true }, "wav");
       download(await request(ext, midiPlan(model)), ".mid");
@@ -1193,7 +1211,10 @@ function select(i, j, keepPosition = false) {
     $("rack").querySelector("[aria-current]")?.scrollIntoView({block:"nearest", inline:"nearest"});
   if (keepPosition || alternate || (playing && liveEffects.visible())) return;
   seek(p.start, false);
-  const view = $("timeline"), left = p.start/model.bar*barWidth, right = p.stop/model.bar*barWidth;
+  showSpan(p.start,p.stop);
+}
+function showSpan(from, to) {
+  const view = $("timeline"), left = from/model.bar*barWidth, right = to/model.bar*barWidth;
   const room = view.clientWidth-trackWidth;
   if (left<view.scrollLeft || Math.min(right,left+room)>view.scrollLeft+room) view.scrollLeft = Math.max(0,left-barWidth);
 }
@@ -1414,7 +1435,7 @@ ${i ? `<input type="number" id="panValue" aria-label="パンの数値" min="-100
   .join("")}
 </div><details class="inspectBlock" id="partMore"${localStorage.partMore==="open" ? " open" : ""}><summary>詳細</summary>
 <div class="trackActions"><button id="sound">音源・素材</button><button id="harmony">コード進行・役割</button></div>
-<div class="trackFooter"><button id="metaEdit">名前と色</button><button id="render">区間書き出し</button><button id="deleteTrack">トラックを削除</button></div></details>`;
+<div class="trackFooter"><button id="metaEdit">名前と色</button><button id="deleteTrack">トラックを削除</button></div></details>`;
     $("partMore").ontoggle = e => { localStorage.partMore = e.target.open ? "open" : "closed"; };
   } else inspector.querySelector(".noteEditor")?.remove();
   const clipHTML = `<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
@@ -1527,7 +1548,6 @@ ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="re
   click("metaEdit", metaPanel);
   click("sound", () => workspace("Sound"));
   click("harmony", () => workspace("Compose"));
-  click("render", renderPanel);
   soundPicker.attach();
   $("rename").onchange = (e) => {
     const name = e.target.value.trim().slice(0,80);
@@ -1841,6 +1861,7 @@ function syncParts(explicit = false) {
     center = partsCenter = showParts ? collectParts(stop) : undefined;
   }
   showSelectedNotes(explicit, center);
+  if (typeof ChordTones !== "undefined") ChordTones.draw();
   if (!partsFrame) partsFrame = requestAnimationFrame(() => {
     partsFrame = 0;
     paintParts();
@@ -1969,7 +1990,7 @@ function piano(ruler, explicit) {
           (isDrums ? drumLabel(rowPitch(i)) : rowHeight<14 && (127-i+shift)%12 ? "" : gridLabel(127-i,shift)) +
           "</div></div>",
       ).join("") +
-      '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
+      '<div id="chordTones" aria-hidden="true"></div><div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';
   } else if (g.dataset.scale !== scale) {
     g.dataset.scale = scale;
     g.querySelector(".ruler").outerHTML = ruler(gridClip.bars, 54, model.bar * unit, p.bar);

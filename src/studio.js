@@ -6,6 +6,7 @@ function panel(title, body) {
   const caption = title
     .replace("配置の変換", "移調・変換")
     .replace("AI 操作・外部連携", "AI編集")
+    .replace("区間・ステム書き出し", "書き出し")
     .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
     .replace(/^和声/, "コード進行・役割");
   const grid = d.querySelector(".boardGrid");
@@ -52,6 +53,7 @@ function panel(title, body) {
     body +
     '<p id="notice"></p>';
   d.classList.toggle("withPrompt", !!d.querySelector("#prompt"));
+  d.classList.toggle("fitBody", !!d.querySelector("#exportPane"));
   d.classList.toggle("withReference", !!d.querySelector("#referenceDesk"));
   panelSections(d);
   if (handle) d.prepend(handle);
@@ -930,7 +932,7 @@ function soundPanel() {
   };
   pick.onchange();
 }
-function renderPanel() {
+function renderPanel(stem = -1) {
   const song = model;
   const plan = song.plan;
   let rate = 44100, clock = FinishTools.exportClock(song, rate);
@@ -938,40 +940,45 @@ function renderPanel() {
   panel(
     "区間・ステム書き出し",
     `<section class="taskPane" id="exportPane">
- <h3>どこを</h3>
- <div class="taskRow"><button id="whole">曲全体</button><button id="during">選択クリップ</button>
- <button id="before">曲頭から選択クリップの手前まで</button></div>
- <div class="taskRow"><label>開始 <input type="number" min="1" id="fromBar"> 小節目</label>
- <label>終了 <input type="number" min="1" id="toBar"> 小節目まで</label></div>
- <label>区切り <select id="regionSelect"><option>指定範囲</option></select></label>
- <details id="frameOptions"><summary>細かく指定<small></small></summary>
- <label>開始フレーム <input type="number" id="fromFrame"></label><label>終了フレーム（含まず） <input type="number" id="toFrame"></label></details>
- <h3>何を</h3>
- <select aria-label="書き出す対象" id="stem"><option value="-1">全体</option><option value="-2">各トラックを個別に</option></select>
- <h3>形式とサンプルレート</h3>
- <div class="taskRow"><select id="format" aria-label="書き出す形式" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の形式と全形式 ZIPにはFFmpegが必要です" : "WAV以外の書き出しにはFFmpegが必要です"}"><option>wav</option><option>flac</option><option>mp3</option><option>ogg</option><option>aiff</option><option>aac</option><option>m4a</option></select><label>ステレオ <select id="exportRate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select> Hz / 16 bit</label></div>
- <label><input type="checkbox" id="tail">余韻（最長10秒）</label>
- <div class="taskRow"><button id="bounce" class="hot">書き出し ↓</button><button id="stopOutput">中止</button></div><div id="exportMessage" role="status"></div>
- <details id="outputOptions"><summary>細かい設定<small></small></summary>
- <label><input type="checkbox" id="monitorBounce">聴きながら書き出す</label>
- <label><input type="checkbox" id="dry">ミキサーを通す前の音</label>
- <label><input type="checkbox" id="batch">全形式 ZIP</label><button id="saveOutput">書き出し設定を保存</button> <button id="loadOutput">書き出し設定を読み込む</button> <button id="markers" title="マーカーをJSON形式で保存">マーカーを保存 ↓</button></details>
- <details id="gameOptions"><summary>ゲーム用<small></small></summary>
- <label><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label><label><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label><button id="gameZip" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻はループの後に残します">ゲーム用 ZIP ↓</button></details>
- <details id="exchangeOptions"><summary>ほかの作曲ソフトや楽譜へ<small></small></summary>
- <p><button id="mpeExport" title="全トラックを1ゾーンに統合。ペダルは音長へ変換。その他の制御値とSysExを除外">MPE 微調律・同時15音まで ↓</button><button id="midi0">MIDI 形式0 ↓</button><button id="musicxml">MusicXML ↓</button>　演奏ノート・拍子・テンポを出力</p><hr><h3>DAWproject 1.0</h3>
-<label title="音色とエフェクトを通した音も残す"><input type="checkbox" id="includeAudio">ステムを含める</label> <button id="daw" title="曲全体の演奏ノートとミックス値。ミュートとソロも反映">DAWproject ↓</button></details>
+ <div class="exportRows">
+ <label for="exportWhere">範囲</label>
+ <div><span id="exportAll" data-for="score daw">曲全体</span><select id="exportWhere"></select>
+  <div id="barRow"><input type="number" min="1" id="fromBar" aria-label="開始小節"> 〜 <input type="number" min="1" id="toBar" aria-label="終了小節"> 小節
+  <details id="frameOptions"><summary>フレームで指定<small></small></summary>
+  <label>開始 <input type="number" id="fromFrame"></label><label>終了（含まず） <input type="number" id="toFrame"></label></details></div></div>
+ <label for="format">形式</label>
+ <div><select id="format" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の音声にはFFmpegが必要です" : "WAV以外の音声にはFFmpegが必要です"}">
+  <optgroup label="音声"><option value="wav">WAV</option><option value="mp3">MP3</option><option value="flac">FLAC</option><option value="ogg">OGG</option><option value="aiff">AIFF</option><option value="aac">AAC</option><option value="m4a">M4A</option><option value="all">上の全部を一つの ZIP</option></optgroup>
+  <optgroup label="ゲーム"><option value="game" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻はループの後に残します">ゲーム用 ZIP</option></optgroup>
+  <optgroup label="ほかの作曲ソフト・楽譜"><option value="midi">MIDI</option><option value="midi0">MIDI 形式0</option><option value="mpe" title="全トラックを1ゾーンに統合。ペダルは音長へ変換。その他の制御値とSysExを除外">MPE（微調律・同時15音まで）</option><option value="musicxml">MusicXML</option><option value="daw" title="曲全体の演奏ノートとミックス値。ミュートとソロも反映">DAWproject 1.0</option></optgroup></select>
+  <label data-for="game"><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label>
+  <label data-for="game"><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label>
+  <label data-for="daw" title="音色とエフェクトを通した音も残す"><input type="checkbox" id="includeAudio">ステムを含める</label></div>
+ <label for="stem" data-for="audio">パート</label>
+ <div data-for="audio"><select id="stem"><option value="-1">全部を混ぜて一つに</option><option value="-2">各トラックを個別に</option></select></div>
+ <label for="exportRate" data-for="audio game">音質</label>
+ <div data-for="audio game"><select id="exportRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="88200">88.2 kHz</option><option value="96000">96 kHz</option></select> 16 bit ステレオ
+  <label><input type="checkbox" id="tail">余韻（最長10秒）</label></div>
+ </div>
+ <details id="outputOptions" data-for="audio game"><summary>細かい設定<small></small></summary>
+ <label data-for="audio"><input type="checkbox" id="monitorBounce">聴きながら書き出す</label>
+ <label data-for="audio"><input type="checkbox" id="dry">ミキサーを通す前の音</label>
+ <button id="saveOutput">書き出し設定を保存</button> <button id="loadOutput">書き出し設定を読み込む</button> <button id="markers" title="マーカーをJSON形式で保存">マーカーを保存 ↓</button></details>
+ <div class="exportActions"><div id="exportMessage" role="status"></div><button id="stopOutput" ${lastBounce?.state === "running" ? "" : "hidden"}>中止</button><button id="bounce" class="hot">書き出し</button></div>
  </section>`,
   );
   const message = $("exportMessage");
   if ($("notice")) message.append($("notice"));
   else message.id = "notice";
   function summaries() {
-    const names = {monitorBounce:"実時間", dry:"処理前", batch:"全形式 ZIP",
-      gameIntro:"イントロ", gameMaster:"全曲WAV・MP3", includeAudio:"ステムあり"};
-    for (const box of $("exportPane").querySelectorAll("details:not(#frameOptions)"))
-      box.querySelector("summary small").textContent = [...box.querySelectorAll("input:checked")]
-        .map(input => names[input.id]).join("・");
+    const format = $("format").value;
+    const kind = ["game","daw"].includes(format) ? format : ["midi","midi0","mpe","musicxml"].includes(format) ? "score" : "audio";
+    for (const row of $("exportPane").querySelectorAll("[data-for]")) row.hidden = !row.dataset.for.split(" ").includes(kind);
+    $("exportWhere").hidden = ["score","daw"].includes(kind);
+    $("barRow").hidden = $("exportWhere").hidden || $("exportWhere").selectedIndex !== $("exportWhere").length-1;
+    const names = {monitorBounce:"実時間", dry:"処理前"};
+    $("outputOptions").querySelector("summary small").textContent = kind !== "audio" ? "" :
+      Object.keys(names).filter(id => $(id).checked).map(id => names[id]).join("・");
   }
   $("exportPane").addEventListener("change", summaries);
   model.tracks.forEach((t, i) => $("stem").add(new Option(trackLabel(t), i)));
@@ -981,6 +988,7 @@ function renderPanel() {
       .filter(Boolean),
   ))
     $("stem").add(new Option("バス " + id, -2 - id));
+  $("stem").value = stem;
   const sides = ["from", "to"];
   const ticks = {};
   function syncFields(preserve = false) {
@@ -995,8 +1003,7 @@ function renderPanel() {
     $("frameOptions").querySelector("small").textContent = exact.length ? exact.join(" / ") + " フレーム" : "";
     syncExportTail(frame(plan.end), preserve);
   }
-  function range(a, b, region = 0) {
-    $("regionSelect").selectedIndex = region;
+  function range(a, b) {
     ticks.from = a;
     ticks.to = b;
     $("fromFrame").value = frame(a);
@@ -1006,7 +1013,6 @@ function renderPanel() {
   for (const side of sides) {
     const input = $(side + "Frame"), bar = $(side + "Bar"), end = side === "to";
     input.oninput = () => {
-      $("regionSelect").selectedIndex = 0;
       const n = clock.frameBar(input.valueAsNumber, end);
       ticks[side] = n == null ? null : song.grid.at(n + Number(end));
       syncFields(!end);
@@ -1016,15 +1022,27 @@ function renderPanel() {
       const value = clock.barFrame(n, end);
       input.value = value ?? "";
       ticks[side] = value == null ? null : Math.min(plan.end, song.grid.at(n + Number(end)));
-      $("regionSelect").selectedIndex = 0;
       if (value != null) syncFields(!end);
       else $("frameOptions").querySelector("small").textContent = "1〜" + clock.last + "小節目を指定してください";
     };
   }
-  click("whole", () => range(0, plan.end));
-  click("before", () => range(0, p.start));
-  click("during", () => range(p.start, p.stop));
-  range(...FinishTools.bounds(song, p, $("barRange"), trackWidth, barWidth));
+  const where = $("exportWhere");
+  const places = [{name:"曲全体",start:0,stop:plan.end}, {name:"選んだクリップ",start:p.start,stop:p.stop},
+    ...model.arrangement.sections.map(s => ({name:s.name,start:s.begin,stop:s.stop})),
+    ...(model.arrangement.barNames ?? []).map(n => ({name:n.name,start:song.grid.at(n.first),stop:song.grid.at(n.last)})),
+    ...model.arrangement.regions];
+  for (const place of places) where.add(new Option(place.name));
+  where.add(new Option("小節で指定"));
+  where.onchange = () => {
+    const place = places[where.selectedIndex];
+    $("barRow").hidden = !!place;
+    if (place) range(place.start,place.stop);
+  };
+  // 小節を選んでいなければ、曲を全部渡すつもりで開いたとみなす。
+  const picked = FinishTools.bounds(song, {start:0,stop:plan.end}, $("barRange"), trackWidth, barWidth);
+  range(...picked);
+  if (picked[0] !== 0 || picked[1] !== plan.end) where.selectedIndex = places.length;
+  $("barRow").hidden = where.selectedIndex !== places.length;
   $("exportRate").onchange = () => {
     const next = +$("exportRate").value;
     clock = FinishTools.exportClock(song, next);
@@ -1036,20 +1054,6 @@ function renderPanel() {
     rate = next;
     syncFields(true);
   };
-  const choices = [
-    ...model.arrangement.sections.map((s) => ({
-      name: s.name,
-      start: s.begin,
-      stop: s.stop,
-    })),
-    ...model.arrangement.regions,
-  ];
-  for (let r of choices) $("regionSelect").add(new Option(r.name));
-  $("regionSelect").onchange = () => {
-    let r = choices[$("regionSelect").selectedIndex - 1];
-    if (r) range(r.start, r.stop, $("regionSelect").selectedIndex);
-  };
-
   const bounds = () => {
     const a = $("fromFrame").valueAsNumber, b = $("toFrame").valueAsNumber;
     if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b <= a || b > frame(plan.end))
@@ -1092,45 +1096,22 @@ function renderPanel() {
       ".markers.json",
     );
   });
-  click("mpeExport", async () => {
-    try {
-      download(await request("mpe", pedalPlayback(midiPlan(song))), "-mpe.mid");
-    } catch (e) {
-      notice(e.message);
-    }
-  });
-  click("midi0", async () => {
-    try {
-      download(await request("midi0", midiPlan(song)), "-smf0.mid");
-    } catch (e) {
-      notice(e.message);
-    }
-  });
-  click("musicxml", () => {
-    try {
-      download(writeMusicXML(song), ".musicxml");
-    } catch (e) {
-      notice(e.message);
-    }
-  });
-  click("daw", async () => {
-    try {
+  const files = {
+    midi: async () => download(await request("midi", midiPlan(song)), ".mid"),
+    midi0: async () => download(await request("midi0", midiPlan(song)), "-smf0.mid"),
+    mpe: async () => download(await request("mpe", pedalPlayback(midiPlan(song))), "-mpe.mid"),
+    musicxml: async () => download(writeMusicXML(song), ".musicxml"),
+    daw: async () => {
       notice("DAWproject を作成中…");
-      download(
-        await exportDAW(model, $("includeAudio").checked),
-        ".dawproject",
-      );
+      download(await exportDAW(model, $("includeAudio").checked), ".dawproject");
       notice("書き出しました");
-    } catch (e) {
-      notice(e.message);
-    }
-  });
+    },
+  };
   const settings = () => ({
     rate,
     format: $("format").value,
     dry: $("dry").checked,
     tail: $("tail").checked,
-    batch: $("batch").checked,
   });
   click("saveOutput", () => {
     localStorage.exportPreset = JSON.stringify(settings());
@@ -1139,10 +1120,10 @@ function renderPanel() {
   click("loadOutput", () => {
     if (!localStorage.exportPreset) return notice("保存した設定がありません");
     const preset = JSON.parse(localStorage.exportPreset);
-    $("format").value = preset.format;
+    $("format").value = preset.batch ? "all" : preset.format;
     $("exportRate").value = preset.rate ?? 44100;
     $("exportRate").onchange();
-    for (const k of ["dry", "tail", "batch"]) $(k).checked = !!preset[k];
+    for (const k of ["dry", "tail"]) $(k).checked = !!preset[k];
     $("tail").dataset.chosen = "1";
     summaries();
     syncExportTail(frame(plan.end), true);
@@ -1150,47 +1131,44 @@ function renderPanel() {
   click("stopOutput", () => {
     if (lastBounce?.state === "running") lastBounce.cancelled = true;
   });
-  click("gameZip", () => {
+  click("bounce", async () => {
     try {
+      const format = $("format").value;
       if (song !== model)
         throw Error("曲が変更されました。書き出し画面を開き直してください");
-      const [from, to] = bounds();
+      if (files[format]) return await files[format]();
+      const [from, to] = bounds(), tail = $("tail").checked;
+      if (format === "game")
+        return exportAudio(song, {
+          rate,
+          from,
+          to,
+          tail,
+          game: true,
+          master: $("gameMaster").checked,
+          intro: $("gameIntro").checked,
+        });
+      const monitor = $("monitorBounce").checked;
+      if (monitor) {
+        stop();
+        unlock();
+      }
       exportAudio(song, {
         rate,
         from,
         to,
-        tail: $("tail").checked,
-        game: true,
-        master: $("gameMaster").checked,
-        intro: $("gameIntro").checked,
-      });
-    } catch (e) {
-      notice(e.message);
-    }
-  });
-  click("bounce", () => {
-    try {
-      if (song !== model)
-        throw Error("曲が変更されました。書き出し画面を開き直してください");
-      const [from, to] = bounds(),
-        opts = settings();
-      if ($("monitorBounce").checked) {
-        stop();
-        unlock();
-        opts.monitor = true;
-      }
-      exportAudio(song, {
-        ...opts,
-        from,
-        to,
+        tail,
+        dry: $("dry").checked,
+        ...(monitor && { monitor }),
         stem: +$("stem").value,
-        formats: opts.batch ? outputFormats : [opts.format],
+        formats: format === "all" ? outputFormats : [format],
       }, "range");
       notice("書き出し中…");
     } catch (e) {
       notice(e.message);
     }
   });
+  summaries();
 }
 function updateProgression(lines, g, text) {
   const tokens = (value) => value.match(/[^\s|]+|\|/g) ?? [];
@@ -1506,6 +1484,7 @@ function fxPanel(lane = 0, relative = false) {
     `
 
  <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button> <button id="partInserts">インサート</button></div>
+ <div id="effectColors" role="group" aria-label="響きの下地"></div>
  <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
 音量 % <input id="busGain" type="number" min="0" max="200"><label><input id="busMute" type="checkbox">バスをミュート</label>
@@ -1520,11 +1499,11 @@ function fxPanel(lane = 0, relative = false) {
 <select id="modWave"><option value="sine">正弦</option><option value="triangle">三角</option><option value="square">矩形</option><option value="saw">ノコギリ</option><option value="random">ランダムホールド</option><option value="steps">ステップ</option><option value="draw">値の間をなめらかにつなぐ</option></select>
 周期 <input id="modPeriod" size="7" value="1/4"> 深さ <input type="number" id="modDepth" min="0" max="100" value="40">% シード <input type="number" id="modSeed" min="0" max="4294967295" value="0">
 <p>各ステップの値（%） <input id="modSteps" placeholder="空白区切り 0〜100"></p><button id="writeMod">周期変調を反映</button><button id="dropMod">変調解除</button></details>
- <hr><h3>オートメーション</h3><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
+ <details id="automation"><summary>オートメーション</summary><select id="autoAnchor"><option value="time">曲の時刻に固定</option><option value="clip">共有クリップに追従</option></select><small id="anchorHelp"></small><select id="lane"><option>音量 %</option><option>残響 %</option><option>ディレイ %</option><option>ドライブ %</option><option>ローパス Hz</option></select>
  <p>時刻 <input type="number" style="width:120px" id="autoTime" min="0" value="${Math.floor(tick)}"> 目盛（四分音符＝960）　
  値 <input type="number" id="autoValue"> <input type="range" id="autoKnob"><label><input id="writeKnob" type="checkbox">再生中にスライダー操作を記録</label>　
  <select id="curve"><option>直線</option><option>瞬間</option><option>曲線</option><option>加速</option><option>減速</option><option>指数</option><option>ベジェ</option><option>対数尺度</option></select>
- <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>移動量（目盛） <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details>`,
+ <button id="point">追加・更新</button></p><div id="autoList"></div><details id="batchPoints"><summary>複数レーンの制御点をまとめて編集</summary><div id="pointRows"></div>移動量（目盛） <input type="number" id="movePoints" value="0"> 値の倍率 % <input type="number" id="scalePoints" min="0" max="1000" value="100"><button id="applyPoints">選択に反映</button></details></details>`,
   );
   click("partInserts", () => {
     fxDestination = -1;

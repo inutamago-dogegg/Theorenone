@@ -34,7 +34,7 @@ let dur=await page.evaluate(async()=>{
 assert.equal(dur,44+4*44100*10.5)
 await page.keyboard.press('Escape')
 await require("./menu.cjs").press(page,"render")
-await page.click("#frameOptions summary");
+await page.selectOption("#exportWhere",{label:"小節で指定"});await page.click("#frameOptions summary");
 await page.fill('#fromFrame','7');await page.fill('#toFrame','1234')
 const [dl]=await Promise.all([page.waitForEvent('download'),page.click('#bounce')])
 assert.equal(require('fs').statSync(await dl.path()).size,44+(1234-7)*4)

@@ -7,10 +7,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  p.setDefaultTimeout(20000)
  await p.goto(require("./app.cjs").url)
  await require("./menu.cjs").press(p,"render")
- await p.click("#frameOptions summary");
+ await p.selectOption("#exportWhere",{label:"小節で指定"});await p.click("#frameOptions summary");
  await p.click("#outputOptions summary");
- await p.click("#gameOptions summary");
  for(const rate of [48000,88200,96000,44100]){
+   await p.selectOption('#format','wav')
    await p.selectOption('#exportRate',String(rate))
    await p.fill('#fromFrame','107')
    await p.fill('#toFrame',String(rate+107))
@@ -21,8 +21,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    const meta=JSON.parse(await save('#markers'))
    assert.equal(meta.sampleRate,rate)
    assert.equal(meta.end-meta.start,rate)
+   await p.selectOption('#format','game')
    await p.check('#gameIntro');await p.setChecked('#gameMaster',rate<=48000)
-   const packed=await save('#gameZip')
+   const packed=await save('#bounce')
    const manifest=await p.evaluate(bytes=>{
      const z=fflate.unzipSync(Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)))
      const m=JSON.parse(fflate.strFromU8(z['loop.json']))

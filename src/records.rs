@@ -82,6 +82,7 @@ fn valid(kind: &str, key: &str, row: &Row) -> bool {
             "title" => row.id == "title" && v["version"].is_u64() && v["name"].is_string(),
             "codex" => match row.id.as_str() {
                 "draft" => v.is_string(),
+                "log" => v.as_array().is_some_and(|a| a.len() <= 30 && a.iter().all(Value::is_string)),
                 "reply" => v["prompt"].is_string() && v["ideas"].is_array() && v["base"].is_string(),
                 _ => false,
             },
@@ -425,6 +426,7 @@ mod tests {
             ("title", "title", json!({"name":"song","version":7})),
             ("songDrafts", "a", json!({"key":"a","text":"text"})),
             ("codex", "draft", json!("prompt")),
+            ("codex", "log", json!(["prompt　name"])),
             ("codex", "reply", json!({"base":"base","prompt":"prompt","ideas":[]})),
         ] {
             let row = json!({"id":id,"value":value});

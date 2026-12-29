@@ -4,7 +4,7 @@
 
 - **画面が開かない**　[MicrosoftのWebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) と、ユーザー用フォルダーに書き込めるかを確認します。Windowsが起動前にVC++の部品不足を知らせた場合は [Microsoftの再頒布可能パッケージ](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) のx64を確認します。
 - **音が出ない**　スピーカーかヘッドホンをつなぎ、Windowsの設定で「システム」→「サウンド」→「出力」を選びます。まず通常の再生を試します。素材が読めなければ、元のアプリで16ビットPCMのWAVにして読み直します。
-- **MP3などに書き出したい**　まず「区間・ステム」で44.1 kHzか48 kHzとmp3を選びます。FFmpegがなければWindowsの変換器を使います。N版などで変換器がない場合や、全形式 ZIP、ほかのWAV以外の音声形式にはFFmpegが必要です。[FFmpeg公式の入手案内](https://ffmpeg.org/download.html) を参照し、信頼できる ffmpeg.exe をアプリと同じフォルダーに置くか、実行ファイルのフォルダーをPATHに加えます。起動後のPATH変更は実行中のアプリに届かない場合があります。同じフォルダーなら次の書き出しで再確認できます。
+- **MP3などに書き出したい**　右上の「書き出し」で、44.1 kHzか48 kHzとMP3を選びます。FFmpegがなければWindowsの変換器を使います。N版などで変換器がない場合や、全形式 ZIP、ほかのWAV以外の音声形式にはFFmpegが必要です。[FFmpeg公式の入手案内](https://ffmpeg.org/download.html) を参照し、信頼できる ffmpeg.exe をアプリと同じフォルダーに置くか、実行ファイルのフォルダーをPATHに加えます。起動後のPATH変更は実行中のアプリに届かない場合があります。同じフォルダーなら次の書き出しで再確認できます。
 - **VST3、追加のエフェクト、直接出力、ONNX波形分離**　[Python公式](https://www.python.org/downloads/windows/) から3.12と起動用の py を用意します。使うexeのある書き込み可能な配布フォルダーでPowerShellから `./Setup-VST.ps1` を実行します。このとき部品の取得に通信します。VST3本体、機器のドライバー、対応するモデルはそれぞれ提供元から別途用意します。通常の成分分離はモデル不要です。
   - 波形分離には、外部ファイルや専用演算子に依存しない単体の `.onnx` を使います。入力は 44.1 kHz の float32 `[1, 2, T]`。長さが可変なら5秒ずつ、固定なら T は1,024〜2,646,000サンプルです。
   - 出力は `[1, N, 2, T]` 一つか、`[1, 2, T]` が N 個です。N は1〜8で、メタデータ `stems` に成分名をカンマ区切りで指定できます。

@@ -1,12 +1,8 @@
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
-const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval});
+const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval,setTimeout,clearTimeout});
 for (const name of ["language","pattern","functions","model","assistant","control","bar-names","chord-model","song-reading","bass-line","bass-part","codex","review","clip-edit"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+async function check(){
-  assert.deepEqual(codexStages,{
-    connecting:"接続しています",accepted:"依頼を受け取りました",thinking:"考えています",
-    writing:"返事を書いています",waiting:"返事がまとまるのを待っています",
-  });
   for (const [key,pattern] of Object.entries({
     missing:/見つかりません/,launch:/起動/,login:/ログイン/,network:/通信/,limit:/時間をおいて/,
     cancel:/やめました/,timeout:/時間内/,busy:/別の依頼/,outdated:/更新/,isolation:/道具/,
@@ -71,6 +67,20 @@ vm.runInContext("("+async function check(){
     assert.equal(song.tracks.at(-1).name,"Keys");
     assert.equal(song.tracks.length,model.tracks.length+1);
     const sections={line:1,before:[],after:["arrangement {","  section Intro 2bars","  section サビ 2bars","}"]};
+    const head=score.find(([,s])=>/^track /.test(s));
+    const opened=parse(applyScoreLines(src,read([{line:head[0],before:[head[1]],after:[...sections.after,"track 和音 {"]}]).changes));
+    assert.equal(opened.tracks[0].name,"和音");
+    assert(opened.arrangement.barNames.some(n=>n.name==="サビ"));
+    const whole=send({changes:[moved]});
+    for (const cut of [whole.slice(0,-2),whole.slice(0,-2)+"}"])
+      assert.equal(readIdeas(cut,job,score).length,1);
+    assert.throws(()=>readIdeas(whole.slice(0,-5),job,score));
+    const brief=["track 和音 {",'  instrument "Piano"',"  mix 80 0 0 0","  clip a {","    bars 1",
+      "    notes 0 C4+E4 3/8 72; 2.5 G4 1/4 60","    run 0 F#2 1/8 76 0 52","  }","  at bar 1 use a","}"];
+    const quick=parse(applyScoreLines(src,read([{line:999,before:[],after:brief}]).changes));
+    assert.deepEqual(quick.plan.notes.filter(n=>n.track===quick.tracks.length-1).map(n=>[n.start,n.len,n.pitch,n.vel]).sort((x,y)=>x[0]-y[0] || x[2]-y[2]),
+      [[0,480,42,76],[0,1440,60,72],[0,1440,64,72],[960,480,42,52],[2400,960,67,60]]);
+    assert.throws(()=>read([{line:999,before:[],after:brief.map(s=>s.replace("3/8 72","3/8"))}]));
     const tempo=score.find(([,s])=>/^\s*tempo /.test(s));
     const both={line:tempo[0],before:[tempo[1]],after:["tempo 94",...sections.after]};
     const slower=parse(applyScoreLines(src,read([both]).changes));

@@ -125,6 +125,12 @@ const url = require("./app.cjs").url;
     await page.evaluate(()=>update(blank));
     await start("記号 & echo INJECTED > marker ; $(exit 1) | %PATH%");
     await reviewReady(); await click("cancel");
+    // 捨てた案の頼み文は欄に戻り、書きかけの文と履歴は開き直しても残る。
+    assert.match(await page.inputValue("#prompt"),/記号/);
+    await page.fill("#prompt","書きかけの頼み"); await page.waitForTimeout(400);
+    await page.reload();
+    assert.equal(await page.inputValue("#prompt"),"書きかけの頼み");
+    assert.match(await page.locator(".historyEntry").first().textContent(),/記号/);
     await start("wait shift");
     const phase = text=>page.waitForFunction(t=>document.querySelector("#codexState")?.textContent.includes(t),text);
     await phase("考えています");

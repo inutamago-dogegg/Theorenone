@@ -8,7 +8,7 @@ const commandIds = {saveAs:"save-as", del:"delete", copy:"clipDuplicate", fresh:
 const commandWords = {
   earlierTakes:"履歴 戻す 過去 バージョン バックアップ 自動保存 history", new:"新しい曲 新規作成 new", open:"読み込む ファイル load",
   recent:"前に作った曲", undo:"もどす", redo:"もう一度", save:"上書き", wav:"エクスポート バウンス ミックスダウン 音声ファイルにする mp3 export bounce",
-  midi:"MIDIエクスポート ほかの制作ソフトへ midiexport", render:"エクスポート ステム パラデータ stem export",
+  midi:"MIDIエクスポート ほかの制作ソフトへ midiexport", render:"エクスポート音声 ステム mp3 フラック パラデータ stem export",
   "panel.区間・ステム書き出し":"エクスポート パラデータ stem export", recovery:"バックアップ まとめて保存",
   addReference:"耳コピ 採譜 手本 リファレンス", library:"耳コピ", refManage:"登録した参考曲",
   "panel.ライブラリ":"資料 棚 クリップ 残した範囲 耳コピ", refMarks:"資料 棚 クリップ 残した所",
@@ -26,7 +26,7 @@ const commandWords = {
   "workspace.Arrange":"ノート 打ち込み ベロシティ piano roll", "panel.構成と配置":"サビ Aメロ イントロ マーカー 展開",
   metaEdit:"リネーム パート名", openSoundList:"プラグイン VST SoundFont 音源 シンセ", "panel.音源・素材":"プラグイン VST3 SoundFont サンプル",
   "panel.サンプラー":"サンプル sampler", deviceSettings:"スピーカー イヤホン キーボード オーディオ ASIO", appearance:"テーマ ダークモード 環境設定 オプション",
-  control:"音声入力 話す AI 生成 作ってもらう", execute:"AI 生成 作ってもらう", commands:"ショートカット キーボード ヘルプ",
+  control:"依頼 頼む 音声入力 話す AI 生成 作ってもらう", execute:"依頼 AI 生成 作ってもらう", commands:"ショートカット キーボード ヘルプ",
   "focus.tempo":"タップ", tapTempo:"タップ", compare:"A/B", deleteTrack:"パートを削除", allOff:"音が止まらない パニック",
 };
 // 全角と半角、大文字と小文字、ひらがなとカタカナの違いで見つからないことを無くす。
@@ -197,7 +197,7 @@ function commandActions() {
   for (const name of boardCommands.filter(name=>name!=="ステップ入力" || hasSteps()))
     actions.push({
       id: "panel." + name,
-      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name === "コンソール" ? "ログ" : name),
+      title: "パネル " + (name === "配置の変換" ? "移調・変換" : name === "コンソール" ? "ログ" : name === "区間・ステム書き出し" ? "書き出し" : name),
       run: () => revealTile(name),
     });
   FinishTools.actions(actions);
@@ -290,6 +290,7 @@ function commandPalette() {
         run();
       };
       bind.textContent = commandLabel(id) || "キーを割り当てる";
+      bind.className = commandLabel(id) ? "" : "noKey";
       bind.onclick = () => {
         bind.textContent = "キーを入力　Esc で取消";
         $("keyNotice").textContent=sharedCommands.has(id) ? "ほかのTheoのツールでも、このキーに変わります" : "";

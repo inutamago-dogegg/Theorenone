@@ -6,8 +6,8 @@ function createSongLanes() {
     const drums = drumTrack(t), open = visibleVolumes.has(t.name);
     const key = JSON.stringify([t.name,trackLabel(t),t.meta,t.mute,t.solo,
       t.vst?.plugin ?? voiceLabel(t.voice),open,trackWidth,barWidth,bar,
-      open && [t.combined ?? t.automation,t.clipPoints,t.macroPoints],
-      t.regions,t.regions?.map(r=>AudioLanes.name(r)),(open || t.regions?.length) && [plan.bpm,plan.tempos]]);
+      [t.combined ?? t.automation,open && [t.clipPoints,t.macroPoints]],
+      t.regions,t.regions?.map(r=>AudioLanes.name(r)),(open || t.regions?.length || (t.combined ?? t.automation)?.length) && [plan.bpm,plan.tempos]]);
     const clips = t.places.map((q,j) => {
       const d = trackIntent(t,q);
       const overlap = t.places.some((x,k)=>k!==j && x.start<q.stop && x.stop>q.start);
@@ -31,7 +31,7 @@ function createSongLanes() {
   }
   function header(el,t,i) {
     const {plan,bar} = model;
-    el.querySelectorAll(".row,svg,.audioBlock").forEach(node=>node.remove());
+    el.querySelectorAll(".row,svg,.audioBlock,.lineGlance").forEach(node=>node.remove());
     el.style.height = "";
     delete el.dataset.audioHeight;
     el.insertAdjacentHTML("afterbegin",
@@ -184,10 +184,12 @@ function createSongLanes() {
           const tracks = model.tracks;
           let n = tracks.length + 1;
           while (tracks.some((x) => x.name === "Track_" + n)) n++;
-          // 選んでいたクリップと同じ所に、同じ長さで足す。
-          const near = tr?.places[pi], grid = model.grid;
-          const first = near ? Math.floor(grid.number(near.start)) : 1;
-          const size = near && near.start === grid.at(first) ? near.stop-near.start : 0;
+          // 選んだ小節があればそこへ。なければ、選んでいたクリップと同じ所から、名前を付けた区間かクリップの終わりまで。
+          const near = tr?.places[pi], grid = model.grid, range = repeatSelection.range();
+          const first = range ? range[0] : near ? Math.floor(grid.number(near.start)) : 1, begin = grid.at(first);
+          const section = model.arrangement?.sections.find(s=>s.begin === begin);
+          const stop = range ? grid.at(range[1]) : near?.start === begin ? Math.max(near.stop,section?.stop ?? 0) : begin;
+          const size = stop-begin;
           const count = Math.max(4,Math.ceil(size/model.bar));
           const text = trackText("Track_" + n).replace("bars 4","bars "+count+(count*model.bar > size && size > 3*model.bar ? "\n    span "+size : "")).replace("at bar 1 ","at bar "+first+" ");
           if (update(src + "\n" + text)) {

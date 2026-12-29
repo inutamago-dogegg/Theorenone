@@ -359,7 +359,7 @@ const takeRail = (() => {
         }
         @media(max-width:1120px) {
           body:is(.takesInstalled,#earlierTakes) header button {padding-inline:4px}
-          body:is(.takesInstalled,#earlierTakes) header #title {width:10vw;min-width:60px}
+          body:is(.takesInstalled,#earlierTakes) header #title {width:7vw;min-width:60px}
         }
       </style>
       <div class="takeHead"><strong>前の形</strong><button id="takeClose">閉じる</button></div>
