@@ -9,7 +9,7 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
 (async()=>{
   if(await fetch(root+"/health").catch(()=>null))throw Error("Theorenoneが起動中です");
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"theo-native-")),first=path.join(dir,"一曲目.theo"),second=path.join(dir,"二曲目.theo");
-  const app=cp.spawn(path.resolve("target/release/theorenone.exe"),[],{env:{...process.env,LOCALAPPDATA:dir,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:"--remote-debugging-port="+debug}});
+  const app=cp.spawn(path.resolve(process.env.THEORENONE_EXE??"target/release/theorenone.exe"),[],{env:{...process.env,LOCALAPPDATA:dir,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:"--remote-debugging-port="+debug}});
   let socket;
   try{
     let target;
@@ -83,6 +83,53 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     await run(`${recentRow("二曲目")}.click()`);
     await until(`activeFile.path.endsWith("二曲目.theo")&&c.notes.length===3`,"最近の曲から開けない");
 
+    // 前の版で作った曲を開き、弾いた小節を最後まで続け、一度で戻し、もう一度続けて保存して開き直す。
+    const older=path.join(dir,"前の曲.theo"),longer=path.join(dir,"続きの曲.theo");
+    fs.copyFileSync(path.join(__dirname,"old-song.theo"),older);
+    fs.writeFileSync(longer,["tempo 120","meter 4/4","track Keys {",'  instrument "Piano"',"  mix 80 0 0 0","  clip part1 {","    bars 4",
+      ...["C4 E4 G4","F4 A4 C5","A3 C4 E4","G3 B3 D4"].flatMap((c,i)=>c.split(" ").map(p=>"    at "+i+"/1 "+p+":1/1(vel=80)")),
+      "  }","  at bar 1 use part1","}","track Bass {",'  instrument "Finger Bass"',"  mix 80 0 0 0","  clip part1 {","    bars 1",
+      "    at 0/1 C2:1/4(vel=100)","    at 1/2 G2:1/4(vel=70)","  }","  at bar 1 use part1","}"].join("\n"));
+    const notes="JSON.stringify(model.plan.notes.map(n=>[n.track,n.start,n.pitch,n.len,n.vel]))";
+    const open=async(file,label)=>{
+      run(`$("open").click()`);await dialog("ok",file);
+      await until(`activeFile?.path.endsWith("${path.basename(file)}")&&!saving`,label);
+    };
+    await open(older,"前の版の曲を開けない");
+    assert.deepEqual(await run("model.tracks.map(t=>t.name)"),["Lead","Beat","Harmony"]);
+    assert.equal(await run("src"),saved(older));
+    assert(JSON.parse(await run(notes)).some(n=>n[0]===2),"伴奏が読めない");
+    await open(longer,"続きの曲を開けない");
+    const start=await run(notes);
+    await run("select(1,0)");
+    const [y,from,to]=await run(`(()=>{const r=document.querySelector("#arr .ruler").getBoundingClientRect();
+      return [r.y+12,r.x+trackWidth+barWidth*.05,r.x+trackWidth+barWidth*.95]})()`);
+    const mouse=(type,x,buttons)=>send("Input.dispatchMouseEvent",{type,x,y,button:"left",buttons,clickCount:1});
+    const pull=async()=>{
+      await mouse("mousePressed",from,1);
+      for(let i=1;i<=6;i++)await mouse("mouseMoved",from+(to-from)*i/6,1);
+      await mouse("mouseReleased",to,0);
+      await until(`!!$("continueBars")?.offsetWidth&&!$("continueBars").disabled`,"最後まで続けるボタンが出ない");
+      const [x,yy]=await run(`(()=>{const r=$("continueBars").getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`);
+      for(const type of ["mousePressed","mouseReleased"])await send("Input.dispatchMouseEvent",{type,x,y:yy,button:"left",buttons:type==="mousePressed"?1:0,clickCount:1});
+      await until("model.plan.notes.filter(n=>n.track===1).length===8","最後まで続かない");
+    };
+    await pull();
+    assert.deepEqual(JSON.parse(await run(notes)).filter(n=>n[0]===1).sort((a,b)=>a[1]-b[1]).map(n=>n[2]),[36,43,41,48,33,40,31,38]);
+    send("Input.dispatchKeyEvent",{type:"rawKeyDown",modifiers:2,key:"z",code:"KeyZ",windowsVirtualKeyCode:90});
+    await until(`${notes}===${JSON.stringify(start)}`,"一度の取り消しで戻らない");
+    send("Input.dispatchKeyEvent",{type:"rawKeyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+    await wait(300);
+    await pull();
+    const after=await run(notes);
+    ctrlS();
+    await until("!saving&&!songChanged()","続けた曲を保存できない");
+    assert.equal(saved(longer),await run("src"));
+    await open(older,"別の曲へ移れない");
+    await open(longer,"保存した曲を開き直せない");
+    assert.equal(await run(notes),after);
+    assert.deepEqual(alerts,[]);
+
     // WAVの保存をやめた時は、できたように見える知らせを出さない。名前を変えた時は、変えた名前を知らせる。
     const wav=path.join(dir,"渡す曲.wav");
     await run(`msg("");$("wav").click()`);
@@ -95,7 +142,7 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     for(let i=0;i<50&&!fs.existsSync(wav);i++)await wait(200);
     assert(fs.statSync(wav).size>1000);
     assert.deepEqual(alerts,[]);
-    console.log("Native save, cancel, overwrite, save as, open and recent passed");
+    console.log("Native save, cancel, overwrite, save as, open, recent, older song and continue passed");
   }finally{
     socket?.close();
     app.kill();

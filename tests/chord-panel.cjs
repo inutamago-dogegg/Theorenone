@@ -278,7 +278,7 @@ async function screen() {
     assert(await page.evaluate(()=>tr.places.some(q=>q.start===3840 && q.stop===7680 && q.clip.notes.length>=3)));
     await page.evaluate(()=>select(ti,tr.places.findIndex(q=>q.start===3840)));
     await cell(3840).click();
-    await choices.first().click(); await ready();
+    await choices.nth(1).click(); await ready();
     await page.click("#chordAccept");
     assert.equal(await page.getByText("個別の編集を破棄",{exact:true}).count(),0);
     await page.keyboard.press("ControlOrMeta+z");
@@ -460,7 +460,7 @@ async function screen() {
       await cell(0).click();
       await choices.first().click(); await ready();
       await rhythm("quarter").click(); await ready();
-      assert.equal(await page.locator("#chordGhost i").count(),12);
+      assert.equal(await page.locator("#chordGhost i:not(.cut)").count(),12);
       const history=(await source())[1];
       await accept.click(); await empty();
       assert.equal((await source())[1],history+1);

@@ -61,6 +61,65 @@ async function screen() {
     assert.equal(await page.inputValue("#chordKind"),"");
     await press(page,"chordAccept");
     assert.deepEqual(await names(1),["C"]);
+
+    // 複製したサビの和音を打ち替えても、刻み、長さ、強さは残る。ベースは一度で同じ和音へ移り、どちらも一度ずつ戻る。
+    await page.evaluate(()=>{
+      const track=(name,voice,notes)=>trackText(name,voice).replace("bars 4","bars 4\n"+notes.map(([at,pitch,len,vel])=>
+        "    at "+at+"/3840 "+pitch+":"+len+"/3840(vel="+vel+")").join("\n"));
+      const bars=[0,3840,7680,11520];
+      const text=["tempo 120","meter 4/4",
+        track("Keys","Piano",bars.flatMap(b=>[[480,400,90],[1920,700,60],[2880,240,110]].flatMap(([at,len,vel])=>
+          ["C4","E4","G4"].map(p=>[b+at,p,len,vel])))),
+        track("Bass","Finger Bass",bars.flatMap(b=>[[b,"C2",900,100],[b+1440,"E2",400,60],[b+1920,"G2",900,90]])),
+        track("Kit","Drums",bars.map(b=>[b,"C2",240,100]))].join("\n");
+      if (!update(text)) throw Error("song");
+      select(0,0);
+    });
+    const music=()=>page.evaluate(()=>[0,1,2].map(t=>model.plan.notes.filter(n=>n.track===t)
+      .map(n=>[n.start,n.len,n.vel,n.pitch]).sort((a,b)=>a[0]-b[0] || a[3]-b[3])));
+    const shape=list=>[...new Set(list.map(n=>n.slice(0,3).join()))];
+    const bar=(list,i)=>list.filter(n=>n[0]>=i*3840 && n[0]<(i+1)*3840);
+    const old=await music(), first=await state();
+    assert(await page.isHidden("#followBass"));
+    await page.locator('#chordStrip button[data-at="3840"]').click();
+    await enter("F Am7");
+    const swapped=await music(), typed=await state();
+    assert.deepEqual(await names(4),["C","F","Am7","C"]);
+    assert.deepEqual(shape(swapped[0]),shape(old[0]));
+    assert.deepEqual([0,3].map(i=>bar(swapped[0],i)),[0,3].map(i=>bar(old[0],i)));
+    assert.deepEqual(swapped.slice(1),old.slice(1));
+    // 替えた所は、続きを選んでいても頭から見える。
+    const from=await page.locator('#chordStrip button[data-at="3840"]').boundingBox(), roll=await page.locator("#roll").boundingBox();
+    assert(from && from.x>=roll.x && from.x+20<roll.x+roll.width);
+    assert.match(await page.textContent("#followBass"),/Bass/);
+    // 続きを選んで打っても、先に替えた小節のベースも一緒に合わせる。
+    await enter("G");
+    await page.click("#followBass");
+    const moved=await music();
+    assert.deepEqual([0,1,2,3].map(i=>bar(moved[1],i).map(n=>n[3])),[[36,40,43],[41,45,48],[33,36,40],[31,35,38]]);
+    assert.deepEqual(shape(moved[1]),shape(old[1]));
+    assert.deepEqual(moved[2],old[2]);
+    assert(await page.isHidden("#followBass"));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+z");
+    assert.deepEqual((await music())[1],old[1]);
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await state(),typed);
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await state(),first);
+    // 一音ずつ鳴らす和音も、同じ順で新しい和音の音へ移る。重ねると選べば、前の音は残る。
+    await page.evaluate(()=>{ select(1,0); $("roll").scrollLeft=0; });
+    await page.locator('#chordStrip button[data-at="0"]').click();
+    await page.selectOption("#chordMode","add");
+    await enter("F");
+    const kept=(await music())[1].map(String);
+    for (const n of bar(old[1],0)) assert(kept.includes(String(n)));
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+z");
+    await page.evaluate(()=>{ select(1,0); $("roll").scrollLeft=0; });
+    await page.locator('#chordStrip button[data-at="0"]').click();
+    await enter("F");
+    assert.deepEqual(bar((await music())[1],0),[[0,900,100,41],[1440,400,60,45],[1920,900,90,48]]);
   } finally { await browser.close(); }
 }
 screen().catch(e=>{console.error(e);process.exitCode=1;});
