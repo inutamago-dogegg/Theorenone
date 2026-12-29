@@ -112,20 +112,65 @@ const clipEdit = (() => {
     })) select(i,j,playing);
   }
   function open(x,y,at,empty=false,target=ti) {
+    const list = [];
+    for (const [action,label,key] of empty ? [["make","ここにクリップを作る","ダブルクリック"],...commands] : commands) {
+      const why = action==="make" ? makeReason(target,at) : reason(action,at);
+      if (empty && (!["make","paste"].includes(action) || why)) continue;
+      list.push({label,why,key:Object.hasOwn(editNames,action) ? commandLabel(action) : shortcutLabel(key),
+        run:()=>action==="make" ? make(target,at) : run(action,at)});
+    }
+    show(x,y,"クリップ",list);
+  }
+  function openTrack(x,y,row) {
+    const locked = showA ? "「B 変更案」に切り替えてください" : "";
+    show(x,y,"トラック",[
+      {label:"名前を変える",key:"ダブルクリック",why:locked,run:()=>renameTrack(row)},
+      {label:"色、役割、メモ",run:metaPanel},
+      {label:"楽器を変える",why:locked,run:()=>$("openSoundList").click()},
+      {label:"複製",why:locked,run:()=>SongTools.clone()},
+      {label:"区間書き出し",run:()=>$("render").click()},
+      {label:"トラックを削除",why:locked || ($("deleteTrack").disabled ? "最後のトラックは残ります" : ""),run:()=>$("deleteTrack").click()},
+    ]);
+  }
+  // 名前を、その場で書き換える。
+  function renameTrack(row) {
+    if (showA) return;
+    const box = row.getBoundingClientRect(), field = document.createElement("input");
+    field.id = "trackName";
+    field.value = $("rename").value;
+    field.setAttribute("aria-label","トラック名");
+    field.style.cssText = `position:fixed;z-index:10000;box-sizing:border-box;left:${box.left+4}px;top:${box.top+4}px;width:${Math.max(120,box.width-90)}px;height:${Math.min(28,box.height-8)}px`;
+    const song = model, index = ti;
+    const done = keep=>{
+      if (!field.isConnected) return;
+      field.onblur = null;
+      field.remove();
+      if (!keep || model!==song || ti!==index) return;
+      $("rename").value = field.value.trim();
+      $("rename").onchange({target:$("rename")});
+    };
+    field.onkeydown = e=>{
+      e.stopPropagation();
+      if (e.isComposing) return;
+      if (e.key==="Enter" || e.key==="Escape") done(e.key==="Enter");
+    };
+    field.onblur = ()=>done(true);
+    document.body.append(field);
+    field.select();
+  }
+  function show(x,y,name,list) {
     close();
     const current = model;
     menu = document.createElement("div");
     menu.id = "clipMenu";
     menu.setAttribute("role","menu");
-    menu.setAttribute("aria-label","クリップ");
+    menu.setAttribute("aria-label",name);
     menu.style.cssText = "position:fixed;z-index:10000;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px);overflow:auto;background:var(--panel,#eee);color:var(--ink,#222);border:1px solid var(--edge,#888);padding:3px;box-sizing:border-box;box-shadow:0 3px 12px #0004";
-    for (const [action,label,key] of empty ? [["make","ここにクリップを作る","ダブルクリック"],...commands] : commands) {
-      const why = action==="make" ? makeReason(target,at) : reason(action,at);
-      if (empty && (!["make","paste"].includes(action) || why)) continue;
+    for (const {label,key,why,run} of list) {
       const button = document.createElement("button");
       button.setAttribute("role","menuitem");
       button.style.cssText = "display:grid;grid-template-columns:1fr auto;gap:2px 24px;width:100%;text-align:left;height:auto;padding:5px 9px;white-space:normal";
-      button.innerHTML = "<span>"+label+"</span><kbd>"+(Object.hasOwn(editNames,action) ? commandLabel(action) : shortcutLabel(key))+"</kbd>";
+      button.innerHTML = "<span>"+label+"</span><kbd>"+(key || "")+"</kbd>";
       if (why) {
         button.setAttribute("aria-disabled","true");
         button.style.opacity = ".65";
@@ -135,8 +180,7 @@ const clipEdit = (() => {
         if (why) return;
         close();
         if (model!==current) return msg("曲が変わりました。クリップを選び直してください");
-        if (action==="make") make(target,at);
-        else run(action,at);
+        run();
       };
       menu.append(button);
     }
@@ -161,6 +205,12 @@ const clipEdit = (() => {
   window.addEventListener("resize",close);
   window.addEventListener("blur",close);
   arr.addEventListener("contextmenu",e=>{
+    const head = e.target.closest(".lane .row");
+    if (head && !e.target.closest("input,select")) {
+      e.preventDefault();
+      select([...arr.querySelectorAll(".lane")].indexOf(head.closest(".lane")),0,true);
+      return openTrack(e.clientX,e.clientY,head);
+    }
     const lane = e.target.closest(".lane");
     if (!lane || e.target.closest(".row,button:not(.clip *),input,select,textarea") ||
         e.clientX<lane.getBoundingClientRect().left+trackWidth) return;
@@ -174,6 +224,8 @@ const clipEdit = (() => {
     open(e.clientX,e.clientY,Math.round(Math.round(pos/step())*step()),!box,i);
   });
   arr.addEventListener("dblclick",e=>{
+    const head = e.target.closest(".lane .row");
+    if (head && !e.target.closest("button,input,select")) return renameTrack(head);
     const lane = e.target.closest(".lane");
     if (!lane || e.target.closest(".row,.clip,svg,button,input,select,textarea")) return;
     const box = lane.getBoundingClientRect();

@@ -1042,7 +1042,7 @@ function referencePanel(expanded = true) {
     if (typeof distance === "function")
       refs.sort((a, b) => distance(a) - distance(b));
     for (let ref of refs.filter((r) =>
-      (r.name + " " + r.impression).toLowerCase().includes(query),
+      [r.name,r.rangeName,r.impression].join(" ").toLowerCase().includes(query),
     )) {
       const row = document.createElement("button");
       row.type = "button";

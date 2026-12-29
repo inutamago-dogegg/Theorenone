@@ -175,7 +175,7 @@ const section=(source,a,b)=>source.slice(source.indexOf(a),source.indexOf(b,sour
 const handlers=read("song-tools")+"\n"+section(read("selection"),"function gridShift(","function gridLabel(")+
   section(listening,"function snapped(","function resetInput(")+
   section(listening,"box.playIn=","const pads=")+section(listening,"function press(code","window.addEventListener")+
-  section(listening,"box.typePlay=","function shift(")+section(listening,"pad.onpointerdown=","pads.append(pad)")+
+  section(listening,"const shown=","box.typePlay=")+section(listening,"box.typePlay=","function shift(")+section(listening,"pad.onpointerdown=","pads.append(pad)")+
   section(devices,"function midiMessage(","async function selectKeyboard(");
 const fixed=Function("performance",read("feel-model")+"\nreturn FeelModel")({now:()=>1000});
 function input(kind,stamp,latency,output,tick=480,now=1) {
@@ -190,6 +190,7 @@ function input(kind,stamp,latency,output,tick=480,now=1) {
     document={querySelector:()=>null},playable=()=>true,shortcutTarget=()=>false,primaryModifier=e=>!!e.ctrlKey,
     pitchRow=()=>0,drums=kind==="pad",drumRows=drums,releaseKey=()=>{},$=id=>id==="listening"?box:{contains:()=>false,querySelectorAll:()=>[]};
   let watching=true,note;
+  const pressedControl=null;
   const insert=n=>{note=n;return true};
   const midi=eval(handlers+"\nmidiMessage");
   const e={timeStamp:stamp,code:"KeyA",target:{},preventDefault(){},button:0,pointerId:1,data:[144,60,96]};

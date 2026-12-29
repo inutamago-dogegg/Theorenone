@@ -307,6 +307,10 @@ function mixView() {
       '"><output>' +
       t.pan +
       "</output></p>";
+    strip.toggleAttribute("aria-current", i === ti);
+    strip.onclick = (e) => {
+      if (!e.target.closest("input,button,select")) selectMixerPart(i);
+    };
     strip.querySelector("b").textContent = trackLabel(t);
     strip.querySelector("b").title = [t.name, t.meta?.role, t.meta?.memo]
       .filter(Boolean)

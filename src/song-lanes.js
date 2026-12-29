@@ -190,8 +190,14 @@ function createSongLanes() {
           const size = near && near.start === grid.at(first) ? near.stop-near.start : 0;
           const count = Math.max(4,Math.ceil(size/model.bar));
           const text = trackText("Track_" + n).replace("bars 4","bars "+count+(count*model.bar > size && size > 3*model.bar ? "\n    span "+size : "")).replace("at bar 1 ","at bar "+first+" ");
-          if (update(src + "\n" + text))
+          if (update(src + "\n" + text)) {
             select(tracks.length, 0);
+            // 次の「＋ トラック」まで見えるように、一番下へ送る。
+            $("timeline").scrollTop = $("timeline").scrollHeight;
+            // 足した後は、たいてい楽器を選ぶ。鍵盤はそのまま弾けるように、入力欄へは移らない。
+            // 参考曲を聴きながら足した時は、参考曲を開いたままにする。
+            if (!$("refLane").classList.contains("expanded")) soundPicker.open(false, true);
+          }
         });
       }
       const html =

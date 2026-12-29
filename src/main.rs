@@ -979,6 +979,8 @@ fn html() -> &'static [u8] {
         embed!("chord-panel", "chord-panel.js");
         embed!("feel-panel", "feel-panel.js");
         embed!("note-tools", "note-tools.js");
+        embed!("velocity-lane", "velocity-lane.js");
+        embed!("drum-beats", "drum-beats.js");
         embed!("source-tools", "source-tools.js");
         text
     });

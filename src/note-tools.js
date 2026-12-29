@@ -173,12 +173,12 @@ const NoteTools = (() => {
       for (const n of chosen) noteGroup.add(noteKey(n));
       selected=[...noteGroup].at(-1)??-1;
       draw(true);
-      msg(chosen.size+" 音を選択");
+      if (chosen.size) msg(chosen.size+" 音を選択");
     });
   }
 
-  function drag(e,el,n,unit,size,max,drums=false) {
-    const items=selectedNotes(), resize=e.target===el.querySelector("i"), free=e.altKey && !resize;
+  function drag(e,el,n,unit,size,max,drums=false,toggle=null) {
+    const items=selectedNotes(), resize=!toggle && e.target===el.querySelector("i"), free=e.altKey && !resize;
     const layer=$("noteLayer"), before=src, tm=free && timeline(model.plan);
     const index=new Map(gridNotes.map((n,i)=>[n,i]));
     const visuals=items.map(note=>{
@@ -188,11 +188,25 @@ const NoteTools = (() => {
     const clip=drums?gridClip:c, span=clip.span??max;
     const lower=drums ? -Math.min(...visuals.map(v=>v.start)) : 0;
     const upper=drums ? span-1-Math.max(...visuals.map(v=>v.start)) : 0;
-    let next, targets;
+    let next, targets, copying=!!toggle, stay=[];
+    // 複製の間は、元の音を元の場所に見せておく。
+    const originals=on=>{
+      if (on===!!stay.length) return;
+      for (const old of stay) old.remove();
+      stay=on ? visuals.map(v=>{
+        const old=v.element.cloneNode(true);
+        old.style.cssText=v.style;
+        old.classList.remove("sel");
+        layer.append(old);
+        return old;
+      }) : [];
+    };
     capture(e,el,ev=>{
+      copying=primaryModifier(ev);
       const dx=(ev.clientX-e.clientX)/unit, delta=Math.round(dx/size)*size;
       const pitch=resize||drums?0:limit(-Math.round((ev.clientY-e.clientY)/rowHeight),-n.pitch,127-n.pitch);
       const shift=limit(delta,-n.start,Math.max(0,max-size-n.start));
+      originals(copying && !resize && !free && !!(shift || pitch));
       targets=new Map();
       if (free) items.forEach((x,i)=>targets.set(index.get(x),drums ?
         visuals[i].start+limit(dx,lower,upper) : limit(visuals[i].start+dx,0,span-1)));
@@ -210,6 +224,7 @@ const NoteTools = (() => {
         return result;
       });
     },ok=>{
+      originals(false);
       for (const [i,v] of visuals.entries()) {
         v.element.style.cssText=v.style;
         if (!drums) v.element.firstChild.nodeValue=gridLabel(items[i].pitch);
@@ -219,6 +234,13 @@ const NoteTools = (() => {
         const moved=freeMove({...p,clip},model.bar,tm,targets,size);
         if (moved.size!==items.length) return msg("音符が再生範囲を外れます。範囲に収まるように動かしてください");
         next=items.map((x,i)=>({...moved.get(index.get(x)),pitch:next[i].pitch}));
+      }
+      const moved=next && items.some((x,i)=>noteText(x)!==noteText(next[i]));
+      if (toggle && !moved) return toggle();
+      if (copying && moved && !resize && !free) {
+        noteGroup.clear();
+        pasteNotes(next,Math.min(...next.map(x=>x.start)),gridShift());
+        return;
       }
       const result=next?.[items.indexOf(n)]??n;
       if (next) changes(items,next);

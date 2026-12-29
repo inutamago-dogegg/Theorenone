@@ -75,6 +75,8 @@
   "repeat-bars",
   "drum-grid",
   "step-notes",
+  "velocity-lane",
+  "drum-beats",
   "play-and-extend",
   "export-tail",
   "song-volume",

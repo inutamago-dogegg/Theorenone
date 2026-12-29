@@ -18,7 +18,7 @@ async function modelOnly() {
     const n={pitch:60,vel:72,start:0,len:480}, writes=[];
     const setup=Function("el","n","writes","noteText",read("note-tools")+`
       let model={},p={},c={},src="test",cancelNoteDrag,onlyHere=false,showA=false,original=null;
-      const gridNotes=[n],selectedNotes=()=>gridNotes,rowHeight=20,gridShift=()=>0,gridLabel=String,$=()=>({children:[el]});
+      const gridNotes=[n],selectedNotes=()=>gridNotes,rowHeight=20,gridShift=()=>0,gridLabel=String,$=()=>({children:[el]}),primaryModifier=()=>false;
       function batchNotes(items,fn){writes.push(items.map(fn));}
       function preview(){}
       NoteTools.drag({pointerId:1,target:el,clientX:0,clientY:0},el,n,1,240,3840);
@@ -44,7 +44,7 @@ async function modelOnly() {
     const run=Function("model","timeline","placedNotes","FeelModel","noteText","events","writes","heard",
       read("note-tools")+`
       const p=model.tracks[0].places[0],gridClip=p.clip,gridNotes=gridClip.notes;
-      let cancelNoteDrag,onlyHere=false,showA=false,src="";
+      const primaryModifier=()=>false;let cancelNoteDrag,onlyHere=false,showA=false,src="";
       const win={addEventListener(k,f){events[k]=f},removeEventListener(k){delete events[k]}};
       const children=gridNotes.map(n=>({style:{left:n.start+54+"px",top:"30px"},isConnected:true,
         querySelector:()=>null,ownerDocument:{defaultView:win},setPointerCapture(){},hasPointerCapture:()=>false}));
@@ -305,6 +305,38 @@ async function screen() {
     await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await page.evaluate(()=>src),played);
     await page.keyboard.press("Escape");
+    // Ctrlを押しながら引くと複製、押すだけなら選択の足し引き。クリップはAltでも複製できる。
+    const notes=()=>page.evaluate(()=>gridNotes.map(n=>[n.start,n.pitch]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]));
+    const had=await notes(), text=await page.evaluate(()=>src);
+    const mark=page.locator("#noteLayer .note").first(), at=await mark.boundingBox();
+    const [x,y]=[at.x+Math.min(4,at.width/3),at.y+at.height/2];
+    await page.keyboard.down("ControlOrMeta");
+    await page.mouse.click(x,y);
+    assert.equal(await page.evaluate(()=>src),text);
+    assert.equal(await page.evaluate(()=>selectedNotes().length),1);
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x,y-at.height,{steps:3});
+    await page.mouse.up();
+    await page.keyboard.up("ControlOrMeta");
+    const got=await notes();
+    assert.equal(got.length,had.length+1);
+    for (const n of had) assert(got.some(m=>m.join()===n.join()));
+    assert.equal(await page.evaluate(()=>selectedNotes().length),1);
+    await page.keyboard.press("ControlOrMeta+z");
+    assert.equal(await page.evaluate(()=>src),text);
+    const clips=()=>page.evaluate(()=>tr.places.map(q=>q.start/model.bar).sort((a,b)=>a-b));
+    const placed=await clips(), band=await page.locator("#arr .clip.active").boundingBox();
+    const bars=await page.evaluate(()=>(p.stop-p.start)/model.bar*barWidth);
+    await page.keyboard.down("Alt");
+    await page.mouse.move(band.x+band.width/2,band.y+band.height-6);
+    await page.mouse.down();
+    await page.mouse.move(band.x+band.width/2+bars,band.y+band.height-6,{steps:4});
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+    const after=await clips();
+    assert.equal(after.length,placed.length+1);
+    assert.equal(after[0],placed[0]);
     await page.setViewportSize({width:980,height:800});
     assert(await page.evaluate(()=>["snap","noteLength","rowPlus"].every(id=>{
       const b=$(id).getBoundingClientRect(),r=$("snap").closest(".tools").getBoundingClientRect();

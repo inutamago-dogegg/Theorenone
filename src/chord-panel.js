@@ -607,7 +607,7 @@ const ChordPanel = (() => {
           if (!update(next,true,true,null,parsed)) return;
           if (anchorCell) choose(anchorCell,cursor,false);
           if (playing) start(null,true);
-          msg("Bass に入れました");
+          msg("ベースに入れました");
         } catch (e) { msg(e.message); }
         finally { saving=false; }
       };

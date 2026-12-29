@@ -39,6 +39,21 @@ for (const shift of [0,1,2,3]) {
   const bar=(found.offset-.1)/beat+found.downbeat-shift;
   assert(Math.abs(bar-Math.round(bar/4)*4)<.1,"小節の頭 "+shift+" → "+found.offset+" "+found.downbeat);
 }
+// 伸びる和音とベースに、切れ目の細かい刻みが重なった曲。拍の頭でない所が強くても、付点の長さを拍と取り違えない。
+for (const bpm of [87,107,131,143]) for (const hits of [[0,3,6,10,12],[0,6,12],[2,6,10,14]]) {
+  const step=60/bpm/4, pcm=new Float32Array(Math.round(44100*step*16*8)), chords=[[57,60,64],[53,57,60],[48,52,55],[55,59,62]];
+  const add=(at,len,f)=>{ for (let i=Math.round(at*44100);i<Math.min(pcm.length,(at+len)*44100);i++) pcm[i]+=f(i/44100-at); };
+  for (let k=0;k<16*8;k++) {
+    const chord=chords[Math.floor(k/16)%4], at=k*step;
+    if (k%16===0) add(at,step*16,t=>.12*Math.sin(2*Math.PI*440*2**((chord[0]-24-69)/12)*t));
+    if (hits.includes(k%16)) for (const n of chord) add(at,step*2,t=>.09*Math.sin(2*Math.PI*440*2**((n-69)/12)*t)*Math.exp(-t*6));
+    if (k%2===0) add(at,.05,t=>.07*Math.sin(t*50000)*Math.exp(-t*70));
+    if (k%8===4) add(at,.2,t=>.2*Math.sin(t*9000)*Math.exp(-t*25));
+    if (k%8===0) add(at,.3,t=>.4*Math.sin(t*350)*Math.exp(-t*20));
+  }
+  const found=analyse(pcm);
+  assert([.5,1,2].some(x=>Math.abs(found.bpm/x-bpm)<.5),"重なった曲 "+bpm+" "+hits+" → "+found.bpm);
+}
 // 繰り返したい4小節だけを選んだ時も、4拍で数える。
 {
   const pcm=new Float32Array(Math.round(44100*9.23));
