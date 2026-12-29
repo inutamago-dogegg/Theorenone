@@ -89,7 +89,7 @@ fn header(name: &str, value: &str) -> Header {
 }
 
 fn respond(req: Request) {
-    let path = req.url().strip_prefix("/beside/").unwrap();
+    let path = req.url().split('?').next().unwrap().strip_prefix("/beside/").unwrap();
     if path == "list" {
         let result = list();
         let code = if result.is_ok() { 200 } else { 500 };

@@ -86,7 +86,8 @@ globalThis.beside = (() => {
         if (row.id) {
           const thumb = document.createElement(row.kind === "video" ? "video" : "img");
           if (row.kind === "video") { thumb.preload = "metadata"; thumb.muted = true; }
-          thumb.dataset.src = url(row);
+          // 同じ場所の動画は、読み込みを分け合って終わりを待つことがある。見本だけ別の場所として読む。
+          thumb.dataset.src = url(row)+(row.kind === "video" ? "?sample" : "");
           button.prepend(thumb);
           visible.observe(thumb);
           button.title = [row.memo,row.tool,row.created].filter(Boolean).join("\n");
