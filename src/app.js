@@ -801,7 +801,7 @@ function displayPlayback() {
     active = !!state.side;
   document.body.classList.toggle("comparing", active);
   $("comparison").setAttribute("aria-hidden", String(!active));
-  if (!review) $("accept").textContent = "変更案を採用";
+  if (!review) $("accept").textContent = "採用";
   $("compareState").textContent = active
     ? "比較中　" + state.side + (playing ? " を再生中" : " を選択")
     : "";

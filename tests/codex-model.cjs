@@ -14,7 +14,7 @@ vm.runInContext("("+async function check(){
   })) assert.match(codexFailure(key),pattern);
   const now = new Date(2026,11,31,12);
   const reset = (day,hour,minute)=>codexFailure("limit:"+new Date(2026,11,day,hour,minute).getTime()/1000,now);
-  assert.equal(reset(31,15,40),"Codexの利用上限に達しました。15:40以降にもう一度頼んでください。");
+  assert.equal(reset(31,15,40),"利用上限に達しました。再開予定　15:40");
   assert.match(reset(32,0,5),/1月1日 00:05以降/);
   let text = blank.replace("bars 4","bars 4\n    at 0/3840 C4:1/4(vel=90)");
   globalThis.src = text + "\n" + trackText("Other");

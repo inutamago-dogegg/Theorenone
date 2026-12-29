@@ -52,29 +52,11 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
       : sum * sum;
     previous = sum;
   }
-  let flux = new Float32Array(blocks);
-  for (let j = 1; j < blocks; j++) {
-    if (energy[j] > energy[maxBlock]) maxBlock = j;
-    flux[j] = Math.max(0, Math.sqrt(energy[j]) - Math.sqrt(energy[j - 1]));
-  }
-  // One smoothed step on each side keeps a beat between two lags from being missed.
-  const pulse = flux.map((v, i) => ((flux[i - 1] ?? 0) + 2 * v + (flux[i + 1] ?? 0)) / 4);
-  let best = 0,
-    beatLag = 0,
-    bpm = null;
-  if (blocks >= 400)
-    for (let lag = 30; lag <= 100; lag++) {
-      let sum = 0,
-        div = 0;
-      for (let i = lag; i < blocks; i++) {
-        sum += pulse[i] * pulse[i - lag];
-        div += pulse[i] ** 2;
-      }
-      if (sum > best && sum / (div + 1e-9) > 0.15) {
-        best = sum;
-        beatLag = lag;
-      }
-    }
+  for (let j = 1; j < blocks; j++) if (energy[j] > energy[maxBlock]) maxBlock = j;
+  const loud = energy.map((v, j) => j ? Math.max(0, Math.sqrt(v) - Math.sqrt(energy[j - 1])) : 0);
+  const flux = onsets(left, right, hop, blocks);
+  let bpm = null,
+    beatLag = blocks >= 400 ? beatPeriod(flux) : 0;
   if (beatLag) {
     bpm = beatTempo(flux, beatLag);
     beatLag = 6000 / bpm;
@@ -100,7 +82,10 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
   let offset = 0;
   if (bpm) {
     const weights = new Float64Array(Math.ceil(beatLag));
-    for (let i = 0; i < blocks; i++) weights[Math.floor(i % beatLag)] += flux[i];
+    // 細かい刻みの出だしに、音量の大きい出だし(キックやベース)を重ねて、裏拍を拍と取り違えないようにする。
+    const total = (values) => values.reduce((s, v) => s + v, 0) + 1e-9;
+    const fine = total(flux), heavy = total(loud);
+    for (let i = 0; i < blocks; i++) weights[Math.floor(i % beatLag)] += flux[i] / fine + (2 * loud[i]) / heavy;
     offset = weights.indexOf(Math.max(...weights)) / 100;
   }
 
@@ -116,45 +101,39 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
     ) {
       const beat = Math.round(at);
       let sum = 0;
-      for (let i = Math.max(0, beat - 4); i <= beat + 4; i++) sum += flux[i];
+      for (let i = Math.max(0, beat - 4); i <= beat + 4; i++) sum += loud[i];
       accents.push(sum);
     }
-    const mean =
-      accents.reduce((s, v) => s + v, 0) / Math.max(1, accents.length);
-    for (const count of [2, 3, 4, 5, 6, 7]) {
-      if (accents.length < count * 4) continue;
-      let product = 0,
-        norm = 0;
-      for (let i = count; i < accents.length; i++) {
-        const x = accents[i] - mean,
-          y = accents[i - count] - mean;
+    const moves = harmonyMoves(left, right, offset * 44100, beatLag * hop, accents.length);
+    // 何拍ごとに同じ強さと和音の動きが戻るか。
+    const again = (values, count) => {
+      const mean = values.reduce((s, v) => s + v, 0) / values.length;
+      let product = 0, norm = 0;
+      for (let i = count; i < values.length; i++) {
+        const x = values[i] - mean, y = values[i - count] - mean;
         product += 2 * x * y;
         norm += x * x + y * y;
       }
-      const score = product / (norm + 1e-8);
+      return product / (norm + 1e-8);
+    };
+    for (const count of [2, 3, 4, 5, 6, 7]) {
+      if (accents.length < count * 4) continue;
+      const score = Math.max(again(accents, count), (again(accents, count) + again(moves, count)) / 2) -
+        (count % 2 || count === 6 ? 0.15 : 0); // 3音の分散和音などを3拍子と取り違えない
       if (score > 0.2 && score > meterScore + 0.035) {
         meterScore = score;
         meter = count;
-        const groups = Array(count).fill(0);
-        accents.forEach(
-          (v, i) =>
-            (groups[i % count] +=
-              v / Math.ceil((accents.length - (i % count)) / count)),
-        );
-        downbeat = groups.indexOf(Math.max(...groups));
       }
     }
-    // Kick and snare alternate every two beats in common time. Take four, and let
-    // the place where the harmony moves decide which of them begins the bar.
-    if ((meter === 2 || meter === 4) && accents.length >= 8) {
-      meter = 4;
-      const moves = harmonyMoves(left, right, offset * 44100, beatLag * hop, accents.length);
+    if (meter) {
+      // 2拍ごとに戻る曲は、キックとスネアが交互の4拍子とみなす。
+      if (meter === 2) meter = 4;
       const share = (values, k) => {
-        const own = values.filter((_, i) => i % 4 === k);
+        const own = values.filter((_, i) => i % meter === k);
         return (own.reduce((a, b) => a + b, 0) / own.length) * values.length /
           (values.reduce((a, b) => a + b, 0) + 1e-9);
       };
-      const score = [0, 1, 2, 3].map((k) => share(accents, k) + 2 * share(moves, k));
+      const score = Array.from({ length: meter }, (_, k) => share(accents, k) + 2 * share(moves, k));
       downbeat = score.indexOf(Math.max(...score));
     }
   }
@@ -169,7 +148,7 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
     downbeat,
     meterScore,
     offset,
-    algorithm: transient ? "differenced-flux/1" : "flux-autocorrelation/1",
+    algorithm: transient ? "differenced-flux/2" : "flux-autocorrelation/2",
     bpm,
     root,
     confidence,
@@ -180,6 +159,104 @@ self.onmessage = ({ data: { left, right, harmony, method } }) => {
     envelope: Array.from(envelope),
   });
 };
+
+// 音の出だしの強さ。全体の音量だけで測ると、伸びている和音やベースに拍が埋もれるので、
+// 高さの帯ごとに、音量の対数が増えた分を足す。
+function onsets(left, right, hop, blocks) {
+  const size = 1024, half = size / 2, levels = Math.log2(size);
+  const window = Float64Array.from({ length: size }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
+  const turn = Float64Array.from({ length: half }, (_, i) => (-2 * Math.PI * i) / size);
+  const cos = turn.map(Math.cos), sin = turn.map(Math.sin);
+  const order = Uint16Array.from({ length: size }, (_, i) => {
+    let r = 0;
+    for (let b = 0; b < levels; b++) if (i & (1 << b)) r |= 1 << (levels - 1 - b);
+    return r;
+  });
+  // 低い所は1本ずつ、上は4分の1オクターブほどずつ。
+  const edges = [1];
+  while (edges.at(-1) < 350) edges.push(Math.max(edges.at(-1) + 1, Math.round(edges.at(-1) * 1.19)));
+  const count = edges.length - 1, re = new Float64Array(size), im = new Float64Array(size);
+  let before = new Float64Array(count), now = new Float64Array(count);
+  const rise = new Float32Array(blocks);
+  for (let j = 0; j < blocks; j++) {
+    const from = j * hop - half;
+    for (let i = 0; i < size; i++) {
+      const at = from + i;
+      re[order[i]] = at >= 0 && at < left.length ? (left[at] + right[at]) * window[i] : 0;
+    }
+    im.fill(0);
+    for (let n = 2; n <= size; n *= 2) {
+      const h = n / 2, skip = size / n;
+      for (let i = 0; i < size; i += n)
+        for (let k = 0; k < h; k++) {
+          const p = i + k, q = p + h, c = cos[k * skip], s = sin[k * skip];
+          const x = re[q] * c - im[q] * s, y = re[q] * s + im[q] * c;
+          re[q] = re[p] - x;
+          im[q] = im[p] - y;
+          re[p] += x;
+          im[p] += y;
+        }
+    }
+    let sum = 0;
+    for (let b = 0; b < count; b++) {
+      let power = 0;
+      for (let k = edges[b]; k < edges[b + 1]; k++) power += re[k] ** 2 + im[k] ** 2;
+      now[b] = Math.log1p(10 * Math.sqrt(power));
+      sum += Math.max(0, now[b] - before[b]);
+    }
+    if (j) rise[j] = sum / count;
+    [before, now] = [now, before];
+  }
+  // 前後0.4秒の平均より強い所だけを残す。
+  const out = new Float32Array(blocks), reach = 40;
+  let total = 0;
+  for (let i = 0; i < Math.min(blocks, reach); i++) total += rise[i];
+  for (let j = 0; j < blocks; j++) {
+    if (j + reach < blocks) total += rise[j + reach];
+    if (j - reach - 1 >= 0) total -= rise[j - reach - 1];
+    const width = Math.min(blocks - 1, j + reach) - Math.max(0, j - reach) + 1;
+    out[j] = Math.max(0, rise[j] - total / width);
+  }
+  return out;
+}
+
+// 1拍から4小節たっても重なる長さを拍とみなす。同じくらい重なる時は、人が足で拍を取りやすい速さに寄せる。
+function beatPeriod(flux) {
+  const blocks = flux.length, top = Math.min(1700, blocks - 200);
+  const pulse = flux.map((v, i) => ((flux[i - 1] ?? 0) + 2 * v + (flux[i + 1] ?? 0)) / 4);
+  const mean = pulse.reduce((s, v) => s + v, 0) / blocks;
+  let norm = 0;
+  for (let i = 0; i < blocks; i++) norm += (pulse[i] -= mean) ** 2;
+  if (norm < 1e-6) return 0;
+  const same = new Float64Array(top + 2);
+  for (let lag = 8; lag <= top; lag++) {
+    let sum = 0;
+    for (let i = lag; i < blocks; i++) sum += pulse[i] * pulse[i - lag];
+    same[lag] = ((sum / norm) * blocks) / (blocks - lag);
+  }
+  // 長い倍数ほど、わずかな速さの違いで山を外すので、その分だけ前後も見る。
+  const near = (lag, spread = 0) => {
+    const from = Math.floor(lag - spread), to = Math.ceil(lag + spread);
+    return to > top ? null : Math.max(...same.subarray(from, to + 1));
+  };
+  let best = 0, found = 0;
+  for (let lag = 27; lag <= 105; lag += 0.25) {
+    // 拍の間は、半分か3分の1で刻まれる。付点の長さを拍と取り違えないために見る。
+    let sum = Math.max(near(lag / 2), 0.7 * near(lag / 3)), weight = 1;
+    for (const [times, w] of [[1, 1], [2, 1], [3, 0.5], [4, 1], [8, 1], [16, 1]]) {
+      const v = near(lag * times, times / 8);
+      if (v === null) continue;
+      sum += w * v;
+      weight += w;
+    }
+    const score = (sum / weight) * Math.exp(-0.5 * (Math.log2(6000 / lag / 115) / 1.1) ** 2);
+    if (score > best) {
+      best = score;
+      found = lag;
+    }
+  }
+  return best > 0.04 ? found : 0;
+}
 
 // A 10 ms lag alone is up to 1.7% off, which drifts by bars over a whole song.
 // Search between neighbouring lags for the pulse that stays in phase to the end.

@@ -26,7 +26,7 @@ function codexFailure(code, now = new Date()) {
   if (!Number.isFinite(at.getTime())) return codexErrors.limit;
   const date = at.toDateString() === now.toDateString() ? "" : (at.getMonth()+1)+"月"+at.getDate()+"日 ";
   const time = [at.getHours(),at.getMinutes()].map(n=>String(n).padStart(2,"0")).join(":");
-  return "Codexの利用上限に達しました。"+date+time+"以降にもう一度頼んでください。";
+  return "利用上限に達しました。再開予定　"+date+time;
 }
 
 let codexVisible = false, codexObserver;
