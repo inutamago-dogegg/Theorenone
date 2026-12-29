@@ -52,11 +52,10 @@ function exportDone(title, suffix, frames, rate, multiple) {
 }
 
 function exportProgress(job) {
-  const button = $("wav");
-  const label = button.innerHTML;
+  const button = $("render");
+  const label = button.textContent;
   button.dataset.cancel = "1";
   button.textContent = "書き出し中止";
-  button.removeAttribute("aria-label");
   if ($("stopOutput")) $("stopOutput").hidden = false;
   const started = performance.now();
   const timer = setInterval(() => {
@@ -71,7 +70,6 @@ function exportProgress(job) {
     clearInterval(timer);
     if ($("stopOutput")) $("stopOutput").hidden = true;
     delete button.dataset.cancel;
-    button.innerHTML = label;
-    button.setAttribute("aria-label", "WAV 書き出し");
+    button.textContent = label;
   };
 }

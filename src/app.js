@@ -583,7 +583,11 @@ async function saveSong(as, packOptions) {
 }
 click("save",()=>saveSong(false));
 click("saveAs",()=>saveSong(true));
-click("render",()=>renderPanel());
+click("render",()=>{
+  if (lastBounce?.state !== "running" || !$("render").dataset.cancel) return renderPanel();
+  lastBounce.cancelled = true;
+  msg("書き出しを中止中…");
+});
 const recentBox = $("recentList");
 $("closeRecent").onclick = () => recentBox.close();
 recentBox.onclick = e => {
@@ -700,10 +704,6 @@ async function request(path, plan) {
 for (let ext of ["wav", "midi"])
   click(ext, async () => {
     try {
-      if (ext === "wav" && lastBounce?.state === "running" && $("wav").dataset.cancel) {
-        lastBounce.cancelled = true;
-        return msg("書き出しを中止中…");
-      }
       msg("書き出し中…");
       if (ext === "wav") return exportAudio(model, { tail: true }, "wav");
       download(await request(ext, midiPlan(model)), ".mid");
