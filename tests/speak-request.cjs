@@ -94,6 +94,12 @@ const {url} = require("./app.cjs");
     await page.locator("header").first().dispatchEvent("pointerdown",{button:0});
     assert.match(await page.innerText("#requestTrack"),/曲全体/);
     assert.equal(await page.evaluate(()=>repeatSelection.range()),null);
+    // 小節番号を引かなくても、名前を付けた小節を「範囲」から頼める。
+    await page.selectOption("#editScope",{label:"サビ　1〜2小節"});
+    assert.deepEqual(await page.evaluate(()=>[...repeatSelection.range()]),[1,3]);
+    assert.match(await page.innerText("#requestSelection"),/サビ\(1〜2小節\)だけ/);
+    await page.click("#requestSelection button");
+    assert(await page.isVisible("#editScope"));
     await field.fill("途中");
     await field.press("Home");
     await mic.click();

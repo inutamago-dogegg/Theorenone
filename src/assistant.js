@@ -252,6 +252,8 @@ function assistantUI() {
     else row.before(selection);
     if (limit) limit.hidden = !!(codex && range && !editScope);
     selection.classList.toggle("bars",!!(codex && range));
+    limit?.querySelector("optgroup")?.remove();
+    if (limit && codex) limit.options[0].after(barChoices());
     // Mixer values and the local model still act on the open part, not on the chosen bars.
     if (!codex) {
       const span = editScope?.range ?? [p.start,p.stop];
@@ -271,6 +273,23 @@ function assistantUI() {
     selection.replaceChildren((section ? section.name+"("+bars+")" : bars)+"だけ ",clear);
   };
   $("requestTrack").innerHTML = '<span>範囲</span><div id="scopeCell"></div><span>残すもの</span><strong></strong>';
+  // 小節番号を引いて選べることを知らなくても、頼む小節をここから選べる。
+  function barChoices() {
+    const group = document.createElement("optgroup"), grid = model.grid;
+    group.label = "小節";
+    const named = [...(model.arrangement.barNames ?? []).map(n => [n.name,n.first,n.last]),
+      ...model.arrangement.sections.map(s => [s.name,Math.floor(grid.number(s.begin)),Math.ceil(grid.number(s.stop))])];
+    const open = ["開いている所",Math.floor(grid.number(p.start)),Math.ceil(grid.number(p.stop))];
+    const seen = new Set();
+    for (const [name,first,end] of [...named,open]) {
+      if (seen.has(first+"-"+end)) continue;
+      seen.add(first+"-"+end);
+      const option = new Option(name+"　"+first+(end === first+1 ? "" : "〜"+(end-1))+"小節","bars"+first+"-"+end);
+      option.bars = [first,end];
+      group.append(option);
+    }
+    return group;
+  }
   selection.id = "requestSelection";
   $("aiOptions").insertAdjacentHTML(
     "beforeend",
