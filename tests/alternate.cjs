@@ -131,6 +131,26 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await button.click();
     await page.evaluate(()=>setSong(blank,"別の曲"));
     await stopped();
+    // 再生で次の小節へ送られた時、そこの音が全部隠れていれば見える高さへ動く。一つ見えていれば動かさない。
+    await page.evaluate(()=>{
+      window.turnPage=async pitches=>{
+        setSong(blank,"送る");
+        for (const n of pitches) pasteNotes([{pitch:n[1],vel:100,start:n[0],len:480}],n[0],0);
+        const roll=$("roll"); roll.scrollLeft=0; roll.scrollTop=0;
+        const at=3840*2, before=roll.scrollTop;
+        seek(at); start();
+        await new Promise(r=>setTimeout(r,900));
+        const row=pitchRow(pitches[0][1]);
+        const seen=row*rowHeight>=roll.scrollTop && (row+1)*rowHeight<=roll.scrollTop+roll.clientHeight-25;
+        const result={moved:roll.scrollTop!==before,left:roll.scrollLeft,seen};
+        stop();
+        return result;
+      };
+    });
+    let paged=await page.evaluate(()=>window.turnPage([[7680,36]]));
+    assert(paged.left>0 && paged.seen,JSON.stringify(paged));
+    paged=await page.evaluate(()=>window.turnPage([[7680,36],[8160,126]]));
+    assert(paged.left>0 && !paged.moved,JSON.stringify(paged));
     assert.deepEqual(errors,[]);
     console.log("alternate playback, edits, export and interruptions OK");
   } finally { await browser.close(); }

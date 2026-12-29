@@ -1958,12 +1958,11 @@
     #refLane #pinReference { padding:1px 5px; font-size:11px; background:transparent; color:#d6f2fa; border-color:#60919b; }
     #refLane #pinReference[aria-pressed=true] { color:#102634; background:#89dfcf; }
     #referenceDesk:not(.loaded) #pinReference { display:none; }
-    #alternate, #refTone, #turnStatus, #momentRange { white-space:nowrap; font-size:11px; flex:none; }
+    #alternate, #refTone, #momentRange { white-space:nowrap; font-size:11px; flex:none; }
     #turnStatus:empty { display:none; }
     .refReadout.tight #alternate span { display:none; }
-    #turnStatus { color:var(--ink,#17242d); font-weight:bold; }
-    /* 狭い窓では拍子の欄を押し出さないよう、番は隣の「交互を止める」に任せ、読み上げだけに残す。 */
-    @media (max-width:1100px) { #turnStatus { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } }
+    /* 番は「交互を止める」に出る。ここは読み上げのため。 */
+    #turnStatus { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     #referenceDesk #alternate[aria-pressed=true] { background:#79e2ce; color:#092d36; font-weight:bold; }
     #refLane.listening .refPlayer { box-shadow:inset 3px 0 #60e3c2; }
     #refLane.listening #refTrack:before { content:"再生中　"; color:#89dfcf; }
