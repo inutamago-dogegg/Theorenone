@@ -18,6 +18,7 @@ const states = {
   local: async page=>{ await page.click("#aiMore > summary"); await page.selectOption("#provider","local"); },
   playing: page=>page.click("#play"),
   songMenu: page=>page.click("#songMenuButton"),
+  viewMenu: page=>page.click("#viewMenuButton"),
   clipMenu: page=>page.click("#clipMenuButton"),
   partMore: page=>page.click("#partMore > summary"),
   mixer: page=>page.click('[data-view="Mix"]'),
@@ -46,7 +47,7 @@ function sentences() {
     return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && s.opacity !== "0";
   };
   for (const e of document.querySelectorAll("body *")) {
-    if (e.closest("script,style,option,datalist,textarea,.note,svg,#status,#logEntries,#answer,.ideas,.historyEntry") || !seen(e)) continue;
+    if (e.closest("script,style,option,datalist,textarea,.note,svg,#status,#callout,#logEntries,#answer,.ideas,.historyEntry") || !seen(e)) continue;
     const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").replace(/\s+/g," ").trim();
     if (sentence(own,e)) out.add(own);
     if (e.placeholder && !e.value && sentence(e.placeholder,e)) out.add(e.placeholder);

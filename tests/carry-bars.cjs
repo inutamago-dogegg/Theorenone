@@ -28,6 +28,7 @@ function midi() {
       data.items.add(new File([Uint8Array.from(bytes)],"好きな曲.mid"));
       dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:data}));
     },[...midi()]);
+    await page.click('dialog.choices button[value="open"]');
     await page.waitForFunction(()=>$("title").value === "好きな曲");
     assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>t.name)),["Keys","Bass","Drums"]);
     assert.equal(await page.evaluate(()=>model.plan.bpm),100);

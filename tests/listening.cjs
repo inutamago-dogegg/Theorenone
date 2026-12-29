@@ -40,14 +40,14 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
       assert(Math.abs(after-actual)<2,name+" "+actual+" != "+after);
     }
     await require("./menu.cjs").reveal(p,"refManage");
-    await p.evaluate(()=>$("refLane").classList.remove("idle"));
+    await p.evaluate(()=>{$("refLane").classList.remove("idle");referencePanel(false);document.body.classList.add("refAbove")});
     for(const name of ["waveSize","songSize","trackSize","inspectorSize","railSize"])
       await drag(name,name==="railSize"?-34:34);
     assert.equal(await state(),base);
     assert.equal(await p.inputValue("#prompt"),"入力中");
     await p.reload();
     // 並びの高さは参考曲の欄を開いた分も含むので、同じ状態にしてから比べる。
-    await p.evaluate(()=>$("refLane").classList.remove("idle"));
+    await p.evaluate(()=>{$("refLane").classList.remove("idle");document.body.classList.add("refAbove")});
     await p.waitForFunction(v=>document.querySelector('[data-size="songSize"]').getAttribute("aria-valuenow")===String(v),resized.songSize);
     for(const [name,v] of Object.entries(resized))
       assert.equal(Number(await p.getAttribute('[data-size="'+name+'"]',"aria-valuenow")),v);

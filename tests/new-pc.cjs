@@ -32,7 +32,7 @@ async function test() {
   await run('checkExportTools(["mp3"], false, 48000)');
   await run('checkExportTools(["wav"], true, 44100)');
   assert.deepEqual(calls.slice(-2).map(c => c[1]), ["mp3@48000","mp3@44100"]);
-  await assert.rejects(run("decodeNewAudio(null)"), /WAV（16ビットPCM）/);
+  await assert.rejects(run("decodeNewAudio(null)"), /WAV/);
   assert.match(run("codexErrors.missing"), /developers\.openai\.com.*ログイン/);
   const worker = read("library.rs").match(/pub const WORKER_HELP: &str = "([^"]+)"/)[1];
   assert.match(worker, /Python 3\.12.*python\.org.*Setup-VST/);

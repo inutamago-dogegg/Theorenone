@@ -149,7 +149,7 @@ const {chromium} = require("playwright");
       await page.setViewportSize({width,height:800});
       const lanes=()=>page.evaluate(()=>$("timeline").clientHeight);
       const closed=await lanes();
-      await page.evaluate(()=>$("refLane").classList.remove("idle"));
+      await page.evaluate(()=>{$("refLane").classList.remove("idle");document.body.classList.add("refAbove")});
       await drawn();
       const opened=await lanes();
       assert(opened>=closed-2,width+": "+closed+" -> "+opened);

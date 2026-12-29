@@ -55,7 +55,12 @@ assert.deepEqual({...env.previousKeys()},{redo:"Ctrl+KeyR",delete:"F7","save-as"
 assert.equal(env.localStorage.shortcuts,old);
 const actions=env.commandActions(), ids=new Set(actions.map(a=>a.id));
 assert.equal(ids.size,actions.length);
-for (const b of buttons) assert(ids.has(run("commandId("+JSON.stringify(b.id)+")")),b.id);
+// 「表示」の一部は、同じ所を開く元のボタンの名前で一度だけ並ぶ。
+const same={viewAI:"control",viewReset:"resetLayout"}, tabs={viewRoll:'data-view="Arrange"',viewMix:'data-view="Mix"',viewEffects:'id="effectsTab"'};
+for (const b of buttons) {
+  if (tabs[b.id]) assert(html.includes(tabs[b.id]),b.id);
+  else assert(ids.has(run("commandId("+JSON.stringify(same[b.id] ?? b.id)+")")),b.id);
+}
 for (const id of ["cut","copy","paste","duplicate","delete","select-all","focus.pan","panel.テスト","song.fit"]) assert(ids.has(id),id);
 for (const id of ["fresh","find","saveAs","del"]) assert(!ids.has(id));
 env.rows=actions.map(({id})=>({id,scopes:[],keys:(defaults.get(id)||run("localCommandKeys")[id]||[]).map(key=>({key}))}));

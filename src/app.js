@@ -339,6 +339,14 @@ window.addEventListener("drop", async (e) => {
   if (!e.dataTransfer.types.includes("Files")) return;
   e.preventDefault();
   const files = Array.from(e.dataTransfer.files);
+  // 参考の欄へ落とした曲は参考曲に。ほかへ落としたMIDIは、使い方を選んでから開く。
+  const onReference = e.target.closest?.("#refLane");
+  if (files.length === 1 && (ReferenceScore.midi(files[0]) || onReference && !/\.(theo|theopack|txt|dawproject|musicxml|xml)$/i.test(files[0].name))) {
+    const use = onReference ? "reference" : await pickOne(files[0].name, [["reference","参考曲にする"],["open","曲として開く"]]);
+    if (use === "open") return openProjectFile(files[0]);
+    if (use) try { await $("refFile").openAudio(files[0]); } catch (err) { msg(err.message,"Error"); }
+    return;
+  }
   if (
     files.length === 1 &&
     /\.(theo|theopack|txt|midi?|dawproject|musicxml|xml)$/i.test(files[0].name)
@@ -399,7 +407,6 @@ async function useAudioFiles(files) {
     if (model !== before) return msg("曲が変わりました。もう一度音声を選んでください");
     if (action === "pitch") return await $("refFile").insertMelody(files[0],target,at);
     if (action !== "place") {
-      referencePanel();
       await $("refFile").openAudio(files[0], action);
       return;
     }
@@ -2252,7 +2259,8 @@ document.onkeydown = (e) => {
   const id=shortcutTarget(e);
   if (spacePlays(e)) {
     e.preventDefault();
-    if (!e.repeat) $("play").click();
+    // 右の欄の参考曲を触っている間は、参考曲を鳴らして止める。
+    if (!e.repeat) $(e.target.closest("#refLane") && !$("listen").disabled ? "listen" : "play").click();
     return;
   }
   if (primaryModifier(e) && ["commands","save","save-as"].includes(id)) {

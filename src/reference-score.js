@@ -1,0 +1,304 @@
+// 参考曲にしたMIDI。音符を見せ、鳴らす音を用意し、選んだ小節を自分の曲へ渡す。
+// 音は小節のまとまりごとに作り、出来た所から参考曲の再生に使う。
+const ReferenceScore = (() => {
+  const colors = ["#1565a0","#b3541e","#6a4ca3","#2c7a4b","#a8326b","#6b6420","#23727d","#7a4a34"];
+  const rate = 44100;
+  const list = () => personalRecords.read("scoreReferences");
+
+  // 消したパートと、単独にしたパートを譜面に反映する。
+  function heard(source,song,muted,solo) {
+    const lines = source.split("\n");
+    song.tracks.forEach((t,i) => {
+      const row = lines.findIndex((s,k) => k > t.row && k < t.end && /^\s*mix\s/.test(s));
+      if (row >= 0) lines[row] = lines[row].replace(/^(\s*mix\s+\S+\s+\S+)\s+\S+\s+\S+/,"$1 "+(+muted.has(i))+" "+(+solo.has(i)));
+    });
+    return lines.join("\n");
+  }
+
+  // host: range() position() live() seek(秒) choose(開始,終了) changed() replay() notice(文)
+  function setup(root,host) {
+    root.innerHTML = `
+      <div class="scoreRoll"><canvas tabindex="0" aria-label="参考曲の音符・左右キーで1小節移動・ドラッグで小節を選択"></canvas><i class="scoreNow"></i><i class="scoreDrag" hidden></i></div>
+      <button class="scoreCopy"></button>
+      <progress hidden aria-label="音を用意しています"></progress>
+      <div class="scoreParts"></div>`;
+    const canvas = root.querySelector("canvas"), now = root.querySelector(".scoreNow"), drag = root.querySelector(".scoreDrag");
+    const copy = root.querySelector(".scoreCopy"), size = document.createElement("span");
+    size.className = "zoom";
+    size.setAttribute("role","group");
+    size.setAttribute("aria-label","参考曲の見える小節の数");
+    size.innerHTML = '<button title="見える小節を増やす">−</button><i>↔</i><button title="見える小節を減らす">+</button>';
+    root.querySelector(".scoreRoll").append(size);
+    const [less,more] = size.querySelectorAll("button");
+    const progress = root.querySelector("progress"), parts = root.querySelector(".scoreParts");
+    const g = canvas.getContext("2d");
+    let score, bars = 2, first = 1, painted = "", ticket = 0;
+
+    const seconds = bar => score.time.seconds(score.song.grid.at(bar));
+    const barAt = s => Math.max(1,Math.min(score.bars,Math.floor(score.song.grid.number(score.time.tick(s)+1e-6))));
+    // 選んだ小節。何も選んでいなければ null。
+    function chosen() {
+      const [a,b] = host.range();
+      if (a <= 0 && b >= score.buffer.length) return null;
+      const from = barAt(a/rate+.002), to = Math.max(from+1,barAt(b/rate-.002)+1);
+      return [from,to];
+    }
+    const target = () => chosen() ?? [first,Math.min(score.bars+1,first+bars)];
+
+    function view() {
+      const pick = chosen();
+      const at = barAt(host.position());
+      if (pick && pick[1]-pick[0] === bars) return pick;
+      if (at < first || at >= first+bars) first = at-(at-1)%bars;
+      return [first,first+bars];
+    }
+    function paint(force) {
+      if (!score || !canvas.clientWidth) return;
+      const [a,b] = view(), grid = score.song.grid, left = grid.at(a), right = grid.at(b);
+      const width = canvas.clientWidth, height = canvas.clientHeight, scale = devicePixelRatio || 1;
+      const keys = 32, head = 18, x = tick => keys+(tick-left)/(right-left)*(width-keys);
+      const tick = score.time.tick(host.position());
+      now.hidden = tick < left || tick > right;
+      now.style.left = x(tick)+"px";
+      const id = [a,b,width,height,scale,[...score.muted],"/",[...score.solo],model.grid.number(tickNow())].join();
+      if (id === painted && !force) return;
+      painted = id;
+      canvas.width = width*scale; canvas.height = height*scale;
+      g.setTransform(scale,0,0,scale,0,0);
+      const css = getComputedStyle(document.body), color = name => css.getPropertyValue(name).trim();
+      const {low,high} = score, row = (height-head)/(high-low+1), y = pitch => head+(high-pitch)*row;
+      g.fillStyle = color("--raised") || "#fff";
+      g.fillRect(0,0,width,height);
+      g.font = "10px sans-serif";
+      for (let p=low;p<=high;p++) {
+        if ([1,3,6,8,10].includes(p%12)) { g.globalAlpha=.08; g.fillStyle=color("--ink"); g.fillRect(keys,y(p),width,row); g.globalAlpha=1; }
+        if (p%12 === 0) { g.fillStyle=color("--muted"); g.fillText("C"+(p/12-1),5,y(p)+Math.min(row,10)); }
+      }
+      for (let bar=a;bar<b;bar++) {
+        const from = grid.at(bar), step = 3840/(grid.meter?.(bar)?.[1] ?? score.song.plan.denominator);
+        for (let t=from;t<grid.at(bar+1)-1;t+=step) {
+          g.globalAlpha = t === from ? .55 : .16;
+          g.fillStyle = color("--ink");
+          g.fillRect(x(t),t === from ? 0 : head,1,height);
+        }
+        g.globalAlpha = 1;
+        if (bar <= score.bars && (b-a <= 8 || (bar-a)%4 === 0)) g.fillText(bar,x(from)+4,13);
+      }
+      const audible = i => score.solo.size ? score.solo.has(i) : !score.muted.has(i);
+      for (const n of score.notes) {
+        if (n.start >= right || n.start+n.len <= left) continue;
+        g.globalAlpha = audible(n.track) ? 1 : .18;
+        g.fillStyle = colors[n.track%colors.length];
+        const from = Math.max(keys,x(n.start)), wide = Math.max(2,x(Math.min(right,n.start+n.len))-from-1);
+        g.fillRect(from,y(n.pitch),wide,Math.max(1.5,row-.6));
+        if (row >= 9 && wide > 22) { g.fillStyle="#fff"; g.fillText(label(n.pitch),from+2,y(n.pitch)+row-1.5); }
+      }
+      g.globalAlpha = 1;
+      // 選んだ小節の外は薄くする。
+      const pick = chosen();
+      if (pick) {
+        g.fillStyle = "rgba(225,231,235,.72)";
+        for (const [p,q] of [[left,grid.at(pick[0])],[grid.at(pick[1]),right]])
+          if (q > p) g.fillRect(x(Math.max(left,p)),head,x(Math.min(right,q))-x(Math.max(left,p)),height-head);
+      }
+      const [from,to] = target(), at = Math.floor(model.grid.number(tickNow()));
+      copy.textContent = (to-from > 1 ? from+"〜"+(to-1) : from)+"小節を、自分の曲の"+at+"小節目へ入れる";
+    }
+    // 全体の帯。選んだ小節を囲む。
+    function overview(ctx,width,height) {
+      const {low,high} = score, end = score.song.plan.end;
+      ctx.clearRect(0,0,width,height);
+      ctx.fillStyle = "#89dfcf";
+      const audible = i => score.solo.size ? score.solo.has(i) : !score.muted.has(i);
+      const total = score.time.seconds(end);
+      for (const n of score.notes) {
+        ctx.globalAlpha = audible(n.track) ? .9 : .2;
+        const a = score.time.seconds(n.start)/total*width, b = score.time.seconds(n.start+n.len)/total*width;
+        ctx.fillRect(a,height-4-(n.pitch-low)/(high-low+1)*(height-10),Math.max(2,b-a-1),4);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    const barFrom = e => {
+      const [a,b] = view(), r = canvas.getBoundingClientRect(), grid = score.song.grid;
+      const t = grid.at(a)+Math.max(0,Math.min(.9999,(e.clientX-r.left-32)/(r.width-32)))*(grid.at(b)-grid.at(a));
+      return {tick:t,bar:Math.min(score.bars,Math.floor(grid.number(t)))};
+    };
+    let held;
+    canvas.onpointerdown = e => {
+      if (e.button || !score) return;
+      held = {x:e.clientX,...barFrom(e)};
+      canvas.setPointerCapture(e.pointerId);
+    };
+    const place = bar => {
+      const [a,b] = view(), grid = score.song.grid;
+      return 32+(grid.at(bar)-grid.at(a))/(grid.at(b)-grid.at(a))*(canvas.clientWidth-32);
+    };
+    canvas.onpointermove = e => {
+      if (!held || Math.abs(e.clientX-held.x) < 5) return;
+      const at = barFrom(e).bar, from = Math.min(at,held.bar), to = Math.max(at,held.bar)+1;
+      drag.hidden = false;
+      drag.style.left = place(from)+"px";
+      drag.style.width = place(to)-place(from)+"px";
+      held.pick = [from,to];
+    };
+    canvas.onpointercancel = () => { held = null; drag.hidden = true; };
+    canvas.onpointerup = () => {
+      const done = held;
+      held = null;
+      drag.hidden = true;
+      if (!done) return;
+      if (done.pick) choose(...done.pick);
+      else host.seek(score.time.seconds(done.tick));
+    };
+    canvas.onkeydown = e => {
+      if (e.code === "Space" && score) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) $("listen").click();
+        return;
+      }
+      if (!["ArrowLeft","ArrowRight"].includes(e.key) || !score) return;
+      e.preventDefault();
+      e.stopPropagation();
+      host.seek(seconds(Math.max(1,Math.min(score.bars,barAt(host.position())+(e.key === "ArrowLeft" ? -1 : 1)))));
+    };
+    function choose(from,to) {
+      const pick = chosen();
+      bars = Math.max(1,Math.min(8,to-from));
+      first = from;
+      // 同じ小節をもう一度選んだら、選択を外す。
+      if (pick && pick[0] === from && pick[1] === to) return host.choose(0,score.buffer.length);
+      host.choose(Math.round(seconds(from)*rate),to > score.bars ? score.buffer.length : Math.round(seconds(to)*rate));
+    }
+    // 全体の帯で囲んだ秒数を、小節に合わせる。
+    function snap(x,y) {
+      const lo = Math.min(x,y)/rate, hi = Math.max(x,y)/rate;
+      const from = barAt(lo), to = Math.max(from+1,barAt(hi)+1);
+      bars = Math.max(1,Math.min(8,to-from));
+      first = from;
+      return [Math.round(seconds(from)*rate),to > score.bars ? score.buffer.length : Math.round(seconds(to)*rate)];
+    }
+    const zoom = n => {
+      const pick = chosen(), at = barAt(host.position());
+      bars = Math.max(1,Math.min(16,n));
+      first = pick && bars > pick[1]-pick[0] ? Math.max(1,pick[0]-Math.floor((bars-pick[1]+pick[0])/2)) : at-(at-1)%bars;
+      paint(true);
+    };
+    less.onclick = () => zoom(bars*2);
+    more.onclick = () => zoom(Math.ceil(bars/2));
+    copy.onclick = () => CarryBars.insert(heard(score.source,score.song,score.muted,score.solo),...target());
+
+    function drawParts() {
+      parts.replaceChildren(...score.song.tracks.flatMap((t,i) => {
+        const dot = document.createElement("i"), name = document.createElement("span");
+        dot.style.background = colors[i%colors.length];
+        name.textContent = name.title = trackLabel(t,false);
+        name.classList.toggle("quiet",score.solo.size ? !score.solo.has(i) : score.muted.has(i));
+        const button = (text,set,label) => {
+          const b = document.createElement("button");
+          b.textContent = text;
+          b.title = label;
+          b.setAttribute("aria-label",name.textContent+"の"+label);
+          b.setAttribute("aria-pressed",String(set.has(i)));
+          b.onclick = () => {
+            set.has(i) ? set.delete(i) : set.add(i);
+            drawParts();
+            parts.querySelectorAll("button")[i*2+(set === score.solo)]?.focus();
+            render();
+          };
+          return b;
+        };
+        return [dot,name,button("M",score.muted,"ミュート"),button("S",score.solo,"ソロ")];
+      }));
+      paint(true);
+      host.changed();
+    }
+    async function render() {
+      const job = ++ticket, own = score, {song,time,buffer} = own;
+      const plan = parse(heard(own.source,song,own.muted,own.solo)).plan;
+      const size = 8, blocks = [];
+      for (let bar=1;bar<=own.bars;bar+=size) blocks.push(bar);
+      // 今聴いている所から先に作る。
+      const start = blocks.findLastIndex(bar => bar <= barAt(host.position()));
+      const order = [...blocks.slice(start),...blocks.slice(0,start)];
+      progress.hidden = false;
+      progress.max = order.length;
+      progress.value = 0;
+      try {
+        for (const [k,bar] of order.entries()) {
+          const a = song.grid.at(bar), b = Math.min(song.plan.end,song.grid.at(bar+size));
+          const wav = new Int16Array(await request("audio/"+a+"/"+b,plan),44);
+          if (job !== ticket || own !== score) return;
+          const at = Math.round(time.seconds(a)*rate), stop = Math.min(buffer.length,Math.round(time.seconds(b)*rate));
+          for (const side of [0,1]) {
+            const out = new Float32Array(stop-at);
+            for (let n=0;n<out.length;n++) out[n] = (wav[2*n+side] ?? 0)/32768;
+            buffer.copyToChannel(out,side,at);
+          }
+          progress.value = k+1;
+          own.ready = true;
+          // 鳴っている間に出来た分は、途切れないよう同じ所から差し替える。
+          if ([0,1,3,7].includes(k) || k === order.length-1) host.replay(k === order.length-1);
+        }
+      } catch (e) {
+        if (job === ticket && own === score) host.notice("参考曲の音を用意できません。"+e.message);
+      } finally { if (job === ticket) progress.hidden = true; }
+    }
+    new ResizeObserver(() => paint(true)).observe(canvas);
+    return {
+      open(ref) {
+        const song = parse(ref.source), time = timeline(song.plan);
+        if (!song.plan.notes.length) throw Error("音符がありません");
+        const length = Math.ceil(time.seconds(song.plan.end)*rate);
+        if (length > 900*rate) throw Error("15分を超える曲には未対応です");
+        const notes = song.plan.notes, pitches = notes.map(n => n.pitch);
+        const next = {...ref,song,time,notes,muted:new Set(),solo:new Set(),
+          bars:Math.max(1,Math.ceil(song.grid.number(song.plan.end))-1),
+          low:pitches.reduce((a,b) => Math.min(a,b))-1,high:pitches.reduce((a,b) => Math.max(a,b))+1,
+          buffer:new AudioBuffer({length,numberOfChannels:2,sampleRate:rate})};
+        return {buffer:next.buffer,
+          beat:{bpm:song.plan.bpm,offset:0,meter:song.plan.beats,downbeat:0},
+          show() {
+            score = next; ticket++; bars = 2; first = 1; painted = "";
+            root.hidden = false;
+            drawParts();
+            void render();
+          }};
+      },
+      close() { score = null; ticket++; root.hidden = true; progress.hidden = true; },
+      get active() { return !!score; },
+      get ready() { return !!score?.ready; },
+      paint,overview,snap,
+      // 帯の上で、選んだ小節の場所。
+      selection() { const pick = chosen(); return pick && pick.map(bar => bar > score.bars ? 1 : seconds(bar)*rate/score.buffer.length); }
+    };
+  }
+  const tickNow = () => tick;
+  async function read(file) {
+    const data = await importMidiFile(file);
+    return data && midiImport.build(data).source;
+  }
+  const midi = file => /\.midi?$/i.test(file.name);
+  // 入れたMIDIは、押さなくても残す。同じ中身は増やさない。
+  async function keep(name,source) {
+    const rows = list(), id = "score-"+[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(source)))].slice(0,12).map(b => b.toString(16).padStart(2,"0")).join("");
+    if (!rows.some(r => r.id === id)) {
+      await personalRecords.putScore({id,text:source,start:0});
+      const {plan} = parse(source);
+      personalRecords.save("scoreReferences",[{id,name,bpm:plan.bpm,length:timeline(plan).seconds(plan.end)},...rows],rows);
+    }
+    return id;
+  }
+  async function load(id) {
+    const row = list().find(r => r.id === id), saved = await personalRecords.getScore(id);
+    if (!row || !saved) throw Error("この参考曲の譜面が見つかりません");
+    return {id,name:row.name,source:saved.text};
+  }
+  async function remove(id) {
+    const rows = list();
+    personalRecords.save("scoreReferences",rows.filter(r => r.id !== id),rows);
+    await personalRecords.deleteScore(id);
+  }
+  return {setup,read,midi,list,keep,load,remove,heard};
+})();

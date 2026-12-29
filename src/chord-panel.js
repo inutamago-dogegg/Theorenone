@@ -1071,7 +1071,7 @@ const ChordPanel = (() => {
       const body = document.body;
       const roll = $("roll");
       // 参考曲を開いている分だけ、曲の一覧も広げて、今のパートを隠さない。
-      if (!$("refLane").classList.contains("expanded")) body.style.setProperty("--refHeight",$("refLane").offsetHeight+"px");
+      body.style.setProperty("--refHeight",($("refLane").classList.contains("expanded") ? 0 : $("refLane").offsetHeight)+"px");
       // Leave one pixel for rounding between flex layout and integer client heights.
       const room = desk.clientHeight-$("listening").offsetHeight-1-(roll.offsetHeight-roll.clientHeight);
       const limit = room-160;

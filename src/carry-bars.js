@@ -49,16 +49,20 @@ const CarryBars = (() => {
     for (const [row,block] of adds.sort((x,y) => y[0]-x[0])) lines.splice(row,0,...block);
     return {source:lines.join("\n"),names,first:at,last:at+Math.ceil(span/to.bar)};
   }
-  function paste() {
+  const paste = () => put(held);
+  // 参考の欄で選んだ小節を、同じ入れ方で今の位置へ入れる。
+  const insert = (source,first,last) => put({source,first,last});
+  function put(copied) {
     const at = Math.floor(model.grid.number(tick));
     let done;
-    if (!repeatSelection.commit(() => done = add(src,held,at),"carry")) return;
+    if (!repeatSelection.commit(() => done = add(src,copied,at),"carry")) return;
     const i = model.tracks.findIndex(t => t.name === done.names[0]), begin = model.grid.at(at);
     select(i,model.tracks[i].places.findIndex(q => q.start === begin),true);
     seek(begin,false);
     if (playing) start(null,true);
     const labels = done.names.map(name => trackLabel(model.tracks.find(t => t.name === name)));
-    msg(at+"小節目を"+(labels.length > 3 ? labels.length+"つのパート" : labels.map(s => "「"+s+"」").join(""))+"へ入れました");
+    const span = (from,count) => (count > 1 ? from+"〜"+(from+count-1) : from)+"小節";
+    msg(span(copied.first,copied.last-copied.first)+"を"+span(at,copied.last-copied.first)+"目へ入れました　"+(labels.length > 3 ? labels.length+"つのパート" : labels.join("・")));
   }
-  return {copy,ready,add,paste};
+  return {copy,ready,add,paste,insert};
 })();

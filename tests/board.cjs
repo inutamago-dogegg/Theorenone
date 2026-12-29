@@ -14,7 +14,7 @@ const { chromium } = require("playwright"),
 
     await p.goto(require("./app.cjs").url);
     await p.click("#control");
-    await p.click("#songMenuButton").then(()=>p.click("[data-view=All]"));
+    await p.click("#viewMenuButton").then(()=>p.click("[data-view=All]"));
     await p.waitForTimeout(400);
     assert.deepEqual(errors, []);
     assert.equal(await p.locator(".boardGrid>details[open]").count(), 10);
@@ -50,7 +50,7 @@ const { chromium } = require("playwright"),
     await require("./menu.cjs").press(p,"dualCode");
     assert(await p.isVisible("#editor"));
     await require("./menu.cjs").home(p);
-    await p.click("#songMenuButton").then(()=>p.click("[data-view=All]"));
+    await p.click("#viewMenuButton").then(()=>p.click("[data-view=All]"));
     await p.reload();
     await p.waitForSelector(".boardGrid");
     assert.equal(await p.locator(".boardGrid>details[open]").count(), 9);

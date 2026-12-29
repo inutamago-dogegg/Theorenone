@@ -31,7 +31,7 @@ const { chromium } = require("playwright"),
     }
     await p.click("#newtrack");
     await require("./menu.cjs").press(p,"copy");
-    await p.click("#songMenuButton").then(()=>p.click("[data-view=All]"));
+    await p.click("#viewMenuButton").then(()=>p.click("[data-view=All]"));
     assert.equal(await p.locator(".boardGrid>details").count(),10);
     await p.evaluate(()=>update(src+"\npattern beat {\n steps 4\n kick x...\n}"));
     await p.waitForSelector("#stepRows");
@@ -45,7 +45,7 @@ const { chromium } = require("playwright"),
     }
     await p.click("#chooseSample");
     assert(await p.locator("#refFile").isVisible());
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     const saved = await require("./save-request.cjs")(p);
     assert(saved.toString().includes("mix 95 -20"));
     for (const id of ["midi", "wav"]) {

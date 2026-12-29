@@ -297,7 +297,6 @@ function referencePanel(expanded = true) {
   lane.classList.toggle("expanded", expanded);
   if ($("referenceDesk")) {
     if (!expanded && $("rangeNames")?.matches(":popover-open")) $("rangeNames").hidePopover();
-    if (expanded && $("studio").matches("[open]:not(.docked)")) $("studio").close();
     $("library").textContent = expanded ? "閉じる" : "詳細";
     $("library").setAttribute("aria-expanded", expanded);
     lane.alignWave?.();
@@ -306,15 +305,16 @@ function referencePanel(expanded = true) {
   lane.innerHTML =
     `
 <div id="referenceDesk">
-<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*"></label><select id="refList" hidden></select><button id="refManage" popovertarget="refManager" aria-haspopup="dialog" title="残した参考曲を選ぶ"></button><div id="refManager" popover="auto"><input id="searchRef" autofocus aria-label="参考曲を探す" placeholder="曲名・範囲の名前・メモで探す"><div id="refShelf"></div><div class="refManagerFoot"><button id="similar">今の参考曲に似た順</button><button id="deleteRef">この参考曲の登録を解除</button></div></div><button id="library" aria-expanded="false">詳細</button></div>
+<div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*,.mid,.midi"></label><select id="refList" hidden></select><button id="refManage" popovertarget="refManager" aria-haspopup="dialog" title="残した参考曲を選ぶ"></button><div id="refManager" popover="auto"><input id="searchRef" autofocus aria-label="参考曲を探す" placeholder="曲名・範囲の名前・メモで探す"><div id="refShelf"></div><div class="refManagerFoot"><button id="similar">今の参考曲に似た順</button><button id="deleteRef">この参考曲の登録を解除</button></div></div><button id="library" aria-expanded="false">詳細</button></div>
 <div class="refPlayer">
 <div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップの長さにそろえる</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
-<div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで拍に合わせて区間選択・Altで自由に選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声ファイルをドロップ</span></div></div>
+<div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで拍に合わせて区間選択・Altで自由に選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声かMIDIをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
 <button id="listen" title="再生" aria-label="再生" disabled></button><button id="stopRef" title="停止" aria-label="停止"></button><button id="refLoop" title="区間リピート" aria-label="区間リピート" aria-pressed="false"></button><button id="monoRef" title="モノラル" aria-pressed="false">モノラル</button>
 <div class="refLevel"><button id="refMute" aria-label="ミュート" title="ミュート" aria-pressed="false"></button><input type="range" min="0" max="100" id="refVolume" aria-label="試聴音量"><output id="refLevel"></output></div></div>
 </div>
+<div id="refScore" hidden></div>
 <div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">曲全体</button><button id="analyze">調べ直す</button><button id="abortAnalysis" hidden>中止</button></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
 <div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">自分の曲をこの速さにする</button></div>
@@ -328,12 +328,6 @@ function referencePanel(expanded = true) {
 <div id="balance" class="refPage" hidden><div id="metrics" aria-live="polite"></div><div class="refLine"><button id="compareA">A　参考曲</button><button id="compareB">B　制作中</button><select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select></div><output id="matchInfo"></output></div>
 <div id="use" class="refPage" hidden><div class="refLine"><button id="bringAudio" title="再生位置から">選んだパートに置く</button><button id="bringSample">鍵盤で弾けるようにする</button><button id="zones">割り当て一覧</button></div></div>
 <div class="refLine refSave"><input id="impression" placeholder="この範囲のメモ" aria-label="この範囲のメモ"><button id="saveRef">メモを付けて残す</button></div>
- <details id="midiSource"><summary>参考の MIDI から音符を写す</summary>
-<input id="refMidi" type="file" accept=".mid,.midi"><select id="refMidiTrack"></select>
-<p>開始（四分音符＝960目盛） <input type="number" min="0" id="refMidiStart"> 終了（含まない）<input type="number" min="1" id="refMidiEnd"></p>
-<label><input id="refMidiSeconds" type="checkbox">元の演奏時間を維持</label>
-<p><button id="listenMidi">選択範囲を試聴</button><button id="stopMidi">停止</button><button id="copyMidi">選択クリップのカーソル位置に追加</button></p>
-<output id="midiRangeInfo"></output></details>
  <details id="partTools"><summary>音を分ける・音符にする</summary>
 <p>最大60秒・採譜は単音の推定</p>
 <select id="partMethod"><option value="parts">周波数変化 v1</option><option value="persistent">持続音と広帯域打音 v1</option><option value="onnx">ONNX 波形分離</option></select><span id="modelOptions" hidden><input type="file" accept=".onnx" id="partModel"><label><input type="checkbox" id="gpuParts" checked>DirectML優先</label> 信頼できる44.1kHzステレオモデルのみ使用</span><button id="extractParts">区間を解析</button> <button id="cancelParts">中止</button> <output id="partStatus"></output>
@@ -455,8 +449,6 @@ function referencePanel(expanded = true) {
   });
   icon("stopRef", "stop", "停止");
   icon("refLoop", "repeat", "区間リピート");
-  icon("listenMidi", "play", "MIDIを試聴");
-  icon("stopMidi", "stop", "MIDIを停止");
   let gainNode,
     muted = false,
     repeating = false,
@@ -521,11 +513,35 @@ function referencePanel(expanded = true) {
     const pass=live.loop ? Math.floor((cursor-live.a+elapsed*live.rate)/(live.b-live.a)) : 0;
     return {...live,seconds:referencePosition(live,cursor,elapsed),pass,run:runs,bpm:beat ? 44100*60/beat.step : null};
   };
+  // MIDIの帯は曲全体を見せたまま、選んだ小節を囲む。音声の帯は選んだ範囲を広げて見せる。
+  const shown = () => score.active ? [0,buffer.length] : range();
+  const score = ReferenceScore.setup($("refScore"),{
+    range,position,notice,
+    live:() => !!live,
+    seek:at => relocate(Math.min(at,buffer.duration-.01)),
+    choose(a,b) {
+      const at = position();
+      if (a > 0 || b < buffer.length) rememberRange();
+      setBounds(a,b);
+      cursor = a/44100;
+      if (live) playFrom(at*44100 >= a && at*44100 < b ? at : a/44100);
+      else clockRef();
+      paintReference();
+    },
+    changed:() => paintReference(),
+    replay(done) {
+      if (speed.rate !== 1 && done) speed.refresh();
+      else if (live && speed.rate === 1) playFrom(position(),alternate,true);
+      if (wanted) { const at = wanted; wanted = null; if (!live) playFrom(at.at); }
+      if (done) analyze({songBeat:rhythm.song}).catch(() => {});
+    }
+  });
+  let wanted = null;
   function clockRef() {
     if (!buffer || !canvas.isConnected) return;
-    const a = +$("refStart").value,
-      b = +$("refEnd").value,
+    const [a,b] = score.active ? [0,buffer.duration] : [+$("refStart").value,+$("refEnd").value],
       t = position();
+    score.paint();
     $("refClock").textContent = time(t) + " / " + time(buffer.duration);
     $("refCursor").style.left = 100 * clamp((t - a) / (b - a || 1), 0, 1) + "%";
     if (live) animation = requestAnimationFrame(clockRef);
@@ -912,6 +928,11 @@ function referencePanel(expanded = true) {
   beatObserver.observe(canvas);
   function paintReference() {
     if (!buffer) return;
+    if (score.active) {
+      score.overview(g,canvas.width,canvas.height);
+      drawBeats(0,buffer.length);
+      return markChosen();
+    }
     let bounds;
     try { bounds = range(); } catch { return; }
     const [a,b] = bounds;
@@ -968,11 +989,11 @@ function referencePanel(expanded = true) {
     canvas.setPointerCapture(e.pointerId);
   };
   function waveDrag(e) {
-    const rect = canvas.getBoundingClientRect(), [a,b] = range();
+    const rect = canvas.getBoundingClientRect(), [a,b] = shown();
     const frame = x => Math.round(a + clamp((x-rect.left)/rect.width,0,1)*(b-a));
     const x = frame(down), y = frame(e.clientX);
     const drag = Math.abs(e.clientX-down)>4 && Math.abs(x-y)>441;
-    return {x,drag,bounds:referenceBounds(x,y,buffer.length,grid(),e.altKey || !drag),
+    return {x,drag,bounds:score.active && drag ? score.snap(x,y) : referenceBounds(x,y,buffer.length,grid(),e.altKey || !drag),
       pixel:v => (v-a)*rect.width/(b-a)};
   }
   canvas.onpointermove = (e) => {
@@ -984,10 +1005,16 @@ function referencePanel(expanded = true) {
   };
   canvas.onpointercancel = () => {
     down = null;
-    $("refSelection").hidden = true;
+    markChosen();
   };
+  // 選んだ小節の囲みは、MIDIの帯では選び直すまで残す。
+  function markChosen() {
+    const pick = score.active && buffer && score.selection(), sel = $("refSelection");
+    sel.hidden = !pick;
+    if (pick) { sel.style.left = pick[0]*100+"%"; sel.style.width = (pick[1]-pick[0])*100+"%"; }
+  }
   canvas.onpointerup = async (e) => {
-    $("refSelection").hidden = true;
+    markChosen();
     if (down == null || !buffer) return;
     const {x,drag,bounds} = waveDrag(e);
     down = null;
@@ -1120,6 +1147,23 @@ function referencePanel(expanded = true) {
           ref.uuid,
         ),
       );
+    }
+    for (const ref of ReferenceScore.list().filter(r => r.name.toLowerCase().includes(query)).reverse()) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.title = ref.name;
+      row.dataset.score = ref.id;
+      if (score.active && ref.id === scoreId) row.setAttribute("aria-current","true");
+      for (const value of [ref.name,Math.round(ref.bpm*10)/10+" BPM",time(ref.length)]) {
+        const cell = document.createElement("span");
+        cell.textContent = value;
+        row.append(cell);
+      }
+      row.onclick = async () => {
+        picker.hidePopover();
+        try { await openScore(await ReferenceScore.load(ref.id)); } catch (e) { notice(e.message); }
+      };
+      shelf.prepend(row);
     }
     if (selected) {
       $("refList").value = selected;
@@ -1355,6 +1399,7 @@ function referencePanel(expanded = true) {
     prefs();
   });
   function drawRaw(a,b) {
+    if (score.active) return paintReference();
     const samples=buffer.getChannelData(0);
     g.clearRect(0,0,canvas.width,canvas.height);
     g.fillStyle="#68d9c7";
@@ -1383,8 +1428,9 @@ function referencePanel(expanded = true) {
       field.oninput = () => delete field.dataset.frame;
     }
     lane.paintAlternate();
-    marks.draw(a,b);
+    marks.draw(...(score.active ? [0,buffer.length] : [a,b]));
     fitReference();
+    if (score.active) { markChosen(); score.paint(true); }
   }
   function range() {
     if (!buffer) throw Error("素材を開いてください");
@@ -1413,6 +1459,7 @@ function referencePanel(expanded = true) {
     });
   }
   async function analyze(saved) {
+    if (score.active && !score.ready) return;
     let [a, b] = range(),
       job = ++serial;
     analysis = null;
@@ -1548,6 +1595,8 @@ function referencePanel(expanded = true) {
     task?.abort();
     analysis = null;
     buffer = audio;
+    if (!ref?.score) score.close();
+    desk.classList.toggle("score",!!ref?.score);
     partMemory.restore(buffer, ref?.parts);
     key = ref?.key;
     fileName = name;
@@ -1556,7 +1605,7 @@ function referencePanel(expanded = true) {
     $("impression").value = ref?.impression ?? "";
     desk.classList.add("loaded");
     lane.classList.remove("idle");
-    $("refTrack").textContent = "原音　"+fileName;
+    $("refTrack").textContent = (ref?.score ? "" : "原音　")+fileName;
     // 保存する前でも、開いている曲の名前が一覧に出る。
     $("refList").options[0].textContent = fileName;
     nameChosen();
@@ -1665,14 +1714,40 @@ function referencePanel(expanded = true) {
       progress.remove();
     }
   };
-  midiReference(run, stopSample, monitor);
+  // 開けた時だけ、右の欄を参考に替える。自分の曲の並びと編集欄は動かさない。
+  function revealReference() {
+    if (!document.body.classList.contains("refAbove")) ViewMenu.showReference();
+    // 開けたら、前に失敗した時の知らせを残さない。
+    if ($("status").dataset.level === "Error") logStatus("「"+$("refTrack").textContent+"」を開きました");
+  }
+  async function openScore(ref) {
+    const ready = score.open(ref);
+    if (alternate) stop();
+    const version = ++loadId;
+    await load(null,ref.name,{score:true,songBeat:ready.beat,a:0,b:ready.buffer.length},version,ready.buffer);
+    if (version !== loadId) return;
+    scoreId = ref.id;
+    ready.show();
+    setBounds(0,buffer.length);
+    revealReference();
+    list();
+  }
+  let scoreId;
   $("refFile").openAudio = async (f, action) => {
+    if (ReferenceScore.midi(f)) {
+      const source = await ReferenceScore.read(f);
+      if (!source) return;
+      const name = f.name.replace(/\.[^.]+$/,"");
+      parse(source);
+      return openScore({name,source,id:await ReferenceScore.keep(name,source)});
+    }
     if (alternate) stop();
     const version = ++loadId;
     const bytes = await f.arrayBuffer();
     if (version !== loadId || canvas !== $("waveform")) return;
     await load(bytes, f.name, undefined, version);
     if (version !== loadId) return;
+    revealReference();
     if (canvas !== $("waveform")) return;
     if (action === "chords") {
       page("rhythm");
@@ -1686,12 +1761,14 @@ function referencePanel(expanded = true) {
     }
   };
   $("refFile").onchange = async (e) => {
+    const f = e.target.files[0];
     try {
-      let f = e.target.files[0];
       if (f) await $("refFile").openAudio(f);
     } catch (e) {
-      notice(e.message);
-    }
+      const text = "「"+f.name+"」"+e.message;
+      msg(text,"Error");
+      callout.show(text,undefined,{label:"別のファイルを選ぶ",run:() => $("refFile").click()});
+    } finally { $("refFile").value = ""; }
   };
   const selectedRef = () =>
     Moments.all().find((r) => r.uuid === $("refList").value);
@@ -1739,6 +1816,8 @@ function referencePanel(expanded = true) {
   run("analyze", () => analyze());
   run("stopRef", stopSample);
   run("listen", () => {
+    // 音が出来る前に押したら、出来た時に鳴らす。
+    if (score.active && !score.ready) { wanted = {at:position()}; return; }
     if (alternate) stop();
     if (live) {
       const at = position();
@@ -1877,6 +1956,10 @@ function referencePanel(expanded = true) {
     notice("範囲を残しました");
   }
   run("deleteRef", async () => {
+    if (score.active && scoreId) {
+      await ReferenceScore.remove(scoreId);
+      return list();
+    }
     const ref=selectedRef();
     if (ref) await Moments.remove(ref);
   });
@@ -2550,141 +2633,3 @@ function setupParts(getAudio, range, run, stopSample, monitor, commitMelody) {
   };
 }
 
-function midiReference(run, stopSample, monitor) {
-  const picker = $("refMidi"),
-    tracks = $("refMidiTrack"),
-    a = $("refMidiStart"),
-    b = $("refMidiEnd"),
-    info = $("midiRangeInfo");
-  let data,
-    version = 0;
-  function selection() {
-    if (!data) throw Error("参考の MIDI を選んでください");
-    const lo = a.valueAsNumber,
-      hi = b.valueAsNumber;
-    if (
-      !Number.isInteger(lo) ||
-      !Number.isInteger(hi) ||
-      lo < 0 ||
-      hi > data.end ||
-      lo >= hi
-    )
-      throw Error("選択範囲を確認してください");
-    const notes = data.tracks[+tracks.value]
-      .filter((n) => n.start < hi && n.start + n.len > lo)
-      .map((n) => {
-        const start = Math.max(n.start, lo);
-        return { ...n, start, len: Math.min(n.start + n.len, hi) - start };
-      });
-    if (!notes.length) throw Error("区間に音符がありません");
-    return { lo, hi, notes };
-  }
-  function report() {
-    stopSample();
-    version++;
-    try {
-      const { notes, lo, hi } = selection(),
-        tm = timeline(data);
-      info.textContent =
-        notes.length +
-        " 音 ／ " +
-        (tm.seconds(hi) - tm.seconds(lo)).toFixed(2) +
-        " 秒 ／ 960目盛 = 四分音符";
-    } catch (e) {
-      info.textContent = e.message;
-    }
-  }
-  picker.onchange = async () => {
-    const file = picker.files[0];
-    if (!file) return;
-    const id = ++version;
-    stopSample();
-    data = null;
-    tracks.replaceChildren();
-    try {
-      const next = await importMidiFile(file);
-      if (!next) return;
-      if (id !== version || !picker.isConnected) return;
-      data = next;
-      data.tracks.forEach((notes, i) =>
-        tracks.add(
-          new Option(
-            "トラック " +
-              (i + 1) +
-              " · ch " +
-              (data.channels[i] + 1) +
-              " · " +
-              notes.length +
-              " 音",
-            i,
-          ),
-        ),
-      );
-      a.value = 0;
-      b.value = data.end;
-      report();
-    } catch (e) {
-      info.textContent = e.message;
-    }
-  };
-  a.oninput = b.oninput = tracks.onchange = report;
-  run("stopMidi", () => {
-    version++;
-    stopSample();
-  });
-  run("listenMidi", async () => {
-    const { lo, hi, notes } = selection();
-    stopSample();
-    stop();
-    unlock();
-    const id = ++version,
-      tm = timeline(data);
-    const plan = {
-      ...parse(blank).plan,
-      bpm: data.bpm,
-      tempos: data.tempos,
-      meters: data.meters,
-      beats: data.beats,
-      denominator: data.denominator,
-      end: data.end,
-      notes: notes.map((n) => ({ ...n, voice: voices.indexOf("Piano"), track: 0, gain: 1, pan: 0 })),
-    };
-    const stopAt = Math.min(hi, Math.ceil(tm.tick(tm.seconds(lo) + 30)));
-    const audio = await ctx.decodeAudioData(
-      await request("audio/" + lo + "/" + stopAt, plan),
-    );
-    if (version !== id || !picker.isConnected) return;
-    if (typeof ChordPanel !== "undefined") ChordPanel.cancel();
-    audition = ctx.createBufferSource();
-    audition.buffer = audio;
-    audition.connect(monitor());
-    audition.start();
-  });
-  run("copyMidi", () => {
-    const { lo, notes } = selection(),
-      from = timeline(data),
-      to = timeline(model.plan);
-    const at = Math.max(p.start, Math.floor(tick));
-    if (at >= p.stop)
-      throw Error("選択した配置の中にカーソルを移動してください");
-    const convert = $("refMidiSeconds").checked
-      ? (t) =>
-          Math.round(
-            to.tick(to.seconds(at) + from.seconds(t) - from.seconds(lo)),
-          ) - at
-      : (t) => t - lo;
-    const copies = notes.map((n) => ({
-      pitch: n.pitch,
-      vel: n.vel,
-      start: convert(n.start),
-      len: Math.max(1, convert(n.start + n.len) - convert(n.start)),
-    }));
-    const old = src;
-    pasteNotes(copies, at - p.start + Math.min(...copies.map((n) => n.start)));
-    if (src !== old) {
-      stopSample();
-      finishPanelEdit();
-      msg(notes.length + " 音を追加しました");
-    }
-  });
-}
