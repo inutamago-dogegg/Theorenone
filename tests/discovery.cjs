@@ -25,12 +25,10 @@ const { chromium } = require("playwright"),
     });
     await p.evaluate(() => { seek(0); loop = true; });
     await require("./menu.cjs").press(p,"effectsTab");
-    for (const [id, mode] of [
-      ["beforeEffect", "dry"],
-      ["afterEffect", "wet"],
-    ]) {
-      await p.click("#" + id);
-      await p.waitForFunction(m => playing && $("effectAB").dataset.mode === m &&
+    await p.click("#play");
+    for (const mode of ["dry","wet"]) {
+      await p.click("#effectPower");
+      await p.waitForFunction(m => playing && $("effectPower").getAttribute("aria-pressed") === String(m === "wet") &&
         nodes.some(n => n.effect?.from === p.start && n.effect.sound === liveEffects.plan(n.effect.pass)), mode);
       assert.equal(
         await p.evaluate(() =>

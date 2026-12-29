@@ -236,6 +236,7 @@ function finish(adopt) {
   keptIdeas.keep(adopt);
   let chosen = adopt ? src : original;
   const from = !adopt && review?.from, back = !adopt && !playing && tick === review?.lead ? review.back : null;
+  if (!adopt && review?.effects) liveEffects.close();
   const asked = !adopt && review?.codex && review.prompt;
   src = original;
   original = null;
@@ -2054,6 +2055,7 @@ function piano(ruler, explicit) {
     layer.comparison = comparison;
     compareNotes(unit,otherPlace);
   }
+  markMoved();
   if (typeof FeelPanel !== "undefined") FeelPanel.paint(layer,model,{ti,pi},gridNotes,unit);
   if (typeof VelocityLane !== "undefined") VelocityLane.paint(unit);
   $("listening").sync?.();

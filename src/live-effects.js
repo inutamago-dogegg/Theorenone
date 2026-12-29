@@ -188,10 +188,12 @@ const liveEffects = (() => {
       soundPreview.cancel();
     }
     dry = before;
-    $("effectAB").dataset.mode = dry ? "dry" : "wet";
-    for (const id of ["beforeEffect", "afterEffect"])
-      $(id).setAttribute("aria-pressed", String(dry === (id === "beforeEffect")));
+    paintPower();
     changed();
+  }
+  function paintPower() {
+    $("effectPower").setAttribute("aria-pressed", String(!dry));
+    $("knobs").classList.toggle("off", dry);
   }
   function close() {
     if (!visible()) return;
@@ -234,8 +236,8 @@ const liveEffects = (() => {
     const scroll = box.scrollTop;
     const open = [...box.querySelectorAll("details[open][id]")].map(d => d.id);
     box.innerHTML = effectStyle + html;
-    $("effectAB").prepend(Object.assign(document.createElement("strong"), {
-      textContent: trackLabel(tr) + "　",
+    $("effectPower").after(Object.assign(document.createElement("strong"), {
+      textContent: trackLabel(tr),
     }));
 
     $("modTools").before($("effectRoute"));
@@ -450,19 +452,16 @@ const liveEffects = (() => {
       if (tone) patch(lines, tone.row, "");
       saveKnob(lines.join("\n"));
     });
-    $("effectAB").dataset.mode = dry ? "dry" : "wet";
-    $("beforeEffect").setAttribute("aria-pressed", String(dry));
-    $("afterEffect").setAttribute("aria-pressed", String(!dry));
-    for (const id of ["beforeEffect", "afterEffect"]) click(id, () => {
+    paintPower();
+    // 案を聴き比べている間は、上の「変更前」「変更案」で切り替える。
+    $("effectPower").disabled = original !== null;
+    click("effectPower", () => {
       if (track !== tr) return msg("ミキサーを開き直してください");
       if (alternate || listeningRange || original !== null)
-        return msg("曲の通常再生中に聴き比べられます");
-      compare(id === "beforeEffect");
-      if (!playing) {
-        stopPalette();
-        start();
-      }
+        return msg("曲の通常再生中に切り替えられます");
+      compare(!dry);
     });
+    if (typeof markMoved !== "undefined") markMoved();
   }
   window.addEventListener("keydown", e => {
     if (e.key === "Escape" && cancel) {
@@ -486,17 +485,20 @@ const effectStyle = `<style>
   #liveEffects input[type=number] { width:72px }
   #liveEffects p { margin:5px 0 }
   #liveEffects summary { cursor:pointer; padding:5px 0 }
-  #effectAB { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:6px }
+  #effectHead { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:6px }
   #effectColors { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px }
   #effectColors button { font-size:12px; padding:4px 8px }
   #effectColors [aria-pressed=true] { background:var(--accent); color:var(--on) }
-  #effectAB strong { max-width:100%; overflow-wrap:anywhere }
-  #effectAB [aria-pressed=true] { background:var(--accent); color:var(--on) }
+  #effectHead strong { max-width:100%; margin-right:10px; overflow-wrap:anywhere }
+  #effectPower { padding:5px 7px }
+  #effectPower svg { width:15px; height:15px; display:block; fill:none; stroke:currentColor; stroke-width:2.6; stroke-linecap:round }
+  #effectPower[aria-pressed=true] { background:var(--accent); color:var(--on); opacity:1 }
+  #knobs.off { opacity:.55 }
   #knobs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr)); gap:8px 12px }
   #knobs > div { min-width:0 }
   #knobs #effectComp { grid-column:1/-1; display:grid; grid-template-columns:inherit; gap:0 12px }
   #effectComp > div:first-child { grid-column:1/-1 }
-  #knobs strong, #effectAB strong { font-size:inherit }
+  #knobs strong, #effectHead strong { font-size:inherit }
   #knobs strong { display:inline-flex; align-items:center; min-height:32px }
   #knobs button { font-size:inherit; padding:2px 6px }
   #knobs .effectRow { display:grid; grid-template-columns:82px minmax(0,1fr) 72px;

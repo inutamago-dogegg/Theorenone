@@ -2058,7 +2058,7 @@
     .clip .intent { position:absolute; inset:0 0 auto auto; max-width:72%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; background:var(--panel); color:var(--accent); font-size:11px; padding:1px 4px; cursor:pointer; }
     #intentLine { display:flex; align-items:center; gap:5px; }
     #intentLine input { width:0; flex:1; }
-    .note.difference { outline:2px solid var(--accent); outline-offset:1px; }
+    .note.difference, .moved :is(input:not([type=range]),select) { outline:2px solid var(--accent); outline-offset:1px; }
     .priorNote { position:absolute; pointer-events:none; border:2px dashed var(--warning); height:19px; color:var(--warning); font-weight:bold; line-height:14px; }
     #workspace #focusSummary { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; flex:1; }
     body.withDock:not(.splitDock) > #songArea,
@@ -2720,6 +2720,7 @@
   <script src="/song-reading.js"></script>
   <script src="/codex.js"></script>
   <script src="/kept-ideas.js"></script>
+  <script src="/even-loudness.js"></script>
   <script src="/speech.js"></script>
   <script src="/assistant.js"></script>
   <script src="/review.js"></script>

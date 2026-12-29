@@ -18,6 +18,12 @@ if (request === "shutdown") {
   console.log("{{bad response");
 } else if (request === "timeout") {
   setTimeout(()=>{},30000);
+} else if (request.startsWith("歪ませ")) {
+  // Give the last part drive, or raise the drive it already has.
+  const fx = score.findLast(([,s]) => /^\s*fx /.test(s)), mix = score.findLast(([,s]) => s.trim().startsWith("mix "));
+  const [line,before] = fx ?? mix, wanted = "  fx 22000 "+(fx ? 80 : 40)+" 0 0 0 0";
+  console.log(JSON.stringify({ideas:[{name:"太く唸る",summary:"歪みを足します",
+    changes:[{line,before:[before],after:fx ? [wanted] : [before,wanted]}]}]}));
 } else if (request.startsWith("ベース")) {
   // Add a bass to a four-bar song, then change only its last bar.
   const last = score.at(-1)[0], row = score.findIndex(([,s]) => s.startsWith("track Bass"));

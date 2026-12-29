@@ -70,6 +70,18 @@ function trackChanges(base, proposal) {
   return [["足すパート",added],["変わるパート",changed],["消えるパート",gone],["そのまま",same]]
     .filter(([,names]) => names.length).map(([label,names]) => label + "　" + names.join("、")).join("\n");
 }
+// 案が動かしたつまみに、変わった音符と同じ枠を付ける。
+function markMoved() {
+  if (original !== null) comparisonPlace();
+  const other = original !== null && comparisonCache.song.tracks.find(t => t.name === tr.name);
+  const values = t => ({gain:t.gain,pan:t.pan,lowpass:t.fx?.lowpass ?? 22000,drive:t.fx?.drive ?? 0,send:t.fx?.send ?? 0,
+    delay:t.fx?.delay ?? 0,space:t.fx?.space ?? "",
+    ...Object.fromEntries(["eqLow","eqMid","eqHigh","compressThreshold","compressRatio","compressAttack","compressRelease","compressMakeup"]
+      .map((id,i) => [id,(t.tone ? [...t.tone.eq,t.tone.threshold,t.tone.ratio,t.tone.attack,t.tone.release,t.tone.makeup] : [0,0,0,-18,1,10,120,0])[i]]))});
+  const now = values(tr), then = other && values(other);
+  for (const id of Object.keys(now))
+    ($(id) ?? $(id+"Value"))?.closest(".effectRow,.fader")?.classList.toggle("moved",!!then && now[id] !== then[id]);
+}
 // 届いた案は、足したパートか変わった所を開いて見せる。すぐ聴いて、手でも直せるように。
 function showProposed() {
   const prior = parse(original), before = new Map(prior.tracks.map(t => [t.name,t]));
@@ -81,17 +93,26 @@ function showProposed() {
   });
   const found = news.find(x => x.i === ti) ?? news.find(x => x.added) ?? news[0];
   if (!found) {
-    // 音色や効果だけの案は、位置はそのままで直したパートを開く。
+    // 音色や効果だけの案は、位置はそのままで直したパートと効果を開く。
     const heard = (song,t) => JSON.stringify(trackSound(song,t));
+    const shaped = t => JSON.stringify(trackSound(prior,before.get(t.name))[1][1].slice(4)) !== JSON.stringify(trackSound(model,t)[1][1].slice(4));
     const other = t => before.has(t.name) && heard(prior,before.get(t.name)) !== heard(model,t);
-    const i = other(model.tracks[ti]) ? -1 : model.tracks.findIndex(other);
+    const here = other(model.tracks[ti]), i = here ? ti : model.tracks.findIndex(other);
     if (i < 0) return;
-    review.from ??= [tr.name,pi];
-    select(i,Math.max(0,model.tracks[i].places.findIndex(q => q.start <= tick && tick < q.stop)),true);
+    if (!here) {
+      review.from ??= [tr.name,pi];
+      select(i,Math.max(0,model.tracks[i].places.findIndex(q => q.start <= tick && tick < q.stop)),true);
+    }
+    // 動いたつまみを見せる。捨てたら、開く前の画面に戻る。
+    if (shaped(model.tracks[i]) && !liveEffects.visible()) {
+      review.effects = true;
+      fxPanel();
+    }
     return;
   }
   const j = model.tracks[found.i].places.findIndex(q => q.start <= found.at && found.at < q.stop);
   if (j < 0) return;
+  if (review.effects) { liveEffects.close(); review.effects = false; }
   review.from ??= [tr.name,pi];
   select(found.i,j,true);
   $("roll").scrollLeft = Math.max(0,Math.floor((found.at-p.start)/model.bar)*model.bar/p.factor/960*zoom);

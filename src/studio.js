@@ -1523,7 +1523,7 @@ function fxPanel(lane = 0, relative = false) {
     "ミキサー　/　" + trackLabel(tr),
     `
 
- <div id="effectAB"><button id="beforeEffect" title="今の位置から選んだパートの処理を外して聴く。バスとマスターは共通">A 処理前</button> <button id="afterEffect" title="今の位置から処理後の音を聴く">B 処理後</button> <button id="partInserts">インサート</button></div>
+ <div id="effectHead"><button id="effectPower" aria-label="エフェクト" title="エフェクトの入り切り"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3V12M6.5 6.5A8 8 0 1 0 17.5 6.5"/></svg></button><button id="partInserts">インサート</button></div>
  <div id="effectColors" role="group" aria-label="響きの下地"></div>
  <details id="effectRoute"><summary>出力経路・サイドチェイン</summary>
 <select id="busOut"><option value="0">マスター直結</option></select>
