@@ -31,6 +31,27 @@ fn fixture() -> Plan {
     }
 }
 #[test]
+fn hall_seeks_match_full_wav() {
+    let mut plan = fixture();
+    plan.end = 20 * 1920;
+    plan.notes[0].start = 0;
+    plan.notes[0].len = plan.end;
+    plan.notes[0].voice = 1;
+    plan.channels.push(serde_json::from_value(serde_json::json!({
+        "track":0,"lowpass":22000,"send":90,"space":"hall","delay":0,
+        "drive":0,"invert":false,"mono":false,"automation":[]
+    })).unwrap());
+    assert!(plan.channels[0].sends_to_hall());
+    let full = plan.wav(0, plan.end).unwrap();
+    for from in [11 * 1920 + 1440, 12 * 1920, 16 * 1920 + 240] {
+        let cut = plan.wav(from, from + 1920).unwrap();
+        let byte = 44 + from as usize * 44100 / 1920 * 4;
+        assert!(cut[44..].iter().any(|&b| b != 0));
+        assert_eq!(&full[byte..byte + 44100 * 4], &cut[44..]);
+    }
+}
+
+#[test]
 fn imported_mix_only_skips_initial_playback_controls() {
     let mut plan = fixture();
     plan.midi_mix = true;

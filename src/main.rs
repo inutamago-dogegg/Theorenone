@@ -518,6 +518,10 @@ impl Plan {
         )
         .unwrap();
         let mut mixer = mixer::Mixer::new(&self.channels, sample);
+        let hall = self.channels.iter().any(mixer::Channel::sends_to_hall);
+        if hall {
+            mixer.enable_hall();
+        }
         mixer.tempo_map(
             points
                 .iter()
@@ -531,7 +535,9 @@ impl Plan {
             }
             mixer.measure_from = Some(a);
         }
-        let pre = if self.channels.is_empty() && sounds.is_none() {
+        let pre = if hall {
+            mixer::hall_pre(a)
+        } else if self.channels.is_empty() && sounds.is_none() {
             a
         } else {
             a.saturating_sub(88200)

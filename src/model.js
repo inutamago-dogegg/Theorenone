@@ -188,6 +188,7 @@ function parse(source) {
     beats = 4,
     hasTempo = false,
     songVolume,
+    space,
     beatUnit = "1/4",
     displayBpm = 120,
     initialUs = null,
@@ -1175,6 +1176,9 @@ function parse(source) {
     } else if (a[0] === "song_volume" && a.length === 2) {
       check(songVolume == null, "全体の音量は一度だけ指定してください");
       songVolume = num(a[1], 0, 150);
+    } else if (line === "space hall") {
+      check(!space, "響きの空間は一度だけ指定してください");
+      space = "hall";
     } else if (a[0] === "tempo" && [2, 3].includes(a.length)) {
       check(!hasTempo);
       hasTempo = true;
@@ -1749,6 +1753,7 @@ function parse(source) {
           ? [
               {
                 track,
+                ...(space ? { space } : {}),
                 lowpass: 22000,
                 drive: 0,
                 send: 0,

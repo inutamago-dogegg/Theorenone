@@ -97,12 +97,17 @@ pub struct Channel {
     lowpass: u16,
     drive: u8,
     send: u8,
+    space: Option<String>,
     delay: u8,
     mono: bool,
     invert: bool,
     automation: Vec<Point>,
 }
 impl Channel {
+    pub fn sends_to_hall(&self) -> bool {
+        self.space.as_deref() == Some("hall")
+            && (self.send > 0 || self.automation.iter().any(|p| p.lane == 1 && p.value > 0.))
+    }
     pub fn pan_track(&self) -> Option<u8> {
         self.automation.iter().any(|p| p.lane == 5).then_some(self.track)
     }
@@ -199,6 +204,98 @@ impl Strip<'_> {
         interpolate(value, target, t, curve)
     }
 }
+struct Line {
+    data: Vec<f32>,
+    pos: usize,
+}
+impl Line {
+    fn new(n: usize) -> Self {
+        Self { data: vec![0.; n], pos: 0 }
+    }
+    fn push(&mut self, x: f32) {
+        self.data[self.pos] = flush(x);
+        self.pos += 1;
+        if self.pos == self.data.len() { self.pos = 0; }
+    }
+}
+fn flush(x: f32) -> f32 {
+    if x.abs() < 1e-20 { 0. } else { x }
+}
+
+struct Hall {
+    low: Frame,
+    diffuse: [[Line; 4]; 2],
+    lines: [Line; 8],
+    gain: [f32; 8],
+    damp: [f32; 8],
+}
+impl Hall {
+    fn new() -> Self {
+        let lengths = [1151, 1283, 1429, 1559, 1699, 1867, 2017, 2203];
+        Self {
+            low: [0.; 2],
+            diffuse: [[113, 181, 307, 443], [127, 211, 337, 479]].map(|ns| ns.map(Line::new)),
+            lines: lengths.map(Line::new),
+            gain: lengths.map(|n| 0.001_f32.powf(n as f32 / (44100. * 1.8))),
+            damp: [0.; 8],
+        }
+    }
+    fn step(&mut self, mut input: Frame) -> Frame {
+        for (k, x) in input.iter_mut().enumerate() {
+            self.low[k] = flush(self.low[k] + 0.0281 * (*x - self.low[k]));
+            *x -= self.low[k];
+            for line in &mut self.diffuse[k] {
+                let y = line.data[line.pos] - 0.65 * *x;
+                line.push(*x + 0.65 * y);
+                *x = y;
+            }
+        }
+        // Householder reflection across the plane normal to (1, ..., 1).
+        let y = self.lines.each_ref().map(|l| l.data[l.pos]);
+        let twice_mean = y.iter().sum::<f32>() * 0.25;
+        for i in 0..8 {
+            self.damp[i] = flush(0.8 * (y[i] - twice_mean) + 0.2 * self.damp[i]);
+            self.lines[i].push(input[i % 2] + self.gain[i] * self.damp[i]);
+        }
+        let [a,b,c,d,e,f,g,h] = y;
+        [0.22 * (a+b-c-d+e-f+g-h), 0.22 * (a-b+c-d-e-f+g+h)]
+    }
+}
+
+const HALL_HOP: usize = 4 * 44100;
+
+pub fn hall_pre(start: usize) -> usize {
+    // The previous Hall still rings. Warm up the strips and pre-delay before it starts.
+    (start / HALL_HOP * HALL_HOP).saturating_sub(HALL_HOP + 88200)
+}
+
+struct HallPair {
+    current: Hall,
+    previous: Hall,
+}
+impl HallPair {
+    fn step(&mut self, time: usize, input: Frame) -> Frame {
+        let offset = time % HALL_HOP;
+        if offset == 0 && time != 0 {
+            self.previous = std::mem::replace(&mut self.current, Hall::new());
+        }
+        // Crossfade the send for 0.4 s, leaving 3.6 s for the old tail.
+        let old = if time >= HALL_HOP && offset < 17640 {
+            let t = offset as f32 / 17640.;
+            let gain = 1. - t * t * (3. - 2. * t);
+            input.map(|x| x * gain)
+        } else {
+            [0.; 2]
+        };
+        let a = self.current.step([input[0] - old[0], input[1] - old[1]]);
+        if time < HALL_HOP {
+            return a;
+        }
+        let b = self.previous.step(old);
+        [a[0] + b[0], a[1] + b[1]]
+    }
+}
+
 pub struct Mixer<'a> {
     pub tracks: Vec<Vec<Frame>>,
     pub peaks: Vec<(u8, Frame)>,
@@ -206,6 +303,7 @@ pub struct Mixer<'a> {
     strips: Vec<Strip<'a>>,
     clock: Vec<(usize, u32, f64)>,
     room: Vec<Frame>,
+    hall: Option<HallPair>,
     echo: Vec<Frame>,
 }
 impl<'a> Mixer<'a> {
@@ -238,10 +336,14 @@ impl<'a> Mixer<'a> {
                 })
                 .collect(),
             room: vec![[0.; 2]; 44100],
+            hall: None,
             echo: vec![[0.; 2]; 44100],
         }
     }
 
+    pub fn enable_hall(&mut self) {
+        self.hall = Some(HallPair { current: Hall::new(), previous: Hall::new() });
+    }
     pub fn tempo_map(&mut self, clock: Vec<(usize, u32, f64)>) {
         self.clock = clock;
     }
@@ -364,18 +466,25 @@ impl<'a> Mixer<'a> {
             let at = (base + j) % 44100;
             self.room[at] = wet[j];
             self.echo[at] = echo[j];
+            let hall = self.hall.as_mut().map(|h| {
+                h.step(base + j, self.room[(at + 44100 - 750) % 44100])
+            });
             for (k, x) in frame.iter_mut().enumerate() {
-                for (tap, amp) in [
-                    (1319, 0.19),
-                    (2221, 0.16),
-                    (3659, 0.15),
-                    (5953, 0.13),
-                    (10259, 0.1),
-                    (16319, 0.08),
-                    (24109, 0.05),
-                    (39239, 0.03),
-                ] {
-                    *x += self.room[(at + 44100 - tap - 173 * k) % 44100][k] * amp;
+                if let Some(returned) = hall {
+                    *x += returned[k];
+                } else {
+                    for (tap, amp) in [
+                        (1319, 0.19),
+                        (2221, 0.16),
+                        (3659, 0.15),
+                        (5953, 0.13),
+                        (10259, 0.1),
+                        (16319, 0.08),
+                        (24109, 0.05),
+                        (39239, 0.03),
+                    ] {
+                        *x += self.room[(at + 44100 - tap - 173 * k) % 44100][k] * amp;
+                    }
                 }
                 *x += self.echo[(at + 33075) % 44100][1 - k] * 0.5
                     + self.echo[(at + 22050) % 44100][k] * 0.25
@@ -383,6 +492,67 @@ impl<'a> Mixer<'a> {
             }
         }
     }
+}
+
+#[test]
+fn hall_impulse() {
+    use std::io::Write;
+    let render = |space: Option<&str>, send: u8, count: u8, block: usize, seconds: usize| {
+        let channels: Vec<Channel> = (0..count).map(|track| serde_json::from_value(serde_json::json!({
+            "track":track,"lowpass":22000,"send":send,"space":space,"delay":0,
+            "drive":0,"invert":false,"mono":false,"automation":[]
+        })).unwrap()).collect();
+        let mut mixer = Mixer::new(&channels, |_| 0);
+        if channels.iter().any(Channel::sends_to_hall) {
+            mixer.enable_hall();
+        }
+        for i in 0..count {
+            mixer.channel(i)[0] = [1. / count as f32; 2];
+        }
+        let mut out = vec![[0.; 2]; 44100 * seconds];
+        let start = std::time::Instant::now();
+        for (i, chunk) in out.chunks_mut(block).enumerate() {
+            mixer.process(i * block, chunk);
+        }
+        if count == 32 {
+            let _ = writeln!(std::io::stderr(), "32 tracks, 1 s: {:?}", start.elapsed());
+        }
+        out
+    };
+    let hall = Some("hall");
+    let y = render(hall, 100, 1, 2048, 3);
+    assert_eq!(y, render(hall, 100, 1, 137, 3));
+    let tail = &y[4410..22050];
+    assert!(tail.iter().filter(|p| p[0].abs() > 1e-6).count() > tail.len() * 9 / 10);
+    let energy = |p: &Frame| (p[0] as f64).powi(2) + (p[1] as f64).powi(2);
+    let diff: f64 = tail.iter().map(|p| ((p[0] - p[1]) as f64).powi(2)).sum();
+    assert!(diff > 0.3 * tail.iter().map(energy).sum::<f64>());
+    // Integrate backwards, excluding the dry impulse.
+    let total: f64 = y[1..].iter().map(energy).sum();
+    let mut remaining = 0.;
+    let last = (1..y.len()).rev().find(|&i| {
+        remaining += energy(&y[i]);
+        remaining >= total * 1e-6
+    }).unwrap();
+    let rt = (last - 750 - 1151) as f64 / 44100.;
+    let _ = writeln!(std::io::stderr(), "RT60 {rt:.3} s, wet {:.2} dB", 10. * (total / 2.).log10());
+    assert!((1.35..=2.25).contains(&rt));
+    let dry = render(None, 0, 1, 512, 1);
+    assert_eq!(dry, render(hall, 0, 1, 512, 1));
+    let mut room = dry;
+    for (tap, amp) in [(1319, 0.19), (2221, 0.16), (3659, 0.15), (5953, 0.13),
+                       (10259, 0.1), (16319, 0.08), (24109, 0.05), (39239, 0.03)] {
+        room[tap][0] = amp;
+        room[tap + 173][1] = amp;
+    }
+    assert_eq!(room, render(None, 100, 1, 512, 1));
+    let mut fx = Hall::new();
+    let start = std::time::Instant::now();
+    for p in &y[..44100] {
+        std::hint::black_box(fx.step(*p));
+    }
+    let _ = writeln!(std::io::stderr(), "Hall, 1 s: {:?}", start.elapsed());
+    std::hint::black_box(render(hall, 100, 32, 2048, 1));
 }
 
 #[test]
