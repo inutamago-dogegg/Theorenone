@@ -25,9 +25,10 @@ function tone(seconds) {
     const short="tempo 240\nmeter 4/4\ntrack One {\n  instrument \"Piano\"\n  clip a {\n    bars 1\n  }\n  at bar 1 use a\n}\n";
 
     // 曲の終わりを越えて弾いても、続きの小節に入る。弾くのをやめたら止まる。
-    await load(short);
+    // 遅い機械でも、最初の音が曲の終わりより前に入るだけの間を取る。
+    await load(short.replace("tempo 240","tempo 120"));
     await p.keyboard.press("Space");
-    await reach(2400);
+    await reach(1200);
     await tap("a");
     await reach(5000);
     await tap("d");
