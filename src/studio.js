@@ -970,16 +970,18 @@ function renderPanel(stem = -1) {
  <label for="format">形式</label>
  <div><select id="format" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の音声にはFFmpegが必要です" : "WAV以外の音声にはFFmpegが必要です"}">
   <optgroup label="音声"><option value="wav">WAV</option><option value="mp3">MP3</option><option value="flac">FLAC</option><option value="ogg">OGG</option><option value="aiff">AIFF</option><option value="aac">AAC</option><option value="m4a">M4A</option><option value="all">上の全部を一つの ZIP</option></optgroup>
-  <optgroup label="ゲーム"><option value="game" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻はループの後に残します">ゲーム用 ZIP</option></optgroup>
+  <optgroup label="ゲーム"><option value="game">ゲーム用 ZIP</option></optgroup>
   <optgroup label="ほかの作曲ソフト・楽譜"><option value="midi">MIDI</option><option value="midi0">MIDI 形式0</option><option value="mpe" title="全トラックを1ゾーンに統合。ペダルは音長へ変換。その他の制御値とSysExを除外">MPE（微調律・同時15音まで）</option><option value="musicxml">MusicXML</option><option value="daw" title="曲全体の演奏ノートとミックス値。ミュートとソロも反映">DAWproject 1.0</option></optgroup></select>
-  <label data-for="game"><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label>
-  <label data-for="game"><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label>
-  <label data-for="daw" title="音色とエフェクトを通した音も残す"><input type="checkbox" id="includeAudio">ステムを含める</label></div>
+  <label data-for="daw" title="音色とエフェクトを通した音も残す"><input type="checkbox" id="includeAudio">パートごとの音も入れる</label></div>
+ <span data-for="game">入る物</span>
+ <div data-for="game">範囲のWAV、パートごとのWAV、ループの位置、曲全体のMIDI
+  <label><input type="checkbox" id="gameIntro">範囲より前をイントロとして入れる</label>
+  <label><input type="checkbox" id="gameMaster">曲全体のWAVとMP3も入れる</label></div>
  <label for="stem" data-for="audio">パート</label>
  <div data-for="audio"><select id="stem"><option value="-1">全部を混ぜて一つに</option><option value="-2">各トラックを個別に</option></select></div>
  <label for="exportRate" data-for="audio game">音質</label>
  <div data-for="audio game"><select id="exportRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="88200">88.2 kHz</option><option value="96000">96 kHz</option></select> 16 bit ステレオ
-  <label><input type="checkbox" id="tail">余韻（最長10秒）</label></div>
+  <label><input type="checkbox" id="tail">終わりの響きを残す（最長10秒）</label></div>
  <label for="exportLoud" data-for="audio">大きさ</label>
  <div data-for="audio"><select id="exportLoud"><option value="">曲のまま</option><option value="1" title="−14 LUFS、山は−1 dBまで。各トラックを個別に出す時は変わらない">配信の曲に合わせる</option></select></div>
  </div>
