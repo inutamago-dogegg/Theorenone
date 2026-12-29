@@ -27,6 +27,8 @@ const ChordPanel = (() => {
     const source=src;
     try { base=ChordModel.selection(src,model,ti,pi,indices); }
     catch { return; }
+    // 一音ずつの旋律には出さない。分散和音に開いた和音は、刻みを戻せるように出す。
+    if (!base.current && new Set(items.map(n=>n.start)).size===items.length) return;
     parent.append("和音の刻み");
     buttons(parent,base.current,id=>{
       try {
