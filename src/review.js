@@ -99,9 +99,28 @@ function returnTo([name,place]) {
   const i = model.tracks.findIndex(t => t.name === name);
   if (i >= 0) select(i,place,true);
 }
+// 小節を選んでいる間は、ほかの案のその小節だけを、聴いている案に入れられる。
+function syncIdeaBars() {
+  const range = repeatSelection.range();
+  for (const cell of document.querySelectorAll("#aiRail .ideaCell")) {
+    cell.querySelector(".ideaBars")?.remove();
+    const card = cell.firstElementChild, option = review?.options?.[cell.dataset.option];
+    if (!range || !option || card.disabled || card.getAttribute("aria-pressed") === "true") continue;
+    const button = document.createElement("button"), [first,last] = range;
+    button.className = "ideaBars";
+    button.textContent = barSpan(first,last)+"だけ使う";
+    button.onclick = () => {
+      const text = applyScoreLines(original,option.changes);
+      if (!canRevert(model,text,first,last)) return notice(barSpan(first,last)+"は同じ音です");
+      repeatSelection.commit(()=>({source:revertNotes(src,text,first,last) ?? restoreBars(src,text,first,last).source,first,last,
+        message:barSpan(first,last)+"を「"+option.name+"」にしました"}),"restore");
+    };
+    cell.append(button);
+  }
+}
 const optionTracks = new WeakMap();
 function chooseReviewOption(index) {
-  const option = review.options[index];
+  const option = review.options[index], range = repeatSelection.range();
   const active = option.active ?? option.changes.map(() => true);
   const edits = option.changes.filter((_, i) => active[i]);
   const next = edits.length
@@ -120,6 +139,8 @@ function chooseReviewOption(index) {
   Object.assign(review, {choice:index,changes:option.changes,active:active.slice(),expected:next});
   persist();
   showProposed();
+  // 選んだ小節は、案を替えて聴き比べる間もそのままにする。
+  if (range && model.grid.at(range[1]) <= model.plan.end) repeatSelection.choose(range[0],range[1]);
   controlPanel();
 }
 function proposalSummary() {
@@ -190,10 +211,15 @@ function proposalSummary() {
         menu.onchange();
         dialog.querySelector('.ideas button[aria-pressed="true"]')?.focus();
       };
-      list.append(card);
+      const cell = document.createElement("div");
+      cell.className = "ideaCell";
+      cell.dataset.option = i;
+      cell.append(card);
+      list.append(cell);
     });
     list.append(menu);
     $("aiContent").prepend(list);
+    syncIdeaBars();
   }
   button("全画面", () => dialog.classList.toggle("reviewWide"));
   for (const flag of [true, false]) {
