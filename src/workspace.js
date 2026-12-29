@@ -1287,6 +1287,8 @@ function setupEditorSizes() {
   // 参考曲の欄を開いた分だけ並びの場所を広げ、パートの見える数を変えない。
   const songHeight = fallback => Number.isFinite(saved.songSize) ?
     saved.songSize + reference - (saved.songReference ?? reference) : fallback + reference;
+  // 参考曲を曲の上に並べている間、右はAI編集だけになる。参考曲を見る幅とは別に覚える。
+  const railKey = () => body.classList.contains("refAbove") ? "railAbove" : "railSize";
   function layout() {
     const lane = $("refLane");
     reference = lane.classList.contains("expanded") ? 0 : lane.offsetHeight;
@@ -1299,7 +1301,8 @@ function setupEditorSizes() {
       body.style.setProperty("--"+key, value+"px");
       return value;
     }
-    const width = size("railSize", innerWidth <= 1100 ? 260 : clamp(innerWidth*.23,288,370), 250,innerWidth-630);
+    const width = size(railKey(), innerWidth <= 1100 ? 260 : clamp(innerWidth*.23,288,370), 250,innerWidth-630);
+    body.style.setProperty("--railSize",width+"px");
     let bottom = size("railBottom",116,92,available-300);
     if (body.classList.contains("railSlim") !== slim()) body.classList.toggle("railSlim",slim());
     if (slim()) body.style.setProperty("--railBottom",(bottom=32)+"px");
@@ -1330,7 +1333,7 @@ function setupEditorSizes() {
       const [x,y,w,h] = rect();
       el.hidden = w <= 0 || h <= 0 || body.classList.contains("splitDock") ||
         $("studio").matches("[open].board") || rail.classList.contains("reviewWide") ||
-        key === "railBottom" && slim() || key === "waveSize" && $("refLane").classList.contains("expanded") || key === "railSize" && body.classList.contains("noRail");
+        key === "railBottom" && slim() || key === "waveSize" && $("refLane").classList.contains("expanded") || key === railKey() && body.classList.contains("noRail");
       const horizontal = w > h;
       el.setAttribute("aria-orientation",horizontal?"horizontal":"vertical");
       el.dataset.size = key;
@@ -1384,7 +1387,7 @@ function setupEditorSizes() {
     separator("作曲支援とAI編集のサイズ",()=>{
       const r = rail.getBoundingClientRect();
       return compact() ? [r.left,r.top-4,r.width,8] : [r.left-4,r.top,8,r.height];
-    },()=>compact()?"railBottom":"railSize",-1),
+    },()=>compact()?"railBottom":railKey(),-1),
   ];
   const observer = new ResizeObserver(layout);
   for (const el of [song,rail,$("refLane"),$("inspect"),$("roll")]) observer.observe(el);

@@ -31,7 +31,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
       resized[name]=after;
       const actual = await p.evaluate(name=>{
         const [selector,axis] = {
-          railSize:["#aiRail","width"],railBottom:["#aiRail","height"],
+          railAbove:["#aiRail","width"],railBottom:["#aiRail","height"],
           inspectorSize:["#inspect","width"],trackSize:[".lane .row","width"],
           songSize:["#songArea","height"],waveSize:["#waveform","height"]
         }[name];
@@ -41,8 +41,8 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     }
     await require("./menu.cjs").reveal(p,"refManage");
     await p.evaluate(()=>{$("refLane").classList.remove("idle");referencePanel(false);document.body.classList.add("refAbove")});
-    for(const name of ["waveSize","songSize","trackSize","inspectorSize","railSize"])
-      await drag(name,name==="railSize"?-34:34);
+    for(const name of ["waveSize","songSize","trackSize","inspectorSize","railAbove"])
+      await drag(name,name==="railAbove"?-34:34);
     assert.equal(await state(),base);
     assert.equal(await p.inputValue("#prompt"),"入力中");
     await p.reload();
