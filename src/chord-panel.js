@@ -627,7 +627,10 @@ const ChordPanel = (() => {
       lastSong=model;
       lastKey=key;
       $("bassBars").textContent=(bars[0]===bars[1]?bars[0]:bars.join("〜"))+"小節";
-      const reason=showA?"編集するには B を選択してください":bassInput(model,bars).reason;
+      const {reason:blocked,bass,a,b}=bassInput(model,bars);
+      $("bassBars").textContent+="　"+(!bass ? "新しいベース" :
+        bass.performance?.some(n=>n.start<b && n.start+n.len>a) ? "ベースを書き換える" : "ベースに入れる");
+      const reason=showA?"編集するには B を選択してください":blocked;
       const kick=!!reason || bassInput(model,bars).kicks.length;
       for (const button of row.querySelectorAll("button")) {
         const missing=reason || (button.dataset.bass==="kick" && !kick ? "この範囲にキックを入れると使えます" : "");
@@ -751,7 +754,7 @@ const ChordPanel = (() => {
       #chordPanel button {transition:none}
       #chordStrip button small {font-size:11px;color:var(--muted)}
       #chordStrip button[aria-pressed=true] small {color:inherit}
-      #chordPanel button:hover:not(:disabled) {border-color:var(--accent)}
+      #chordPanel:not(.settling) button:hover:not(:disabled) {border-color:var(--accent)}
       #chordPanel button[aria-pressed=true],#chordButton[aria-expanded=true] {
         background:var(--accent);color:var(--on)}
       #chordPanel button[aria-pressed=true] {box-shadow:inset 0 0 0 2px currentColor}
@@ -813,7 +816,19 @@ const ChordPanel = (() => {
     document.head.append(style);
     for (const k of ["","m","7","maj7","m7","sus4","sus2","dim","aug","6","add9","m7b5"])
       $("chordKind").add(new Option(k === "m" ? "マイナー" : k || "メジャー",k));
-    entry.onclick = ()=>toggle(panel.hidden);
+    entry.onclick = e=>{
+      toggle(panel.hidden);
+      // 低い画面では欄が上へ広がり、押した所に候補が来る。マウスを動かすまで選ばせない。
+      if (panel.hidden || !e.detail || e.pointerType === "touch") return;
+      panel.classList.add("settling");
+      const same = m=>Math.hypot(m.screenX-e.screenX,m.screenY-e.screenY) < 4;
+      const moved = m=>{
+        if (same(m)) { if (m.type === "click" && panel.contains(m.target)) { m.preventDefault(); m.stopPropagation(); } return; }
+        panel.classList.remove("settling");
+        for (const type of ["pointermove","click"]) removeEventListener(type,moved,true);
+      };
+      for (const type of ["pointermove","click"]) addEventListener(type,moved,true);
+    };
     $("chordGuide").onchange = e=>{ guide = +e.target.value; drawStrip(); };
     $("chordUnit").onchange = e=>{
       beat = !!e.target.selectedIndex;

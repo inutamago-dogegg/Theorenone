@@ -945,8 +945,8 @@ function renderPanel(stem = -1) {
     "区間・ステム書き出し",
     `<section class="taskPane" id="exportPane">
  <div class="exportRows">
- <label for="exportWhere" data-for="audio game">範囲</label>
- <div data-for="audio game"><select id="exportWhere"></select>
+ <label for="exportWhere">範囲</label>
+ <div><span id="exportAll" data-for="score daw">曲全体</span><select id="exportWhere"></select>
   <div id="barRow"><input type="number" min="1" id="fromBar" aria-label="開始小節"> 〜 <input type="number" min="1" id="toBar" aria-label="終了小節"> 小節
   <details id="frameOptions"><summary>フレームで指定<small></small></summary>
   <label>開始 <input type="number" id="fromFrame"></label><label>終了（含まず） <input type="number" id="toFrame"></label></details></div></div>
@@ -980,6 +980,8 @@ function renderPanel(stem = -1) {
     const format = $("format").value;
     const kind = ["game","daw"].includes(format) ? format : ["midi","midi0","mpe","musicxml"].includes(format) ? "score" : "audio";
     for (const row of $("exportPane").querySelectorAll("[data-for]")) row.hidden = !row.dataset.for.split(" ").includes(kind);
+    $("exportWhere").hidden = ["score","daw"].includes(kind);
+    $("barRow").hidden = $("exportWhere").hidden || $("exportWhere").selectedIndex !== $("exportWhere").length-1;
     const names = {monitorBounce:"実時間", dry:"処理前"};
     // パートごとの音は、互いの大きさの差を残す。
     $("exportLoud").disabled = $("stem").value !== "-1";
