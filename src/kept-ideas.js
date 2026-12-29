@@ -34,10 +34,40 @@ const keptIdeas = (() => {
       target:review.target,adopted:!!adopt});
     save(rows);
   }
+  // 案の後で小節を足したり消したりした曲には、元の曲と案にも同じ足し引きをしてから重ねる。
+  // どこで何小節動いたかは、両方の曲に残っている音の位置から読む。
+  function followBars(base,text) {
+    let moved = false;
+    const key = (t,n,start) => t+"/"+n.pitch+"/"+start;
+    const there = new Set(model.plan.notes.map(n => key(model.tracks[n.track].name,n,n.start)));
+    const bars = song => Math.ceil(Math.max(0,...song.plan.notes.map(n => n.start))/song.bar+.001);
+    for (let round = 0; round < 4; round++) {
+      const song = parse(base), all = song.plan.notes.filter(n => model.tracks.some(t => t.name === song.tracks[n.track].name));
+      const every = Math.ceil(all.length/600), notes = all.filter((_,i) => i%every === 0), length = bars(song);
+      const still = notes.filter(n => there.has(key(song.tracks[n.track].name,n,n.start))).length;
+      let best = {found:still};
+      const counts = new Set([...Array.from({length:8},(_,i) => [i+1,-i-1]).flat(),bars(model)-length]);
+      counts.delete(0);
+      for (const count of counts) for (let bar = 1; bar <= length; bar++) {
+        const from = song.grid.at(bar), gone = count < 0 ? song.grid.at(bar-count) : from;
+        let found = 0;
+        for (const n of notes) if (n.start < from || n.start >= gone)
+          found += there.has(key(song.tracks[n.track].name,n,n.start < from ? n.start : n.start+count*song.bar));
+        if (found > best.found) best = {found,count,bar};
+      }
+      if (!best.count) break;
+      const {count,bar} = best, whole = [{from:1,size:Infinity}];
+      const apply = source => writeBars(source,bar,bar+Math.abs(count),count > 0 ?
+        insertBars(whole,bar,[{from:1,size:count,empty:true}]) : removeBars(whole,bar,bar-count));
+      base = apply(base); text = apply(text); moved = true;
+    }
+    return {base,text,moved};
+  }
   // 案が変えた小節の音だけを今の曲へ入れる。ほかの小節とほかのパートは今のまま。
   function carry(row,idea) {
     if (row.base === src) return idea.changes;
-    const base = parse(row.base), text = applyScoreLines(row.base,idea.changes), wanted = parse(text);
+    const {base:source,text,moved} = followBars(row.base,applyScoreLines(row.base,idea.changes));
+    const base = parse(source), wanted = parse(text);
     const notes = (m,name) => {
       const i = m.tracks.findIndex(t => t.name === name);
       return m.plan.notes.filter(n => n.track === i);
@@ -58,7 +88,7 @@ const keptIdeas = (() => {
         return now && (!set || settings(now) === settings(t)) && heard(song,name) === heard(wanted,t.name);
       });
     }
-    try {
+    if (!moved) try {
       const changes = rebaseIdea(row,idea).changes;
       if (arrived(applyScoreLines(src,changes))) return changes;
     } catch { /* 同じ所を直した後なら、音の単位で入れる。 */ }

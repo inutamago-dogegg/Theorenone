@@ -307,25 +307,27 @@ function assistantUI() {
     const log = document.createElement("details");
     log.id = "askLog";
     log.innerHTML = "<summary>この曲の依頼履歴</summary>";
-    for (const row of kept) {
-      const entry = document.createElement("div"), open = document.createElement("button");
+    // 頼んだ言葉と案の名前だけを見せる。説明は、案を開いた札で読める。
+    const line = (prompt,names) => {
+      const entry = document.createElement("div"), text = document.createElement("span"), name = document.createElement("strong");
       entry.className = "historyEntry";
+      name.textContent = names;
+      text.append(prompt,name);
+      entry.append(text);
+      log.append(entry);
+      return entry;
+    };
+    for (const row of kept) {
+      const open = document.createElement("button");
       open.textContent = "案を開く";
       open.onclick = () => {
         if (!keptIdeas.open(row.id)) notice("今の曲には重ねられませんでした");
       };
-      const text = document.createElement("span"), names = document.createElement("strong");
-      names.textContent = row.ideas.map(o=>o.name).join(" / ");
-      text.append(row.prompt,names);
-      entry.append(text,open);
-      log.append(entry);
+      line(row.prompt,row.ideas.map(o=>o.name).join(" / ")).append(open);
     }
     for (const text of assistantHistory) {
-      if (kept.some(row=>text.startsWith(row.prompt+"　") && row.ideas.some(o=>text.includes("　"+o.name+"　")))) continue;
-      const entry = document.createElement("div");
-      entry.className = "historyEntry";
-      entry.textContent = text;
-      log.append(entry);
+      const [prompt,names] = readAsk(text);
+      if (!kept.some(row=>row.prompt === prompt && row.ideas.some(o=>names.split(" / ").includes(o.name)))) line(prompt,names);
     }
     more.before(log);
   }
@@ -523,10 +525,9 @@ function assistantUI() {
           !mode ||
           !automatic ||
           /比較|試聴/.test(prompt);
-        const summary = trackLabel(t) + " / " + p.name + "　" + prompt + "　" + lastExplanation;
         operate({ method: "propose", changes, base, preview, alternatives,
           prompt, name: response.name, summary: response.summary || response.explanation });
-        addAsk(summary);
+        addAsk(prompt + "\n" + (response.name || trackLabel(t)));
         setAsk("");
         lastExplanation = "";
         controlPanel();

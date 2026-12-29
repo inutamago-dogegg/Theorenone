@@ -100,7 +100,74 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await page.click("#cancel");
     assert.equal(await source(),before);
 
-    // 置く小節が無くなった曲には重ねず、曲も記録もそのまま残す。
+    // 頼んだ後に自分で弾き直した小節は「変更前」にそのまま残り、捨てても、採用して取り消しても戻れる。
+    await ask("ベースの最後の小節だけ動かして");
+    await page.click("#cancel");
+    await page.evaluate(()=>{
+      const n=c.notes.find(n=>n.start===3*3840), lines=src.split("\n");
+      lines.splice(n.row,1,"    at 3/1 E2:1/8(vel=101)","    at 25/8 F2:1/8(vel=64)");
+      update(lines.join("\n"));
+    });
+    const played = await source(), own = await bass();
+    assert.deepEqual(own.slice(3),[[3,40],[3.125,41]]);
+    await reopen();
+    await page.click("#comparison #a");
+    assert.deepEqual([await bass(),await page.evaluate(()=>showA)],[own,true]);
+    await page.click("#comparison #b");
+    assert.deepEqual((await bass()).slice(3),[[3,36],[3.25,43]]);
+    await page.click("#cancel");
+    assert.equal(await source(),played);
+    await reopen();
+    await page.click("#accept");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(text=>src===text,played);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(text=>src===text,before);
+
+    // 小節を足し引きした後も、案は元と同じ音の所に重なる。
+    const lead = "tempo 120\nmeter 4/4\ntrack Lead {\n  instrument \"Piano\"\n  clip lead {\n    bars 4\n"+
+      [60,62,64,65].map((_,i)=>"    at "+i+"/1 "+["C4","D4","E4","F4"][i]+":1/2").join("\n")+"\n  }\n  at bar 1 use lead\n}\n";
+    await page.evaluate(text=>setSong(text,"小節を動かす曲"),lead);
+    await ask("ベースを入れて");
+    await page.click("#accept");
+    await ask("ベースの最後の小節だけ動かして");
+    await page.click("#cancel");
+    const whole = await source();
+    const edit = (op,first,last)=>page.evaluate(([op,a,b])=>update(rangeEditor()(src,op,a,b).source),[op,first,last]);
+    const both = async()=>[await bass("Lead"),await bass()];
+    for (const [ops,at,rest] of [
+      [[["space",1,2]],4,[1,2,3]], [[["space",3,5]],5,[0,1,4]], [[["delete",2,3]],2,[0,1]],
+      [[["space",1,3],["space",5,6]],6,[2,3,5]],
+    ]) {
+      await page.evaluate(text=>update(text),whole);
+      for (const op of ops) await edit(...op);
+      const [melody] = await both(), here = await source();
+      await reopen();
+      assert.deepEqual(await both(),[melody,[...rest.map(b=>[b,36]),[at,36],[at+.25,43]]],JSON.stringify(ops));
+      await page.click("#cancel");
+      assert.equal(await source(),here);
+    }
+    // 案の小節そのものを消した時は、残った小節に重ねない。
+    await page.evaluate(text=>update(text),whole);
+    await edit("delete",4,5);
+    const shorter = await source();
+    await reopen();
+    assert.deepEqual([await page.evaluate(()=>original),await source()],[null,shorter]);
+    // 足したパートの案も、頭に小節を足した曲では音の位置に合わせて入る。
+    await page.evaluate(text=>setSong(text,"頭を足す曲"),lead);
+    await ask("ベースを入れて");
+    await page.click("#cancel");
+    await edit("space",1,3);
+    await reopen();
+    assert.deepEqual(await bass(),[2,3,4,5].map(b=>[b,36]));
+    await page.click("#cancel");
+    // 履歴の札は、頼んだ言葉と案の名前だけ。前の版の記録も同じ形で読む。
+    await page.evaluate(()=>{ addAsk("前の頼み　前の案　長い説明 / 次の案　別の説明"); controlPanel(); });
+    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll(".historyEntry span")].map(e=>
+      [e.firstChild.textContent,e.querySelector("strong").textContent])),
+      [["ベースを入れて","ルートを2拍ずつ"],["前の頼み","前の案 / 次の案"]]);
+    // 案の後でパートを消しても、ほかのパートには重ねない。
+    await page.evaluate(text=>{ setSong(text,"パートを消す曲"); },whole);
     await ask("ベースの最後の小節だけ動かして");
     await page.click("#cancel");
     await page.evaluate(()=>{ const t=model.tracks.find(t=>t.name==="Bass");
@@ -109,7 +176,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await reopen();
     assert.equal(await page.evaluate(()=>original),null);
     assert.equal(await source(),without);
-    assert.equal(await page.locator("#askLog button").count(),2);
+    assert.equal(await page.locator("#askLog button").count(),1);
     // 別の曲の案は混ざらない。
     await page.evaluate(()=>setSong(blank,"別の曲"));
     assert.equal(await page.evaluate(()=>keptIdeas.list().length),0);
