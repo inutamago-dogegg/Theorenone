@@ -191,6 +191,7 @@ function input(kind,stamp,latency,output,tick=480,now=1) {
     pitchRow=()=>0,drums=kind==="pad",drumRows=drums,releaseKey=()=>{},$=id=>id==="listening"?box:{contains:()=>false,querySelectorAll:()=>[]};
   let watching=true,note;
   const pressedControl=null;
+  const typedVel=96, PlayAlong={active:()=>false,clear(){}};
   const insert=n=>{note=n;return true};
   const midi=eval(handlers+"\nmidiMessage");
   const e={timeStamp:stamp,code:"KeyA",target:{},preventDefault(){},button:0,pointerId:1,data:[144,60,96]};

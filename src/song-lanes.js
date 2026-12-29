@@ -165,7 +165,7 @@ function createSongLanes() {
     if (!rows.length || !selectionOnly) {
       if (!arr.querySelector("#newtrack")) {
         arr.innerHTML =
-      '<button id="newtrack">＋ トラック</button><button id="addAudio">＋ 音声</button><button id="addReference">＋ 参考曲</button><div class="head" id="songHead"></div>';
+      '<div id="addParts"><button id="newtrack">＋ トラック</button><button id="addAudio">＋ 音声</button><button id="addReference">＋ 参考曲</button><button id="addBeside" title="残した絵や動画を横に出す">絵・動画</button></div><div class="head" id="songHead"></div>';
         click("addAudio", () => {
           const input = document.createElement("input");
           input.type = "file";
@@ -180,6 +180,7 @@ function createSongLanes() {
           if ($("refList").options.length > 1) return $("refManager").showPopover();
           $("refFile").click();
         });
+        click("addBeside", () => beside.choose());
         click("newtrack", () => {
           const tracks = model.tracks;
           let n = tracks.length + 1;
@@ -231,7 +232,7 @@ function createSongLanes() {
         const el = next.el = old?.el ?? document.createElement("div");
         if (!old) {
           el.className = "lane";
-          $("newtrack").before(el);
+          $("addParts").before(el);
         }
         if (old?.color !== next.color) el.style.setProperty("--color",next.color);
         next.width = arr.style.width;

@@ -31,7 +31,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-8;
     const [a,b] = get();
     group.style.bottom = "";
-    group.style.top = Math.min($("newtrack").offsetTop,timeline.scrollTop+timeline.clientHeight-group.offsetHeight-4)+"px";
+    group.style.top = Math.min($("addParts").offsetTop,timeline.scrollTop+timeline.clientHeight-group.offsetHeight-4)+"px";
     // 選んだ帯の真下、トラックを足すボタンと同じ段。小節の番号も音も隠さない。
     group.style.left = Math.max(left+trackWidth,Math.min(right,x(a)))+"px";
   }

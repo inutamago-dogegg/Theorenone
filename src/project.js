@@ -13,14 +13,15 @@ function historyDB() {
   });
 }
 async function snapshot(text, title) {
-  const backupOnly = !!globalThis.theoTakes;
+  // 下書きは編集のたびに別に残る。ここへ書くのは、前の形を残せない時だけ。
+  if (globalThis.theoTakes && !theoTakes.failed) return;
   let db = await historyDB();
   let tx = db.transaction("edits", "readwrite");
   let table = tx.objectStore("edits");
   let last = table.openCursor(null, "prev");
   last.onsuccess = () => {
     if (last.result?.value.text !== text)
-      table.add({ title, text, time: Date.now(), backupOnly });
+      table.add({ title, text, time: Date.now() });
     let keys = table.getAllKeys();
     keys.onsuccess = () => {
       for (let id of keys.result.slice(0, -60)) table.delete(id);

@@ -1,17 +1,6 @@
 // This view belongs to the local song record, never to the score.
 globalThis.beside = (() => {
   const rail = $("aiRail"), timeline = $("timeline");
-  const add = document.createElement("button");
-  add.id = "addBeside";
-  add.textContent = "＋ 絵・動画";
-  add.onclick = choose;
-  function attach() {
-    const ref = $("addReference");
-    if (ref && !add.isConnected) ref.after(add);
-  }
-  attach();
-  new MutationObserver(attach).observe(timeline, {childList:true,subtree:true});
-
   const picker = document.createElement("dialog"), panel = document.createElement("div");
   picker.id = "besidePicker";
   picker.innerHTML = '<div class="besideBar"><input type="search" placeholder="題・メモ" aria-label="題・メモ"><select aria-label="残したツール"></select><button>閉じる</button></div><div class="besideList"></div>';
@@ -40,7 +29,12 @@ globalThis.beside = (() => {
     }
   }, {root:list});
   picker.querySelector("button").onclick = () => picker.close();
+  function message(text) {
+    list.classList.add("message");
+    list.textContent = text;
+  }
   function clearList() {
+    list.classList.remove("message");
     visible.disconnect();
     list.replaceChildren();
     search.oninput = tool.onchange = null;
@@ -57,7 +51,7 @@ globalThis.beside = (() => {
     try { rows = await items(); }
     catch (e) {
       if (token !== generation || !picker.open) return;
-      list.textContent = /棚/.test(e.message) ? e.message : "棚を読み取れません";
+      message(/棚/.test(e.message) ? e.message : "棚を読み取れません");
       const retry = document.createElement("button");
       retry.textContent = "もう一度開く";
       retry.onclick = choose;
@@ -66,13 +60,14 @@ globalThis.beside = (() => {
     }
     if (token !== generation || !picker.open) return;
     if (!rows.length) {
-      list.textContent = "TheorendererやTheopuzzleで残した絵や動画が、ここに並びます";
+      message("TheorendererやTheopuzzleで残した絵や動画が、ここに並びます");
       return;
     }
     search.hidden = tool.hidden = false;
     for (const name of new Set(rows.map(r=>r.tool).filter(Boolean))) tool.add(new Option(name,name));
     function draw() {
       visible.disconnect();
+      list.classList.remove("message");
       list.replaceChildren();
       list.scrollTop = 0;
       for (const row of rows) {
@@ -96,7 +91,7 @@ globalThis.beside = (() => {
         }
         list.append(button);
       }
-      if (!list.childElementCount) list.textContent = "見つかりません";
+      if (!list.childElementCount) message("見つかりません");
     }
     search.oninput = tool.onchange = draw;
     draw();
@@ -336,5 +331,5 @@ globalThis.beside = (() => {
     if (key !== draftKey) personalRecords.write("codex","beside",saved() ?? null,key);
   }
   restore();
-  return {restore,copyTo};
+  return {choose,restore,copyTo};
 })();

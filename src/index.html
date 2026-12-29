@@ -160,10 +160,13 @@
       );
       background-position: 0 25px;
     }
-    #newtrack {
+    #addParts {
       position: sticky;
-      left: 8px;
+      left: 6px;
+      width: max-content;
       margin: 10px 0;
+      display: flex;
+      gap: 3px;
     }
     #arr,
     #grid {
@@ -2318,14 +2321,13 @@
     :root .tools #otherParts.on:not(:focus-visible) {outline:none;}
     :root .tools #otherParts.on {background:var(--panel);color:var(--accent);border-color:var(--accent);}
     #count {display:none;}
-    #newtrack {padding-inline:9px;}
-    #addBeside {position:sticky;left:258px;margin:10px 0;padding-inline:9px;}
+    #addParts button {padding-inline:5px;font-size:12px;word-spacing:-3px;white-space:nowrap;}
     #besidePicker {width:min(720px,92vw);max-height:85vh;background:var(--panel);color:var(--ink);}
     .besideBar {display:flex;align-items:center;gap:5px;min-width:0;}
     .besideBar :is(input,select,.besideTitle) {flex:1;min-width:0;}
     .besideBar input + input {flex:.55;}
     .besideList {display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;overflow:auto;max-height:65vh;margin-top:10px;}
-    .besideList:not(:has(img,video)) {display:block;}
+    .besideList.message {display:block;}
     .besideList button,.besideTitle {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     .besideList :is(img,video) {display:block;width:100%;height:96px;object-fit:contain;margin-bottom:4px;}
     #aiRail.besideDocked::after {content:"";display:block;height:80px;}
@@ -2341,9 +2343,6 @@
     #beside:hover .besideCorner {border-right:3px solid var(--accent);border-bottom:3px solid var(--accent);}
     #beside.dockedPicture :is(.besideEdge,.besideCorner) {top:0;bottom:auto;cursor:ns-resize;}
     #beside.large :is(.besideEdge,.besideCorner) {display:none;}
-    #addAudio,#addReference {position:sticky;margin:10px 0;padding-inline:9px;}
-    #addAudio {left:96px;}
-    #addReference {left:168px;}
     #refLane:not(.idle) ~ #timeline #addReference {display:none;}
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);}
     #inspect #openSoundList {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}

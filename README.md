@@ -46,7 +46,7 @@
 
 [使い方](docs/Manual.md)から、[録音を曲に合わせる](docs/Manual.md#録音を曲に合わせる)、[書き出す範囲を選ぶ](docs/Manual.md#書き出す範囲を選ぶ)などの手順を探せます。
 
-曲の並びの下の「＋ 絵・動画」から、Theo Clips に残した絵や動画を横に出して作曲できます。
+曲の並びの下の「絵・動画」から、Theo Clips に残した絵や動画を横に出して作曲できます。
 
 読み込んだ音声などの素材は、Windowsでは `%LOCALAPPDATA%\Theorenone`、Macでは `~/Library/Application Support/Theorenone`、Linuxでは `~/.local/share/Theorenone` に入ります。「この範囲を残す」と「区間を保存」で残した瞬間は、ドキュメントの「Theo Clips」に一件ずつ入り、Theopuzzleからも聴けます。Theorendererでは一覧に出ますが、音はまだ鳴りません。参考曲、その分析、残した瞬間や好みのメモ、設定は、このパソコンの中だけに残します。配布版には、曲も分析の結果も入っていません。別のパソコンへ移すときは「ファイル」→「素材をまとめて保存・復旧」→「素材を含めて保存」を使ってください。
 
