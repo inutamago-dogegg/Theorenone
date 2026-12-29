@@ -464,7 +464,9 @@ function setupListening() {
       return silence();
     watching=requestAnimationFrame(watch);
   }
+  let typedVel=96;
   function press(code,pad,event) {
+    const vel=code.startsWith("Key") ? typedVel : 96;
     const eventMs=FeelModel.eventTime(event);
     if(held.has(code) || soundPicker.blocked()) return;
     const pitch=Number(pad.dataset.pitch), pending={};
@@ -473,8 +475,8 @@ function setupListening() {
     pad.setAttribute("aria-pressed","true");
     $("grid").querySelectorAll(".pitch")[pitchRow(pitch-gridShift())]?.classList.add("pressed");
     liveKeys.set(code,pending);
-    if(!box.tap) preview(pitch,96,{key:code,pending},0,chosenVoice());
-    if(shown()) pending.release=box.playIn(pitch,96,false,code.startsWith("Key"),eventMs);
+    if(!box.tap) preview(pitch,vel,{key:code,pending},0,chosenVoice());
+    if(shown()) pending.release=box.playIn(pitch,vel,false,code.startsWith("Key"),eventMs);
   }
   window.addEventListener("blur",silence);
   window.addEventListener("keyup",e=>release(e.code,true),true);
@@ -488,6 +490,12 @@ function setupListening() {
        document.querySelector("dialog[open]:not(.docked)") || !playable() ||
        !shown() && !mixing() || shortcutTarget(e)) return false;
     const move=!drums && (e.code==="KeyZ" ? lower : e.code==="KeyX" ? higher : null);
+    if(e.code==="KeyC" || e.code==="KeyV") {
+      e.preventDefault();
+      typedVel=Math.max(16,Math.min(127,typedVel+(e.code==="KeyV" ? 20 : -20)));
+      msg("弾く強さ "+typedVel);
+      return true;
+    }
     const pad=pads.querySelector('[data-code="'+e.code+'"]');
     if(!move && !pad) return false;
     e.preventDefault();

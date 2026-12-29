@@ -36,6 +36,12 @@ function tone(seconds) {
     assert(got[0][0]<3840 && got[1][0]>=3840,JSON.stringify(got));
     await p.waitForFunction(()=>!playing);
 
+    // 弾きながら強さを変えられる。CtrlやShiftと一緒ならほかの操作。
+    await load(short);
+    await tap("a");await tap("c");await tap("d");await tap("v");await tap("g");
+    const force=await p.evaluate(()=>c.notes.map(n=>n.vel));
+    assert(force[1]<force[0] && force[2]===force[0],JSON.stringify(force));
+
     // 弾かずに聴くだけなら、曲の終わりで止まる。
     await load(short.replace("bars 1\n","bars 1\n    at 0/3840 C4:960/3840\n"));
     await p.keyboard.press("Space");
