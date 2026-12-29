@@ -78,6 +78,7 @@ const repeatSelection = (() => {
     try { next = change(); }
     catch (e) { return msg(e.message); }
     if (next.source===src || !update(next.source, true, true)) return;
+    if (op==="carry") return true;
     const {first,last} = next;
     if (same) {
       SongTools.keepLoop(bounds);
@@ -110,6 +111,10 @@ const repeatSelection = (() => {
   };
   document.getElementById("timeline").addEventListener("scroll", position);
   function key(e,id) {
+    if (id==="paste" && !selectedNotes().length && CarryBars.ready()) {
+      if (!e.repeat) CarryBars.paste();
+      return true;
+    }
     if (actions.key(e,id)) return true;
     if (id!=="duplicate" || selectedNotes().length) return false;
     if (!e.repeat) run();

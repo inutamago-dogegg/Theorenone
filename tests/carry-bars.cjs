@@ -1,0 +1,78 @@
+// 好きな曲のMIDIを落として開き、気になる小節を、聴こえているパートだけ自分の曲へ持って来る。
+const assert = require("node:assert/strict"), {chromium} = require("playwright"), runner = require("./app.cjs");
+function midi() {
+  const vlq = n => n < 128 ? [n] : [...vlq(n >> 7).map(b => b|128),n&127];
+  const chunk = body => [77,84,114,107,0,0,body.length >> 8,body.length&255,...body];
+  // 1拍480目盛。3拍目の終わりに、次の小節の頭をまたぐ音を置く。
+  const part = (ch,program,name,notes) => {
+    const events = notes.flatMap(([at,len,pitch]) => [[at,144|ch,pitch,90],[at+len,128|ch,pitch,0]]).sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+    let last = 0;
+    return chunk([0,255,3,name.length,...Buffer.from(name),0,192|ch,program,
+      ...events.flatMap(([at,...e]) => { const d = vlq(at-last); last = at; return [...d,...e]; }),0,255,47,0]);
+  };
+  const bass = [0,1,2,3].flatMap(b => [0,960].map(t => [b*1920+t,900,36+b]));
+  return Buffer.from([77,84,104,100,0,0,0,6,0,1,0,4,1,224,...chunk([0,255,81,3,9,39,192,0,255,47,0]),
+    ...part(0,0,"Keys",[[0,3840,60],[3840,3840,64]]),...part(1,33,"Bass",bass),
+    ...part(9,0,"Drums",[0,1,2,3].flatMap(b => [0,960].map(t => [b*1920+t,120,36])))]);
+}
+(async()=>{
+  const browser = await chromium.launch({channel:"msedge"}), errors = [];
+  try {
+    const page = await browser.newPage();
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(runner.url);
+    const mine = ["tempo 90","meter 4/4","track Bass {",'  instrument "Piano"',"  mix 80 0 0 0","  clip part1 {","    bars 2","    at 0/1 C3:1/1","  }","  at bar 1 use part1","}"].join("\n");
+    const open = ()=>page.evaluate(text=>setSong(text,"自分の曲"),mine);
+    await page.evaluate(bytes=>{
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(bytes)],"好きな曲.mid"));
+      dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:data}));
+    },[...midi()]);
+    await page.waitForFunction(()=>$("title").value === "好きな曲");
+    assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>t.name)),["Keys","Bass","Drums"]);
+    assert.equal(await page.evaluate(()=>model.plan.bpm),100);
+    // ドラムを消して聴きながら、目盛りで2〜3小節目を選んでコピーする。
+    await page.locator(".lane").nth(2).getByRole("button",{name:/ミュート|^M$/}).first().click();
+    const [y,from,to] = await page.evaluate(()=>{
+      const r = document.querySelector("#arr .ruler").getBoundingClientRect(), x = r.x+trackWidth;
+      return [r.y+14,x+barWidth*1.1,x+barWidth*2.9];
+    });
+    await page.mouse.move(from,y); await page.mouse.down(); await page.mouse.move(to,y,{steps:5}); await page.mouse.up();
+    assert.deepEqual(await page.evaluate(()=>repeatSelection.range().slice()),[2,4]);
+    await page.keyboard.press("ControlOrMeta+c");
+    await open();
+    await page.evaluate(()=>seek(3840,false));
+    await page.keyboard.press("ControlOrMeta+v");
+    await page.waitForFunction(()=>model.tracks.length === 3);
+    const heard = ()=>page.evaluate(()=>model.tracks.map((t,i)=>[t.name,model.plan.notes.filter(n=>n.track===i).map(n=>[n.start,n.pitch,n.len])]));
+    // 自分の曲の音はそのまま。前の小節から伸びている和音も、頭から鳴る。
+    assert.deepEqual(await heard(),[["Bass",[[0,48,3840]]],
+      ["Keys",[[3840,60,3840],[7680,64,3840]]],
+      ["Bass_2",[[3840,37,1800],[5760,37,1800],[7680,38,1800],[9600,38,1800]]]]);
+    assert.deepEqual(await page.evaluate(()=>[model.plan.bpm,tr.name,tick,voices[model.tracks[2].voice]]),[90,"Keys",3840,"Finger Bass"]);
+    // 一度の取り消しで全部戻り、もう一度貼れる。
+    await page.keyboard.press("ControlOrMeta+z");
+    assert.equal(await page.evaluate(()=>src),mine);
+    await page.evaluate(()=>seek(0,false));
+    await page.keyboard.press("ControlOrMeta+v");
+    await page.waitForFunction(()=>model.tracks.length === 3);
+    assert.equal((await heard())[1][1][0][0],0);
+    // 同じ曲の中では、これまで通り小節ごと差し込む。
+    await page.evaluate(()=>{ document.activeElement.blur(); repeatSelection.choose(1,2); });
+    await page.keyboard.press("ControlOrMeta+c");
+    await page.keyboard.press("ControlOrMeta+v");
+    await page.waitForFunction(()=>model.plan.notes.length > 7);
+    assert.equal(await page.evaluate(()=>model.tracks.length),3);
+    // 後から音符をコピーしたら、別の曲でもその音符が開いているパートに入る。
+    await page.evaluate(()=>{ repeatSelection.clear(); document.activeElement.blur(); });
+    await page.locator(".note").first().click();
+    await page.keyboard.press("ControlOrMeta+c");
+    await open();
+    await page.evaluate(()=>seek(3840,false));
+    await page.keyboard.press("ControlOrMeta+v");
+    await page.waitForFunction(()=>model.plan.notes.length === 2);
+    assert.equal(await page.evaluate(()=>model.tracks.length),1);
+    assert.deepEqual(errors,[]);
+    console.log("carry bars OK");
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

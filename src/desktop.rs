@@ -46,7 +46,7 @@ pub fn song_path(dir: &std::path::Path, name: Option<&str>) -> Option<std::path:
             }
         } else {
             w!(
-                "Theorenone (*.theo, *.theopack)\0*.theo;*.theopack\0楽曲 (*.theo)\0*.theo\0素材付き (*.theopack)\0*.theopack\0すべてのファイル\0*.*\0"
+                "開ける曲 (*.theo, *.mid など)\0*.theo;*.theopack;*.mid;*.midi;*.musicxml;*.xml;*.dawproject\0Theorenone (*.theo, *.theopack)\0*.theo;*.theopack\0MIDI (*.mid, *.midi)\0*.mid;*.midi\0すべてのファイル\0*.*\0"
             )
         };
         let mut dialog = OPENFILENAMEW {

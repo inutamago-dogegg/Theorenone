@@ -130,6 +130,14 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     assert.equal(await run(notes),after);
     assert.deepEqual(alerts,[]);
 
+    // 好きな曲のMIDIも、同じ「開く」から選べる。
+    const midi=path.join(dir,"好きな曲.mid");
+    fs.writeFileSync(midi,Buffer.from([77,84,104,100,0,0,0,6,0,0,0,1,1,224,77,84,114,107,0,0,0,13,0,144,64,90,131,96,128,64,0,0,255,47,0]));
+    run(`$("open").click()`);await dialog("ok",midi);
+    await until(`$("title").value==="好きな曲"&&model.plan.notes[0]?.pitch===64`,"MIDIを開けない");
+    assert.equal(await run("activeFile"),null);
+    await open(older,"MIDIの後で曲を開けない");
+
     // WAVの保存をやめた時は、できたように見える知らせを出さない。名前を変えた時は、変えた名前を知らせる。
     const wav=path.join(dir,"渡す曲.wav");
     await run(`msg("");$("wav").click()`);
@@ -142,7 +150,7 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     for(let i=0;i<50&&!fs.existsSync(wav);i++)await wait(200);
     assert(fs.statSync(wav).size>1000);
     assert.deepEqual(alerts,[]);
-    console.log("Native save, cancel, overwrite, save as, open, recent, older song and continue passed");
+    console.log("Native save, cancel, overwrite, save as, open, recent, MIDI, older song and continue passed");
   }finally{
     socket?.close();
     app.kill();

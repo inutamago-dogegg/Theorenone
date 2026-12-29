@@ -74,10 +74,13 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (op==="paste") at = Math.floor(model.grid.number(tick));
     if (op==="copy") {
       edit(src,op,first,last,at,songIdentity);
+      CarryBars.copy(src,first,last);
       msg((last-first)+"小節をコピーしました");
       return;
     }
+    const before = src;
     commit(()=>edit(src,op,first,last,at,songIdentity),op);
+    if (op==="cut" && src!==before) CarryBars.copy(before,first,last);
   }
   del.onclick = e=>{ e.stopPropagation(); run("delete"); };
   const menu = document.createElement("form");

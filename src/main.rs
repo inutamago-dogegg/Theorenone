@@ -958,6 +958,7 @@ fn html() -> &'static [u8] {
         embed!("fade-bars", "fade-bars.js");
         embed!("shift-bars", "shift-bars.js");
         embed!("range-edit", "range-edit.js");
+        embed!("carry-bars", "carry-bars.js");
         embed!("repeat-bars", "repeat-bars.js");
         embed!("volume-move", "volume-move.js");
         embed!("volume-line", "volume-line.js");
