@@ -433,6 +433,13 @@ function loadAsk() {
   requestDraft = personalRecords.value("codex","draft",draftKey) || codexReply()?.prompt || "";
   assistantHistory.splice(0,Infinity,...personalRecords.value("codex","log",draftKey) ?? []);
 }
+// 前の版は、頼み文、案の名前、説明を「　」でつないで残していた。
+function readAsk(text) {
+  const at = text.lastIndexOf("\n");
+  if (at >= 0) return [text.slice(0,at),text.slice(at+1)];
+  const [prompt,...rest] = text.split("　");
+  return [prompt,rest.join("　").split(" / ").map(s=>s.split("　")[0]).join(" / ")];
+}
 function addAsk(text) {
   assistantHistory.unshift(text);
   assistantHistory.length = Math.min(assistantHistory.length,30);
@@ -446,6 +453,8 @@ function moveCodexReply(from,to) {
   }
   if (personalRecords.value("codex","draft",from) != null) personalRecords.write("codex","draft",null,from);
   if (codexJob?.key === from) codexJob.key = to;
+  const asks = personalRecords.value("asks","list",from);
+  if (asks) personalRecords.write("asks","list",asks,to);
   const data = personalRecords.value("codex","reply",from);
   if (data && saveCodexReply(to,{...data,key:to})) saveCodexReply(from,null);
 }
@@ -472,7 +481,7 @@ function openIdeas(job, preview = true) {
     prompt:job.prompt,name:first.name,summary:first.summary,changes:first.changes,alternatives});
   if (review) { review.target = job.target; review.codex = true; persist(); }
   saveCodexReply(job.key,blocked.length ? {...job,ideas:blocked} : null);
-  addAsk(job.prompt + "　" + valid.map(o=>o.name+"　"+o.summary).join(" / "));
+  addAsk(job.prompt + "\n" + valid.map(o=>o.name).join(" / "));
   if (requestDraft.trim() === job.prompt && !blocked.length) setAsk("");
   return true;
 }

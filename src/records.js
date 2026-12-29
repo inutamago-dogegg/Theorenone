@@ -244,7 +244,7 @@ const personalRecords = (() => {
   function rowsFor(kind, key) {
     const name = key ? kind+":"+key : kind;
     if (cache.has(name)) return cache.get(name);
-    const body = key ? oldCodex(key) : {};
+    const body = kind === "codex" ? oldCodex(key) : key ? {key} : {};
     if (kind === "source") {
       const legacy = [];
       if (localStorage.draft != null)

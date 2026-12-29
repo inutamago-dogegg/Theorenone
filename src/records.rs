@@ -49,7 +49,7 @@ fn location(root: &Path, kind: &str, key: &str) -> io::Result<PathBuf> {
         "songDrafts" => "songDrafts",
         "source" => "source",
         "title" => "title",
-        "scores" | "bookmarks" | "codex" if !key.is_empty() && key.len() <= 100 => {
+        "scores" | "bookmarks" | "codex" | "asks" if !key.is_empty() && key.len() <= 100 => {
             let encoded = key.bytes().map(|b| format!("{b:02x}")).collect::<String>();
             return Ok(root.join(kind).join(format!("s-{encoded}.json")));
         }
@@ -89,6 +89,8 @@ fn valid(kind: &str, key: &str, row: &Row) -> bool {
                 "reply" => v["prompt"].is_string() && v["ideas"].is_array() && v["base"].is_string(),
                 _ => false,
             },
+            "asks" => row.id == "list" && v.as_array().is_some_and(|a| a.iter().all(|x|
+                x["id"].is_string() && x["prompt"].is_string() && x["base"].is_string() && x["ideas"].is_array())),
             "bookmarks" => row.id == key && matches("id") && v["name"].is_string()
                 && v["title"].is_string() && v["time"].is_number() && v["text"].is_string(),
             _ => false,
@@ -432,6 +434,7 @@ mod tests {
             ("codex", "log", json!(["prompt　name"])),
             ("codex", "view", json!({"track":"Lead","tick":0})),
             ("codex", "reply", json!({"base":"base","prompt":"prompt","ideas":[]})),
+            ("asks", "list", json!([{"id":"1","base":"base","prompt":"prompt","ideas":[]}])),
         ] {
             let row = json!({"id":id,"value":value});
             let import = json!({"key":"a","source":"test","legacy":[row]});
