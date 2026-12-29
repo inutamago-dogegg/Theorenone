@@ -391,7 +391,7 @@ async function screen() {
       assert.equal(await choices.count(),6);
       const accept=page.locator("#chordAccept"), back=page.locator("#chordBack");
       const rhythms=page.locator("#chordFoot [data-rhythm]");
-      assert.equal(await rhythms.count(),5);
+      assert.equal(await rhythms.count(),7);
       for (const button of [...await choices.all(),...await rhythms.all(),accept,back]) assert(await hit(button),width+" before scrolling");
       for (let i=0;i<6;i++) {
         const button=choices.nth(i);
