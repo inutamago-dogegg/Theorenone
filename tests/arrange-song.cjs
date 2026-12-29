@@ -168,7 +168,7 @@ async function wav(page, bars) {
     await ruler(4.05,7.95);
     for (const width of [980,1366]) {
       await page.setViewportSize({width,height:800});
-      await accessible(button("この4小節をもう一回"));
+      await accessible(button("この4小節を複製"));
       await accessible(button("消して詰める"));
       const tools = page.locator(".tools");
       await fits(tools);
@@ -186,7 +186,7 @@ async function wav(page, bars) {
     checkOrder(six, [4,5,6,7,2,3]);
 
     await ruler(4.05,5.95);
-    await edit("末尾をもう一回", () => button("この2小節をもう一回").click());
+    await edit("末尾を複製", () => button("この2小節を複製").click());
     const repeated = await song(8);
     checkOrder(repeated, [4,5,6,7,2,3,2,3]);
     await clip(repeated,"Piano",6).scrollIntoViewIfNeeded();

@@ -269,7 +269,7 @@ function soundPanel() {
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
 <p><label>位置 <input id="ctlTime" title="小節.拍.細かい位置" pattern="\\d+(\\.\\d+){0,2}" required style="width:7em"></label> <label>チャンネル <input type="number" id="ctlChannel" min="1" max="16"></label>
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
-番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
+<label style="white-space:nowrap">番号 <input type="number" id="ctlParam" min="0" max="127"></label> <label style="white-space:nowrap">値 <input type="number" id="ctlValue" min="0"></label></p>
 <p><label><input id="followProgram" type="checkbox">プログラム変更に合わせて、このパートの音色を替える</label></p>
 <button id="ctlSave">入れる</button> <button id="ctlDelete">消す</button></details>
 </div>
