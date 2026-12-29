@@ -1212,6 +1212,34 @@ function setupEditorSizes() {
   const compact = () => innerWidth <= 1000 && !body.classList.contains("withDock");
   const number = (key, fallback) => Number.isFinite(saved[key]) ? saved[key] : fallback;
   let ranges = {}, reference = 0;
+  // 狭い窓のAI編集は、使う時だけ開く。自分で高さを決めてある時は、前のまま開いておく。
+  let open = saved.railOpen ?? Number.isFinite(saved.railBottom);
+  let closed = saved.railOpen === false;
+  const slim = () => compact() && (closed || !open && !$("prompt")?.value.trim());
+  function openRail(next) {
+    if (next === !slim()) return;
+    open = next;
+    closed = !next;
+    rail.scrollTop = 0;
+    layout();
+  }
+  rail.addEventListener("focusin",e=>{ if (compact() && e.target.id !== "control") openRail(true); });
+  $("control").onclick = () => {
+    if (!compact()) return $("prompt").focus();
+    openRail(slim());
+    saved.railOpen = open;
+    localStorage.editorSizes = JSON.stringify(saved);
+    if (open) $("prompt").focus();
+  };
+  // 書きかけの依頼、返事、届いた案は隠したままにしない。
+  let shown = "";
+  const arrived = () => {
+    const now = [body.classList.contains("comparing"),...["codexState","answer"].map(id=>$(id)?.textContent.trim())].join("\n");
+    if (now !== shown && (body.classList.contains("comparing") || $("codexState")?.textContent.trim() || $("answer")?.textContent.trim())) openRail(true);
+    shown = now;
+  };
+  new MutationObserver(arrived).observe(rail,{childList:true,subtree:true,characterData:true});
+  new MutationObserver(arrived).observe(body,{attributes:true,attributeFilter:["class"]});
   // 参考曲の欄を開いた分だけ並びの場所を広げ、パートの見える数を変えない。
   const songHeight = fallback => Number.isFinite(saved.songSize) ?
     saved.songSize + reference - (saved.songReference ?? reference) : fallback + reference;
@@ -1228,7 +1256,11 @@ function setupEditorSizes() {
       return value;
     }
     const width = size("railSize", innerWidth <= 1100 ? 260 : clamp(innerWidth*.23,288,370), 250,innerWidth-630);
-    const bottom = size("railBottom",116,92,available-300);
+    let bottom = size("railBottom",116,92,available-300);
+    if (body.classList.contains("railSlim") !== slim()) body.classList.toggle("railSlim",slim());
+    if (slim()) body.style.setProperty("--railBottom",(bottom=32)+"px");
+    if (compact()) $("control").setAttribute("aria-expanded",String(!slim()));
+    else $("control").removeAttribute("aria-expanded");
     const height = size("songSize",innerHeight*(small ? .28 : .33),145,available-(small?bottom+125:180));
     size("waveSize",32,24,height-98);
     const maxLeft = Math.min(540,innerWidth-(small?0:width)-300);
@@ -1254,7 +1286,7 @@ function setupEditorSizes() {
       const [x,y,w,h] = rect();
       el.hidden = w <= 0 || h <= 0 || body.classList.contains("splitDock") ||
         $("studio").matches("[open].board") || rail.classList.contains("reviewWide") ||
-        $("refLane").classList.contains("expanded");
+        $("refLane").classList.contains("expanded") || key === "railBottom" && slim();
       const horizontal = w > h;
       el.setAttribute("aria-orientation",horizontal?"horizontal":"vertical");
       el.dataset.size = key;
@@ -1314,6 +1346,6 @@ function setupEditorSizes() {
   for (const el of [song,rail,$("refLane"),$("inspect"),$("roll")]) observer.observe(el);
   new MutationObserver(layout).observe(body,{attributes:true,attributeFilter:["class"]});
   window.addEventListener("resize",layout);
-  $("resetLayout").addEventListener("click",()=>{ saved={}; delete localStorage.editorSizes; layout(); });
+  $("resetLayout").addEventListener("click",()=>{ saved={}; open=closed=false; delete localStorage.editorSizes; layout(); });
   layout();
 }

@@ -46,6 +46,40 @@ const root = require("./app.cjs").url;
     await page.setViewportSize({width:980,height:760});
     await page.setInputFiles("#refFile",require("node:path").join(__dirname,"../src/tick.wav"));
     await page.waitForSelector("#refLane:not(.expanded) #referenceDesk.loaded");
+    // 狭い窓のAI編集は、押すと開き、もう一度押すと閉じる。閉じた分はトラックと音に回る。
+    const grid = ()=>page.evaluate(()=>$("rollArea").offsetHeight+$("songArea").offsetHeight);
+    const before = await grid();
+    await page.click("#control");
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"prompt");
+    assert(before-await grid()>=60);
+    await page.fill("#prompt","書きかけ");
+    await page.click("#control");
+    assert.equal(await grid(),before);
+    await page.click("#control");
+    assert.equal(await page.inputValue("#prompt"),"書きかけ");
+    await page.fill("#prompt","");
+    // 6本の曲で和音を開いても、二つのパートが丸ごと見え、続きの端も出て、音は10段より多く見える。
+    const small = await browser.newContext({viewport:{width:980,height:700}});
+    const six = await small.newPage();
+    const measure = ()=>six.evaluate(async()=>{
+      update(["tempo 120","meter 4/4",...[1,2,3,4,5,6].map(i=>trackText("Part"+i).replace("bars 4","bars 4\n    at 0/1 C4:1/1"))].join("\n"));
+      select(0,0);
+      if ($("chordPanel").hidden) $("chordButton").click();
+      document.querySelector('#chordStrip button').click();
+      await new Promise(r=>setTimeout(r,300));
+      const area=$("timeline").getBoundingClientRect(), lanes=[...document.querySelectorAll("#arr .lane")].map(e=>e.getBoundingClientRect());
+      return {whole:lanes.filter(r=>r.bottom<=area.bottom+1).length,peek:lanes.some(r=>r.top<area.bottom-8 && r.bottom>area.bottom+1),
+        rows:($("roll").clientHeight-25)/rowHeight,rail:$("aiRail").offsetHeight};
+    });
+    await six.goto(root);
+    const folded = await measure();
+    assert(folded.whole===2 && folded.peek && folded.rows>10 && folded.rail<40,JSON.stringify(folded));
+    // 前に自分で高さを決めていれば、その高さのまま開いておく。
+    await six.evaluate(()=>localStorage.editorSizes=JSON.stringify({railBottom:130}));
+    await six.reload();
+    const own = await measure();
+    assert(own.rail===130 && own.whole>=1,JSON.stringify(own));
+    await small.close();
     const rail = await page.locator("#aiRail").boundingBox();
     for (const id of ["prompt","execute"]) {
       const box = await page.locator("#"+id).boundingBox();

@@ -2338,7 +2338,6 @@ for (const id of ["timeline", "roll"]) $(id).addEventListener("scroll", wakeCloc
 draw();
 referencePanel(false);
 setupListening();
-click("control", () => $("prompt").focus());
 initWorkspace();
 if (earlierTakesEnabled) globalThis.theoTakes = startTakeStore();
 if (rejectedScore() && src === blank)

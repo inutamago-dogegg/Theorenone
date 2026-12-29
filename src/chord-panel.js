@@ -888,7 +888,7 @@ const ChordPanel = (() => {
     const style = document.createElement("style");
     style.textContent = `
       body.chordOpen {--toolsHeight:var(--barHeight,40px)!important}
-      body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 622px),200px)!important}
+      body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 622px + var(--moreTracks,0px)),calc(200px + var(--moreTracks,0px)))!important}
       /* 和音の欄を開いても、二つのパートと下のボタンがそろって見える高さにする。 */
       body.chordOpen.chordCompact #addParts {margin:4px 0}
       body.chordOpen #rollDesk #listening {max-height:max(46px,calc(100% - 314px))}
@@ -930,14 +930,17 @@ const ChordPanel = (() => {
       #chordStrip.guided button {height:52px;display:flex;flex-direction:column-reverse;align-items:stretch;line-height:26px}
       #chordStrip span {display:block;height:24px;line-height:24px;background:var(--panel);color:var(--ink);overflow:hidden}
       #chordStatus {flex:1 1 0;min-width:0;padding-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      #chordPanel.narrow {scroll-padding-top:104px}
-      #chordPanel.narrow #chordHead .chordLine {flex-wrap:wrap}
+      #chordPanel.slim {scroll-padding-top:104px}
+      #chordPanel.slim #chordHead .chordLine {flex-wrap:wrap}
       #chordPanel.narrow #chordFocus {max-width:20%}
       #chordPanel.narrow #chordType {flex-basis:8ch}
-      #chordPanel.narrow #chordStatus {flex:1 0 100%;order:1;min-height:17px}
+      /* 知らせが出ても、下の候補の位置を動かさない。 */
+      #chordPanel.narrow #chordStatus {flex:0 1 auto}
+      #chordPanel.slim #chordStatus {flex:1 0 100%;order:1;min-height:17px}
       #chordBody {display:grid;gap:2px;padding:3px}
       #chordChoices {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
-      #chordChoices button {height:auto;min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+      #chordChoices button {height:auto;min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere;word-spacing:-3px;letter-spacing:-.03em}
+      #chordChoices strong {margin-right:-5px}
       .chordCards {min-width:0}
       .chordRhythm {display:flex;gap:3px;overflow-x:auto;min-width:0}
       #chordFoot .chordRhythm {margin-right:auto}
@@ -957,12 +960,20 @@ const ChordPanel = (() => {
       #chordMore > div {display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px}
       #chordPanel.slim #chordChoices {grid-template-columns:repeat(3,minmax(0,1fr))}
       #chordPanel.short :is(#chordChoices,#chordFamily) button {min-height:28px;padding-block:1px}
+      @media (max-height:760px) {
+        #chordPanel #chordChoices button {min-height:30px;padding-block:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #chordPanel #chordChoices strong {font-size:15px;margin-right:-7px}
+        #chordPanel #chordFamily button {min-height:30px}
+      }
       #chordPanel.short #chordHead .chordLine {flex-wrap:nowrap}
       #chordPanel.short #chordStatus {flex:0 1 auto;order:0;overflow-wrap:anywhere}
       #chordPanel.short .chordLine,#chordPanel.short #chordFoot {padding-block:1px}
       #chordPanel.moveHead #chordHead {position:static}
       #chordPanel.moveHead {scroll-padding-top:0}
-      @media (max-width:980px) {body.chordOpen.chordCompact {--songSize:calc(var(--refHeight,42px) + 48px)!important}}
+      @media (max-width:1000px) {
+        body.chordOpen.chordCompact {--songSize:calc(var(--refHeight,42px) + 80px)!important}
+        body.chordOpen.chordCompact.railSlim {--songSize:calc(var(--refHeight,42px) + 120px)!important}
+      }
       #chordGhost {position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
       #chordGhost i {position:absolute;height:var(--row);box-sizing:border-box;border:2px dashed var(--ink);
         background:color-mix(in srgb,var(--accent) 36%,transparent)}
@@ -1062,6 +1073,8 @@ const ChordPanel = (() => {
       // Leave one pixel for rounding between flex layout and integer client heights.
       const room = desk.clientHeight-$("listening").offsetHeight-1-(roll.offsetHeight-roll.clientHeight);
       const limit = room-160;
+      // パートが4本以上ある曲では、一覧にもう一段を回し、その次の端も見せる。
+      body.style.setProperty("--moreTracks",model.tracks.length>3 ? "52px" : "0px");
       if (limit<285) body.classList.add("chordCompact");
       // 窮屈な時だけ、候補2段が見える分をマス目から譲る。目盛りと音の三行は残す。
       const small = limit<285 && (innerWidth<1440 || innerHeight<900);
