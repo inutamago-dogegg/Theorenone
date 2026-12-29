@@ -48,6 +48,14 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       seek(240);
     });
     assert(!await button.isVisible());
+    // 自分の曲を触った後のSpaceでも、交互の再生は止まる。
+    await page.evaluate(()=>$("refMoment").click());
+    await button.click();
+    await turn("参考曲");
+    await page.evaluate(()=>document.activeElement.blur());
+    await page.keyboard.press("Space");
+    await stopped();
+    await page.evaluate(()=>$("refBack").click());
     await page.evaluate(()=>$("refMoment").click());
     await button.waitFor();
     await page.evaluate(()=>$("stopRef").click());
