@@ -83,6 +83,8 @@ fn valid(kind: &str, key: &str, row: &Row) -> bool {
             "codex" => match row.id.as_str() {
                 "draft" => v.is_string(),
                 "log" => v.as_array().is_some_and(|a| a.len() <= 30 && a.iter().all(Value::is_string)),
+                "beside" => v["id"].is_string() && v["floating"].is_boolean()
+                    && ["x", "y", "width", "height"].iter().all(|k| v[*k].is_number()),
                 "view" => v["track"].is_string() && v["tick"].is_number(),
                 "reply" => v["prompt"].is_string() && v["ideas"].is_array() && v["base"].is_string(),
                 _ => false,

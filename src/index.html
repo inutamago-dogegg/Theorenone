@@ -2319,6 +2319,28 @@
     :root .tools #otherParts.on {background:var(--panel);color:var(--accent);border-color:var(--accent);}
     #count {display:none;}
     #newtrack {padding-inline:9px;}
+    #addBeside {position:sticky;left:258px;margin:10px 0;padding-inline:9px;}
+    #besidePicker {width:min(720px,92vw);max-height:85vh;background:var(--panel);color:var(--ink);}
+    .besideBar {display:flex;align-items:center;gap:5px;min-width:0;}
+    .besideBar :is(input,select,.besideTitle) {flex:1;min-width:0;}
+    .besideBar input + input {flex:.55;}
+    .besideList {display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;overflow:auto;max-height:65vh;margin-top:10px;}
+    .besideList:not(:has(img,video)) {display:block;}
+    .besideList button,.besideTitle {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .besideList :is(img,video) {display:block;width:100%;height:96px;object-fit:contain;margin-bottom:4px;}
+    #aiRail.besideDocked::after {content:"";display:block;height:80px;}
+    #beside:not([hidden]) {display:flex;flex-direction:column;position:fixed;z-index:18;box-sizing:border-box;background:var(--panel);overflow:hidden;padding:4px;}
+    #beside.large {z-index:1000;background:var(--surface);}
+    #beside:hover {box-shadow:inset 0 0 0 1px var(--accent);}
+    #beside .besideTitle {cursor:move;text-align:left;background:transparent;border:0;touch-action:none;}
+    .besideBody {display:flex;flex:1;min-height:0;flex-direction:column;justify-content:center;}
+    .besideBody :is(img,video) {width:100%;height:0;min-height:0;flex:1;object-fit:contain;cursor:zoom-in;}
+    #beside.large :is(img,video) {cursor:zoom-out;}
+    .besideEdge,.besideCorner {position:absolute;bottom:0;right:0;height:6px;width:100%;cursor:ns-resize;touch-action:none;}
+    .besideCorner {width:14px;height:14px;cursor:nwse-resize;}
+    #beside:hover .besideCorner {border-right:3px solid var(--accent);border-bottom:3px solid var(--accent);}
+    #beside.dockedPicture :is(.besideEdge,.besideCorner) {top:0;bottom:auto;cursor:ns-resize;}
+    #beside.large :is(.besideEdge,.besideCorner) {display:none;}
     #addAudio,#addReference {position:sticky;margin:10px 0;padding-inline:9px;}
     #addAudio {left:96px;}
     #addReference {left:168px;}
@@ -2720,6 +2742,7 @@
   <script src="/sound-panel.js"></script>
   <script src="/midi-import.js"></script>
   <script src="/app.js"></script>
+  <script src="/beside.js"></script>
   <script src="/feel-panel.js"></script>
   <script src="/chord-rhythm.js"></script>
   <script src="/chord-model.js"></script>
