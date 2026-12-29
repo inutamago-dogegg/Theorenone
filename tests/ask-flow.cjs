@@ -219,6 +219,41 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert.equal(await page.locator(".note.difference").count(),1);
     assert.deepEqual(await page.locator(".priorNote").allTextContents(),[""]);
     await page.click("#cancel");
+    // 歪みを足した案は、前と同じ大きさで鳴り、直したパートの効果が開く。聴き比べが音量の差にならないように。
+    const loudness = ()=>page.evaluate(async()=>{
+      const heard = async song=>{
+        const i=song.tracks.findIndex(t=>t.name==="B"), wav=new Int16Array(await request("audio/0/7680",
+          {...song.plan,notes:song.plan.notes.filter(n=>n.track===i)}),44);
+        const side=k=>Float32Array.from(wav.filter((_,n)=>n%2===k),v=>v/32768);
+        return measureLoudness(side(0),side(1),44100);
+      };
+      const flat=parse(src.replace(/^\s*tone .*\n/m,""));
+      return [await heard(parse(original)),await heard(model),await heard(flat)];
+    });
+    const distort = async text=>{
+      await page.fill("#prompt",text);
+      await page.press("#prompt","ControlOrMeta+Enter");
+      await page.waitForFunction(()=>!codexJob && review?.codex);
+    };
+    await distort("歪ませて");
+    let [was,now,flat] = await loudness();
+    assert(flat-was > 4,"歪みだけなら大きくなる "+[was,flat]);
+    assert(Math.abs(now-was) < 1,[was,now].join());
+    assert.equal(await page.evaluate(()=>tr.name),"B");
+    assert(await page.isVisible("#liveEffects"));
+    // 続きを頼んでも、そろえ直す。
+    const options = await page.evaluate(()=>review.options.length);
+    await distort("歪ませ方をもっと強く");
+    await page.waitForFunction(n=>review.options.length>n,options);
+    [was,now] = await loudness();
+    assert(Math.abs(now-was) < 1.6,[was,now].join());
+    await page.click("#cancel");
+    assert.equal(await page.isVisible("#liveEffects"),false);
+    // 音量を頼んだ時は、頼んだ通りに大きくなる。
+    await distort("歪ませて、もっと大きく");
+    [was,now] = await loudness();
+    assert(now-was > 4,[was,now].join());
+    await page.click("#cancel");
     assert.deepEqual(errors,[]);
     console.log("ask flow OK");
   } finally { await browser.close(); }

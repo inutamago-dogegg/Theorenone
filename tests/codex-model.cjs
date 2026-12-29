@@ -1,6 +1,6 @@
 const fs = require("node:fs"), vm = require("node:vm"), assert = require("node:assert/strict");
 const ctx = vm.createContext({assert,crypto,AbortSignal,setInterval,clearInterval,setTimeout,clearTimeout});
-for (const name of ["language","pattern","functions","model","assistant","control","bar-names","chord-model","song-reading","bass-line","bass-part","codex","review","clip-edit"])
+for (const name of ["language","pattern","functions","model","assistant","control","bar-names","chord-model","song-reading","bass-line","bass-part","codex","even-loudness","review","clip-edit"])
   vm.runInContext(fs.readFileSync("src/"+name+".js","utf8"),ctx,{filename:name});
 vm.runInContext("("+async function check(){
   for (const [key,pattern] of Object.entries({

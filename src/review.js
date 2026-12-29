@@ -81,17 +81,26 @@ function showProposed() {
   });
   const found = news.find(x => x.i === ti) ?? news.find(x => x.added) ?? news[0];
   if (!found) {
-    // 音色や効果だけの案は、位置はそのままで直したパートを開く。
+    // 音色や効果だけの案は、位置はそのままで直したパートと効果を開く。
     const heard = (song,t) => JSON.stringify(trackSound(song,t));
+    const shaped = t => JSON.stringify(trackSound(prior,before.get(t.name))[1][1].slice(4)) !== JSON.stringify(trackSound(model,t)[1][1].slice(4));
     const other = t => before.has(t.name) && heard(prior,before.get(t.name)) !== heard(model,t);
-    const i = other(model.tracks[ti]) ? -1 : model.tracks.findIndex(other);
+    const here = other(model.tracks[ti]), i = here ? ti : model.tracks.findIndex(other);
     if (i < 0) return;
-    review.from ??= [tr.name,pi];
-    select(i,Math.max(0,model.tracks[i].places.findIndex(q => q.start <= tick && tick < q.stop)),true);
+    if (!here) {
+      review.from ??= [tr.name,pi];
+      select(i,Math.max(0,model.tracks[i].places.findIndex(q => q.start <= tick && tick < q.stop)),true);
+    }
+    // 動いたつまみを見せる。捨てたら、開く前の画面に戻る。
+    if (shaped(model.tracks[i]) && !liveEffects.visible()) {
+      review.effects = true;
+      fxPanel();
+    }
     return;
   }
   const j = model.tracks[found.i].places.findIndex(q => q.start <= found.at && found.at < q.stop);
   if (j < 0) return;
+  if (review.effects) { liveEffects.close(); review.effects = false; }
   review.from ??= [tr.name,pi];
   select(found.i,j,true);
   $("roll").scrollLeft = Math.max(0,Math.floor((found.at-p.start)/model.bar)*model.bar/p.factor/960*zoom);

@@ -632,6 +632,8 @@ async function askCodex(prompt,action) {
         job.retry = true; job.stage = "connecting"; job.tick?.();
       }
     }
+    job.ideas = await evenIdeas(job);
+    if (job.stopped) throw Error("cancel");
     // 弾いている途中で開くと、続きの音が案のパートへ入ってしまう。
     if (job.key === draftKey && $("listening")?.busy?.()) {
       // 待たせたまま閉じても、次に開いた時に使えるように残す。
