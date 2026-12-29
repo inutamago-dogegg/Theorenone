@@ -199,6 +199,8 @@ function createSongLanes() {
             // 足した後は、たいてい楽器を選ぶ。鍵盤はそのまま弾けるように、入力欄へは移らない。
             // 参考曲を聴きながら足した時は、参考曲を開いたままにする。
             if (!$("refLane").classList.contains("expanded")) soundPicker.open(false, true);
+            // Enterでもう一つ足さないように、押したボタンから離れる。
+            document.activeElement?.blur();
           }
         });
       }

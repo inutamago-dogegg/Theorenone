@@ -889,7 +889,9 @@ async function start(experiment = null, switching = false, turn = null, count = 
   const ticket = generation,
     plan = tap?.plan ?? experiment?.plan ?? model.plan,
     repeat = loop && !turn && !tap,
-    [lo,hi] = tap ? [tap.begin,tap.end] : turn ? [turn.start,turn.stop] : experiment ? [experiment.begin,experiment.end] : SongTools.loop();
+    bounds = tap ? [tap.begin,tap.end] : turn ? [turn.start,turn.stop] : experiment ? [experiment.begin,experiment.end] : SongTools.loop(),
+    lo = bounds[0];
+  let hi = bounds[1];
   if (tap || experiment || turn) tick = lo;
   if (tick >= hi || (tick < lo && !SongTools.leadIn())) tick = lo;
   origin = Math.floor(tick);
@@ -992,8 +994,15 @@ async function start(experiment = null, switching = false, turn = null, count = 
       when += buffer.duration - skip;
       cursor = to;
       if (to === hi) {
-        if (!repeat) break;
-        cursor = lo;
+        if (repeat) cursor = lo;
+        else {
+          if (!live) break;
+          // 弾いている間は、曲の終わりで止めずに一小節ずつ続ける。
+          await new Promise(resolve => setTimeout(resolve, Math.max(0, when - ctx.currentTime - .12) * 1000));
+          if (ticket !== generation || !$("listening").stillPlaying(hi)) break;
+          hi = model.grid.at(Math.floor(model.grid.number(hi)) + 1);
+          playbackBus.end = hi;
+        }
       }
     }
   } catch (e) {

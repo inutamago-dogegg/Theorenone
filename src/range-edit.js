@@ -8,7 +8,20 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   del.textContent = "消して詰める";
 
   for (const b of [action,del]) b.style.cssText = "height:24px;padding:1px 6px;font-size:12px";
-  group.append(action,del);
+  // 選んでいるパートだけを弾き直す。
+  const redo = document.createElement("button");
+  redo.id = "retakeBars";
+  redo.textContent = "弾き直す";
+  redo.title = "選んでいるパートの、この小節を弾き直す";
+  redo.style.cssText = action.style.cssText;
+  redo.onclick = e=>{
+    e.stopPropagation();
+    if (document.body.classList.contains("mixView")) workspace("Arrange");
+    const [first,last] = get();
+    Retake.begin(first,last,()=>{ redo.textContent = Retake.active() ? "やめる" : "弾き直す"; redo.classList.toggle("hot",Retake.active()); });
+    redo.blur();
+  };
+  group.append(action,redo,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
   const syncFade = fadeBarsUI(group,get,commit);
   shiftBarsUI(group,get,commit);

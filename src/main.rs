@@ -943,6 +943,7 @@ fn html() -> &'static [u8] {
         ));
         embed!("commands", "commands.js");
         embed!("follow-notes", "follow-notes.js");
+        embed!("play-along", "play-along.js");
         embed!("listening", "listening.js");
         embed!("repeat-notes", "repeat-notes.js");
         embed!("bar-names", "bar-names.js");
@@ -975,6 +976,7 @@ fn html() -> &'static [u8] {
         embed!("chord-rhythm", "chord-rhythm.js");
         embed!("chord-model", "chord-model.js");
         embed!("chord-tap", "chord-tap.js");
+        embed!("retake", "retake.js");
         embed!("bass-line", "bass-line.js");
         embed!("bass-part", "bass-part.js");
         embed!("chord-panel", "chord-panel.js");
