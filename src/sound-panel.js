@@ -166,7 +166,7 @@ const soundPicker = (() => {
   function sync() {
     if (!view || view.player.busy) return;
     if (showA || !available()) return close();
-    if (view.track !== tr || view.place !== p) open(false);
+    if (view.track !== tr || view.place !== p) open(false, view.auto, true);
   }
   function voice() {
     const row = view?.player.active?.row;
@@ -202,10 +202,18 @@ const soundPicker = (() => {
     $("preset").closest("details").hidden = true;
   }
 
-  function open(focus) {
+  // auto は「＋ トラック」で開いた一覧。ほかの所を押したら閉じる。
+  // again は曲が変わって開き直す時。探していた文字、位置、選んでいた行を引き継ぐ。
+  function open(focus, auto = false, again = false) {
     if (view?.player.busy) return;
+    let held, was;
     if (view) {
-      focus ||= view.root.contains(document.activeElement);
+      const at = document.activeElement, box = $("soundResults");
+      if (view.root.contains(at)) {
+        held = at.closest(".soundRow")?.dataset.key;
+        focus ||= at.id === "soundQuery" || !held;
+      }
+      if (again) was = {text:$("soundQuery").value, top:box.scrollTop, count:box.querySelectorAll(".soundRow").length};
       close(false);
     }
     takeRail.close();
@@ -244,7 +252,7 @@ const soundPicker = (() => {
       if ($("refLane").classList.contains("expanded") || $("aiRail").classList.contains("reviewWide")) close();
     });
     for (const el of [$("refLane"), $("aiRail")]) observer.observe(el, {attributes:true, attributeFilter:["class"]});
-    const instance = view = {root, target, track:tr, place:p, player, observer, keys, lib};
+    const instance = view = {auto, root, target, track:tr, place:p, player, observer, keys, lib};
     const toggle = voiceSampleToggle($("sampleOption"));
     toggle.addEventListener("change", () => player.cancel());
     window.addEventListener("keydown", keys, true);
@@ -252,6 +260,7 @@ const soundPicker = (() => {
     $("soundDetails").onclick = soundPanel;
     accept.onclick = () => player.accept();
     undo.onclick = () => { player.cancel(); cursor = marked; filter(); query.focus(); };
+    if (was) { query.value = was.text; limit = Math.max(limit, was.count); }
     if (focus) query.focus({preventScroll:true});
 
     function paint() {
@@ -386,6 +395,12 @@ const soundPicker = (() => {
       }
     }
     filter();
+    const resume = () => {
+      if (was) results.scrollTop = was.top;
+      if (held && !root.contains(document.activeElement))
+        [...results.querySelectorAll(".soundRow")].find(el => el.dataset.key === held)?.lastChild.focus({preventScroll:true});
+    };
+    resume();
     const batches = [];
     let reading = true, draining = false;
     function drain() {
@@ -408,6 +423,7 @@ const soundPicker = (() => {
       if (!lib.items.size) {
         lib.add(rows);
         filter();
+        resume();
         return;
       }
       batches.push({rows, offset:0});
@@ -420,6 +436,9 @@ const soundPicker = (() => {
       if (!draining) drain();
     });
   }
-  return {voice, blocked, tryingBuiltin, inputCallback, cancelInput, library, selectionTarget, audition, windows, available, attach, sync, close, hidePlugins};
+  if (typeof document !== "undefined") document.addEventListener("click", e => {
+    if (view?.auto && e.isTrusted && !e.target.closest("#soundPicker,#listening,#newtrack")) close(false, true);
+  });
+  return {voice, blocked, tryingBuiltin, inputCallback, cancelInput, library, selectionTarget, audition, windows, available, open, attach, sync, close, hidePlugins};
 })();
 if (typeof module !== "undefined") module.exports = soundPicker;

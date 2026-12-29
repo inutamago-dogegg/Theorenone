@@ -173,7 +173,7 @@ const NoteTools = (() => {
       for (const n of chosen) noteGroup.add(noteKey(n));
       selected=[...noteGroup].at(-1)??-1;
       draw(true);
-      msg(chosen.size+" 音を選択");
+      if (chosen.size) msg(chosen.size+" 音を選択");
     });
   }
 

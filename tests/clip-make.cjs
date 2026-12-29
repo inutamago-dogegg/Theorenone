@@ -46,6 +46,14 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     // 途中の小節で作っているときに足したトラックは、同じ所から始まる。
     await page.click("#newtrack");
     assert.deepEqual(await places(1),[[5,9]]);
+    // 足すと楽器の一覧も開き、押して選んだ後は、続けて弾いた音が全部入る。ほかの所を押すと閉じる。
+    await page.locator(".soundRow button:last-child").nth(3).click();
+    await page.waitForFunction(()=>tr.voice!==voices.indexOf("Grand Piano") && !$("soundUndo").matches(":enabled"));
+    const count=await page.evaluate(()=>model.plan.notes.length);
+    for (const key of "asd") { await page.keyboard.press(key); await page.waitForTimeout(60); }
+    await page.waitForFunction(n=>model.plan.notes.length===n+3,count);
+    await page.locator(".lane .row").first().click({position:{x:50,y:12}});
+    assert(await page.isHidden("#soundPicker"));
     // 名前はトラックの頭で書き換える。空白や同じ名前でも付けられ、消すと楽器の名前に戻る。
     const labels=()=>page.evaluate(()=>model.tracks.map(t=>trackLabel(t)));
     const instrument=/^ピアノ/;
