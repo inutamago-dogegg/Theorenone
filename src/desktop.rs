@@ -315,6 +315,20 @@ pub fn run(host: &str) -> std::result::Result<(), Box<dyn std::error::Error>> {
             })),
             &mut token,
         )?;
+        // 書き出しに時間がかかると、二度目からの保存が「押していない保存」として止められる。
+        web.add_PermissionRequested(
+            &PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                if let Some(args) = args {
+                    let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                    args.PermissionKind(&mut kind)?;
+                    if kind == COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS {
+                        args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
         VIEW.with(|slot| *slot.borrow_mut() = Some(view.clone()));
         let _ = ShowWindow(hwnd, SW_MAXIMIZE);
         let mut bounds = RECT::default();
