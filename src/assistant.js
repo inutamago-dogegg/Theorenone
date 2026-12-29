@@ -248,10 +248,16 @@ function assistantUI() {
     const row = $("requestTrack"), limit = $("editScope");
     const range = repeatSelection.range();
     const codex = $("engine")?.selectedIndex && $("provider").value === "codex";
+    $("prompt").placeholder = follow ? "もう少し静かに" : !$("engine")?.selectedIndex ? "音量を70、残響を20" :
+      !model.plan.notes.length ? "夜の街を歩く感じの8小節、ピアノとベースとドラムで" :
+      drumTrack(tr) ? "ハットを細かく、サビ前にフィルを入れて" :
+      /ベース|bass/i.test(trackLabel(tr)) ? "サビ前で跳ねる感じのベース、キックに寄せて" : "サビの頭をもっと盛り上げて";
     if (codex && !follow) limit?.after(selection);
     else row.before(selection);
     if (limit) limit.hidden = !!(codex && range && !editScope);
     selection.classList.toggle("bars",!!(codex && range));
+    limit?.querySelector("optgroup")?.remove();
+    if (limit && codex) limit.options[0].after(barChoices());
     // Mixer values and the local model still act on the open part, not on the chosen bars.
     if (!codex) {
       const span = editScope?.range ?? [p.start,p.stop];
@@ -271,6 +277,23 @@ function assistantUI() {
     selection.replaceChildren((section ? section.name+"("+bars+")" : bars)+"だけ ",clear);
   };
   $("requestTrack").innerHTML = '<span>範囲</span><div id="scopeCell"></div><span>残すもの</span><strong></strong>';
+  // 小節番号を引いて選べることを知らなくても、頼む小節をここから選べる。
+  function barChoices() {
+    const group = document.createElement("optgroup"), grid = model.grid;
+    group.label = "小節";
+    const named = [...(model.arrangement.barNames ?? []).map(n => [n.name,n.first,n.last]),
+      ...model.arrangement.sections.map(s => [s.name,Math.floor(grid.number(s.begin)),Math.ceil(grid.number(s.stop))])];
+    const open = ["開いている所",Math.floor(grid.number(p.start)),Math.ceil(grid.number(p.stop))];
+    const seen = new Set();
+    for (const [name,first,end] of [...named,open]) {
+      if (seen.has(first+"-"+end)) continue;
+      seen.add(first+"-"+end);
+      const option = new Option(name+"　"+first+(end === first+1 ? "" : "〜"+(end-1))+"小節","bars"+first+"-"+end);
+      option.bars = [first,end];
+      group.append(option);
+    }
+    return group;
+  }
   selection.id = "requestSelection";
   $("aiOptions").insertAdjacentHTML(
     "beforeend",
@@ -339,6 +362,8 @@ function assistantUI() {
       chosenTracks.clear();
     }
     requestDraft = field.value;
+    clearTimeout(askTimer);
+    askTimer = setTimeout(keepAsk,300);
     showProtection();
     field.style.height = "auto";
     if (field.value) field.style.height = field.scrollHeight + 2 + "px";
@@ -381,7 +406,6 @@ function assistantUI() {
     syncInfo();
     selection.syncTarget();
     updateExecute();
-    field.placeholder = follow ? "もう少し静かに" : ai ? "サビ前で跳ねる感じのベース、キックに寄せて" : "音量を70、残響を20";
     const examples = ai ? ["サビ前で跳ねる感じのベース","この4小節にドラム","ここの和音をもっと切なく"] :
       ["音量を65","移調 +2","音色 Pad"];
     box.querySelectorAll(".examples button").forEach((button,i) => button.textContent = examples[i]);
@@ -484,9 +508,8 @@ function assistantUI() {
         const summary = trackLabel(t) + " / " + p.name + "　" + prompt + "　" + lastExplanation;
         operate({ method: "propose", changes, base, preview, alternatives,
           prompt, name: response.name, summary: response.summary || response.explanation });
-        assistantHistory.unshift(summary);
-        assistantHistory.length = Math.min(assistantHistory.length, 30);
-        requestDraft = "";
+        addAsk(summary);
+        setAsk("");
         lastExplanation = "";
         controlPanel();
       } catch (e) {

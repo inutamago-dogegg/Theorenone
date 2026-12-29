@@ -10,7 +10,7 @@ fields.execute={click(){calls++}};
 ctx.field={value:"draft",style:{},focus(){}};
 ctx.example={textContent:"example"};
 ctx.box={querySelectorAll:()=>[ctx.example]};
-Object.assign(ctx,{requestDraft:"",excludedTracks:new Set(),chosenTracks:new Set(),showProtection(){}});
+Object.assign(ctx,{requestDraft:"",excludedTracks:new Set(),chosenTracks:new Set(),showProtection(){},askTimer:0,clearTimeout(){},setTimeout(){},keepAsk(){}});
 run(slice(assistant,"field.oninput =","  const engine ="));
 for(const [ctrlKey,isComposing] of [[false,false],[true,true],[true,false]])ctx.field.onkeydown({key:"Enter",ctrlKey,isComposing,preventDefault(){}});
 assert.equal(calls,1);

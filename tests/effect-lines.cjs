@@ -121,7 +121,7 @@ async function screen() {
     const set=async text=>assert(await page.evaluate(s=>update(s),text));
     const insert=text=>original.replace("at bar",text+"\n  at bar");
     await set(insert("pan 960 -30 2"));
-    assert.equal(await page.locator("#inspect .movingLine").innerText(),"線");
+    assert.equal(await page.locator("#inspect .movingLine svg").count(),1);
     assert.match(await row.locator("[data-point]").getAttribute("aria-label"),/左30/);
     await page.evaluate(()=>{ loop=true; seek(0); $("play").click(); });
     await page.waitForFunction(()=>nodes.some(n=>n.effect));
@@ -149,6 +149,7 @@ async function screen() {
     assert.equal(await score(),insert("pan 960 -25 2"));
     await set(insert("pan 960 -30 2"));
     await page.evaluate(()=>fxPanel(5));
+    await require("./menu.cjs").reveal(page,"autoValue");
     assert.match(await page.locator("#autoList").innerText(),/左30/);
     await page.fill("#autoValue","30");
     await page.fill("#autoTime","960");

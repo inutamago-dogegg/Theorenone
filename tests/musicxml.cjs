@@ -29,9 +29,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
  })
  console.log(check)
  assert.deepEqual(check,[true,true,true])
+ await require("./menu.cjs").press(p,"render")
+ for(const [format,end] of [["midi",/\.mid$/],["midi0",/smf0\.mid$/],["mpe",/mpe\.mid$/],["musicxml",/\.musicxml$/],["daw",/\.dawproject$/]]){
+   await p.selectOption("#format",format)
+   const [file]=await Promise.all([p.waitForEvent("download"),p.click("#bounce")])
+   assert.match(file.suggestedFilename(),end)
+ }
+ await p.keyboard.press("Escape")
  if(!songs.ffmpeg('AAC/M4A')) return
  await require("./menu.cjs").press(p,"fresh");await require("./menu.cjs").press(p,"render")
- await p.click("#frameOptions summary");
+ await p.selectOption("#exportWhere",{label:"小節で指定"});await p.click("#frameOptions summary");
  await p.fill('#toFrame','44100')
  for(const fmt of ['aac','m4a']){
    await p.selectOption('#format',fmt)

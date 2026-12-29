@@ -67,5 +67,9 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.locator(".lane .row").first().click({button:"right",position:{x:50,y:12}});
     await page.getByRole("menuitem",{name:"複製",exact:true}).click();
     assert.equal(await page.evaluate(()=>model.tracks.length),3);
+    // 名前を付けた区間の頭で足したトラックは、区間の終わりまで弾ける長さになる。
+    await page.evaluate(()=>{ if (!update(blank+"\narrangement {\n  section A 4bars\n  section B 8bars\n}\n"+trackText("Top").replace("at bar 1 ","at bar 5 "))) throw Error("sections"); select(1,0); });
+    await page.click("#newtrack");
+    assert.deepEqual(await places(2),[[5,13]]);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

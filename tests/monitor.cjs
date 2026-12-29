@@ -7,7 +7,7 @@ const p=await b.newPage()
 p.setDefaultTimeout(12000)
 await p.goto(require("./app.cjs").url)
 await require("./menu.cjs").press(p,"render");await p.click("#outputOptions summary");await p.check("#monitorBounce")
-await p.click("#frameOptions summary");
+await p.selectOption("#exportWhere",{label:"小節で指定"});await p.click("#frameOptions summary");
 await p.fill("#fromFrame","0");await p.fill("#toFrame","44100")
 const start=Date.now()
 let downloads=0;p.on("download",()=>downloads++)

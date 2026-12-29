@@ -325,6 +325,7 @@
       background-position: 54px 0;
       cursor: crosshair;
     }
+    #chordTones > i {position:absolute;top:25px;pointer-events:none;--chordTone:color-mix(in srgb,var(--accent) 17%,transparent);}
     #otherNotes {
       position: absolute;
       inset: 0;
@@ -1333,6 +1334,15 @@
     .taskPane input[type=number] { width:8em; }
     .taskPane summary { cursor:pointer; }
     .taskPane summary small { margin-inline-start:.6em; }
+    #studio.fitBody:not(.docked,.board) { width:min(470px,96vw); }
+    #studio #exportPane [hidden] { display:none; }
+    .exportRows { display:grid; grid-template-columns:4em minmax(0,1fr); gap:12px 10px; margin-block:8px 14px; }
+    #studio .exportRows label { margin-block:5px 0; }
+    .exportRows input[type=number] { width:5.5em; }
+    #barRow { margin-top:8px; }
+    .exportActions { display:flex; align-items:center; gap:8px; margin-top:16px; }
+    #exportMessage { flex:1; min-width:0; }
+    #exportMessage #notice { margin:0; }
     #studio #knobs p {
       display: grid;
       align-items: center;
@@ -1973,6 +1983,7 @@
       #aiRail .asking[hidden] { display:none; }
       #aiRail .asking > .requestLine { order:-2; flex-wrap:wrap; margin:0; }
       #aiRail .asking > #speechNotice { order:-1; margin-top:4px; }
+      #aiRail .asking > :is(#answer,#codexState):not(:empty) { order:-1; margin:6px 0 0; }
       #aiRail .asking .requestLine #prompt { flex:1 0 100% !important; }
       #aiRail .asking.inWords #prompt { min-height:84px; }
       #aiRail .asking #execute { flex:1; min-height:36px; }
@@ -2095,6 +2106,9 @@
     .listenGhost {position:absolute; pointer-events:none; outline:2px dashed var(--warning); background:color-mix(in srgb,var(--warning) 18%,transparent); z-index:2;}
     .lane.sounding .row:before { content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:#51d6b3; }
     .lane.sounding .voiceTag:before {content:"♪ ";}
+    .lineGlance {position:absolute;top:1px;height:35px;pointer-events:none;z-index:1;}
+    .lineGlance svg {width:100%;height:100%;display:block;}
+    .lineGlance path {fill:none;stroke:var(--ink);stroke-width:1.5;opacity:.75;}
     #arr .lane.sounding { box-shadow:inset 0 -2px #51d6b3; }
     @media(max-width:1000px) {
 
@@ -2190,7 +2204,7 @@
     #aiRail #modelSettings {clear:both;}
     #aiRail #codexInfo:not([hidden]) {display:block; margin:5px 0; letter-spacing:normal; font-weight:400; line-height:1.5;}
     #codexState.working { display:flex; align-items:center; gap:4px; }
-    #codexState.working > span { flex:1; min-width:0; line-height:1.3; min-height:2lh; font-size:12px; letter-spacing:normal; font-variant-numeric:tabular-nums; }
+    #codexState.working > span { flex:1; min-width:0; line-height:1.3; min-height:2lh; font-size:14px; letter-spacing:normal; font-variant-numeric:tabular-nums; }
     #stopCodex { flex:none; white-space:nowrap; }
     #aiRail #execute:disabled {opacity:.55; cursor:wait;}
     #aiRail .ideas {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:5px; margin-bottom:8px; letter-spacing:normal;}
@@ -2258,7 +2272,9 @@
     :root .menu[popover] button {display:block;width:100%;height:30px;margin:0;padding:0 12px;border:0;background:transparent;text-align:left;font-size:13px;font-weight:400;color:inherit;}
     :root .menu[popover] button:is(:hover,:focus-visible):not(:disabled) {background:var(--accent);color:var(--on);}
     .menu[popover] button:disabled {opacity:.45;}
+    .menu[popover] button[data-key]::after {content:attr(data-key);float:right;margin-left:28px;opacity:.7;font-size:12px;}
     :root .menu[popover] button[hidden] {display:none;}
+    #commandList .noKey:not(:hover,:focus-visible) {border-color:transparent;background:transparent;opacity:.6;font-weight:400;}
     .menu hr {width:100%;margin:4px 0;border:0;border-top:1px solid var(--edge);}
     .tools #workspace {align-self:stretch;margin:0 8px 0 0;padding:0;border:0;gap:0;background:transparent;}
     .tools #workspace button {margin:0;padding:0 14px;font-size:13px;}
@@ -2282,6 +2298,10 @@
     #rack .volumeScaleMarks i {position:absolute;right:0;bottom:calc(var(--at) * 100%);transform:translateY(50%);font-style:normal;white-space:nowrap;}
     #rack .volumeScaleMarks i:nth-child(2) {color:var(--ink);font-weight:700;}
     #rack .stripMeters {grid-area:meter;justify-self:start;display:flex;gap:2px;height:100%;min-height:0;}
+    .movingLine svg {width:14px;height:12px;display:block;fill:none;stroke:currentColor;stroke-width:1.6;}
+    #inspect .fader:not(.effectRow) {position:relative;}
+    #inspect .fader > .movingLine {position:absolute;left:27px;top:50%;translate:0 -50%;padding:0;border:0;}
+    #rack .stripMeters .movingLine {align-self:flex-start;}
     #rack .stripMeters meter {writing-mode:vertical-lr;direction:rtl;width:7px;height:100%;}
     #rack .stripTools {grid-area:tools;display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;}
     #rack .stripTools button, #rack #songVolume > button {margin:0;padding:3px 2px;font-size:12px;width:100%;}
@@ -2414,7 +2434,7 @@
     <div id="songMenu" class="menu" popover>
       <button id="fresh">新規</button><button id="open">開く</button><button id="recent">最近の曲</button><hr>
       <button id="saveAs">別名で保存</button><hr>
-      <button id="midi">MIDI 書き出し</button><hr>
+      <button id="render">形式や範囲を選んで書き出し</button><button id="midi">MIDI 書き出し</button><hr>
       <button id="code" data-view="Code">曲をテキストで編集</button><button id="recovery">素材をまとめて保存・復旧</button><button data-view="All">すべてのパネル</button><button id="appearance">設定</button>
     </div>
     <input id="title" value="Untitled" aria-label="曲名" /><span id="dirty"></span><button id="save">保存</button>
@@ -2505,7 +2525,7 @@
       <option value="1/12">1/12(八分三連)</option>
       <option value="1/24">1/24(十六分三連)</option></select></label
     ><label class="noteLength">音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
-    <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
+    <button id="otherParts" title="ほかのパートの音と、その和音に合う高さをマス目に出す">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
     <span title="横の拡大">↔</span><button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>
     <span title="縦の拡大">↕</span><button id="rowMinus" title="縦に縮小 (Ctrl＋ホイール)">−</button><button id="rowPlus" title="縦に拡大 (Ctrl＋ホイール)">＋</button>
@@ -2706,6 +2726,7 @@
   <script src="/bass-line.js"></script>
   <script src="/bass-part.js"></script>
   <script src="/chord-panel.js"></script>
+  <script src="/chord-tones.js"></script>
   <script src="/note-tools.js"></script>
   <script src="/velocity-lane.js"></script>
   <script src="/drum-beats.js"></script>

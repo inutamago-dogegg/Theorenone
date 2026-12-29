@@ -16,7 +16,7 @@ const codexErrors = {
   invalid: "譜面や編集範囲に合う案を読み取れませんでした。範囲や依頼文を見直してください。",
 };
 const codexStages = {
-  connecting:"接続しています", accepted:"依頼を受け取りました", thinking:"考えています",
+  connecting:"準備しています", accepted:"依頼を受け取りました", thinking:"考えています",
   writing:"返事を書いています", waiting:"返事がまとまるのを待っています",
 };
 function codexFailure(code, now = new Date()) {
@@ -416,8 +416,33 @@ function saveCodexReply(key,job) {
   if (!ok) lastExplanation = personalRecords.failure;
   return ok;
 }
+// 書きかけの頼み文と履歴は、閉じても曲ごとに残す。
+let askTimer;
+function keepAsk() {
+  clearTimeout(askTimer);
+  if ((personalRecords.value("codex","draft",draftKey) ?? "") !== requestDraft)
+    personalRecords.write("codex","draft",requestDraft || null,draftKey);
+}
+function setAsk(text) {
+  requestDraft = text;
+  keepAsk();
+}
+function loadAsk() {
+  requestDraft = codexReply()?.prompt ?? personalRecords.value("codex","draft",draftKey) ?? "";
+  assistantHistory.splice(0,Infinity,...personalRecords.value("codex","log",draftKey) ?? []);
+}
+function addAsk(text) {
+  assistantHistory.unshift(text);
+  assistantHistory.length = Math.min(assistantHistory.length,30);
+  personalRecords.write("codex","log",[...assistantHistory],draftKey);
+}
 function moveCodexReply(from,to) {
   if (from === to) return;
+  for (const id of ["draft","log"]) {
+    const value = personalRecords.value("codex",id,from);
+    if (value != null) personalRecords.write("codex",id,value,to);
+  }
+  if (personalRecords.value("codex","draft",from) != null) personalRecords.write("codex","draft",null,from);
   if (codexJob?.key === from) codexJob.key = to;
   const data = personalRecords.value("codex","reply",from);
   if (data && saveCodexReply(to,{...data,key:to})) saveCodexReply(from,null);
@@ -445,9 +470,8 @@ function openIdeas(job, preview = true) {
     prompt:job.prompt,name:first.name,summary:first.summary,changes:first.changes,alternatives});
   if (review) { review.target = job.target; review.codex = true; persist(); }
   saveCodexReply(job.key,blocked.length ? {...job,ideas:blocked} : null);
-  assistantHistory.length = Math.min(assistantHistory.length,29);
-  assistantHistory.unshift(job.prompt + "　" + valid.map(o=>o.name+"　"+o.summary).join(" / "));
-  if (requestDraft.trim() === job.prompt && !blocked.length) requestDraft = "";
+  addAsk(job.prompt + "　" + valid.map(o=>o.name+"　"+o.summary).join(" / "));
+  if (requestDraft.trim() === job.prompt && !blocked.length) setAsk("");
   return true;
 }
 function codexStatus() {
@@ -572,7 +596,7 @@ async function askCodex(prompt,action) {
     if (session) {
       const index = session.options.length;
       session.options.push(...job.ideas);
-      if (requestDraft.trim() === prompt) requestDraft = "";
+      if (requestDraft.trim() === prompt) setAsk("");
       saveCodexReply(job.key,null);
       persist();
       if (job.moved) lastExplanation = job.ideas.length+"案を追加しました。";
@@ -585,7 +609,7 @@ async function askCodex(prompt,action) {
   } catch (e) {
     const message = e.name === "QuotaExceededError" ? personalRecords.failure : codexFailure(e.message);
     if (job.key === draftKey) {
-      if (!requestDraft) requestDraft = job.prompt;
+      if (!requestDraft) setAsk(job.prompt);
       lastExplanation = message;
     }
     else personalRecords.write("codex","draft",job.prompt,job.key);

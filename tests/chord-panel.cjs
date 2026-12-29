@@ -331,7 +331,7 @@ async function screen() {
       assert(m.roll>=minimum,tag+" roll height "+m.roll);
       assert(m.h>80,tag+" panel height "+m.h);
       assert(m.scroll<=m.w,tag+" scrollWidth "+m.scroll+" clientWidth "+m.w);
-      assert.equal(m.columns,m.w<600?2:3,tag+" columns "+m.columns);
+      assert.equal(m.columns,m.w<600?3:6,tag+" columns "+m.columns);
       assert.equal(m.rows,1,tag+" family rows "+m.rows);
     }
     await page.keyboard.press("Escape"); await empty();

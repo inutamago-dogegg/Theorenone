@@ -88,7 +88,7 @@ const EffectLines = (() => {
     else if (!old) {
       const note=document.createElement("small");
       note.className="movingLine";
-      note.textContent="線";
+      note.innerHTML='<svg viewBox="0 0 16 14" aria-hidden="true"><path d="M1 11L5 4 10 8 15 2"/></svg>';
       note.title="線に沿って動きます";
       box.append(note);
     }

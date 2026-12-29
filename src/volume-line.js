@@ -325,6 +325,16 @@ function volumeLine(el, track, index) {
   if (open) {
     el.append(svg);
     paint(points);
+  } else if (lane === 0 && points.length) {
+    // 閉じている時も、だんだん消した所や盛り上げた所が、並びの上で分かるようにする。
+    paint(points);
+    const glance = document.createElement("div");
+    glance.className = "lineGlance";
+    glance.style.cssText = "left:"+trackWidth+"px;width:"+width+"px";
+    glance.innerHTML = '<svg viewBox="0 6 '+width+' 56" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="'+
+      svg.querySelector(".volumePath").getAttribute("d")+'"/></svg>';
+    svg.replaceChildren();
+    el.append(glance);
   }
   el.refreshLine = () => {
     const next = model.tracks[index];
@@ -407,7 +417,7 @@ function volumeLine(el, track, index) {
     const t=model.tracks[index];
     const j=levels(t.combined ?? t.automation).findIndex(p=>p.tick===at);
     const root=$("arr").querySelectorAll(".lane")[index];
-    (root?.querySelector('[data-point="'+j+'"]') ?? root?.querySelector("svg"))?.focus({preventScroll:true});
+    (root?.querySelector('[data-point="'+j+'"]') ?? root?.querySelector("svg[tabindex]"))?.focus({preventScroll:true});
   }
   function initialAt(at) {
     const left=points.findLast(p=>p.tick<=at), right=points.find(p=>p.tick>at);

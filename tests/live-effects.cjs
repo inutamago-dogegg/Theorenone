@@ -338,6 +338,15 @@ const {chromium} = require("playwright");
     assert(await page.isVisible("#play"));
     assert(await page.isVisible("#timeline"));
     assert(await page.evaluate(()=>$("liveEffects").scrollWidth <= $("liveEffects").clientWidth));
+    // 下地は、つまみの値として入り、続けて直せて、一度で取り消せる。
+    const bare=await page.evaluate(()=>src);
+    await page.click('[data-color="hall"]');
+    assert.equal(await page.inputValue("#send"),"42");
+    assert.equal(await page.getAttribute('[data-color="hall"]',"aria-pressed"),"true");
+    await page.fill("#sendValue","30"); await page.press("#sendValue","Enter");
+    assert.equal(await page.evaluate(()=>+tr.fx.send),30);
+    await page.click("#undo"); await page.click("#undo");
+    assert.equal(await page.evaluate(()=>src),bare);
     await page.click("#beforeEffect");
     await page.click('[data-view="Arrange"]');
     await require("./menu.cjs").press(page,"effectsTab");

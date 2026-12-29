@@ -19,6 +19,17 @@ const liveEffects = (() => {
   const defaults = [22000, 0, 0, 0, 0, 0];
   const neutral = [0, 0, 0, -18, 1, 10, 120, 0];
   const keys = ["lowpass", "drive", "send", "delay", "mono", "invert"];
+  // 押すとつまみがその位置へ動き、そこから手で直せる。大きさは素のままに近づけ、音量の差で良し悪しを決めずに済むようにする。
+  const colors = [
+    ["plain","素のまま",defaults,neutral],
+    ["room","部屋",[22000,0,16,0,0,0],neutral],
+    ["hall","ホール",[22000,0,42,0,0,0],[-2,0,0,-18,1,10,120,0]],
+    ["echo","やまびこ",[22000,0,10,30,0,0],neutral],
+    ["clear","くっきり",defaults,[-3,0,4,-20,2,10,120,2]],
+    ["warm","こもらせる",[1800,6,10,0,0,0],[0,0,0,-18,1,10,120,-1]],
+    ["radio","ラジオ",[4000,25,0,0,1,0],[-16,6,-4,-18,1,10,120,-7]],
+    ["thick","太く",[22000,16,0,0,0,0],[3,1,0,-22,3,10,120,-1]],
+  ];
   let target, place, cancel, dry = false, previewPlan, timer;
   const committed = new WeakMap(), prepared = new WeakMap();
   let versions = new WeakMap();
@@ -268,6 +279,24 @@ const liveEffects = (() => {
     const eq = tone ? [...tone.eq, tone.threshold, tone.ratio, tone.attack,
       tone.release, tone.makeup] : neutral;
     const knobs = $("knobs");
+    $("effectColors").replaceChildren(...colors.map(([id,name,sound,shape])=>{
+      const button = document.createElement("button");
+      button.dataset.color = id;
+      button.textContent = name;
+      button.setAttribute("aria-pressed",String([...fx,...eq].join()===[...sound,...shape].join()));
+      button.onclick = () => {
+        const lines = model.lines.slice(), added = [];
+        for (const [kind,values] of [["fx",sound],["tone",shape]]) {
+          const text = effectLine(kind,values);
+          if (track[kind]) patch(lines,track[kind].row,text);
+          else if (text) added.push("  "+text);
+        }
+        lines.splice(track.end,0,...added);
+        if (dry) compare(false);
+        saveKnob(lines.join("\n"));
+      };
+      return button;
+    }));
     knobs.innerHTML = `
       <div id="effectSound"><strong>響き</strong></div>
       <div id="effectEq"><strong>EQ</strong> <button id="eqReset" aria-label="EQをリセット">リセット</button></div>
@@ -374,8 +403,8 @@ const liveEffects = (() => {
       if (range) control(range, kind, index, initial, field);
       control(field, kind, index, initial, range);
     }
-    ["ローパス Hz", "ドライブ", "残響", "ディレイ"].forEach((label, i) =>
-      row("effectSound", "fx", i, keys[i], label, i ? 0 : 20, i ? 100 : 22000));
+    for (const [i, label] of [[2,"残響"], [3,"ディレイ"], [0,"ローパス Hz"], [1,"ドライブ"]])
+      row("effectSound", "fx", i, keys[i], label, i ? 0 : 20, i ? 100 : 22000);
     for (const i of [4, 5]) control($(keys[i]), "fx", i, fx[i]);
     [["eqLow","低域 dB",-18,18],["eqMid","中域 dB",-18,18],["eqHigh","高域 dB",-18,18],
       ["compressThreshold","しきい値 dB",-60,0],["compressRatio","比率 : 1",1,20],
@@ -431,6 +460,9 @@ const effectStyle = `<style>
   #liveEffects p { margin:5px 0 }
   #liveEffects summary { cursor:pointer; padding:5px 0 }
   #effectAB { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:6px }
+  #effectColors { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px }
+  #effectColors button { font-size:12px; padding:4px 8px }
+  #effectColors [aria-pressed=true] { background:var(--accent); color:var(--on) }
   #effectAB strong { max-width:100%; overflow-wrap:anywhere }
   #effectAB [aria-pressed=true] { background:var(--accent); color:var(--on) }
   #knobs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr)); gap:8px 12px }

@@ -14,7 +14,13 @@ const assert=require("node:assert/strict");
     const score=()=>page.evaluate(()=>src);
     // キックが無いのに「キックに合わせる」は押せない。
     const press=id=>page.locator('[data-bass="'+id+'"]').click();
-    await page.click("#chordButton");
+    // 選んでも一覧は開いたまま。聴き比べは一押しずつでできる。
+    const open=()=>page.click("#bassButton");
+    await page.click("#chordButton");await open();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.isVisible("#bassShortcut"),false);
+    assert(await page.isVisible("#chordPanel"));
+    await open();
     assert.equal(await page.textContent("#bassBars"),"1〜4小節");
     assert(await page.isDisabled('[data-bass="kick"]'));
     await press("hold");
@@ -27,6 +33,7 @@ const assert=require("node:assert/strict");
     assert.equal(await score(),first);
     await page.keyboard.press("Control+z");
     assert.equal(await score(),before);
+    await page.keyboard.press("Escape");
     await page.click("#play");
     await page.waitForFunction(()=>playing && tick>0);
     const ruler=page.locator("#arr .ruler");
@@ -36,6 +43,7 @@ const assert=require("node:assert/strict");
     await page.mouse.down();
     await page.mouse.move(box.x+left+1.9*width,box.y+12,{steps:6});
     await page.mouse.up();
+    await open();
     assert.equal(await page.textContent("#bassBars"),"2小節");
     for (const id of ["hold","octave"]) {
       await press(id);
@@ -43,13 +51,13 @@ const assert=require("node:assert/strict");
       assert(await page.evaluate(()=>playing && model.tracks[1].performance.every(n=>n.start>=3840 && n.start<7680)));
     }
     await page.waitForFunction(()=>playing && anchor!=null);
+    await page.keyboard.press("Escape");
     await page.click("#play");
     await page.evaluate(()=>{ $("rollDesk").style.width="300px"; });
     await page.waitForFunction(()=>$("chordPanel").classList.contains("narrow"));
     const row=page.locator("#bassShortcut");
-    await row.scrollIntoViewIfNeeded();
-    assert(await row.evaluate(el=>el.clientWidth<=300 && el.scrollWidth<=el.clientWidth &&
-      el.querySelector("button").offsetTop<el.lastElementChild.offsetTop));
+    await open();
+    assert(await row.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;}));
     await press("walk");
     await page.evaluate(()=>update(blank));
     assert.equal(await row.locator("button:disabled").count(),5);

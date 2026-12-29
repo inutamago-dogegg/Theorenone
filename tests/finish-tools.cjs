@@ -265,7 +265,7 @@ async function screen() {
     await page.mouse.up();
     await require("./menu.cjs").press(page,"render");
     assert.equal(await page.inputValue("#toFrame"),"88200");
-    await page.click("#frameOptions summary");
+    await page.selectOption("#exportWhere",{label:"小節で指定"});await page.click("#frameOptions summary");
     await page.fill("#toFrame","22050");
     const save=async tail=>{
       await page.setChecked("#tail",tail);
@@ -276,7 +276,7 @@ async function screen() {
     const wet=await save(true);
     assert.ok(wet.length>44+22050*4);
     await page.evaluate(text=>{workspace("Arrange");update(text);renderPanel()},plain.replace(" at 1/4 D4:1/4\n",""));
-    await page.click("#frameOptions summary");
+    await page.selectOption("#exportWhere",{label:"小節で指定"});await page.click("#frameOptions summary");
     await page.fill("#toFrame","22050");
     assert.deepEqual(await save(true),wet);
   } finally { await browser.close(); }
