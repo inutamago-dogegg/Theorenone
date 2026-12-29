@@ -1,0 +1,56 @@
+if (require("./app.cjs").standalone(module)) return;
+// 写しの返事を使わず、本体の入口を通す。試験の本体は外へつながない。
+const {chromium} = require("playwright"), assert = require("node:assert/strict");
+const url = require("./app.cjs").url;
+
+(async()=>{
+  const browser = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    for (const headers of [{},{"X-Theorenone":"1",Origin:"https://example.org"}])
+      assert.equal((await fetch(url+"/refs/own",{method:"POST",headers,body:"{}"})).status,403);
+    const page = await browser.newPage({viewport:{width:1366,height:768}});
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.goto(url);
+    await page.evaluate(()=>{ setSong(blank,"小径"); ViewMenu.showReference(); });
+    const query = page.locator(".nrQuery"), rows = page.locator(".nrRow");
+    const ask = (name,data)=>page.evaluate(([name,data])=>netRefs.request(name,data),[name,data]);
+    // リンクを貼ると、残って、この曲に入る。
+    await query.fill("https://example.invalid/sky");
+    await query.press("Enter");
+    await page.waitForSelector('.nrRow .nrKeep[aria-pressed="true"]');
+    const [{id}] = (await ask("own",{text:"",media:[],ids:[],from:0,count:9})).rows;
+    const {seen} = await ask("item",{id});
+    await ask("change",{id,seen,title:"霧の岬",memo:"しずかな 出だし",tags:["海"]});
+    assert.equal((await ask("change",{id,seen,memo:"古い画面から"})).memo,"しずかな 出だし");
+    // うろ覚えの言葉でも出る。
+    await query.fill("静かな しずかな");
+    await rows.filter({hasText:"霧の岬"}).waitFor();
+    // 手元の音は中身ごと残る。
+    const sound = await page.evaluate(async()=>{
+      const wav = new Uint8Array(await request("wav",model.plan));
+      const {row} = await netRefs.request("file",new File([wav],"波の音.wav",{type:"audio/wav"}));
+      const res = await fetch("/beside/"+row.id);
+      return {row,size:wav.length,back:(await res.arrayBuffer()).byteLength,type:res.headers.get("content-type")};
+    });
+    assert.equal(sound.row.title,"波の音");
+    assert.equal(sound.row.medium,"audio");
+    assert.equal(sound.back,sound.size);
+    assert.equal(sound.type,"audio/wav");
+    // 消して戻す。
+    await query.fill("");
+    const line = rows.filter({hasText:"霧の岬"});
+    await line.locator(".nrView").click({button:"right"});
+    await page.click("#callout button");
+    await line.waitFor({state:"detached"});
+    await page.click("#callout button:text('戻す')");
+    await line.waitFor();
+    // つながらない時も、題は残した物から出る。
+    await query.fill("雨の夜に合う静かなピアノ");
+    await query.press("Enter");
+    await page.waitForSelector("#callout:text('つながりません')");
+    assert.deepEqual(errors,[]);
+    console.log("net references entry OK");
+  } finally { await browser.close(); }
+})().catch(e=>{ console.error(e); process.exitCode=1; });

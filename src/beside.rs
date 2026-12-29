@@ -14,6 +14,11 @@ fn mime(info: &Value) -> Option<&'static str> {
         "mp4" | "m4v" => "video/mp4",
         "mov" => "video/quicktime",
         "webm" => "video/webm",
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "ogg" => "audio/ogg",
+        "flac" => "audio/flac",
         _ => return None,
     })
 }
@@ -31,6 +36,7 @@ fn list() -> Result<Value, &'static str> {
             continue;
         };
         let Some(ty) = mime(&info) else { continue };
+        if ty.starts_with("audio/") { continue; }
         let Ok((count, missing)) = stream::frames(&dir, id, true) else {
             rows.push(json!({"title":title}));
             continue;
@@ -157,6 +163,13 @@ pub fn dispatch(req: Request) {
     });
     if let Err(mpsc::TrySendError::Full(req) | mpsc::TrySendError::Disconnected(req)) = QUEUE.try_send(req) {
         let _ = req.respond(Response::empty(503));
+    }
+}
+
+#[test]
+fn audio_types() {
+    for (ext, ty) in [("wav","wav"), ("MP3","mpeg"), ("m4a","mp4"), ("ogg","ogg"), ("flac","flac")] {
+        assert_eq!(mime(&json!({"ext":ext})).unwrap(), format!("audio/{ty}"));
     }
 }
 
