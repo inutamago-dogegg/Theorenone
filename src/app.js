@@ -118,6 +118,8 @@ function update(next, record = true, keepPlaying = false, committed = null, open
   noteGroup.clear();
   if (original === null && src !== next) {
     globalThis.theoTakes?.edit();
+  }
+  if (src !== next) {
     // 前の操作の知らせを、次の操作の結果と読み違えないように消す。
     if ($("status").dataset.level === "Info" && !$("status").querySelector("button"))
       $("status").textContent = "";
@@ -824,6 +826,7 @@ function displayPlayback() {
   document.body.classList.toggle("comparing", active);
   $("comparison").setAttribute("aria-hidden", String(!active));
   if (!review) $("accept").textContent = "採用";
+  $("accept").disabled = !!review && src === original;
   $("compareState").textContent = active
     ? "比較中　" + state.side + (playing ? " を再生中" : " を選択")
     : "";

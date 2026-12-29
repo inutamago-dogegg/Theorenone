@@ -40,7 +40,18 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     commit(()=>({source:ContinueBars.write(src,model,ti,first,last).source,first,last}),"continue");
     extend.blur();
   };
-  group.append(action,extend,redo,del);
+  // 案のうち、合わなかった小節だけを案の前の音に戻す。
+  const undoBars = document.createElement("button");
+  undoBars.id = "revertBars";
+  undoBars.textContent = "変更前に戻す";
+  undoBars.style.cssText = action.style.cssText;
+  undoBars.onclick = e=>{
+    e.stopPropagation();
+    const [first,last] = get();
+    commit(()=>({source:revertNotes(src,original,first,last) ?? restoreBars(src,original,first,last).source,first,last,
+      message:first+(last>first+1 ? "〜"+(last-1) : "")+"小節を変更前に戻しました"}),"restore");
+  };
+  group.append(undoBars,action,extend,redo,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
   const syncFade = fadeBarsUI(group,get,commit);
   shiftBarsUI(group,get,commit);
@@ -129,6 +140,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   function sync(ruler) {
     naming.sync(ruler);
     syncFade();
+    undoBars.hidden = !review;
     if (menuSong && menuSong!==model) closeMenu();
     if (menuSong) showLine(insertAt);
     if (drag && drag.song!==model) endDrag();
