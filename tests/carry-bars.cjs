@@ -57,6 +57,29 @@ function midi() {
     await page.keyboard.press("ControlOrMeta+v");
     await page.waitForFunction(()=>model.tracks.length === 3);
     assert.equal((await heard())[1][1][0][0],0);
+    // 続けて別の所へ貼ると、前に貼ったパートの空いている所に入る。位置は曲の終わりまで動かせ、終わりに貼ると曲が伸びる。
+    const once = await heard();
+    await page.evaluate(()=>seek(model.plan.end,false));
+    await page.keyboard.press("ControlOrMeta+v");
+    await page.waitForFunction(()=>model.plan.notes.length === 13);
+    const twice = await heard();
+    assert.deepEqual(twice.map(([name])=>name),once.map(([name])=>name));
+    for (const [i,[,notes]] of once.entries())
+      assert.deepEqual(twice[i][1],i ? [...notes,...notes.map(([t,...n])=>[t+7680,...n])] : notes);
+    // 前に貼った所と重なる時は、新しいパートに入れて、鳴っている音を残す。
+    await page.keyboard.press("ControlOrMeta+v");
+    await page.waitForFunction(()=>model.tracks.length === 5);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    // 拍子の違う曲へ貼っても、貼った音の間も、自分の曲の音も変わらない。
+    await page.evaluate(()=>setSong(["tempo 90","meter 3/4","track P {",'  instrument "Piano"',"  mix 80 0 0 0","  clip part1 {","    bars 4",
+      ...[0,1,2,3].map(b=>"    at "+b*2880+"/3840 C3:1/4"),"  }","  at bar 1 use part1","}"].join("\n"),"三拍子"));
+    await page.evaluate(()=>seek(model.grid.at(3),false));
+    await page.keyboard.press("ControlOrMeta+v");
+    await page.waitForFunction(()=>model.tracks.length === 3);
+    assert.deepEqual((await heard()).map(([,n])=>n.map(([t,pitch,len])=>[t,pitch,len])),[
+      [0,1,2,3].map(b=>[b*2880,48,960]),[[5760,60,3840],[9600,64,3840]],
+      [[5760,37,1800],[7680,37,1800],[9600,38,1800],[11520,38,1800]]]);
     // 同じ曲の中では、これまで通り小節ごと差し込む。
     await page.evaluate(()=>{ document.activeElement.blur(); repeatSelection.choose(1,2); });
     await page.keyboard.press("ControlOrMeta+c");
