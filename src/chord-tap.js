@@ -76,12 +76,23 @@ const ChordTap = (() => {
       }
       return ChordModel.write(whole,{indices,notes},source).source;
     }
-    // 叩いた小節の刻みを、その後ろの和音へ順に当てる。
+    // 同じ和音を鳴らし直すか、途中で切ってある小節は、作った人が付けた刻み。
+    function ownRhythm(bar) {
+      const a=song.grid.at(bar), b=Math.min(end,song.grid.at(bar+1));
+      const here=original.filter(n=>n.start<b && n.start+n.len>a);
+      const starts=[...new Set(here.map(n=>Math.max(a,n.start)))].sort((x,y)=>x-y);
+      const tones=at=>here.filter(n=>n.start<=at && n.start+n.len>at).map(n=>n.pitch).sort((x,y)=>x-y).join();
+      return !!here.length && (starts[0]>a || starts.some((at,i)=>{
+        const next=starts[i+1]??b;
+        return i && tones(at)===tones(at-1) || here.some(n=>n.start<=at && n.start+n.len>at && n.start+n.len<next-120);
+      }));
+    }
+    // 叩いた小節の刻みを、その後ろの和音へ順に当てる。刻みを付けてある小節の手前で止まる。
     function rest(write) {
       const tapped=[...bars.keys()], first=Math.min(...tapped), last=Math.max(...tapped);
       const sounds=bar=>held.some(t=>t.start<song.grid.at(bar+1) && t.start+t.len>song.grid.at(bar));
       const after=[];
-      for (let bar=last+1;song.grid.at(bar)<end;bar++) if (sounds(bar)) after.push(bar);
+      for (let bar=last+1;song.grid.at(bar)<end && !ownRhythm(bar);bar++) if (sounds(bar)) after.push(bar);
       if (!write || !after.length) return after.length;
       const shapes=new Map([...bars].map(([bar,slot])=>[bar,[...slot.hits.values()].map(h=>({...h,from:h.at-song.grid.at(bar)}))]));
       for (const bar of after) for (const h of shapes.get(first+(bar-last-1)%(last-first+1))??[]) {

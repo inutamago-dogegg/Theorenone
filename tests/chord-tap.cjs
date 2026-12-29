@@ -92,4 +92,9 @@ const lead=rest.notes.filter(n=>n.pitch===64).map(n=>[n.start,n.vel]).sort((a,b)
 assert.deepEqual(lead,[0,1,2].flatMap(b=>[[b*3840,100],[b*3840+1440,70]]));
 assert.deepEqual([...new Set(rest.notes.filter(n=>n.start>=3840 && n.start<7680).map(n=>n.pitch))].sort(),[64,67]);
 assert.equal(rest.history,2);
+// 自分で刻みを付けてある小節から先は、叩いた刻みで消さない。
+const mine=song(chord(0,3840)+"\n"+chord(3840,3840)+"\n"+[0,960,2400].map(at=>chord(7680+at,400)).join("\n"));
+const own=run(mine,[[0,1,100],[400,1]],undefined,true).notes;
+assert(own.some(n=>n.start===3840 && n.vel===100));
+assert.deepEqual([...new Set(own.filter(n=>n.start>=7680).map(n=>[n.start-7680,n.len,n.vel].join()))].sort(),["0,400,88","2400,400,88","960,400,88"]);
 console.log("chord tap OK");

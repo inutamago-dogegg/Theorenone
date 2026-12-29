@@ -68,6 +68,17 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert(await page.locator("#continueBars").isDisabled());
     await key("ControlOrMeta+z");
     assert.equal(await score(),alone);
+    // 先の小節に自分の音がある時は、その音を残して手前で止まる。戻すのも一度。
+    await page.evaluate(()=>{const parts=src.split("track ");
+      parts[2]=parts[2].replace(/(    at 0\/1 .*\n)/,"$1    at 11/2 E4:1/8(vel=33)\n");update(parts.join("track "));select(1,0);});
+    const mine=await score();
+    await reset();
+    await drag(1.02,1.98);
+    await page.click("#continueBars");
+    assert.deepEqual((await velocities())[1],[33,...Array(5).fill(60)]);
+    assert.deepEqual(await page.evaluate(()=>model.plan.notes.filter(n=>n.track===1 && n.start>=5*model.bar).map(n=>[n.start/model.bar,n.vel])),[[5.5,33]]);
+    await key("ControlOrMeta+z");
+    assert.equal(await score(),mine);
     await page.evaluate(text=>{update(text);select(0,0);},full);
     await reset();
     await drag(2.02,3.98);
