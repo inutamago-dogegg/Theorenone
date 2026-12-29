@@ -46,6 +46,9 @@ const old = {
     assert.deepEqual(first.point,point);
     assert.equal(first.title,old.title);
     await original();
+    // 案が待っている間に書いた次の頼みは、画面を離れても、開き直しても残る。
+    await p.evaluate(()=>keepAsk());
+    assert.equal((await inspect()).prompt,"依頼27");
     await p.reload();
     assert.deepEqual(await inspect(),first);
     await p.evaluate(()=>storeDrafts(songDrafts().slice(1)));
