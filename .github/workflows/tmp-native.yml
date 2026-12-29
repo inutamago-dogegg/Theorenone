@@ -1,0 +1,27 @@
+name: tmp-native
+on:
+  push:
+    branches: ["claude/**"]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Force -Path $key | Out-Null
+          Set-ItemProperty -Path $key -Name theorenone.exe -Value "--remote-debugging-port=9333"
+          curl.exe -fsSL -o v.zip https://github.com/inutamago-dogegg/Theorenone/releases/download/v0.32.0/Theorenone-0.32.0-windows-x64.zip
+          Expand-Archive v.zip published
+          $exe = (Get-ChildItem published -Recurse -Filter theorenone.exe).FullName
+          (Get-FileHash $exe).Hash
+          $env:THEORENONE_EXE = $exe
+          node tests/native-save.cjs
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native
+          path: target/native

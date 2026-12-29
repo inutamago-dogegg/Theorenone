@@ -304,11 +304,41 @@ const ChordModel = (() => {
     return s;
   }
 
+  const mean=v=>sum(v)/v.length;
+  // 前の和音と同じ高さの辺りに積む。
+  function near(items,pitches) {
+    const shift=12*Math.round((mean(items.map(n=>n.pitch))-mean(pitches))/12);
+    return pitches.every(p=>p+shift>=0 && p+shift<=127) ? pitches.map(p=>p+shift) : pitches;
+  }
+  // 弾いた刻み、長さ、強さを残し、高さだけを新しい和音に替える。
+  function revoice(items,pitches,a,b) {
+    const old=[...new Set(items.map(n=>n.pitch))].sort(asc), hits=new Map();
+    for (const n of items) {
+      const left=Math.max(a,n.start), item={...n,start:left,len:Math.min(b,n.start+n.len)-left,offsetMs:n.offsetMs??0};
+      delete item.cents;
+      if (!hits.has(left)) hits.set(left,[]);
+      hits.get(left).push(item);
+    }
+    return Array.from(hits.values()).flatMap(list=>{
+      list.sort((x,y)=>x.pitch-y.pitch);
+      if (list.length>2) return pitches.map((pitch,i)=>({...list[Math.min(i,list.length-1)],pitch}));
+      // 一音ずつ鳴らす所は、和音の中で下から同じ番目の音へ。
+      const used=new Set();
+      return list.flatMap(n=>{
+        const i=old.indexOf(n.pitch), pitch=pitches[i%pitches.length]+12*Math.floor(i/pitches.length);
+        if (pitch>127 || used.has(pitch)) return [];
+        used.add(pitch);
+        return [{...n,pitch}];
+      });
+    });
+  }
   function edit(s,pick,previous) {
     const data=sessions.get(s), {p,t,original,items,start,stop,bar,bars}=data;
-    const {a,b}=s.range, pitches=pick.indices?[]:voice(previous ? {...data,before:previous} : data,pick);
+    const {a,b}=s.range, swap=pick.swap && items.length>0;
+    let pitches=pick.indices?[]:voice(previous ? {...data,before:previous} : data,pick);
+    if (swap) pitches=near(items,pitches);
     const additions=[], removed=[], keep=new Map();
-    const changed=pick.indices?pick.indices.map(i=>data.local[i]):pick.replace?items:[];
+    const changed=pick.indices?pick.indices.map(i=>data.local[i]):pick.replace||swap?items:[];
     if (pick.indices) {
       for (const n of pick.notes) additions.push({...n,start:n.start-start});
     }
@@ -323,7 +353,8 @@ const ChordModel = (() => {
         else keep.set(n,tail);
       }
     }
-    if (!pick.indices && pick.rhythm) {
+    if (swap) additions.push(...revoice(items,pitches,a-start,b-start));
+    else if (!pick.indices && pick.rhythm) {
       for (const {soft=0,...n} of ChordRhythm.notes(a,b,pitches,s.song.grid,pick.rhythm))
         additions.push({...n,start:n.start-start,vel:88-soft,offsetMs:0});
     } else for (const pitch of pitches) additions.push({start:a-start,len:b-a,pitch,vel:88,offsetMs:0});
@@ -464,6 +495,18 @@ const ChordModel = (() => {
     if (new Set(indices.map(i=>local[i].pitch)).size<2) return null;
     return rhythmEdit(s,indices,a);
   }
+  // 音の数、位置、長さ、強さを変えずに、高さだけを動かす。
+  function repitch(s,move,source) {
+    const {local,start}=sessions.get(s), indices=[], notes=[];
+    local.forEach((n,i)=>{
+      const pitch=move({...n,start:n.start+start});
+      if (pitch===n.pitch || pitch<0 || pitch>127) return;
+      indices.push(i);
+      notes.push({...n,start:n.start+start,pitch});
+    });
+    return indices.length ? write(s,{indices,notes},source).source : source;
+  }
+  const pitches=({root,kind})=>entry(root,kind).pcs;
   function selection(source,song,ti,pi,indices) {
     const p=song.tracks[ti].places[pi], notes=indices.map(i=>p.clip.notes[i]);
     const a=p.start+Math.min(...notes.map(n=>n.start));
@@ -471,5 +514,5 @@ const ChordModel = (() => {
     const s=open(source,song,{ti,pi,a,b});
     return rhythmEdit(s,indices,p.start);
   }
-  return {open,choice,names,held,preview,write,family,selection,existing,kinds,readNames};
+  return {open,choice,names,held,preview,write,family,selection,existing,repitch,pitches,kinds,readNames};
 })();
