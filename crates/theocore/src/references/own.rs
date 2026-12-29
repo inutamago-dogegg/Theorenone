@@ -19,8 +19,7 @@ struct Entry {
     stamp: (SystemTime, u64),
     created: u64,
     key: Option<String>,
-    title: String,
-    text: String,
+    text: Text,
     hit: Hit,
 }
 pub struct Own {
@@ -116,27 +115,12 @@ impl Own {
             .map(|e| &e.hit)
     }
     pub fn search(&self, words: &str, limit: usize) -> Vec<Hit> {
-        let query = normalize(words);
-        let terms: Vec<_> = query.split_whitespace().collect();
+        let query = Query::new(words);
         let mut found = Vec::new();
-        for entry in self.entries.values().filter(|e| !e.hidden) {
-            let count = terms
-                .iter()
-                .filter(|&&word| entry.text.contains(word))
-                .count();
-            if count == 0 && !terms.is_empty() {
-                continue;
+        for e in self.entries.values().filter(|e| !e.hidden) {
+            if let Some(rank) = query.rank(&e.text) {
+                found.push(((rank, std::cmp::Reverse(e.created), &e.hit.id), &e.hit));
             }
-            let title = terms.iter().any(|&word| entry.title.contains(word));
-            found.push((
-                (
-                    count != terms.len(),
-                    !title,
-                    std::cmp::Reverse(entry.created),
-                    &entry.hit.id,
-                ),
-                &entry.hit,
-            ))
         }
         found.sort_unstable_by_key(|p| p.0);
         found
@@ -157,23 +141,7 @@ fn stamp(path: &Path) -> Result<(SystemTime, u64), Error> {
 fn read(id: &str, hidden: bool, path: &Path, stamp: (SystemTime, u64)) -> Option<Entry> {
     let v = shelf::entry_info(path, id, true).ok()?;
     let reference = reference(&v);
-    let title = normalize(reference.title.as_deref().unwrap_or_default());
-    let mut words = vec![title.as_str()];
-    words.extend(
-        [&reference.author, &reference.site, &reference.memo]
-            .into_iter()
-            .filter_map(|s| s.as_deref()),
-    );
-    words.extend(reference.tags.iter().map(String::as_str));
-    words.extend(reference.moments.iter().filter_map(|m| m.words.as_deref()));
-    if let Some(f) = &reference.found {
-        words.extend(
-            [f.words.as_deref(), f.near.as_deref()]
-                .into_iter()
-                .flatten(),
-        )
-    }
-    let text = normalize(&words.join("\n"));
+    let text = Text::new(&reference);
     let created = v["created"]
         .as_u64()
         .or_else(|| v["created"].as_str()?.parse().ok())
@@ -189,7 +157,6 @@ fn read(id: &str, hidden: bool, path: &Path, stamp: (SystemTime, u64)) -> Option
         stamp,
         created,
         key: v["refKey"].as_str().map(str::to_owned),
-        title,
         text,
         hit: Hit {
             id: id.into(),
@@ -237,13 +204,17 @@ fn reference(v: &Value) -> Reference {
 // 半角の濁点も前の一文字と合わせる。「カ」で「ガ」を拾わない。
 /// 探す言葉と題を、同じ形にそろえる。
 pub fn normalize(s: &str) -> String {
+    fold(s, true)
+}
+
+fn fold(s: &str, kana: bool) -> String {
     const KANA: &str = "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン゙゚";
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         let c = match c {
             '！'..='～' => char::from_u32(c as u32 - 0xfee0).unwrap(),
             '｡'..='ﾟ' => KANA.chars().nth(c as usize - 0xff61).unwrap(),
-            'ぁ'..='ゖ' => char::from_u32(c as u32 + 0x60).unwrap(),
+            'ぁ'..='ゖ' if kana => char::from_u32(c as u32 + 0x60).unwrap(),
             '゛' => '\u{3099}',
             '゜' => '\u{309a}',
             _ => c,
@@ -268,4 +239,184 @@ pub fn normalize(s: &str) -> String {
         out.extend(c.to_lowercase())
     }
     out
+}
+
+/// 探される側。題、自分の言葉、作者やサイトなどを分けて持つ。
+#[derive(Clone, Default)]
+pub struct Text {
+    title: String,
+    own: String,
+    other: String,
+}
+
+impl Text {
+    /// 棚の一件の情報から作る。
+    pub fn read(info: &Value) -> Self {
+        Self::new(&reference(info))
+    }
+    pub fn new(r: &Reference) -> Self {
+        let found = r.found.as_ref();
+        let words = r
+            .memo
+            .iter()
+            .chain(&r.tags)
+            .chain(r.moments.iter().filter_map(|m| m.words.as_ref()))
+            .chain(found.and_then(|f| f.words.as_ref()));
+        let other = r
+            .author
+            .iter()
+            .chain(&r.site)
+            .chain(found.and_then(|f| f.near.as_ref()));
+        fn join<'a>(words: impl Iterator<Item = &'a String>) -> String {
+            normalize(&words.map(String::as_str).collect::<Vec<_>>().join("\n"))
+        }
+        Self {
+            title: normalize(r.title.as_deref().unwrap_or_default()),
+            own: join(words),
+            other: join(other),
+        }
+    }
+}
+
+/// 文を塊に分けた物。
+#[derive(Debug, PartialEq)]
+pub struct Query(Vec<String>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Rank(std::cmp::Reverse<(usize, usize, usize)>);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Kanji,
+    Kana,
+    Hira,
+    Latin,
+    Other,
+}
+
+fn kind(c: char) -> Kind {
+    match c {
+        '一'..='鿿' | '㐀'..='䶿' | '々' | '〆' => Kind::Kanji,
+        'ァ'..='ヺ' | 'ー' => Kind::Kana,
+        'ぁ'..='ゖ' => Kind::Hira,
+        c if c.is_ascii_alphanumeric() => Kind::Latin,
+        _ => Kind::Other,
+    }
+}
+
+fn trim_hira(mut s: &str) -> &str {
+    const EDGES: &str = "している みたいな ちょっと という ような っぽい っぽく らしい
+        もっと なんか こんな そんな あんな かんじ ところ から まで より です した して
+        とか など あの その この ある いる する やつ もの こと の に を は が で と も や へ な だ";
+    while let Some(rest) = EDGES
+        .split_whitespace()
+        .find_map(|edge| s.strip_prefix(edge).or_else(|| s.strip_suffix(edge)))
+    {
+        s = rest;
+    }
+    s
+}
+
+impl Query {
+    pub fn new(words: &str) -> Self {
+        use Kind::*;
+        let input = fold(words.trim(), false);
+        let mut rest = input.as_str();
+        let mut terms = Vec::new();
+        let mut prev = Other;
+        while let Some(first) = rest.chars().next() {
+            let k = kind(first);
+            let end = rest.find(|c| kind(c) != k).unwrap_or(rest.len());
+            let (word, tail) = rest.split_at(end);
+            let before = prev;
+            prev = k;
+            rest = tail;
+            let term = match k {
+                Kanji => {
+                    let len = rest.find(|c| kind(c) != Hira).unwrap_or(rest.len());
+                    let suffix = &rest[..len];
+
+                    // 助詞の先にある「きらきら」などは次の塊として読む。
+                    let particle = suffix
+                        .starts_with(['の', 'に', 'を', 'は', 'が', 'で', 'と', 'も', 'や', 'へ'])
+                        || suffix.starts_with("から");
+                    if !particle && !suffix.is_empty() {
+                        rest = &rest[len..];
+                        prev = Hira;
+                    }
+                    if matches!(
+                        word,
+                        "合" | "似" | "感" | "系" | "使" | "欲" | "聴" | "聞" | "見" | "探"
+                    ) || (word == "風" && suffix.is_empty() && before != Other)
+                    {
+                        continue;
+                    }
+                    let keep = ["らか", "やか", "か"]
+                        .into_iter()
+                        .find(|x| !particle && suffix.starts_with(*x))
+                        .unwrap_or("");
+                    format!("{word}{keep}")
+                }
+                Hira => {
+                    let h = trim_hira(word);
+                    if h.chars().nth(1).is_none() {
+                        continue;
+                    }
+                    h.to_owned()
+                }
+                Latin
+                    if "a an the of and or for with in on to at by from is like some music"
+                        .split_whitespace()
+                        .any(|w| w == word) =>
+                {
+                    continue;
+                }
+                Other => continue,
+                _ => word.to_owned(),
+            };
+            let term = normalize(&term);
+            if !terms.contains(&term) {
+                terms.push(term);
+            }
+        }
+        if terms.is_empty() && !input.is_empty() {
+            terms.push(normalize(&input));
+        }
+        Self(terms)
+    }
+
+    /// 空白を除いて空の文か。
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// 合わなければ None。小さいほど先。
+    pub fn rank(&self, text: &Text) -> Option<Rank> {
+        let (mut total, mut personal, mut titles) = (0, 0, 0);
+        for term in &self.0 {
+            let matches = |s: &str| {
+                if term.is_ascii() && term.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                    return s.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| {
+                        w.starts_with(term.as_str())
+                            || term.strip_suffix('s') == Some(w) && !w.is_empty()
+                    });
+                }
+                s.contains(term.as_str())
+                    || (term.len() >= 9
+                        && term.chars().take(3).all(|c| kind(c) == Kind::Kanji)
+                        && s.contains(&term[..6]))
+            };
+            if matches(&text.title) {
+                titles += 1;
+            } else if !matches(&text.own) {
+                if matches(&text.other) {
+                    total += 1;
+                }
+                continue;
+            }
+            personal += 1;
+            total += 1;
+        }
+        (total > 0 || self.is_empty()).then_some(Rank(std::cmp::Reverse((total, personal, titles))))
+    }
 }

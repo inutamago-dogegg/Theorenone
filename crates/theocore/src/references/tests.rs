@@ -446,3 +446,171 @@ fn five_thousand() {
     assert!(elapsed < Duration::from_millis(300));
     assert!(elapsed < Duration::from_millis(100))
 }
+
+#[test]
+fn query_chunks() {
+    use own::Query;
+    for (sentence, parts) in [
+        ("雨の夜に合う静かなピアノ", "雨 夜 静か ピアノ"),
+        (
+            "静かに鳴る柔らかなベルと華やかな音",
+            "静か 鳴 柔らか ベル 華やか 音",
+        ),
+        (
+            "あのしずくの きらきらした ゆっくりしている",
+            "シズク キラキラ ユックリ",
+        ),
+        ("しずかな ピアノ", "シズカ ピアノ"),
+        ("ピアノ風の音", "ピアノ 風 音"),
+        ("ジャズ風 風の音", "ジャズ 風 音"),
+        ("ジャズ風", "ジャズ"),
+        ("森に合った感じの曲に似てるやつが欲しい", "森 曲"),
+        ("使える音を聴く 聞く 見る 探す", "音"),
+        ("ﾍﾞｰｽＢ２とベースb2のループ", "ベース b2 ループ"),
+        ("some music like the Rain in a Forest", "rain forest"),
+        ("時々の〆とメール", "時々 〆 メール"),
+    ] {
+        assert_eq!(Query::new(sentence), Query::new(parts), "{sentence}");
+    }
+}
+
+#[test]
+fn query_rank() {
+    use own::{Query, Text};
+    let text = |title: &str, memo: &str, site: &str| {
+        Text::new(&Reference {
+            title: Some(title.into()),
+            memo: Some(memo.into()),
+            site: Some(site.into()),
+            ..Reference::default()
+        })
+    };
+    let t = text("party", "bell 風景", "のに");
+    let empty = Query::new("　 ");
+    assert!(empty.is_empty());
+    assert_eq!(
+        empty.rank(&t).unwrap(),
+        empty.rank(&Text::default()).unwrap()
+    );
+    for q in ["のに", "the bells", "風景画", "par"] {
+        assert!(Query::new(q).rank(&t).is_some(), "{q}");
+        assert!(Query::new(q).rank(&Text::default()).is_none(), "{q}");
+    }
+    assert!(Query::new("art").rank(&t).is_none());
+    let q = Query::new("雨 雨 夜 森");
+    let rank = |a, b, c| q.rank(&text(a, b, c)).unwrap();
+    assert!(rank("", "", "夜 森") < rank("雨", "雨", "雨"));
+    assert!(rank("", "雨 夜", "") < rank("夜", "", "森"));
+    assert!(rank("森 夜", "", "") < rank("雨", "夜", ""));
+}
+
+#[test]
+fn recalled_sentences() {
+    let dir = Temp::new();
+    let cases = [
+        (
+            "雨の夜に合う静かなピアノ",
+            "静かに降る雨",
+            "夜",
+            "ピアノの入り",
+            "",
+            "",
+        ),
+        (
+            "森で聞く柔らかな笛の音",
+            "柔らかい音色",
+            "森",
+            "笛が重なる",
+            "",
+            "",
+        ),
+        (
+            "夜の海みたいな青いベル",
+            "青の印象",
+            "ベル",
+            "",
+            "夜明け前の海",
+            "",
+        ),
+        (
+            "雨に似た細かい砂の音",
+            "砂を落とす",
+            "細かい",
+            "雨音",
+            "",
+            "",
+        ),
+        (
+            "森の奥で響く低い太鼓",
+            "低い響き",
+            "太鼓",
+            "",
+            "",
+            "奥深い森",
+        ),
+        (
+            "静かな朝に合うガラスのしずく",
+            "朝の静かさ",
+            "ガラス",
+            "しずくが落ちる",
+            "",
+            "",
+        ),
+        (
+            "夜にきらきらした星とピアノ",
+            "星がきらきら",
+            "夜",
+            "",
+            "ピアノ独奏",
+            "",
+        ),
+        (
+            "雨の街でゆっくり走る電車",
+            "街を走る",
+            "雨",
+            "",
+            "",
+            "ゆっくり進む電車",
+        ),
+    ];
+    let mut targets = Vec::new();
+    for (i, (sentence, memo, tag, moment, near, words)) in cases.into_iter().enumerate() {
+        let id = dir.put(
+            i + 1,
+            json!({
+                "title":format!("架空標本第{i}号"), "url":format!("https://example.test/item/{i}"),
+                "created":i, "memo":memo, "tags":[tag], "moments":[{"at":12,"words":moment}],
+                "found":{"near":near,"words":words}
+            }),
+        );
+        targets.push((sentence, id));
+    }
+    let noise = [
+        "雨 夜 ピアノ",
+        "森 笛 音",
+        "夜 海 ベル",
+        "雨 砂 音",
+        "森 奥 太鼓",
+        "静か 朝 ガラス",
+        "夜 星 ピアノ",
+        "雨 街 電車",
+    ];
+    for i in 8..300 {
+        dir.put(
+            i + 1,
+            json!({
+                "title":format!("架空標本第{i}号"), "url":format!("https://example.test/item/{i}"),
+                "created":i, "memo":noise[i % noise.len()]
+            }),
+        );
+    }
+    let mut own = Own::open(dir.shelf());
+    assert_eq!(own.refresh().unwrap(), 0);
+    assert_eq!(own.search("", 300).len(), 300);
+    for (sentence, id) in targets {
+        assert!(
+            own.search(sentence, 5).iter().any(|hit| hit.id == id),
+            "{sentence}"
+        );
+    }
+}

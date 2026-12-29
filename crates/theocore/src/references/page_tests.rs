@@ -293,6 +293,75 @@ fn embeds() {
     assert_eq!(c.site.as_deref(), Some("Bandcamp"));
 }
 #[test]
+fn names_of_sites() {
+    for (title, author, site, expected) in [
+        (
+            "青い塔 | Mock Test",
+            "",
+            "Mock Test",
+            ("青い塔", None, "Mock Test"),
+        ),
+        (
+            "青い塔, Painting by A / MockTest",
+            "MockTest",
+            "MockTest Online Art Gallery",
+            ("青い塔, Painting by A", None, "MockTest Online Art Gallery"),
+        ),
+        (
+            "青い塔 [119616897] - SITE",
+            "架空の人",
+            "",
+            ("青い塔", Some("架空の人"), "site.test"),
+        ),
+        (
+            "青い塔 : 架空の輪",
+            "site.test, 架空の人",
+            "架空の輪 - 作品を集めた、とても長い紹介の文が続く場所",
+            ("青い塔", Some("架空の人"), "架空の輪"),
+        ),
+        (
+            "青い塔 /",
+            "架空の人",
+            "@mock",
+            ("青い塔", Some("架空の人"), "site.test"),
+        ),
+        (
+            "青い塔 - 赤い橋 [改]",
+            "架空の人",
+            "",
+            ("青い塔 - 赤い橋 [改]", Some("架空の人"), "site.test"),
+        ),
+    ] {
+        let mut html = format!("<title>{title}</title>");
+        for (key, value) in [("author", author), ("og:site_name", site)] {
+            if !value.is_empty() {
+                html += &format!("<meta property=\"{key}\" content=\"{value}\">")
+            }
+        }
+        let r = page(server(move |_| response(200, "", html.as_bytes())))
+            .unwrap()
+            .reference;
+        assert_eq!(
+            (r.title.as_deref(), r.author.as_deref(), r.site.as_deref()),
+            (Some(expected.0), expected.1, Some(expected.2)),
+            "{title}"
+        );
+    }
+    let r = page(server(|_| {
+        response(
+            200,
+            "",
+            "<meta property=og:title content=架空社><title>青い塔 | 架空社</title>".as_bytes(),
+        )
+    }))
+    .unwrap()
+    .reference;
+    assert_eq!(
+        (r.title.as_deref(), r.site.as_deref()),
+        (Some("青い塔"), Some("架空社"))
+    );
+}
+#[test]
 fn images() {
     for (mime, bytes, ext) in [
         ("png", b"\x89PNG\r\n\x1a\n".as_slice(), "png"),

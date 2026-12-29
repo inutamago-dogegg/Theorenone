@@ -123,6 +123,7 @@ pub(super) fn candidate(link: Link, mut info: Reference) -> Candidate {
     info.site = info.site.and_then(|s| clean(s, 200));
     info.title = info.title.and_then(|s| clean(s, 300));
     info.author = info.author.and_then(|s| clean(s, 200));
+    tidy(&link, &mut info);
     info.cover = info
         .cover
         .filter(|s| Url::parse(s).is_ok_and(|u| u.scheme() == "https"));
@@ -136,24 +137,102 @@ pub(super) fn candidate(link: Link, mut info: Reference) -> Candidate {
     }
 }
 
-fn remove_site(info: &mut Reference) {
-    info.title = info
-        .title
-        .take()
-        .and_then(|s| clean(s, usize::MAX))
-        .map(|s| {
-            let title = info
-                .site
-                .as_deref()
-                .and_then(|site| s.strip_suffix(site))
-                .and_then(|prefix| {
-                    [" - ", " | ", " ｜ ", " – ", " — ", "｜", " |", " -"]
-                        .into_iter()
-                        .find_map(|sep| prefix.strip_suffix(sep))
+const BREAKS: [&str; 13] = [
+    " | ", " ｜ ", " - ", " – ", " — ", " / ", " ／ ", " : ", " » ", " · ", "｜", " |", " -",
+];
+fn plain(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+/// サイトの名前と、番地の主な部分。
+fn site_names(link: &Link, site: Option<&str>) -> Vec<String> {
+    let url = Url::parse(&link.url).ok();
+    let host = url.as_ref().and_then(Url::host_str).unwrap_or_default();
+    let label = host
+        .split('.')
+        .rev()
+        .skip(1)
+        .find(|s| !matches!(*s, "co" | "com" | "or" | "ne" | "ac" | "org" | "net"));
+    [site, label]
+        .into_iter()
+        .flatten()
+        .map(plain)
+        .filter(|s| s.chars().count() > 2)
+        .collect()
+}
+pub(super) fn is_site(link: &Link, site: Option<&str>, words: &str) -> bool {
+    let words = plain(words);
+    site_names(link, site).contains(&words)
+}
+/// 題の後ろに付くサイトの名前と番号、作者の欄に入ったサイトの名前を落とす。
+fn tidy(link: &Link, info: &mut Reference) {
+    let names = site_names(link, info.site.as_deref());
+    let about_site = |s: &str| {
+        let s = plain(s);
+        s.chars().count() > 2
+            && names
+                .iter()
+                .any(|n| n.contains(&s) || s.contains(n.as_str()))
+    };
+    if let Some(title) = &mut info.title {
+        loop {
+            let mut s = title.trim_end();
+            for mark in ["|", "｜", "/", "／", "-", "–", "—", "»"] {
+                s = s
+                    .strip_suffix(mark)
+                    .filter(|s| s.ends_with(' '))
+                    .unwrap_or(s)
+                    .trim_end();
+            }
+            if let Some((head, number)) = s.strip_suffix(']').and_then(|s| s.rsplit_once('['))
+                && number.chars().all(|c| c.is_ascii_digit())
+            {
+                s = head.trim_end();
+            }
+            let last = BREAKS
+                .iter()
+                .filter_map(|b| s.rfind(b).map(|i| (i, i + b.len())))
+                .max();
+            if let Some((start, end)) = last
+                && about_site(&s[end..])
+            {
+                s = &s[..start]
+            }
+            if s.trim().is_empty() || s == title {
+                break;
+            }
+            *title = s.into();
+        }
+    }
+    if link.site == "page" {
+        info.author = info.author.take().and_then(|s| {
+            // 作者の名前が番地やサイトの名前の一部になることは多い。サイトの名前に出ていれば足りる。
+            let host = site_names(link, None);
+            let site = info.site.as_deref().map(plain).unwrap_or_default();
+            let kept: Vec<_> = s
+                .split(", ")
+                .filter(|s| {
+                    let s = plain(s);
+                    !host.iter().any(|n| s.contains(n.as_str())) && !site.contains(&s)
                 })
-                .unwrap_or(&s);
-            title.into()
+                .collect();
+            (!kept.is_empty()).then(|| kept.join(", "))
         });
+    }
+    // サイトの名前の後ろに、長い紹介を続けるサイトがある。
+    if let Some(site) = &mut info.site {
+        if site.chars().count() > 24
+            && let Some(end) = BREAKS.iter().filter_map(|b| site.find(b)).min()
+            && end > 0
+        {
+            site.truncate(end)
+        }
+        if site.starts_with('@') || site.contains("://") {
+            info.site = None
+        }
+    }
 }
 
 fn decode(kind: &str, b: &[u8]) -> String {
@@ -198,6 +277,9 @@ fn unescape(mut s: &str) -> String {
                 "mdash" => '—',
                 "hellip" => '…',
                 "copy" => '©',
+                "laquo" => '«',
+                "raquo" => '»',
+                "middot" => '·',
                 _ => {
                     let n = e.strip_prefix('#')?;
                     char::from_u32(if let Some(h) = n.strip_prefix(['x', 'X']) {
@@ -349,7 +431,21 @@ fn head(html: &str) -> (Reference, Option<String>, Option<String>) {
         .find_map(|k| meta.get(*k).filter(|s| !s.contains("://")).cloned())
         .or(info.author);
     info.site = field(&["og:site_name"]).and_then(|s| clean(s, 200));
-    remove_site(&mut info);
+    // og:title がサイトの名前だけで、本当の題は title の側にあるページがある。
+    if let (Some(short), Some(long)) = (
+        &info.title,
+        meta.get("title").and_then(|s| clean(s.clone(), 300)),
+    ) && let Some(short) = clean(short.clone(), 300)
+        && let Some(real) = long.strip_suffix(short.as_str()).and_then(|s| {
+            BREAKS
+                .iter()
+                .find_map(|b| s.strip_suffix(b))
+                .filter(|s| !s.trim().is_empty())
+        })
+    {
+        info.title = Some(real.into());
+        info.site.get_or_insert(short);
+    }
     if let Some(props) = field(&["bc-page-properties"])
         && let Ok(v) = serde_json::from_str::<Value>(&props)
         && let Some(kind) = v["item_type"].as_str()
