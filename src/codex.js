@@ -18,7 +18,7 @@ const codexErrors = {
 const codexStages = {
   connecting:"準備しています", accepted:"依頼を受け取りました", thinking:"考えています",
   writing:"返事を書いています", waiting:"返事がまとまるのを待っています",
-  held:"案が届きました。弾き終えると開きます",
+  held:"案が届きました",
 };
 function codexFailure(code, now = new Date()) {
   const limit = /^limit:(\d+)$/.exec(code);

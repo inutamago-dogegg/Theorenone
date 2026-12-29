@@ -178,7 +178,7 @@ function updateExecute() {
   button.disabled = !!(codex && (codexJob || (review?.codex &&
     review.options.length >= codexMaxIdeas && src === review.expected)));
   button.textContent = codex
-    ? (codexJob ? "依頼中…" : "Codexに頼む")
+    ? (codexJob ? (codexJob.stage === "held" ? "Codexに頼む" : "依頼中…") : "Codexに頼む")
     : automatic ? "すぐに適用" : "変更を確認";
 }
 function requestUsesAI(storage) {
