@@ -70,7 +70,7 @@ function panel(title, body) {
     '<p id="notice"></p>';
   nameFilePickers(d);
   d.classList.toggle("withPrompt", !!d.querySelector("#prompt"));
-  d.classList.toggle("fitBody", !!d.querySelector("#exportPane"));
+  d.classList.toggle("fitBody", !!d.querySelector("#exportPane, #transforms"));
   d.classList.toggle("withReference", !!d.querySelector("#referenceDesk"));
   panelSections(d);
   if (handle) d.prepend(handle);
@@ -2225,7 +2225,9 @@ function transformPanel() {
   const board=$("studio").open && $("studio").querySelector(".boardGrid");
   panel(board ? "配置の変換" : "移調・変換",
     '<div id="transforms"></div><button id="hearTransform" aria-pressed="false">聴く</button> ' +
-    '<button id="commitTransform" class="hot">適用</button> <button id="clearTransform">元に戻す</button>');
+    '<button id="commitTransform" class="hot">適用</button> <button id="clearTransform">変換を外す</button>'+
+    '<style>#transforms{display:grid;grid-template-columns:max-content max-content;gap:10px 14px;align-items:center;margin-bottom:16px}'+
+    '#transforms span{display:flex;gap:6px;align-items:center}#transforms input[type=checkbox]{margin:0}</style>');
   const root=$("transforms"), fields={};
   for (const [key,name] of Object.entries({
     transpose:"高さ（半音）", scale:"速さ %", velocity:"強さ %", invert:"上下を反転する中心の音", reverse:"後ろから鳴らす"
@@ -2246,10 +2248,18 @@ function transformPanel() {
         : key==="transpose" ? {type:"number",min:-127,max:127,value:value??0} : {type:"number",min:1,max:400,value});
       f.required=true;
     }
-    const row=document.createElement("p"), caption=document.createElement("label");
-    caption.append(name+" ",f);
-    row.append(caption);
-    root.append(row);
+    const caption=document.createElement("label"), cell=document.createElement("span");
+    caption.htmlFor=f.id;
+    caption.textContent=name;
+    cell.append(f);
+    if (key==="transpose") for (const step of [-12,12]) {
+      const b=document.createElement("button");
+      b.type="button";
+      b.textContent=step<0 ? "−1オクターブ" : "＋1オクターブ";
+      b.onclick=()=>{ f.value=+f.value+step; f.oninput(); };
+      cell.append(b);
+    }
+    root.append(caption,cell);
     f.oninput=()=>{ if (hearing()) run(false,true); };
   }
   const hearing=()=>$("hearTransform").getAttribute("aria-pressed")==="true";
