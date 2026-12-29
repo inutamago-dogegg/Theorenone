@@ -1,3 +1,5 @@
+// 一小節だけなら「3小節目」。「3小節」だと三つ分にも読める。last は終わりの次の小節。
+const barSpan=(first,last)=>last===first+1 ? first+"小節目" : first+"〜"+(last-1)+"小節";
 // Keep the original spelling while stepping up or down over the same bars.
 let lastBarShift;
 function shiftWrittenNotes(lines,t,q,value,uses) {
@@ -153,7 +155,7 @@ function shiftBars(source,first,last,delta,lock=null) {
     totals.size===1 ? totals.values().next().value : null;
   lastBarShift = {source:prior?.source??song.lines.join("\n"),result,first,last,distance,total};
   const sum = total!=null ? "(合わせて"+(total>0?"+":"")+total+")" : "";
-  return {source:result,first,last,message:first+"〜"+(last-1)+"小節を、全部のパートで半音"+
+  return {source:result,first,last,message:barSpan(first,last)+"を、全部のパートで半音"+
     (delta>0?"上げ":"下げ")+"ました"+sum+notice};
 }
 
@@ -177,7 +179,7 @@ function strengthenBars(source,first,last,delta,lock=null) {
   const value = totals.values().next().value;
   const sum = totals.size!==1 ? "" : value===100 ? "(もとの強さ)" : "(もとの"+value+"%)";
   return {source:lines.join("\n"),first,last,
-    message:first+"〜"+(last-1)+"小節を、全部のパートで"+(delta>0?"強く":"弱く")+"しました"+sum+notice};
+    message:barSpan(first,last)+"を、全部のパートで"+(delta>0?"強く":"弱く")+"しました"+sum+notice};
 }
 
 function shiftBarsUI(group,get,commit) {

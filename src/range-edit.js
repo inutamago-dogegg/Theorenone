@@ -49,7 +49,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     e.stopPropagation();
     const [first,last] = get();
     commit(()=>({source:revertNotes(src,original,first,last) ?? restoreBars(src,original,first,last).source,first,last,
-      message:first+(last>first+1 ? "〜"+(last-1) : "")+"小節を変更前に戻しました"}),"restore");
+      message:barSpan(first,last)+"を変更前に戻しました"}),"restore");
   };
   group.append(undoBars,action,extend,redo,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);

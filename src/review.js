@@ -34,7 +34,7 @@ function changedBars(base, proposal, name) {
   for (const bar of [...bars].sort((a,b)=>a-b))
     if (runs.at(-1)?.[1] === bar-1) runs.at(-1)[1] = bar;
     else runs.push([bar,bar]);
-  return runs.length ? " "+runs.map(([a,b]) => a === b ? a : a+"〜"+b).join("、")+"小節" : "";
+  return runs.length ? " "+runs.map(([a,b]) => a === b ? a : a+"〜"+b).join("、")+(bars.size === 1 ? "小節目" : "小節") : "";
 }
 function trackChanges(base, proposal) {
   const added = [], changed = [], gone = [], same = [];
@@ -127,7 +127,7 @@ function proposalSummary() {
   heading.className = "proposalHeader";
   const count = review.active.filter(Boolean).length;
   const name = review.options?.[review.choice]?.name;
-  $("accept").textContent = src !== review.expected ? "直した案を採用" : (name ? "「"+name+"」" : "") +
+  $("accept").textContent = src === original ? "変更なし" : src !== review.expected ? "直した案を採用" : (name ? "「"+name+"」" : "") +
     (count < review.active.length ? "選んだ"+count+"件を採用" : name ? "を採用" : "採用");
   let total = document.createElement("strong");
   total.textContent = "変更 " + count + " / " + review.active.length + " 件　";

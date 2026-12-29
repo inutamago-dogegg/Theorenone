@@ -37,7 +37,7 @@ function fadeBarsUI(group,get,commit) {
       kept = next.kept;
       return {source:next.source,first,last};
     },"fade");
-    if (kept && !kept.length) msg(first+"〜"+(last-1)+"小節で、全部のパートをだんだん消します");
+    if (kept && !kept.length) msg(barSpan(first,last)+"で、全部のパートをだんだん消します");
     if (kept?.length) msg(kept.join("、")+" は、元からある音量の点を残しました");
   };
   group.append(button);

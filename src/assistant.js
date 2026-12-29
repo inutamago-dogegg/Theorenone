@@ -270,7 +270,7 @@ function assistantUI() {
     }
     if (!range) return selection.replaceChildren();
     const [first,end] = range;
-    const bars = first + (end === first+1 ? "" : "〜"+(end-1)) + "小節";
+    const bars = barSpan(first,end);
     const section = model.arrangement.barNames?.find(n => n.first === first && n.last === end) ??
       model.arrangement.sections.find(s => s.begin === model.grid.at(first) && s.stop === model.grid.at(end));
     const clear = document.createElement("button");
@@ -291,7 +291,7 @@ function assistantUI() {
     for (const [name,first,end] of [...named,open]) {
       if (seen.has(first+"-"+end)) continue;
       seen.add(first+"-"+end);
-      const option = new Option(name+"　"+first+(end === first+1 ? "" : "〜"+(end-1))+"小節","bars"+first+"-"+end);
+      const option = new Option(name+"　"+barSpan(first,end),"bars"+first+"-"+end);
       option.bars = [first,end];
       group.append(option);
     }

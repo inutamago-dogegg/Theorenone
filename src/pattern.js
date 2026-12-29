@@ -248,10 +248,10 @@ const hasSteps = () => model.patterns.some(x=>x.steps);
 const stepPattern = () => model.patterns.find(x=>x.name===tr.apply && x.steps);
 const externalKit = () => tr.vst || tr.zones?.length;
 const drumName = pitch => (!externalKit() && drumNames.get(pitch)) || label(pitch)+" "+pitch;
-// 見出しの幅は決まっているので、長い名前は小さくし、段が高い時は二行にする。
+// 見出しの幅は決まっているので、長い名前は小さくし、段が高い時は二行に、低い時は横に縮める。
 const drumLabel = pitch => {
   const name=drumName(pitch), long=/^[ァ-ー]{5,}$/.test(name);
-  return long ? '<span class="long'+(name.length<=5 || rowHeight<20 ? "" : rowHeight>=26 ? " two" : " tight")+'">'+name.replace("ハット","<wbr>ハット")+"</span>" : name;
+  return long ? '<span class="long'+(name.length<=5 ? "" : rowHeight<20 ? " thin" : rowHeight>=26 ? " two" : " tight")+'">'+name.replace("ハット","<wbr>ハット")+"</span>" : name;
 };
 let drumRows;
 const pitchRow = pitch => drumRows ? drumRows.indexOf(pitch) : 127-pitch;
