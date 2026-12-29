@@ -349,6 +349,7 @@ function referencePanel(expanded = true) {
  <div class="panel"><select id="kind"><option value="本人の明言">自分で伝えた好み</option><option>仮説</option><option>反例</option><option>この曲限定</option></select><input id="pref" size="44"><label><input id="rememberScore" type="checkbox">試聴用に曲の版も端末に保存</label><button id="addPref">現在のミックスと記録</button></div>
  <p><label><input type="checkbox" id="useMemory">この曲で記録を検索候補に使う</label> <button id="recommend">近い設定を探す</button></p>
  <div id="recommendations"></div><div id="prefs"></div></div></div>`;
+  nameFilePickers(lane);
   click("library", () => referencePanel(!lane.classList.contains("expanded")));
   lane.classList.add("idle");
   let buffer = null,

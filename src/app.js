@@ -447,7 +447,7 @@ async function openProjectFile(f) {
       const score = await unpack(f, archive);
       setSong(score, name, archive.audio);
       if (archive.audio && original === null)
-        msg("プロジェクト・復旧から同梱ミックスを試聴できます");
+        msg("「素材をまとめて保存・復旧」から同梱ミックスを試聴できます");
       return;
     }
     if (!/\.midi?$/i.test(f.name)) return setSong(await f.text(), name);

@@ -1,3 +1,17 @@
+// ブラウザの英語の「Choose Files」を出さず、ほかと同じボタンで選ばせる。
+function nameFilePickers(root) {
+  for (const input of root.querySelectorAll("input[type=file]:not([hidden])")) {
+    if (input.closest(".refOpen")) continue;
+    const button = document.createElement("button"), name = document.createElement("span"), folder = input.webkitdirectory;
+    button.type = "button";
+    button.textContent = folder ? "フォルダーを選ぶ…" : "ファイルを選ぶ…";
+    button.title = input.title;
+    button.onclick = e => { e.preventDefault(); input.click(); };
+    input.addEventListener("change",()=>name.textContent = folder ? (input.files[0]?.webkitRelativePath.split("/")[0] ?? "") : (input.files[0]?.name ?? ""));
+    input.hidden = true;
+    input.after(button," ",name);
+  }
+}
 function panel(title, body) {
   stopPalette();
   const d = $("studio");
@@ -8,6 +22,7 @@ function panel(title, body) {
     .replace("AI 操作・外部連携", "AI編集")
     .replace("区間・ステム書き出し", "書き出し")
     .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
+    .replace("プロジェクト・復旧", "素材をまとめて保存・復旧")
     .replace(/^和声/, "コード進行・役割");
   const grid = d.querySelector(".boardGrid");
   if (grid && d.open) {
@@ -38,6 +53,7 @@ function panel(title, body) {
       contents = document.createElement("div");
     label.textContent = caption;
     contents.innerHTML = body;
+    nameFilePickers(contents);
     panelSections(contents);
     contents.choice = p;
     boardTools(grid, tile, label, contents);
@@ -52,6 +68,7 @@ function panel(title, body) {
     "</h2>" +
     body +
     '<p id="notice"></p>';
+  nameFilePickers(d);
   d.classList.toggle("withPrompt", !!d.querySelector("#prompt"));
   d.classList.toggle("fitBody", !!d.querySelector("#exportPane"));
   d.classList.toggle("withReference", !!d.querySelector("#referenceDesk"));
@@ -106,7 +123,7 @@ async function plugin(data) {
     safeMode !== "normal" &&
     (safeMode === "all" || safeMode === "source" || String(ti) === safeMode)
   )
-    throw Error("復旧モード中です。プロジェクト・復旧で通常に戻してください");
+    throw Error("復旧モード中です。「素材をまとめて保存・復旧」で通常に戻してください");
   let res = await fetch("/plugin", {
     method: "POST",
     body: JSON.stringify(data),
@@ -1239,10 +1256,9 @@ function designPanel() {
     const match = current();
     const conflict = tr.designs?.some(d => d !== match && d.from <= to && from <= d.to);
     $("designSave").disabled = !valid || conflict;
-    $("designDelete").disabled = !match;
+    $("designDelete").hidden = !match;
     $("designMessage").textContent = !valid ? "小節範囲を確認してください" :
-      conflict ? "登録済み区間と重なります。一覧から区間を選択してください" :
-      match ? "登録済み" : "新規区間";
+      conflict ? "ほかのメモの範囲と重なっています。一覧から選んでください" : "";
     const rows = $("designRows");
     rows.replaceChildren();
     if (!valid) return;
@@ -1271,7 +1287,7 @@ function designPanel() {
       const intent = row.insertCell();
       for (const d of track.designs ?? []) {
         const b = document.createElement("button");
-        b.textContent = d.from + "–" + d.to + "　" + (d.values[0] || "役割未指定");
+        b.textContent = d.from + "〜" + d.to + "　" + (d.values[0] || "役割なし");
         b.onclick = () => choose(d.from,d.to);
         intent.append(b);
         if (d.from <= to && d.to >= from) {
@@ -1280,7 +1296,6 @@ function designPanel() {
           intent.append(desc);
         }
       }
-      if (!intent.childNodes.length) intent.textContent = "未記入";
       const notes = (track.performance ?? []).filter(n => n.start < end && n.start+n.len > begin)
         .sort((a,b) => a.start-b.start);
       const drum = drumVoice(track.voice) || model.patterns.some(x => x.name === track.apply && x.steps);
@@ -1289,9 +1304,13 @@ function designPanel() {
         const pos = model.grid.position(n.start);
         const key = drum ? drums.get(n.pitch) ?? label(n.pitch) : pos.bar + "小節";
         if (!lanes.has(key)) lanes.set(key, []);
-        lanes.get(key).push((drum ? pos.bar + "." : "") + pos.beat +
-          (pos.tick ? "+" + pos.tick : "") + (drum ? "" : " " + label(n.pitch)) +
-          " (" + n.len + "/" + n.vel + ")");
+        // 同じ時に鳴る音は一つにまとめる。拍の途中は小数で書く。
+        const beats = [...model.grid.beatsBetween(n.start-pos.tick,n.start-pos.tick+3841)];
+        const at = (drum ? pos.bar + "." : "") + +(pos.beat + pos.tick/(beats[1][0]-beats[0][0])).toFixed(2);
+        const hits = lanes.get(key), same = hits.at(-1);
+        if (drum) hits.push(at);
+        else if (same?.at === at) same.names.push(label(n.pitch));
+        else hits.push({at,names:[label(n.pitch)],toString() { return this.at + " " + this.names.join("・"); }});
       }
       const box = document.createElement("div");
       box.className = "designEvents";
@@ -1305,7 +1324,7 @@ function designPanel() {
     const match = current();
     const values = inputs.map(i => i.value.trim());
     if (remove && !match) return show();
-    if (!remove && !values.some(Boolean)) return notice("設計を1項目以上入力してください");
+    if (!remove && !values.some(Boolean)) return notice("役割を一つは書いてください");
     const line = "design " + JSON.stringify([+first.value,+last.value,...values]);
     if (!edit(lines => {
       if (remove) lines.splice(match.row, 1);
@@ -1317,7 +1336,7 @@ function designPanel() {
       else lines.splice(tr.end, 0, "  " + line);
     })) return notice($("status").textContent);
     show();
-    $("designMessage").textContent = remove ? "削除しました" : "曲に反映しました";
+    $("designMessage").textContent = remove ? "消しました" : "残しました";
   }
   click("designSave", () => save(false));
   click("designDelete", () => save(true));
@@ -1331,12 +1350,12 @@ function harmonyPanel() {
     `
  <section class="designDesk">
  <div>曲頭　${model.displayBpm} BPM　${model.plan.beats}/${model.plan.denominator}　キー ${model.key}
- <p>比較範囲　<input id="designFirst" type="number" required min="1" max="100000" aria-label="開始小節"> 〜
+ <p>範囲　<input id="designFirst" type="number" required min="1" max="100000" aria-label="開始小節"> 〜
  <input id="designLast" type="number" required min="1" max="100000" aria-label="終了小節"> 小節</p></div>
- <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>区間と設計</th><th title="四分音符＝960目盛。ドラムは楽器別に小節.拍。ミュートを含む">発音　拍＋目盛（長さ / 強さ）</th></tr></thead><tbody id="designRows"></tbody></table></div>
- <h4>選択パートの設計</h4>
+ <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>役割のメモ</th><th title="数字は拍。ドラムは小節.拍">入っている音</th></tr></thead><tbody id="designRows"></tbody></table></div>
+ <h4>このパートの役割</h4>
  <div id="designFields"></div>
- <p><button class="hot" id="designSave">区間に記録</button> <button id="designDelete">記録を削除</button> <span id="designMessage"></span></p>
+ <p><button class="hot" id="designSave">残す</button> <button id="designDelete">消す</button> <span id="designMessage"></span></p>
  ${hasSteps() ? '<button id="designSteps">ドラムのステップ入力</button> <small>トラックのパターンを編集</small>' : ''}
  </section>
  <details><summary>コード進行・ボイシング</summary>
