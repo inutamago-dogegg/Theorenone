@@ -290,7 +290,7 @@ function commandPalette() {
         run();
       };
       bind.textContent = commandLabel(id) || "キーを割り当てる";
-      bind.classList.toggle("noKey",!commandLabel(id));
+      bind.className = commandLabel(id) ? "" : "noKey";
       bind.onclick = () => {
         bind.textContent = "キーを入力　Esc で取消";
         $("keyNotice").textContent=sharedCommands.has(id) ? "ほかのTheoのツールでも、このキーに変わります" : "";
