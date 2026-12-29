@@ -535,6 +535,10 @@ function codexStatus() {
     row.textContent = idea.name + "　" + idea.summary; host.append(row);
   }
   if (!saved.parent) button("案を開く","openCodex",() => {
+    if (review?.codex) {
+      if (showA) compare(false);
+      finish(true);
+    }
     if (!openIdeas({...saved,restore:true})) notice("比較を終了し、依頼時の範囲と保護を確認してください。変更行が異なる場合は頼み直してください。");
     controlPanel();
   });
@@ -545,10 +549,11 @@ function codexStatus() {
   });
 }
 // 続きを待つ間に直した時は、直した案を採用し、その上に返事を重ねる。重ならない返事は頼み直しに残す。
+const onAsked = job => ({...job,base:job.asked,parent:undefined,ideas:job.ideas.map(({own,...idea})=>({...idea,changes:own}))});
 function openOnEdited(job,session) {
   if (job.key !== draftKey || (review && (review !== session || original !== job.base))) return false;
   if (review && showA) compare(false);
-  const next = {...job,base:job.asked,parent:undefined,ideas:job.ideas.map(({own,...idea})=>({...idea,changes:own}))};
+  const next = onAsked(job);
   if (!next.ideas.some(idea=>{ try { return placeIdea(next,idea); } catch { return false; } })) return false;
   if (review) finish(true);
   return !review && openIdeas(next);
@@ -625,10 +630,12 @@ async function askCodex(prompt,action) {
     }
     // 弾いている途中で開くと、続きの音が案のパートへ入ってしまう。
     if (job.key === draftKey && $("listening")?.busy?.()) {
-      saveCodexReply(job.key,{...job,conflict:true});
+      // 待たせたまま閉じても、次に開いた時に使えるように残す。
+      saveCodexReply(job.key,session ? onAsked(job) : job);
       job.stage = "held";
       codexStatus();
       while (!job.now && job.key === draftKey && $("listening")?.busy?.()) await new Promise(done => setTimeout(done,150));
+      if (job.key === draftKey) $("listening").letGo();
     }
     if (session && (job.changed || session !== review || identity !== songIdentity ||
         original !== job.base || src !== session.expected || job.key !== draftKey ||

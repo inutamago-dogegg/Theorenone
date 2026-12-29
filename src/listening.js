@@ -445,11 +445,17 @@ function setupListening() {
     down.add(key);
     notifyHeld();
     const release = input(pitch,...args);
-    return ()=>{
-      down.delete(key);
+    key.end=()=>{
+      if(!down.delete(key)) return;
       notifyHeld();
       release?.();
     };
+    return key.end;
+  };
+  // 押したままの音を、そこまでの長さで曲に残す。
+  box.letGo=()=>{
+    if(box.tap) stop();
+    for(const key of [...down]) key.end();
   };
   const octaves=new Map(), opened=new Set(), held=new Map();
   // 初めて開いたパートに音があれば、その音を一番多く弾ける高さから始める。
