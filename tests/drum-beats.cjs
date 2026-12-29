@@ -52,6 +52,11 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const second=await notes(), outside=list=>list.filter(n=>n[0]<3840 || n[0]>=11520);
     assert.deepEqual(outside(second),outside(first));
     assert.notDeepEqual(second,first);
+    // 欄の高さが変わっても、上の段からキックまで全部見える。
+    for (const height of [768,900,700]) {
+      await page.setViewportSize({width:1366,height});
+      await page.waitForFunction(()=>25+drumRows.length*rowHeight<=$("roll").clientHeight,null,{timeout:3000});
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

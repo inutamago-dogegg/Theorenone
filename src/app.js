@@ -1883,7 +1883,16 @@ function paintParts() {
   while (layer.childElementCount > count) layer.lastChild.remove();
 }
 $("roll").addEventListener("scroll", paintParts);
-new ResizeObserver(paintParts).observe($("roll"));
+// ドラムは段が少ないので、欄の高さが変わっても全部の段が見える大きさにそろえる。縦の拡大を選んだ後は、その大きさのまま。
+const drumRowFit=()=>parseInt(localStorage.drumRowHeight) ||
+  clamp(Math.floor((($("roll").clientHeight||200)-27)/drumRows.length),18,36);
+new ResizeObserver(()=>{
+  if (drumRows && !cancelNoteDrag && $("roll").clientHeight && drumRowFit()!==rowHeight) {
+    rowHeight=drumRowFit();
+    draw();
+  }
+  paintParts();
+}).observe($("roll"));
 function piano(ruler, explicit) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -1905,17 +1914,16 @@ function piano(ruler, explicit) {
     model.tracks.filter(drumTrack).flatMap(t=>(t.performance??[]).map(n=>n.pitch)),gridNotes.map(n=>n.pitch),
     otherPlace?.clip.notes.map(n=>n.pitch+(otherPlace.transpose??0)-(p.transpose??0))??[]
   ))].sort((a,b)=>b-a) : null;
-  // ドラムは段が少ないので、縦に余った所を使う。縦の拡大を選んだ後は、その大きさのまま。
+  $("drumTools").hidden=!isDrums;
   if (isDrums!==rowsForDrums) {
     rowsForDrums=isDrums;
-    rowHeight=isDrums ? parseInt(localStorage.drumRowHeight) || clamp(Math.floor((($("roll").clientHeight||200)-60)/drumRows.length),20,36) :
+    rowHeight=isDrums ? drumRowFit() :
       Math.max(1,Math.min(36,parseInt(localStorage.rowHeight)||20));
   }
   g.classList.toggle("drums",isDrums);
   g.classList.toggle("thin",step()*unit<8);
   $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);
   $("steps").hidden=!hasSteps();
-  $("drumTools").hidden=!isDrums;
   if (typeof DrumBeats !== "undefined") DrumBeats.sync();
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
     (c.shared && !stepPattern() && model.tracks.some(t=>t!==tr && t.clips.includes(c))));
