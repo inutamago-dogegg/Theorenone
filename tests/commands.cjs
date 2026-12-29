@@ -46,10 +46,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
   await p.keyboard.press('ControlOrMeta+k')
   await p.fill('#commandSearch',query)
   const results=p.locator('#commandList p button:first-child')
-  assert.equal(await results.first().textContent(),'パネル ライブラリ')
+  assert.equal(await results.first().textContent(),'参考曲・素材')
   if(query==='Reference'){
-   const pin=await p.locator('#pinReference').evaluate(el=>el.title||el.textContent)
-   assert((await results.allTextContents()).includes(pin))
+   // 参考曲を置く前は、置いてからでないと効かない操作を並べない。
+   const shown=await results.allTextContents()
+   for(const id of ['pinReference','refGuess','saveRef'])
+    assert(!shown.includes(await p.locator('#'+id).evaluate(el=>el.title||el.textContent)),id)
   }
   await p.keyboard.press('Enter')
   assert(await p.isVisible('#refLane.expanded .refTabs'))

@@ -25,7 +25,7 @@ const assert = require("node:assert/strict");
     assert.equal(await fits(), "", "上の段が収まらない " + await fits());
     await page.click("#metronome");
     for (const [term, title] of [["拍のみ","メトロノーム"],
-      ["Mono","ライブラリ"],["Tap","ライブラリ"],["マーカー JSON","書き出し"],
+      ["Mono","参考曲"],["Tap","参考曲"],["マーカー JSON","書き出し"],
       ["SECTIONS","構成と配置"],["tick","エフェクト"]]) {
       await page.keyboard.press("ControlOrMeta+k");
       await page.fill("#commandSearch", term);
