@@ -2023,7 +2023,7 @@ function piano(ruler, explicit) {
     if(isDrums && x>=0) {
       const hit=el && gridNotes[+el.dataset.hit];
       if(e.button===0 && e.shiftKey) return NoteTools.marquee(e,g,()=>hit && toggleNote(hit));
-      if(hit && e.button===0 && primaryModifier(e)) return toggleNote(hit);
+      if(hit && e.button===0 && primaryModifier(e)) return copyOrToggle(hit,true);
       if(hit && e.button===0 && e.altKey) {
         selectForDrag(hit);
         return NoteTools.drag(e,el,hit,unit,s,max,true);
@@ -2066,9 +2066,21 @@ function piano(ruler, explicit) {
     }
     let n = c.notes.find((n) => String(n.key ?? n.row) === el.dataset.row);
     if (e.button === 2) return removeNote(n);
-    if (e.shiftKey || primaryModifier(e)) return toggleNote(n);
+    if (e.shiftKey) return toggleNote(n);
+    if (primaryModifier(e)) return copyOrToggle(n);
     selectForDrag(n);
     NoteTools.drag(e,el,n,unit,s,max);
+    // 押しただけなら選択の足し引き、そのまま引けば複製。
+    function copyOrToggle(n,drums=false) {
+      const before=[...noteGroup], last=selected;
+      selectForDrag(n);
+      NoteTools.drag(e,el,n,unit,s,max,drums,()=>{
+        noteGroup.clear();
+        for (const key of before) noteGroup.add(key);
+        selected=last;
+        toggleNote(n);
+      });
+    }
     function selectForDrag(n) {
       // Pointer selection and dragging mutate the markup outside piano().
       layer.renderedNotes = null;

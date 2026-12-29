@@ -131,6 +131,20 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.click("#stop");
     assert(await page.evaluate(()=>c.notes.some(n=>n.pitch===36 && n.len>1 && n.len<960)));
 
+    // グリッドや音の長さをマウスで選んだ直後も、そのまま弾ける。値は変わらない。
+    for (const id of ["snap","noteLength"]) {
+      const box=await page.locator("#"+id).boundingBox();
+      await page.evaluate(id=>document.getElementById(id).addEventListener("mousedown",e=>e.preventDefault(),{once:true}),id);
+      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+      await page.locator("#"+id).focus();
+      const was=await page.inputValue("#"+id);
+      await key.down("d");
+      await page.waitForFunction(()=>liveKeys.size);
+      await key.up("d");
+      assert.equal(await page.inputValue("#"+id),was);
+      await key.press("Control+z");
+    }
+
     // つまみは、矢印キーを続けて押せて、そのまま再生と取り消しもできる。
     await page.locator("#workspace [data-view=Mix]").click();
     for (const at of [0,1]) {

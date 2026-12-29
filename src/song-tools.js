@@ -320,7 +320,7 @@ const SongTools = (() => {
     const reasons=new Map();
     watch(box,e,ev=>{
       dest=hit(ev.clientY);
-      copying=primaryModifier(ev);
+      copying=primaryModifier(ev) || ev.altKey;
       why=reason(t);
       if (dest===i && !copying && !why) return ordinary(ev);
       if (dest<0) why="パートの上に置いてください";

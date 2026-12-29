@@ -474,7 +474,7 @@ function setupListening() {
   const mixing=()=>document.body.classList.contains("mixView") || liveEffects.visible();
   box.typePlay=e=>{
     if(primaryModifier(e) || e.altKey || e.metaKey || e.shiftKey || !/^Key[A-Z]$/.test(e.code) ||
-       e.target.isContentEditable || e.target.closest?.("input:not([type=range],[type=checkbox]),select,textarea,[role=textbox]") ||
+       e.target.isContentEditable || e.target.closest?.("input:not([type=range],[type=checkbox]),textarea,[role=textbox]") || e.target.matches?.("select") && e.target!==pressedControl ||
        document.querySelector("dialog[open]:not(.docked)") || !playable() ||
        !shown() && !mixing() || shortcutTarget(e)) return false;
     const move=!drums && (e.code==="KeyZ" ? lower : e.code==="KeyX" ? higher : null);
