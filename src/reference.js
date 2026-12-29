@@ -328,7 +328,7 @@ function referencePanel(expanded = true) {
 <div id="refScore" hidden></div>
 <div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">曲全体</button><button id="analyze">調べ直す</button><button id="abortAnalysis" hidden>中止</button></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
-<div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">自分の曲をこの速さにする</button></div>
+<div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><span class="pair"><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></span><button id="bringTempo">自分の曲をこの速さにする</button></div>
 <div class="refLine"><button id="refGuess">和音を調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony" title="再生位置から">選んだパートに入れる</button></div>
 <div id="guessInfo"></div><details id="refBand"><summary>調べた和音を楽器で鳴らす</summary>
 <div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
@@ -435,8 +435,9 @@ function referencePanel(expanded = true) {
     for (const el of movable) {
       if (el.hidden) continue;
       if (readout.scrollWidth <= readout.clientWidth && transport.parentElement.scrollWidth <= transport.parentElement.clientWidth && getComputedStyle(el).display !== "none") continue;
-      more.hidden = false;
       overflow.prepend(el);
+      // 移しても見えない物だけなら、「…」を出さない。
+      if (getComputedStyle(el).display !== "none") more.hidden = false;
     }
   }
   const sizeObserver = new ResizeObserver(fitReference);
@@ -531,12 +532,7 @@ function referencePanel(expanded = true) {
     live:() => !!live,
     seek:at => relocate(Math.min(at,buffer.duration-.01)),
     choose(a,b) {
-      const at = position();
-      if (a > 0 || b < buffer.length) rememberRange();
-      setBounds(a,b);
-      cursor = a/44100;
-      if (live) playFrom(at*44100 >= a && at*44100 < b ? at : a/44100);
-      else clockRef();
+      pickRange(a,b);
       paintReference();
     },
     changed:() => paintReference(),
@@ -690,6 +686,23 @@ function referencePanel(expanded = true) {
     if (previousRanges.length>32) previousRanges.shift();
     $("refBack").hidden=false;
   }
+  // 範囲を選んだら、そこを繰り返す。曲全体に戻したら、選ぶ前の繰り返し方に戻す。
+  let wholeLoop = false;
+  function pickRange(a,b) {
+    const [from,to] = range(), before = from <= 0 && to >= buffer.length, whole = a <= 0 && b >= buffer.length;
+    if (before) wholeLoop = repeating;
+    if (!before || !whole) rememberRange();
+    const at = live && !alternate ? position() : null;
+    if (at == null) stopSample();
+    if (!score.active) $("refEnd").dispatchEvent(new Event("change"));
+    setBounds(a,b);
+    repeating = whole ? wholeLoop : true;
+    $("refLoop").setAttribute("aria-pressed",repeating);
+    cursor = a/44100;
+    // 聴きながら選んだ時は、止めずに続ける。
+    if (at != null) playFrom(at*44100 >= a && at*44100 < b ? at : a/44100);
+    else clockRef();
+  }
   run("refMoment",()=>{
     const [a,b]=range();
     const center=Math.round(position()*44100);
@@ -722,10 +735,7 @@ function referencePanel(expanded = true) {
   });
   $("refFull").onclick = () => {
     if (buffer) {
-      try {rememberRange();} catch {}
-      stopSample();
-      setBounds(0, buffer.length);
-      $("refEnd").dispatchEvent(new Event("change"));
+      pickRange(0,buffer.length);
       $("analyze").click();
     }
   };
@@ -1030,11 +1040,7 @@ function referencePanel(expanded = true) {
     const {x,drag,bounds} = waveDrag(e);
     down = null;
     if (drag) {
-      rememberRange();
-      $("refEnd").dispatchEvent(new Event("change"));
-      stopSample();
-      setBounds(...bounds);
-      idle();
+      pickRange(...bounds);
       try {
         await analyze();
       } catch (err) {

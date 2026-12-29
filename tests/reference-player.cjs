@@ -45,15 +45,28 @@ const { chromium } = require("playwright"),
       await p.evaluate(() => parseFloat($("refCursor").style.left)),
       0,
     );
+    if (await p.isVisible("[popovertarget=refOverflow]")) {
+      await p.click("[popovertarget=refOverflow]");
+      assert(await p.locator("#refOverflow :is(button,select,input):visible").count(),"「…」が空です");
+      await p.keyboard.press("Escape");
+    }
+    // 聴きながら範囲を選ぶと、止まらずにそこを繰り返す。曲全体に戻すと、選ぶ前の繰り返し方に戻る。
+    await p.click("#refLoop");
+    await p.click("#listen");
     await p.mouse.move(...point(0.2));
     await p.mouse.down();
     await p.mouse.move(...point(0.65), { steps: 6 });
     await p.mouse.up();
+    assert(await p.evaluate(() => audition?.loop && $("refLane").classList.contains("listening")));
+    assert.equal(await p.getAttribute("#refLoop","aria-pressed"),"true");
     await p.waitForFunction(
       () =>
         +$("refStart").value > 0 && $("metrics").textContent.includes("RMS"),
     );
     await p.click("#refFull");
+    assert(await p.evaluate(() => audition && !audition.loop));
+    await p.click("#listen");
+    await p.click("#refLoop");
     await p.waitForFunction(
       () =>
         +$("refStart").value === 0 && $("metrics").textContent.includes("RMS"),
