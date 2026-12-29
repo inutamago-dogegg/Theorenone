@@ -2,7 +2,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   const edit = rangeEditor();
   const timeline = document.getElementById("timeline");
   const group = document.createElement("div");
-  group.style.cssText = "position:absolute;display:flex;gap:3px;bottom:10px;z-index:6;white-space:nowrap";
+  group.style.cssText = "position:absolute;display:flex;flex-wrap:wrap;gap:3px;bottom:10px;z-index:6;white-space:nowrap";
   const del = document.createElement("button");
   del.id = "deleteRange";
   del.textContent = "消して詰める";
@@ -47,9 +47,12 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   function position() {
     if (!get()) return;
     del.title=commandHint("全部のパートから選んだ小節を消して詰める","delete");
+    const narrow = timeline.clientWidth-trackWidth<760;
+    extend.textContent = extend.dataset.plain || narrow ? "最後まで続ける" : "和音に合わせて最後まで";
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-8;
     const [a,b] = get();
     group.style.bottom = "";
+    group.style.maxWidth = timeline.clientWidth-trackWidth-8+"px";
     group.style.top = Math.min($("addParts").offsetTop,timeline.scrollTop+timeline.clientHeight-group.offsetHeight-4)+"px";
     // 選んだ帯の真下、トラックを足すボタンと同じ段。小節の番号も音も隠さない。
     group.style.left = Math.max(left+trackWidth,Math.min(right,x(a)))+"px";
@@ -132,10 +135,14 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const range = get();
     if (!range) return handle.remove();
     const next = ContinueBars.plan(model,ti,...range);
-    // 押した後に隣のボタンが指の下へ来ないよう、続け終えても場所は残す。
+    // 続けられない小節を選んだ時は出さない。押した後は隣のボタンが指の下へ来ないよう、場所を残す。
     extend.disabled = !next;
+    const chosen = range.join();
+    if (next || extend.dataset.bars!==chosen) extend.hidden = !next;
+    extend.dataset.bars = chosen;
     const fits = drumPart(model,tr) || !model.tracks.some((t,i)=>i!==ti && !drumPart(model,t) && t.places.length);
-    extend.textContent = fits ? "最後まで続ける" : "和音に合わせて最後まで";
+    if (fits) extend.dataset.plain = "1";
+    else delete extend.dataset.plain;
     extend.title = next ? trackLabel(tr)+"のこの小節の形を、和音に合わせて"+(next.stop-1)+"小節目まで続ける" : "音があり、後ろが空いている小節を選んでください";
     band.style.left = handle.style.left = x(range[0])+"px";
     band.style.width = handle.style.width = x(range[1])-x(range[0])+"px";
@@ -153,7 +160,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     closeMenu();
     if (group.contains(e.target) || e.target===button) return;
     // The chosen bars are what "この小節だけ戻す" brings back, so keep them while using that column. The loop and export buttons read them too.
-    if (e.target.closest("#aiRail,#takeRail,#loop,#render,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#chordButton,#chordPanel,#drumBeats")) return;
+    if (e.target.closest("#aiRail,#takeRail,#loop,#render,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#softer,#louder,#chordButton,#chordPanel,#drumBeats")) return;
     const ruler = e.target.closest("#arr .ruler");
     // Let the original clip or piano-roll handler receive this same press.
     if (!ruler) return clear();

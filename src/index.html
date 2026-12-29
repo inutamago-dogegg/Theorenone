@@ -2369,6 +2369,10 @@
     #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
     #roll {flex:1;min-height:0;}
     .mixView #rollDesk,.mixView #explore {display:none;}
+    .barStep {display:inline-flex;align-items:center;height:24px;padding-left:6px;border:1px solid var(--edge);border-radius:4px;background:var(--panel);font-size:12px;}
+    .barStep button {width:24px;height:22px;margin-left:6px;padding:0;border:0;border-left:1px solid var(--edge);border-radius:0;background:transparent;font-size:14px;}
+    .barStep button + button {margin-left:0;}
+    .barStep button:hover {background:var(--hover,#0002);}
     #velocityLane {flex:none;display:flex;height:52px;border-top:1px solid var(--edge);background:var(--panel);}
     #velocityLane > button {flex:none;width:54px;height:auto;margin:0;padding:0;border:0;border-right:1px solid var(--edge);border-radius:0;font-size:12px;background:transparent;color:var(--muted);}
     #velocityLane > div {flex:1;min-width:0;overflow:hidden;position:relative;margin-top:5px;}

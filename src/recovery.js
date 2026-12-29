@@ -25,7 +25,7 @@ function saveDraft(score, pending) {
   mirrorDraft(score, pending, version);
 }
 function mirrorDraft(score, pending, version, restoring = false) {
-  if (!restoring && version === diskVersion) recordTitle();
+  if (!restoring && version === diskVersion) recordTitle(true);
   localStorage.score = score;
   if (pending) localStorage.pendingComparison = pending;
   else localStorage.removeItem("pendingComparison");

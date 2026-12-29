@@ -44,15 +44,22 @@ const clamp = (v, l, h) => Math.max(l, Math.min(h, v));
 $("title").value = localStorage.title || "Untitled";
 let recordedTitle, titleTimer;
 // The file holds the name from this draft version onward, so edits do not rewrite it.
-function recordTitle() {
+function recordTitle(soon = false) {
   clearTimeout(titleTimer);
   const name = $("title").value;
   if (name === recordedTitle || !diskVersion || diskVersion !== draftVersion) return;
-  if (personalRecords.write("title","title",{version:diskVersion,name})) recordedTitle = name;
+  const value = {version:diskVersion,name};
+  if (!soon) {
+    if (personalRecords.write("title","title",value)) recordedTitle = name;
+    return;
+  }
+  // 音を入れている間は、書き終わりを待たない。
+  recordedTitle = name;
+  personalRecords.writeSoon("title",value).catch(() => { if (recordedTitle === name) recordedTitle = undefined; });
 }
 $("title").oninput = () => {
   clearTimeout(titleTimer);
-  titleTimer = setTimeout(recordTitle,300);
+  titleTimer = setTimeout(()=>recordTitle(),300);
   localStorage.title = $("title").value;
 };
 function persist() {

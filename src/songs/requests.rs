@@ -135,7 +135,7 @@ pub(super) fn confirm(
 pub(crate) fn commit(n: &Numbered, draft: &Value, result: &Value) -> io::Result<Vec<u8>> {
     let path = path();
     fs::create_dir_all(path.parent().unwrap())?;
-    super::write_draft(&path, &serde_json::to_vec(draft)?, Some((n, result)))
+    super::write_draft(&path, &serde_json::to_vec(draft)?, Some((n, result)), false)
 }
 
 #[cfg(test)]
@@ -159,6 +159,7 @@ mod tests {
             path,
             br#"{"base":1,"version":2,"score":"one","pending":"B"}"#,
             Some((n, &result)),
+            false,
         )
     }
     const OLD: &[u8] = br#"{"base":0,"version":1,"score":"one"}"#;

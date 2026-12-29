@@ -287,10 +287,11 @@ const NoteTools = (() => {
     field.title="上下に引いて強さを変更";
     field.style.cursor="ns-resize";
     const anchor=items.indexOf(n);
+    field.value=heardVel(n.vel);
     field.onchange=()=>{
-      if (!field.value || !field.checkValidity()) { field.value=n.vel; return msg("強さは1から127の整数で指定してください"); }
-      const next=velocities(items,+field.value-n.vel);
-      field.value=next[anchor].vel;
+      if (!field.value || !field.checkValidity()) { field.value=heardVel(n.vel); return msg("強さは1から127の整数で指定してください"); }
+      const next=velocities(items,writtenVel(+field.value)-n.vel);
+      field.value=heardVel(next[anchor].vel);
       changes(items,next);
     };
     field.onpointerdown=e=>{
@@ -300,8 +301,8 @@ const NoteTools = (() => {
       capture(e,field,ev=>{
         const dy=e.clientY-ev.clientY;
         if (!next && Math.abs(dy)<3) return;
-        next=velocities(items,Math.round(dy));
-        field.value=next[anchor].vel;
+        next=velocities(items,writtenVel(heardVel(n.vel)+Math.round(dy))-n.vel);
+        field.value=heardVel(next[anchor].vel);
         clearTimeout(timer);
         timer=setTimeout(()=>listen([n],[next[anchor]]),55);
       },ok=>{
@@ -314,10 +315,10 @@ const NoteTools = (() => {
     if (items.length<2) return;
     const ordered=items.slice().sort((a,b)=>a.start-b.start);
     const first=$("noteFrom"), last=$("noteTo"), trial=$("hearRamp");
-    const draft=()=>ramp(items,+first.value,+last.value);
+    const draft=()=>ramp(items,writtenVel(+first.value),writtenVel(+last.value));
     function reset() {
-      first.value=ordered[0].vel;
-      last.value=ordered.at(-1).vel;
+      first.value=heardVel(ordered[0].vel);
+      last.value=heardVel(ordered.at(-1).vel);
       for (const input of [first,last]) input.previousElementSibling.value=input.value;
     }
     reset();

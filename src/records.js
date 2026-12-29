@@ -282,6 +282,13 @@ const personalRecords = (() => {
       return false;
     }
   }
+  // 曲名のように、書き終わりを画面が待たなくてよい物。
+  async function writeSoon(kind,value) {
+    const res = await fetch("/records/"+kind,{method:"POST",keepalive:true,headers:{"X-Theorenone":"1"},
+      body:JSON.stringify({put:[{id:kind,value}]})});
+    if (!res.ok) throw Error(failure);
+    cache.set(kind,receive(await res.json()).rows);
+  }
   function sendSourceOnExit(value,expected) {
     // Chromium may refuse synchronous XHR during page dismissal.
     fetch("/records/source",{method:"POST",keepalive:true,headers:{"X-Theorenone":"1"},
@@ -374,7 +381,7 @@ const personalRecords = (() => {
   }
   requestAnimationFrame(() => setTimeout(() => migrate().catch(() => notice(failure)), 0));
   return {read, save, getScore, putScore, deleteScore, tags, setTags, clearTags, legacyTag, failure,
-    value, write, session, points, point, savePoint, removePoint, sendSourceOnExit};
+    value, write, writeSoon, session, points, point, savePoint, removePoint, sendSourceOnExit};
 })();
 
 function getList(k) {

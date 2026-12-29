@@ -26,7 +26,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.mouse.down();
     await page.mouse.move(x+4*w-3,y,{steps:8});
     await page.mouse.up();
-    for (const id of ["repeatRange","deleteRange","nameBars","fadeBars","shiftDown","shiftUp"]) {
+    for (const id of ["repeatRange","deleteRange","nameBars","fadeBars","shiftDown","shiftUp","softer","louder"]) {
       await page.locator("#"+id).click({trial:true});
       assert(await page.locator("#"+id).evaluate(el=>{
         const r=el.getBoundingClientRect();
@@ -52,6 +52,25 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     for(const pitch of [62,61,60]) {
       await page.keyboard.press("Control+z");
       assert.equal(await page.evaluate(()=>model.plan.notes[0].pitch),pitch);
+    }
+    assert.equal(await page.evaluate(()=>src),base);
+    // 強くした後は、マス目の下の棒と音符の強さも、鳴る強さで見せて直せる。
+    const strong=()=>page.evaluate(()=>[playing,$("status").textContent.includes("強く"),...repeatSelection.range(),
+      ...model.plan.notes.map(n=>n.vel)]);
+    await page.evaluate(()=>repeatSelection.choose(1,5));
+    await page.click("#louder");
+    await page.click("#louder");
+    assert.deepEqual(await strong(),[true,true,1,5,115,115]);
+    await page.evaluate(()=>stop());
+    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll(".velocityBars i")].map(e=>Math.round(parseFloat(e.style.height)*1.27))),[115,115]);
+    await page.locator("#noteLayer .note").first().click();
+    assert.equal(await page.inputValue("#vel"),"115");
+    await page.fill("#vel","80");
+    await page.keyboard.press("Tab");
+    assert(Math.abs((await page.evaluate(()=>model.plan.notes[0].vel))-80)<=1);
+    for (let i=0;i<3;i++) {
+      await page.evaluate(()=>document.activeElement.blur());
+      await page.keyboard.press("Control+z");
     }
     assert.equal(await page.evaluate(()=>src),base);
     await page.evaluate(()=>{ if (playing) stop(); });

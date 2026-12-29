@@ -1,3 +1,6 @@
+// 音符に書いた強さと、小節やクリップごと強くした後に鳴る強さ。見せる数は鳴る方にそろえる。
+const heardVel = v => Math.max(1, Math.min(127, Math.round(v * (p.velocity ?? 100) / 100)));
+const writtenVel = v => Math.max(1, Math.min(127, Math.round(v * 100 / (p.velocity ?? 100))));
 // マス目の下の「強さ」。音ごとの棒を見て、なぞった高さに変える。
 const VelocityLane = (() => {
   const lane = $("velocityLane"), bars = lane.querySelector(".velocityBars"), fold = lane.querySelector("button");
@@ -25,7 +28,7 @@ const VelocityLane = (() => {
     bars.style.setProperty("--part", trackPaint(ti));
     const chosen = new Set(selectedNotes());
     bars.innerHTML = gridNotes.map((n,i) => '<i data-at="' + i + '"' + (chosen.has(n) ? ' class="sel"' : "") +
-      ' style="left:' + (n.start * unit + 3) + "px;height:" + n.vel / 127 * 100 + '%"></i>').join("");
+      ' style="left:' + (n.start * unit + 3) + "px;height:" + heardVel(n.vel) / 127 * 100 + '%"></i>').join("");
     bars.style.width = (gridClip.span ?? gridClip.bars * model.bar) * unit + "px";
     scroll();
   }
@@ -42,7 +45,7 @@ const VelocityLane = (() => {
       .filter(x => x.off <= 7 && (!only || only.has(x.n))).sort((a,b) => a.off - b.off)[0]?.n;
     const row = drumRows && grab ? grab.pitch : null;
     // 選んだ音の棒の先をつかんだ時は、差を残したまま全部を一緒に上げ下げする。
-    const together = only && grab, base = level(e.clientY), first = together ? picked.map(n => n.vel) : [];
+    const together = only && grab, base = level(e.clientY), first = together ? picked.map(n => heardVel(n.vel)) : [];
     let last = {x:e.clientX - box.left, vel:level(e.clientY)};
     const view = bars.ownerDocument.defaultView;
     function sweep(x, vel) {
@@ -50,8 +53,8 @@ const VelocityLane = (() => {
         const delta = Math.max(1-Math.min(...first), Math.min(127-Math.max(...first), vel-base));
         notes.forEach((n,i) => {
           if (!only.has(n)) return;
-          next.set(n, n.vel+delta);
-          place(items[i], n.vel+delta);
+          next.set(n, heardVel(n.vel)+delta);
+          place(items[i], heardVel(n.vel)+delta);
         });
         return;
       }
@@ -73,11 +76,11 @@ const VelocityLane = (() => {
       view.removeEventListener("blur", cancel);
       bars.onpointermove = bars.onpointerup = bars.onpointercancel = bars.onlostpointercapture = null;
       if (bars.hasPointerCapture(e.pointerId)) bars.releasePointerCapture(e.pointerId);
-      const moved = [...next].filter(([n,v]) => n.vel !== v);
+      const moved = [...next].filter(([n,v]) => heardVel(n.vel) !== v);
       if (save && moved.length && song === model && !showA) {
         const values = new Map(moved);
         const at = n => n.start + "/" + n.pitch, kept = new Set((only ? picked : []).map(at));
-        batchNotes(moved.map(([n]) => n), n => ({...n, vel:values.get(n)}));
+        batchNotes(moved.map(([n]) => n), n => ({...n, vel:writtenVel(values.get(n))}));
         // 選んでいた物はそのまま。選ばずになぞった時は、続けてほかの所もなぞれる。
         noteGroup.clear();
         for (const n of gridNotes) if (kept.has(at(n))) noteGroup.add(noteKey(n));
