@@ -194,11 +194,11 @@ fn handle_in(
             if save { recent::detached(key).ok_or(error) } else { Err(error) }
         })?
     } else {
-        let dir = list
-            .first()
-            .and_then(|p| p.parent())
-            .filter(|d| d.is_dir())
-            .map(Path::to_owned)
+        // 試験では本人の画面に窓を出さず、本人のフォルダも使わない。
+        let test = std::env::var_os("THEORENONE_TEST_DIR").map(|d| Path::new(&d).join("Songs"));
+        let dir = test
+            .clone()
+            .or_else(|| list.first().and_then(|p| p.parent()).filter(|d| d.is_dir()).map(Path::to_owned))
             .unwrap_or_else(|| {
                 crate::desktop::documents()
                     .unwrap_or_default()
@@ -208,8 +208,12 @@ fn handle_in(
             fs::create_dir_all(&dir)?;
         }
         let name = save.then(|| recent::candidate(&dir, meta["title"].as_str().unwrap_or("Untitled"), ext)).transpose()?;
-        let Some(p) = crate::desktop::song_path(&dir, name.as_deref())
-        else {
+        let chosen = if test.is_some() {
+            name.as_deref().map(|name| dir.join(name))
+        } else {
+            crate::desktop::song_path(&dir, name.as_deref())
+        };
+        let Some(p) = chosen else {
             return Ok(b"null".to_vec());
         };
         p
