@@ -46,6 +46,7 @@ fn location(root: &Path, kind: &str, key: &str) -> io::Result<PathBuf> {
         "soundRecent" => "soundRecent",
         "presets" => "presets",
         "tags" => "tags",
+        "scoreReferences" => "scoreReferences",
         "songDrafts" => "songDrafts",
         "source" => "source",
         "title" => "title",
@@ -76,6 +77,7 @@ fn valid(kind: &str, key: &str, row: &Row) -> bool {
                 row.id == key && matches("id") && v["text"].is_string() && v["start"].is_number()
             }
             "tags" => v.is_string(),
+            "scoreReferences" => matches("id") && v["name"].is_string() && v["bpm"].is_number() && v["length"].is_number(),
             "songDrafts" => matches("key") && v.is_object(),
             "source" => matches!(row.id.as_str(), "active" | "retired")
                 && v["text"].is_string() && v["base"].is_string(),

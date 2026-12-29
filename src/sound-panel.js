@@ -217,7 +217,6 @@ const soundPicker = (() => {
       close(false);
     }
     takeRail.close();
-    if ($("refLane").classList.contains("expanded")) referencePanel(false);
     stopVoiceSample();
     const root = $("soundPicker"), lib = library(personalRecords, windows());
     root.innerHTML = `

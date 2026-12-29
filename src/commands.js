@@ -173,7 +173,9 @@ const commandSoundHints = {
 };
 function commandActions() {
   const actions = [...document.querySelectorAll("button[id]")]
-    .filter((b) => (!b.closest("dialog:not(.docked)") || ["recoverPanels","resetLayout","deviceSettings"].includes(b.id)) && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]"))
+    .filter((b) => (!b.closest("dialog:not(.docked)") || ["recoverPanels","resetLayout","deviceSettings"].includes(b.id)) && b.onclick && !b.closest("#steps[hidden],#drumTools[hidden]") &&
+      // 同じ所を開くボタンがほかにある。
+      !["viewAI","viewRoll","viewMix","viewEffects","viewReset"].includes(b.id))
     .map((b) => ({
       id: commandId(b.id),
       title: actionNames[b.id] || (b.id === "bridge" ? b.textContent : b.title) || b.textContent,

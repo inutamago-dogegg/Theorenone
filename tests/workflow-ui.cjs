@@ -45,7 +45,7 @@ const root = require("./app.cjs").url;
     await page.goto(root);
     await page.setViewportSize({width:980,height:760});
     await page.setInputFiles("#refFile",require("node:path").join(__dirname,"../src/tick.wav"));
-    await page.waitForSelector("#refLane:not(.expanded) #referenceDesk.loaded");
+    await page.waitForSelector("#refLane.expanded #referenceDesk.loaded");
     // 狭い窓のAI編集は、押すと開き、もう一度押すと閉じる。閉じた分はトラックと音に回る。
     const grid = ()=>page.evaluate(()=>$("rollArea").offsetHeight+$("songArea").offsetHeight);
     const state = ()=>page.evaluate(()=>[innerWidth,innerHeight,document.body.className,$("aiRail").offsetHeight,$("refLane").className,$("refLane").offsetHeight,$("status").innerText].join("|"));
@@ -88,6 +88,7 @@ const root = require("./app.cjs").url;
       assert(box && box.y >= rail.y && box.y + box.height <= Math.min(760,rail.y+rail.height),
         id+" must fit inside the bottom AI panel");
     }
+    await require("./menu.cjs").press(page,"viewAbove");
     const more = page.locator("[popovertarget=refOverflow]");
     await more.click();
     const menu = page.locator("#refOverflow:popover-open");

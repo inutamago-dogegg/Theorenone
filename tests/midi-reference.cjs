@@ -1,41 +1,206 @@
 if (require("./app.cjs").standalone(module)) return;
-const songs=require('./own-songs.cjs'), {short}=songs.create();
-const { chromium } = require("playwright"),
-  path = require("node:path"),
-  assert = require("node:assert/strict");
-(async () => {
-  const b = await chromium.launch({
-    channel: "msedge",
-    args: ["--mute-audio"],
-  });
+// 参考曲にMIDIを入れて、自分の曲を直しながら聴き、気になる小節を写す。
+const { chromium } = require("playwright"), assert = require("node:assert/strict");
+const own = ["tempo 90","meter 4/4","track ピアノ {",'  instrument "Piano"',"  mix 80 0 0 0","  clip part1 {","    bars 4",
+  "    at 0/1 C4:1/1","    at 1/1 E4:1/1","  }","  at bar 1 use part1","}"].join("\n");
+const variable = n => n < 128 ? [n] : [128 | n >> 7, n & 127];
+function midi() {
+  const text = s => [s.length,...Buffer.from(s)];
+  const chunk = body => [...Buffer.from("MTrk"),0,0,body.length>>8,body.length&255,...body];
+  const part = (name,ch,program,pitch) => {
+    const out = [0,255,3,...text(name),0,192|ch,program];
+    // 四分音符を8小節。小節ごとに半音上がる。
+    for (let i=0;i<32;i++) out.push(0,144|ch,pitch+(i>>2),90,...variable(96),128|ch,pitch+(i>>2),0);
+    return chunk([...out,0,255,47,0]);
+  };
+  const tempo = chunk([0,255,81,3,0x07,0xa1,0x20,0,255,47,0]);
+  return Buffer.from([...Buffer.from("MThd"),0,0,0,6,0,1,0,4,0,96,...tempo,...part("Lead",0,0,72),...part("Low",1,32,40),...part("Beat",9,0,38)]);
+}
+(async()=>{
+  const browser = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
   try {
-    const p = await b.newPage();
-    p.setDefaultTimeout(25000);
-    await p.goto(require("./app.cjs").url);
-    const original = await p.evaluate(() => src);
-    await require("./menu.cjs").press(p,"library");
-    await p.click("#midiSource summary");
-    await p.setInputFiles(
-      "#refMidi",
-      short.file,
-    );
-    await p.waitForFunction(() => $("refMidiTrack").options.length > 0);
-    assert.equal(await p.locator("#refMidiTrack option").count(),2);
-    assert.equal(+await p.inputValue("#refMidiEnd"),short.end);
-    await p.fill("#refMidiEnd", "15360");
-    await p.click("#listenMidi");
-    await p.waitForFunction(() => !!audition);
-    assert.equal(await p.evaluate(() => src), original);
-    await p.click("#stopMidi");
-    await p.check("#refMidiSeconds");
-    await p.click("#copyMidi");
-    const expected=short.notes.filter(([start,,ch])=>ch===0 && start<15360);
-    assert(expected.length>0 && expected.length<short.notes.length);
-    assert.deepEqual(await p.evaluate(()=>c.notes.map(n=>[n.pitch,n.vel])),expected.map(n=>n.slice(3,5)));
-    await p.click("#undo");
-    assert.equal(await p.evaluate(() => src), original);
-    console.log("MIDI range audition, transfer and undo OK");
-  } finally {
-    await b.close();
-  }
-})();
+    const context = await browser.newContext({viewport:{width:1366,height:768}}), page = await context.newPage(), errors = [];
+    page.setDefaultTimeout(15000);
+    page.on("pageerror",e => errors.push(e.message));
+    await page.goto(require("./app.cjs").url);
+    await page.evaluate(s => setSong(s,"自分の曲"),own);
+    // 先に走った試験が棚に残した範囲を片付け、参考曲がまだ無い所から始める。
+    // 開いた直後は棚の読み込みが重なり、一度の読み直しでは出そろわないことがある。
+    await page.evaluate(async () => {
+      for (let calm=0,i=0;calm<3 && i<100;i++) {
+        await Moments.refresh();
+        const left = Moments.all();
+        for (const ref of left) await Moments.remove(ref);
+        calm = left.length ? 0 : calm+1;
+        await new Promise(r => setTimeout(r,100));
+      }
+    });
+    assert.equal(await page.evaluate(() => $("refList").options.length),1,"残した範囲を片付けられません");
+    const places = () => page.evaluate(() => ["timeline","inspect","roll"].map(id => {
+      const r = $(id).getBoundingClientRect();
+      return [r.x,r.y,r.width,r.height].map(Math.round).join();
+    }));
+    const before = await places(), song = await page.evaluate(() => src);
+    const choose = async buffer => {
+      const wait = page.waitForEvent("filechooser");
+      await page.click("#addReference");
+      await (await wait).setFiles(buffer);
+    };
+    // 読めないファイル。並びは変えず、押したボタンの近くに知らせる。
+    for (const name of ["だめ.mp3","だめ.mid"]) {
+      await choose({name,mimeType:"application/octet-stream",buffer:Buffer.from("broken")});
+      await page.waitForSelector("#callout");
+      const far = await page.evaluate(() => {
+        const a = $("addReference").getBoundingClientRect(), b = $("callout").getBoundingClientRect();
+        return Math.max(b.top-a.bottom,a.top-b.bottom);
+      });
+      assert((await page.textContent("#callout")).includes(name));
+      assert(far >= 0 && far < 20,"知らせが押した所から離れています: "+far);
+      assert.deepEqual(await places(),before);
+      assert(!await page.isVisible("#referenceDesk"));
+      await page.click("#pos");
+      assert.equal(await page.locator("#callout").count(),0);
+    }
+    // 開けたMIDIは右の欄に出る。自分の曲の並びと編集欄は、位置も大きさも変わらない。
+    await choose({name:"好きな曲.mid",mimeType:"audio/midi",buffer:midi()});
+    await page.waitForSelector("#refScore .scoreParts span");
+    assert.deepEqual(await places(),before);
+    assert.equal(await page.evaluate(() => src),song);
+    assert.deepEqual(await page.locator(".scoreParts span").allInnerTexts(),["Lead","Low","Beat"]);
+    const inked = await page.locator(".scoreRoll canvas").evaluate(c => {
+      const data = c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+      let n = 0;
+      for (let i=0;i<data.length;i+=4) if (data[i] === 0x15 && data[i+1] === 0x65 && data[i+2] === 0xa0) n++;
+      return n;
+    });
+    assert(inked > 100,"音符が見えません");
+    // 鳴らしながら、自分の曲を弾いて直す。参考曲は止まらない。
+    await page.click("#listen");
+    await page.waitForFunction(() => audition && $("waveform").heardReference(performance.now())?.seconds > .3);
+    assert(await page.evaluate(() => {
+      const data = audition.buffer.getChannelData(0);
+      let peak = 0;
+      for (let i=0;i<44100;i++) peak = Math.max(peak,Math.abs(data[i]));
+      return peak > .01;
+    }),"参考曲の音がありません");
+    const roll = await page.locator("#roll").boundingBox();
+    const notes = await page.evaluate(() => c.notes.length);
+    await page.mouse.click(roll.x+roll.width*.3,roll.y+90);
+    await page.waitForFunction(n => c.notes.length === n+1,notes);
+    assert(await page.evaluate(() => !!audition && $("refLane").classList.contains("listening")),"直したら参考曲が止まりました");
+    await page.click("#undo");
+    assert.equal(await page.evaluate(() => src),song);
+    assert(await page.evaluate(() => !!audition));
+    // Spaceは自分の曲を、参考曲の再生か音符を押した後は参考曲を鳴らして止める。
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => playing && !audition);
+    await page.click(".scoreRoll canvas");
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => !playing && audition);
+    await page.click("#listen");
+    await page.waitForFunction(() => !audition);
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => audition && !playing);
+    // 片方を鳴らすと、もう片方は止まる。
+    await page.click("#play");
+    await page.waitForFunction(() => playing && !audition);
+    await page.click("#listen");
+    await page.waitForFunction(() => !playing && audition);
+    await page.click("#stopRef");
+    // 3〜4小節を音符の上で囲み、いらないパートを消して、自分の曲へ入れる。
+    await page.locator('.scoreParts button[aria-label="Beatのミュート"]').click();
+    const wave = await page.locator("#waveform").boundingBox();
+    await page.mouse.move(wave.x+wave.width*.27,wave.y+20);
+    await page.mouse.down();
+    await page.mouse.move(wave.x+wave.width*.45,wave.y+20,{steps:4});
+    await page.mouse.up();
+    await page.waitForFunction(() => /^3〜4小節を/.test(document.querySelector(".scoreCopy").textContent));
+    // 前後を見るために広げても、選んだ小節は残る。
+    await page.click('.scoreRoll [title="見える小節を増やす"]');
+    assert(/^3〜4小節を/.test(await page.textContent(".scoreCopy")));
+    await page.click('.scoreRoll [title="見える小節を減らす"]');
+    await page.evaluate(() => seek(model.grid.at(2),false));
+    await page.click("#listen");
+    await page.waitForFunction(() => /2小節目へ/.test(document.querySelector(".scoreCopy").textContent));
+    await page.click("#stopRef");
+    await page.click(".scoreCopy");
+    assert.match(await page.textContent("#status"),/3〜4小節を2〜3小節目へ/);
+    const added = await page.evaluate(() => model.tracks.slice(1).map(t => [t.name,...new Set(model.plan.notes.filter(n => n.track === model.tracks.indexOf(t)).map(n => model.grid.number(n.start)|0)),
+      ...new Set(model.plan.notes.filter(n => n.track === model.tracks.indexOf(t)).map(n => n.pitch))]));
+    assert.deepEqual(added,[["Lead",2,3,74,75],["Low",2,3,42,43]]);
+    await page.click("#undo");
+    assert.equal(await page.evaluate(() => src),song);
+    // 幅と「表示」の選び方、入れた参考曲は、開き直しても残る。
+    const edge = page.locator('[data-size="railSize"]'), at = await edge.boundingBox();
+    await page.mouse.move(at.x+4,at.y+300);
+    await page.mouse.down();
+    await page.mouse.move(at.x-116,at.y+300,{steps:4});
+    await page.mouse.up();
+    const wide = await page.evaluate(() => $("refLane").offsetWidth);
+    assert(wide > 400,"右の欄が広がりません: "+wide);
+    const view = async id => { await page.click("#viewMenuButton"); await page.click("#"+id); };
+    const checked = async id => {
+      await page.click("#viewMenuButton");
+      const on = await page.getAttribute("#"+id,"aria-checked");
+      await page.keyboard.press("Escape");
+      return on === "true";
+    };
+    await view("viewKeys");
+    assert(!await page.isVisible("#padView"));
+    await page.reload();
+    await page.waitForFunction(() => model?.tracks.length);
+    assert(!await page.isVisible("#padView"));
+    assert.equal(await checked("viewKeys"),false);
+    await page.click("#addReference");
+    await page.click("#refShelf [data-score]");
+    await page.waitForSelector("#refScore .scoreParts span");
+    assert.equal(await page.evaluate(() => $("refLane").offsetWidth),wide);
+    // 自分の曲の上に並べる。もう一度押すと元に戻る。
+    const side = await places();
+    await view("viewAbove");
+    assert(await page.evaluate(() => $("refLane").getBoundingClientRect().bottom <= $("timeline").getBoundingClientRect().top+1));
+    // 参考曲のために広げた幅は、AI編集だけの欄には使わない。
+    assert(await page.evaluate(() => $("aiRail").offsetWidth) < wide);
+    await view("viewAbove");
+    // 並べ直しは次の描画で済む。落ち着いた後の位置を比べる。
+    for (let i=0;i<20 && JSON.stringify(await places()) !== JSON.stringify(side);i++) await page.waitForTimeout(50);
+    assert.deepEqual(await places(),side);
+    // AI編集と上下に並べると、両方が見える。
+    await view("viewBoth");
+    assert(await page.isVisible("#prompt") && await page.isVisible("#listen"));
+    await view("viewReset");
+    assert(await page.isVisible("#padView") && await page.isVisible("#prompt"));
+    assert.equal(await page.evaluate(() => { const r=$("control").getBoundingClientRect(); return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2).id; }),"control");
+    assert(!await page.isVisible("#listen"));
+    await page.click("#tabReference");
+    assert(await page.isVisible("#listen"));
+    await page.click("#control");
+    assert(await page.evaluate(() => $("aiRail").offsetWidth) < wide);
+    // 窓へ落としたMIDIは、二つから選ぶ。
+    const drop = () => page.evaluate(bytes => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(bytes)],"落とした曲.mid",{type:"audio/midi"}));
+      document.body.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:data}));
+    },[...midi()]);
+    await drop();
+    assert.deepEqual(await page.locator("dialog.choices button").allInnerTexts(),["参考曲にする","曲として開く","取消"]);
+    await page.click('dialog.choices button[value="reference"]');
+    await page.waitForSelector("#refScore .scoreParts span");
+    assert.equal(await page.evaluate(() => src),song);
+    // 同じ中身は、一覧に増えない。
+    assert.equal(await page.evaluate(() => ReferenceScore.list().length),1);
+    // ほかの画面からも、残した参考曲を開き、波形と譜面を出し入れできる。
+    assert.deepEqual(await page.evaluate(() => ReferenceDesk.rows().filter(r => r.medium === "midi").map(r => [r.title,r.length > 0])),[["好きな曲",true]]);
+    await page.click("#listen");
+    await page.waitForFunction(() => audition);
+    await page.evaluate(() => ReferenceDesk.show(false));
+    assert(!await page.isVisible("#referenceDesk") && await page.evaluate(() => !audition));
+    await page.evaluate(() => ReferenceDesk.rows()[0].open());
+    assert(await page.isVisible(".scoreRoll"));
+    await drop();
+    await page.click('dialog.choices button[value="open"]');
+    await page.waitForFunction(() => model.tracks.length === 3);
+    assert.deepEqual(errors,[]);
+    console.log("MIDI reference beside own song OK");
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

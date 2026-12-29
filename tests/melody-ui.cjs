@@ -86,7 +86,7 @@ const {chromium} = require("playwright");
     await page.click('dialog[open] button[value="library"]');
     await page.waitForSelector("#refLane.expanded .loaded");
     // 落とさなくても、曲の並びのボタンから同じ所へ行ける。
-    await page.click("#library");
+    await require("./menu.cjs").press(page,"library");
     const [chooser]=await Promise.all([page.waitForEvent("filechooser"),page.click("#addAudio")]);
     assert(chooser.isMultiple());
     await chooser.setFiles({name:"hum.wav",mimeType:"audio/wav",buffer:Buffer.alloc(44)});

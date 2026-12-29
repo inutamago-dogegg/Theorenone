@@ -33,7 +33,7 @@ const { chromium } = require("playwright"),
     const boardStart = page.locator("#boardTrack + #resetBoard + #boardCompare");
     const score = () => page.evaluate(() => model.lines.join("\n"));
     const before = await score();
-    await page.click("#songMenuButton");
+    await page.click("#viewMenuButton");
     await tools.click();
     assert.equal(await boardStart.textContent(),label);
     await boardStart.click();
@@ -48,7 +48,7 @@ const { chromium } = require("playwright"),
     await click("b");
     assert.equal(await page.inputValue("#tempo"),"96");
 
-    await page.click("#songMenuButton");
+    await page.click("#viewMenuButton");
     await tools.click();
     assert(await boardStart.isDisabled());
     await click("commands");
@@ -64,7 +64,7 @@ const { chromium } = require("playwright"),
     assert(await boardStart.isDisabled());
     await click("cancel");
     assert(await boardStart.isEnabled());
-    await page.click("#songMenuButton");
+    await page.click("#viewMenuButton");
     await tools.click();
     assert.equal(await page.isVisible("#studio"),false);
 

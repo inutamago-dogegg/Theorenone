@@ -38,6 +38,7 @@ const personalRecords = (() => {
   function identity(kind, v) {
     if (kind === "songDrafts") return v.key;
     if (kind === "preferences") return v?.uuid;
+    if (kind === "scoreReferences") return v?.id;
     if (kind === "voiceLibrary") return voices.get(v) ?? crypto.randomUUID();
     if (kind === "insertChains" || kind === "presets") return v?.name;
     return v;

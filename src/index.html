@@ -2050,8 +2050,7 @@
     #refLane:not(.expanded) .refTransport { grid-column:2; grid-row:1/3; gap:3px; flex-wrap:nowrap; }
     #refLane:not(.expanded) #refVolume { width:58px; }
     #refLane:not(.expanded) :is(#monoRef,#refLevel) { display:none; }
-    #refLane.expanded { position:fixed; inset:var(--dockTop) var(--assistantWidth) 30px 0; z-index:18; overflow:auto; padding:0 14px 18px; }
-    #refLane.expanded #library { position:sticky; top:0; z-index:5; }
+    #refLane.expanded { position:fixed; inset:var(--dockTop) 0 30px auto; width:var(--assistantWidth); z-index:18; overflow:auto; scrollbar-width:thin; padding:0 12px 18px; border-left:1px solid var(--edge); }
     #refLane.expanded .refSource { position:sticky; top:0; z-index:4; background:var(--panel); }
     .row .voiceTag { color:inherit; font-size:11px; max-width:72px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .row .voiceTag[hidden] { display:none; }
@@ -2097,7 +2096,7 @@
       #aiRail { padding:8px; }
     }
     .editorEdge {
-      position:fixed; z-index:8; touch-action:none; user-select:none;
+      position:fixed; z-index:21; touch-action:none; user-select:none;
       color:var(--muted); background:linear-gradient(currentColor,currentColor) center/3px 32px no-repeat;
       cursor:ew-resize;
     }
@@ -2289,7 +2288,7 @@
     header #title {width:170px;}
     header #dirty {width:10px;}
     header #render {white-space:nowrap;flex:none;}
-    @media(max-width:1100px) {header #render {padding:0 4px;}header {gap:4px;padding:0 6px;}header #title {width:84px;padding-inline:4px;}header #transport {gap:3px;margin-left:4px;}header #transport #pos {padding:0 3px;}header #transport #countIn {width:52px;min-width:0;padding:0 1px;}}
+    @media(max-width:1100px) {header #render {padding:0 4px;}header {gap:4px;padding:0 6px;}header #title {width:84px;padding-inline:4px;}header :is(#songMenuButton,#viewMenuButton) {padding-inline:5px;}header #transport {gap:3px;margin-left:4px;}header #transport #pos {padding:0 3px;}header #transport #countIn {width:52px;min-width:0;padding:0 1px;}}
     .menu[popover] {position:fixed;margin:0;inset:auto;padding:5px;min-width:190px;border:1px solid var(--edge);border-radius:5px;background:var(--panel);color:var(--ink);box-shadow:0 6px 22px #0004;}
     .menu[popover]:popover-open {display:grid;}
     :root .menu[popover] button {display:block;width:100%;height:30px;margin:0;padding:0 12px;border:0;background:transparent;text-align:left;font-size:13px;font-weight:400;color:inherit;}
@@ -2364,7 +2363,7 @@
     #beside:hover .besideCorner {border-right:3px solid var(--accent);border-bottom:3px solid var(--accent);}
     #beside.dockedPicture :is(.besideEdge,.besideCorner) {top:0;bottom:auto;cursor:ns-resize;}
     #beside.large :is(.besideEdge,.besideCorner) {display:none;}
-    #refLane:not(.idle) ~ #timeline #addReference {display:none;}
+    .refAbove #refLane:not(.idle,.expanded) ~ #timeline #addReference {display:none;}
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);}
     #inspect #openSoundList {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     :root .volumeToggle svg {width:15px;height:13px;display:block;fill:none;stroke:currentColor;stroke-width:2;}
@@ -2373,7 +2372,61 @@
     #inspect .trackFooter button {text-align:left;}
     #partMore > summary {cursor:pointer;color:var(--muted);font-size:13px;}
     #partMore > * + * {margin-top:8px;}
-    #refLane:is(.idle):not(.expanded) {display:none;}
+    body:not(.refAbove) #refLane:not(.expanded), #refLane.idle:not(.expanded) {display:none;}
+    #railTabs button { pointer-events:auto; }
+    #railTabs { pointer-events:none; position:fixed; top:var(--dockTop); right:0; width:calc(var(--assistantWidth) - 88px); height:36px; z-index:19; display:flex; background:var(--panel); border-bottom:1px solid var(--edge); }
+    #railTabs button { border:0; border-radius:0; background:transparent; padding:0 14px; color:var(--muted); font-size:13px; }
+    #railTabs button[aria-pressed=true] { color:var(--accent); font-weight:700; box-shadow:inset 0 -3px var(--accent); }
+    #aiRail.reviewWide ~ #railTabs, .pickerVisible #railTabs, .withTakes #railTabs { display:none; }
+    body.railReference:not(.refBoth) #aiRail:not(.reviewWide) { visibility:hidden; }
+    body.sideRail #aiRail:not(.reviewWide) { padding-top:44px; }
+    /* AI編集の見出しは、「参考」と並ぶタブになる。 */
+    body.sideRail #aiRail:not(.reviewWide) #control { position:fixed; top:var(--dockTop); right:calc(var(--assistantWidth) - 88px); width:88px; height:36px; margin:0; padding:0; z-index:20; visibility:visible; font-size:13px; font-weight:400; color:var(--muted); border-radius:0; }
+    body.sideRail #aiRail:not(.reviewWide) #control[aria-pressed=true] { color:var(--accent); font-weight:700; box-shadow:inset 0 -3px var(--accent); }
+    body.sideRail.railReference #aiRail:not(.reviewWide) { z-index:20; }
+    body.sideRail:is(.pickerVisible,.withTakes) #aiRail:not(.reviewWide) #control { visibility:hidden; }
+    body.sideRail #refLane.expanded { padding-top:36px; }
+    body.sideRail.refBoth.railReference #aiRail:not(.reviewWide) { top:auto; height:220px; padding-top:8px; border-top:1px solid var(--edge); }
+    body.sideRail.refBoth.railReference #refLane.expanded { bottom:250px; }
+    body.sideRail.noRail { --assistantWidth:0px; }
+    body.sideRail.noRail :is(#aiRail,#railTabs) { display:none; }
+    body:not(.sideRail) #railTabs { display:none; }
+    body.railReference:not(.sideRail) { --assistantWidth:288px; }
+    body.railReference:not(.sideRail) #aiRail { visibility:visible !important; }
+    body:not(.sideRail) #refLane.expanded { bottom:calc(30px + var(--railBottom,116px)); }
+    @media(max-width:1000px) { header > strong { display:none; } }
+    body.noInspect #inspect { display:none; }
+    body.noKeys #firstSound:not([hidden]) :is(#lowerKeys,#padView,#higherKeys) { display:none; }
+    .menu small { padding:5px 12px 1px; color:var(--muted); font-size:11px; }
+    .menu [role=menuitemcheckbox] { padding-left:30px !important; position:relative; }
+    .menu [role=menuitemcheckbox][aria-checked=true]::before { content:"✓"; position:absolute; left:11px; font-weight:700; }
+    #refLane.expanded :is(.refReadout,.refTransport) { flex-wrap:wrap; row-gap:5px; }
+    #refLane.expanded #refTrack { order:-1; flex-basis:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; visibility:visible !important; }
+    #refLane.expanded .refLevel { flex:1; min-width:120px; }
+    #refLane.expanded #refVolume { width:0; flex:1; min-width:40px; }
+    #referenceDesk.score :is(#refTrack,#refMoment,#refTone,#monoRef,#keepRange,#refMarks,.refSave,#partTools,.refRegion,#pinReference,[data-ref=use],#refHint,.refTicks) { display:none; }
+    #refScore { margin:10px 0; }
+    #refLane.expanded #referenceDesk.score #waveform { height:52px; }
+    .scoreRoll .zoom { position:absolute; top:0; right:0; display:flex; align-items:center; background:var(--panel); color:var(--muted); }
+    #referenceDesk .scoreRoll .zoom button { min-width:26px; height:20px; padding:0; border:0; background:none; font-size:15px; line-height:1; }
+    #refLane.deskAway #referenceDesk, #refLane:not(.expanded) #netRefs { display:none; }
+    body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
+    #refScore[hidden], #refLane:not(.expanded) #refScore { display:none; }
+    .scoreRoll { position:relative; height:clamp(170px,34vh,420px); overflow:hidden; border:1px solid var(--edge); border-radius:4px; }
+    body.sideRail.refBoth .scoreRoll { height:clamp(110px,20vh,420px); }
+    .scoreRoll canvas { display:block; width:100%; height:100%; touch-action:none; }
+    .scoreRoll canvas:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+    .scoreNow { position:absolute; inset-block:0; width:2px; background:#d5243d; pointer-events:none; }
+    .scoreDrag { position:absolute; inset-block:0; background:#36b99d45; border-inline:2px solid #28ad92; pointer-events:none; }
+    #referenceDesk #refScore .scoreCopy { display:block; width:100%; margin:7px 0; background:var(--accent); color:var(--on); font-weight:600; white-space:normal; padding:7px 8px; line-height:1.35; }
+    #refScore progress { width:100%; height:4px; display:block; }
+    #refScore progress[hidden] { display:none; }
+    .scoreParts { display:grid; grid-template-columns:10px minmax(0,1fr) 30px 30px; gap:4px 7px; align-items:center; }
+    .scoreParts i { width:10px; height:10px; border-radius:2px; }
+    .scoreParts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .scoreParts .quiet { color:var(--muted); }
+    .scoreParts button { padding:3px 0; }
+    .scoreParts button[aria-pressed=true] { background:var(--accent); color:var(--on); }
     #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
     #roll {flex:1;min-height:0;}
     .mixView #rollDesk,.mixView #explore {display:none;}
@@ -2478,15 +2531,24 @@
     #requestTrack strong { font:inherit; text-wrap:pretty; }
     #requestTrack strong:last-child { display:flex; gap:4px; align-items:center; white-space:nowrap; overflow-x:auto; scrollbar-width:thin; }
     #requestTrack > button, #requestTrack strong button { flex:none; font:inherit; padding:2px 6px; min-height:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    #callout { position:fixed; z-index:200; max-width:min(340px,calc(100vw - 16px)); padding:9px 12px; font-size:13px; line-height:1.5; color:var(--ink); background:var(--panel); border:1px solid #c77700; border-left:4px solid #c77700; border-radius:4px; box-shadow:0 5px 18px #0004; overflow-wrap:anywhere; pointer-events:none; }
+    #callout button { display:block; margin-top:7px; pointer-events:auto; }
   </style>
   <header>
     <strong title="Theorenone"><i></i></strong>
-    <button id="songMenuButton" popovertarget="songMenu">ファイル</button>
+    <button id="songMenuButton" popovertarget="songMenu">ファイル</button><button id="viewMenuButton" popovertarget="viewMenu">表示</button>
     <div id="songMenu" class="menu" popover>
       <button id="fresh">新規</button><button id="open">開く</button><button id="recent">最近の曲</button><hr>
       <button id="saveAs">別名で保存</button><hr>
       <button id="wav">WAV 書き出し</button><button id="midi">MIDI 書き出し</button><hr>
-      <button id="code" data-view="Code">曲をテキストで編集</button><button id="recovery">素材をまとめて保存・復旧</button><button data-view="All">すべてのパネル</button><button id="appearance">設定</button>
+      <button id="recovery">素材をまとめて保存・復旧</button><button id="appearance">設定</button>
+    </div>
+    <div id="viewMenu" class="menu" popover>
+      <small>右の欄</small><button id="viewAI">AI編集</button><button id="viewReference">参考</button><button id="viewBoth">上下に並べる</button><button id="viewRail">右の欄を出す</button><hr>
+      <small>下の欄</small><button id="viewRoll">ピアノロール</button><button id="viewMix">ミキサー</button><button id="viewEffects">エフェクト</button><hr>
+      <button id="viewInspect">トラックの設定</button><button id="viewKeys">画面の鍵盤</button><button id="viewAbove">参考曲を自分の曲の上に並べる</button><hr>
+      <button data-view="All">すべてのパネル</button><button id="code" data-view="Code">曲をテキストで編集</button><hr>
+      <button id="viewReset">並びを最初に戻す</button>
     </div>
     <input id="title" value="Untitled" aria-label="曲名" /><span id="dirty"></span><button id="save">保存</button>
     <dialog id="recentList" aria-labelledby="recentHeading"><div class="recentTop"><h2 id="recentHeading">最近の曲</h2><button id="closeRecent">閉じる</button></div><div id="recentRows"></div></dialog
@@ -2558,6 +2620,7 @@
   </style>
   <aside id="soundPicker" aria-label="楽器" hidden></aside>
   <div id="aiRail" aria-label="AI編集"><button id="control">AI編集</button><div id="aiContent"></div></div>
+  <div id="railTabs" role="group" aria-label="右の欄"><button id="tabReference">参考</button></div>
   <section id="songArea">
     <div id="refLane"></div>
     <div id="timeline"><div id="arr"></div></div>
@@ -2713,6 +2776,7 @@
   <script src="/moments.js"></script>
   <script src="/slow-reference.js"></script>
   <script src="/melody.js"></script>
+  <script src="/reference-score.js"></script>
   <script src="/reference.js"></script>
   <script src="/recovery.js"></script>
   <script src="/project.js"></script>
@@ -2772,6 +2836,7 @@
   <script src="/sound-panel.js"></script>
   <script src="/midi-import.js"></script>
   <script src="/app.js"></script>
+  <script src="/view-menu.js"></script>
   <script src="/beside.js"></script>
   <script src="/feel-panel.js"></script>
   <script src="/chord-rhythm.js"></script>

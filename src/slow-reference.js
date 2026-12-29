@@ -101,6 +101,8 @@ function referenceSpeed(readout, change) {
   return {
     get rate(){return rate;},
     get audio(){return audio;},
+    // 元の音が作り直された時に、同じ速さで広げ直す。
+    refresh(){const next=rate; rate=1; audio=null; speed.value=String(next*100); speed.onchange();},
     reset(){rate=1; audio=null; reset();}
   };
 }

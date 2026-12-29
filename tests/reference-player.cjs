@@ -59,9 +59,11 @@ const { chromium } = require("playwright"),
         +$("refStart").value === 0 && $("metrics").textContent.includes("RMS"),
     );
     await p.click("#listen");
-    await p.click("#library");
+    await require("./menu.cjs").press(p,"library");
     assert(await p.evaluate(() => audition?.loop));
     await p.setViewportSize({width:1440,height:900});
+    // 自分の曲の上に並べると、クリップの長さにそろえられる。
+    await require("./menu.cjs").press(p,"viewAbove");
     const originalBounds = await p.evaluate(() => [$("refStart").value,$("refEnd").value]);
     if (!(await p.isVisible("#refMoment"))) await p.click("[popovertarget=refOverflow]");
     await p.click("#refMoment");

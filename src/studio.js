@@ -204,7 +204,7 @@ async function decodeNewAudio(bytes) {
   try {
     return await new OfflineAudioContext(2, 1, 44100).decodeAudioData(bytes);
   } catch {
-    throw Error("音声を読み取れません。ファイルが壊れていないか確認し、元のアプリからWAV（16ビットPCM）で保存してお試しください。");
+    throw Error("この音声は読めませんでした。WAVかMP3で保存し直すと開けます。");
   }
 }
 async function insertAudioFiles(files,drop) {

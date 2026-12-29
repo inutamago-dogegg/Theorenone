@@ -175,10 +175,10 @@ function createSongLanes() {
           input.click();
         });
         click("addReference", () => {
-          // 先頭は見出しなので、選べる曲が無ければ、すぐファイルを選ぶ。
-          $("refLane").classList.remove("idle");
-          if ($("refList").options.length > 1) return $("refManager").showPopover();
-          $("refFile").click();
+          // 先頭は見出しなので、選べる曲が無ければ、すぐファイルを選ぶ。開けるまで画面は変えない。
+          if ($("refList").options.length <= 1 && !ReferenceScore.list().length) return $("refFile").click();
+          ViewMenu.showReference();
+          $("refManager").showPopover();
         });
         click("addBeside", () => beside.choose());
         click("newtrack", () => {

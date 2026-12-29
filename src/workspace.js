@@ -81,6 +81,50 @@ let cancelDockDrag = null;
 let docking = false;
 const logs = [];
 const logLevels = {Error:"エラー",Warning:"注意",Suggestion:"候補",Info:"知らせ"};
+// 出来なかった知らせは、押した所のすぐ近くに出す。次に何か押すと消える。
+const callout = (() => {
+  let at, when = -Infinity, box;
+  const close = () => { box?.remove(); box = null; };
+  function touched(e) {
+    if (box?.contains(e.target)) return;
+    close();
+    at = e.target.closest?.("button,input,select,summary,canvas,label,.clip,.lane") ?? null;
+    when = performance.now();
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("pointerdown",touched,true);
+    window.addEventListener("keydown",e=>{ if (!["Shift","Control","Alt","Meta"].includes(e.key)) touched(e); },true);
+    window.addEventListener("drop",touched,true);
+  }
+  function show(text,anchor = at,action) {
+    // 操作と関わりのない知らせは、下の帯とログだけに出す。
+    if (performance.now()-when > 60000) return;
+    if (document.querySelector("dialog:modal")) return;
+    close();
+    box = document.createElement("div");
+    box.id = "callout";
+    box.setAttribute("role","alert");
+    box.textContent = text;
+    if (action) {
+      const b = document.createElement("button");
+      b.textContent = action.label;
+      b.onclick = () => { close(); action.run(); };
+      box.append(b);
+    }
+    document.body.append(box);
+    // メニューや一覧から選んだ後は、それを開いたボタンの下へ出す。
+    let r = anchor?.isConnected ? anchor.getBoundingClientRect() : null;
+    if (r && !r.width) {
+      const menu = anchor.closest("[popover]"), opener = menu && document.querySelector('[popovertarget="'+menu.id+'"]');
+      r = opener?.getBoundingClientRect();
+    }
+    if (!r?.width) r = {left:innerWidth/2-box.offsetWidth/2,top:60,bottom:60};
+    const below = r.bottom+8+box.offsetHeight < innerHeight-34;
+    box.style.left = Math.max(8,Math.min(r.left,innerWidth-box.offsetWidth-8))+"px";
+    box.style.top = Math.max(8,below ? r.bottom+8 : r.top-box.offsetHeight-8)+"px";
+  }
+  return {show,close};
+})();
 function logStatus(message, level) {
   message = String(message);
   level ??= /失敗|できません|エラー|切断|不正|Error|上限|必要です/.test(message)
@@ -90,6 +134,7 @@ function logStatus(message, level) {
       : /候補|試せます|推奨/.test(message)
         ? "Suggestion"
         : "Info";
+  if (level === "Error" || level === "Warning") callout.show(message);
   $("status").dataset.level = level;
   $("status").textContent = message;
   if (message !== logs[0]?.message || level !== logs[0]?.level)
@@ -746,7 +791,7 @@ const boardCommands = [
 function revealTile(name) {
   if (name === "ミキサー" && !$("studio").open) return fxPanel();
   if (name === "ライブラリ") return referencePanel();
-  if (name === "AI 操作・外部連携") return $("prompt").focus();
+  if (name === "AI 操作・外部連携") return ViewMenu.ai(true);
   if (name === "コンソール" && $("showLog")) diagnostics();
   if (!$("studio").open || !$("studio").classList.contains("board"))
     workspace("All");
@@ -946,9 +991,8 @@ function baseView() {
 }
 function workspace(name) {
   liveEffects.close();
-  if (name === "AI") return $("prompt").focus();
-  if (name === "Reference") return referencePanel();
-  referencePanel(false);
+  if (name === "AI") return ViewMenu.ai(true);
+  if (name === "Reference") return ViewMenu.showReference();
   collectPanels();
   for (let d of document.querySelectorAll("dialog[open]")) {
     d.close();
@@ -1225,7 +1269,7 @@ function setupEditorSizes() {
   }
   rail.addEventListener("focusin",e=>{ if (compact() && e.target.id !== "control") openRail(true); });
   $("control").onclick = () => {
-    if (!compact()) return $("prompt").focus();
+    if (!compact()) return ViewMenu.ai(true);
     openRail(slim());
     saved.railOpen = open;
     localStorage.editorSizes = JSON.stringify(saved);
@@ -1243,9 +1287,11 @@ function setupEditorSizes() {
   // 参考曲の欄を開いた分だけ並びの場所を広げ、パートの見える数を変えない。
   const songHeight = fallback => Number.isFinite(saved.songSize) ?
     saved.songSize + reference - (saved.songReference ?? reference) : fallback + reference;
+  // 参考曲を曲の上に並べている間、右はAI編集だけになる。参考曲を見る幅とは別に覚える。
+  const railKey = () => body.classList.contains("refAbove") ? "railAbove" : "railSize";
   function layout() {
     const lane = $("refLane");
-    if (!lane.classList.contains("expanded")) reference = lane.classList.contains("idle") ? 0 : lane.offsetHeight;
+    reference = lane.classList.contains("expanded") ? 0 : lane.offsetHeight;
     const small = compact();
     const available = innerHeight - 196 - (body.classList.contains("comparing") ? 44 : 0);
     function size(key, fallback, min, max) {
@@ -1255,7 +1301,8 @@ function setupEditorSizes() {
       body.style.setProperty("--"+key, value+"px");
       return value;
     }
-    const width = size("railSize", innerWidth <= 1100 ? 260 : clamp(innerWidth*.23,288,370), 250,innerWidth-630);
+    const width = size(railKey(), innerWidth <= 1100 ? 260 : clamp(innerWidth*.23,288,370), 250,innerWidth-630);
+    body.style.setProperty("--railSize",width+"px");
     let bottom = size("railBottom",116,92,available-300);
     if (body.classList.contains("railSlim") !== slim()) body.classList.toggle("railSlim",slim());
     if (slim()) body.style.setProperty("--railBottom",(bottom=32)+"px");
@@ -1286,7 +1333,7 @@ function setupEditorSizes() {
       const [x,y,w,h] = rect();
       el.hidden = w <= 0 || h <= 0 || body.classList.contains("splitDock") ||
         $("studio").matches("[open].board") || rail.classList.contains("reviewWide") ||
-        $("refLane").classList.contains("expanded") || key === "railBottom" && slim();
+        key === "railBottom" && slim() || key === "waveSize" && $("refLane").classList.contains("expanded") || key === railKey() && body.classList.contains("noRail");
       const horizontal = w > h;
       el.setAttribute("aria-orientation",horizontal?"horizontal":"vertical");
       el.dataset.size = key;
@@ -1340,7 +1387,7 @@ function setupEditorSizes() {
     separator("作曲支援とAI編集のサイズ",()=>{
       const r = rail.getBoundingClientRect();
       return compact() ? [r.left,r.top-4,r.width,8] : [r.left-4,r.top,8,r.height];
-    },()=>compact()?"railBottom":"railSize",-1),
+    },()=>compact()?"railBottom":railKey(),-1),
   ];
   const observer = new ResizeObserver(layout);
   for (const el of [song,rail,$("refLane"),$("inspect"),$("roll")]) observer.observe(el);
