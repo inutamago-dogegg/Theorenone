@@ -203,7 +203,12 @@ const ChordPanel = (() => {
       if (!valid(a)) throw Error();
       cancel();
       if (next !== src && !update(next,true,false)) throw Error();
-      if (beside) select(ti+1,0);
+      if (beside) {
+        select(ti+1,0);
+        lastHeight = null;
+        lastScroll = $("timeline").scrollTop;
+        revealTrack();
+      }
       guide = ti;
       session = null;
       if (sheet) {
@@ -211,10 +216,9 @@ const ChordPanel = (() => {
         const {a:start,b:end} = a.s.range;
         const length = end-start;
         const at = end+length <= model.plan.end ? end : start;
-        const label = cell(start).label;
         choose({...cell(at),a:at},{...cell(at+length-1),b:at+length});
         const warning = session ? "" : "　"+$("chordStatus").textContent;
-        say(label+"に "+a.choice.name+" を置きました"+warning);
+        say(warning.trim());
       }
     } catch { cancel(); say("和音を置けません。置く場所を選び直してください"); }
     finally { saving = false; }

@@ -104,7 +104,7 @@ pub fn activate() -> bool {
         true
     }
 }
-fn save_as(hwnd: HWND, args: ICoreWebView2DownloadStartingEventArgs) -> windows::core::Result<()> {
+fn save_as(hwnd: HWND, args: ICoreWebView2DownloadStartingEventArgs) -> windows::core::Result<Option<String>> {
     unsafe {
         let mut path = PWSTR::null();
         args.ResultFilePath(&mut path)?;
@@ -130,9 +130,13 @@ fn save_as(hwnd: HWND, args: ICoreWebView2DownloadStartingEventArgs) -> windows:
         };
         if GetSaveFileNameW(&mut dialog).as_bool() {
             args.SetResultFilePath(PCWSTR(buf.as_ptr()))?;
-            args.SetHandled(true)
+            args.SetHandled(true)?;
+            let len = buf.iter().position(|&ch| ch == 0).unwrap_or(buf.len());
+            let path = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]));
+            Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()))
         } else {
-            args.SetCancel(true)
+            args.SetCancel(true)?;
+            Ok(None)
         }
     }
 }
@@ -168,10 +172,19 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> 
             }
             SAVE => {
                 if let Some((args, done)) = SAVES.with(|q| q.borrow_mut().pop()) {
-                    if save_as(hwnd, args.clone()).is_err() {
+                    let saved = save_as(hwnd, args.clone()).unwrap_or_else(|_| {
                         let _ = args.SetCancel(true);
-                    }
+                        None
+                    });
                     let _ = done.Complete();
+                    // やめた時や名前を変えた時に、画面が違う結果を知らせないようにする。
+                    if let Some(view) = VIEW.with(|v| v.borrow().clone())
+                        && let Ok(web) = view.CoreWebView2()
+                    {
+                        let script = format!("window.savedAs?.({})", serde_json::json!(saved));
+                        let none = ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())));
+                        let _ = web.ExecuteScript(&HSTRING::from(script), &none);
+                    }
                 }
                 return LRESULT(0);
             }

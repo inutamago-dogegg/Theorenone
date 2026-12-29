@@ -243,14 +243,6 @@ click("recovery", recoveryPanel);
 
 click("steps", stepPanel);
 click("extendDrums",extendDrums);
-$("drumTools").onclick=e=>{
-  const vel=Number(e.target.dataset.vel);
-  if(!vel) return;
-  const notes=selectedNotes();
-  if(!notes.length) return msg("Shiftを押しながら打音を選んでください");
-  const changed=notes.map(n=>({...n,vel}));
-  drumEdit(notes,changed,changed);
-};
 click("structure", structurePanel);
 
 function setSong(text, name, mixAudio = null, file = null, key = file?.id || crypto.randomUUID()) {
@@ -1922,7 +1914,6 @@ function piano(ruler, explicit) {
   }
   g.classList.toggle("drums",isDrums);
   g.classList.toggle("thin",step()*unit<8);
-  $("drumTools").querySelectorAll("[data-vel]").forEach(b=>b.disabled=showA || selected===-1);
   $("steps").hidden=!hasSteps();
   if (typeof DrumBeats !== "undefined") DrumBeats.sync();
   const shared=!onlyHere && !p.overrides && (tr.places.some(q=>q!==p && q.name===p.name) ||
@@ -1957,7 +1948,6 @@ function piano(ruler, explicit) {
     .map(
       (n,i) =>
         '<div class="note ' +
-        (isDrums ? (n.vel>=102?"loud ":n.vel<69?"soft ":"normal ") : "") +
         (noteKey(n) === selected || noteGroup.has(noteKey(n)) ? "sel" : "") +
         '" data-row="' +
         (n.key ?? n.row) + (isDrums ? '" data-hit="'+i : "") +
@@ -1967,8 +1957,9 @@ function piano(ruler, explicit) {
         (25 + pitchRow(n.pitch) * rowHeight) +
         "px;width:" +
         (isDrums ? step()*unit : Math.max(4, n.len * unit)) +
-        'px">' +
-        (isDrums ? (n.vel>=102?"強":n.vel<69?"弱":"") : gridLabel(n.pitch,shift)+"<i></i>") + "</div>",
+        // 打音は、強いほど濃い。
+        "px" + (isDrums ? ";--hit:"+Math.round(clamp(n.vel-16,12,100))+"%" : "") + '">' +
+        (isDrums ? "" : gridLabel(n.pitch,shift)+"<i></i>") + "</div>",
     )
     .join("");
   const layer = $("noteLayer");

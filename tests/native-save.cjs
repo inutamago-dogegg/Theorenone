@@ -82,6 +82,18 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     assert.equal(await run(`${recentRow("二曲目")}.parentElement.querySelector(".recentListen").textContent`),"▶");
     await run(`${recentRow("二曲目")}.click()`);
     await until(`activeFile.path.endsWith("二曲目.theo")&&c.notes.length===3`,"最近の曲から開けない");
+
+    // WAVの保存をやめた時は、できたように見える知らせを出さない。名前を変えた時は、変えた名前を知らせる。
+    const wav=path.join(dir,"渡す曲.wav");
+    await run(`window.savedAs=null;msg("");$("wav").click()`);
+    await dialog("cancel","",60);
+    await until("!window.savedAs","WAVの取り消しが画面に届かない");
+    assert.doesNotMatch(await run(`$("status").textContent`),/wav/);
+    await run(`$("wav").click()`);
+    await dialog("ok",wav,60);
+    await until(`$("status").textContent.includes("渡す曲.wav")`,"選んだ名前を知らせない");
+    for(let i=0;i<50&&!fs.existsSync(wav);i++)await wait(200);
+    assert(fs.statSync(wav).size>1000);
     assert.deepEqual(alerts,[]);
     console.log("Native save, cancel, overwrite, save as, open and recent passed");
   }finally{

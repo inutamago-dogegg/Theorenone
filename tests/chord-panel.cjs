@@ -203,7 +203,6 @@ async function screen() {
     await empty();
     assert.equal((await source())[1],before[1]+1);
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.at),"3840");
-    assert.match(await page.textContent("#chordStatus"),/1小節目に C を置きました/);
     assert(await page.isDisabled("#chordAccept"));
     assert.equal(await choices.count(),6);
     await page.keyboard.press("ArrowDown"); await ready();

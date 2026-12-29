@@ -44,7 +44,11 @@ async function renderExportTail(wav, from, end, stop, rate) {
 
 function exportDone(title, suffix, frames, rate, multiple) {
   const length = (multiple ? "最長 " : "") + (frames / rate).toFixed(2) + " 秒";
-  notice(length + "　" + title + suffix);
+  const tell = name => notice(name ? length + "　" + name : "");
+  if (!window.chrome?.webview) return tell(title + suffix);
+  // Windowsの窓では保存先を選び終えてから、選んだ名前で知らせる。やめた時は何も言わない。
+  notice("");
+  window.savedAs = name => { window.savedAs = null; tell(name); };
 }
 
 function exportProgress(job) {

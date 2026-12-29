@@ -293,9 +293,7 @@
     #grid.drums .key {font: min(12px,var(--row))/var(--row) sans-serif;overflow:hidden;padding:0;text-align:center}
     #grid.drums .key .long {font-size:min(10px,var(--row));}
     #grid.drums .key .two {display:block;padding-top:calc(var(--row)/2 - 12px);line-height:12px;word-break:keep-all;}
-    #grid.drums .note {cursor:pointer;padding:0;text-align:center;border-radius:2px;box-shadow:inset 2px 0 currentColor,inset -1px 0 var(--panel)}
-    #grid.drums .soft {opacity:.55}
-    #grid.drums .loud {box-shadow:inset 0 0 0 2px var(--ink);font-weight:bold}
+    #grid.drums .note {cursor:pointer;padding:0;text-align:center;border-radius:2px;background:color-mix(in srgb,var(--color) var(--hit),var(--panel));box-shadow:inset 2px 0 currentColor,inset -1px 0 var(--panel)}
     /* Zoomed out, the edge lines would cover the whole hit and hide its color. */
     #grid.drums.thin .note {box-shadow:inset -1px 0 var(--panel);font-size:0}
     #grid .pitch.pressed {background:color-mix(in srgb,var(--accent) 24%,transparent);}
@@ -2515,7 +2513,7 @@
   <section id="rollArea">
     <div id="rack"></div>
     <aside id="inspect"></aside>
-    <div id="rollDesk"><div id="drumTools" hidden><span id="drumBeats" role="group" aria-label="刻み"></span><button id="extendDrums" title="音を選ぶと、その小節の刻みを空きマスだけに入れます"></button> 強さ <button data-vel="50">弱</button><button data-vel="88">通常</button><button data-vel="116">強</button></div><div id="roll"><div id="grid"></div></div><div id="velocityLane"><button>強さ</button><div><div class="velocityBars"></div></div></div><div id="listening" hidden></div></div>
+    <div id="rollDesk"><div id="drumTools" hidden><span id="drumBeats" role="group" aria-label="刻み"></span><button id="extendDrums" title="音を選ぶと、その小節の刻みを空きマスだけに入れます"></button></div><div id="roll"><div id="grid"></div></div><div id="velocityLane"><button>強さ</button><div><div class="velocityBars"></div></div></div><div id="listening" hidden></div></div>
   </section>
   <footer>
     <span id="status"></span>
