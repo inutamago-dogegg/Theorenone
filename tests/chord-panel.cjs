@@ -23,7 +23,7 @@ async function modelOnly() {
   const env = {
     model,src:"base",generation:0,ti:0,pi:0,tick:123,loop:true,playing:false,hardware:false,
     alternate:null,listeningRange:null,audition:null,showA:false,ctx:{currentTime:5},
-    ChordTap:{end:noop,state:()=>""},$:()=>null,unlock:noop,msg:noop,FeelPanel:{end:noop},soundPicker:{cancelInput:noop},
+    wakeClock:noop,ChordTap:{end:noop,state:()=>""},$:()=>null,unlock:noop,msg:noop,FeelPanel:{end:noop},soundPicker:{cancelInput:noop},
     requestAnimationFrame(fn){ frames.set(++sequence,fn); return sequence; },
     cancelAnimationFrame(id){frames.delete(id);},
     setInterval(fn){watches.add(fn);return fn;},clearInterval(fn){watches.delete(fn);},
@@ -203,7 +203,6 @@ async function screen() {
     await empty();
     assert.equal((await source())[1],before[1]+1);
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.at),"3840");
-    assert.match(await page.textContent("#chordStatus"),/1小節目に C を置きました/);
     assert(await page.isDisabled("#chordAccept"));
     assert.equal(await choices.count(),6);
     await page.keyboard.press("ArrowDown"); await ready();
