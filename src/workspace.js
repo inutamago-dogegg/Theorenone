@@ -80,6 +80,7 @@ window.addEventListener("pagehide", collectPanels);
 let cancelDockDrag = null;
 let docking = false;
 const logs = [];
+const logLevels = {Error:"エラー",Warning:"注意",Suggestion:"候補",Info:"知らせ"};
 function logStatus(message, level) {
   message = String(message);
   level ??= /失敗|できません|エラー|切断|不正|Error|上限|必要です/.test(message)
@@ -98,7 +99,7 @@ function logStatus(message, level) {
     (x) => x.level === "Warning" || x.level === "Error",
   ).length;
   $("console").textContent =
-    "ログ" + (logs.length ? " " + logs.length : "") + (warnings ? " ⚠ " + warnings : "");
+    "ログ" + (warnings ? " ⚠ " + warnings : "");
   $("console").hidden = !warnings;
   if ($("logEntries") && $("studio")?.open) renderLog();
 }
@@ -114,14 +115,14 @@ function renderLog() {
     )
       continue;
     const p = document.createElement("p");
-    p.textContent = item.at + "　" + item.level + "　" + item.message;
+    p.textContent = item.at + "　" + logLevels[item.level] + "　" + item.message;
     if (item.level === "Error" || item.level === "Warning")
       p.style.fontWeight = "bold";
     box.append(p);
   }
 }
 function diagnostics() {
-  panel("ログ", '<section class="taskPane"><button id="showDevices">音声・MIDI機器へ</button><div id="routingIssues"></div><p><select id="logLevel"><option value="">すべて</option><option>Error</option><option>Warning</option><option>Suggestion</option><option>Info</option></select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div></section>');
+  panel("ログ", '<section class="taskPane"><button id="showDevices">音声・MIDI機器へ</button><div id="routingIssues"></div><p><select id="logLevel"><option value="">すべて</option>'+Object.entries(logLevels).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join("")+'</select><input type="search" id="filterLog" placeholder="ログ内を検索"></p><div id="logEntries"></div></section>');
   click("showDevices", audioDevicesPanel);
   renderDiagnostics();
 }

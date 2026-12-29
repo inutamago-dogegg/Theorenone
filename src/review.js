@@ -65,6 +65,27 @@ function trackChanges(base, proposal) {
   return [["足すパート",added],["変わるパート",changed],["消えるパート",gone],["そのまま",same]]
     .filter(([,names]) => names.length).map(([label,names]) => label + "　" + names.join("、")).join("\n");
 }
+// 届いた案は、足したパートか変わった所を開いて見せる。すぐ聴いて、手でも直せるように。
+function showProposed() {
+  const before = new Map(parse(original).tracks.map(t => [t.name,t]));
+  const sound = n => [n.start,n.len,n.pitch,n.vel,n.offsetMs].join();
+  const news = model.tracks.flatMap((t,i) => {
+    const old = new Set((before.get(t.name)?.performance ?? []).map(sound));
+    const at = Math.min(...(t.performance ?? []).filter(n => !old.has(sound(n))).map(n => n.start));
+    return Number.isFinite(at) ? [{i,at,added:!before.has(t.name)}] : [];
+  });
+  const found = news.find(x => x.i === ti) ?? news.find(x => x.added) ?? news[0];
+  if (!found) return;
+  const j = model.tracks[found.i].places.findIndex(q => q.start <= found.at && found.at < q.stop);
+  if (j < 0) return;
+  review.from ??= [tr.name,pi];
+  select(found.i,j,true);
+  $("roll").scrollLeft = Math.max(0,Math.floor((found.at-p.start)/model.bar)*model.bar/p.factor/960*zoom);
+}
+function returnTo([name,place]) {
+  const i = model.tracks.findIndex(t => t.name === name);
+  if (i >= 0) select(i,place,true);
+}
 const optionTracks = new WeakMap();
 function chooseReviewOption(index) {
   const option = review.options[index];
@@ -85,6 +106,7 @@ function chooseReviewOption(index) {
   review.options[review.choice].active = review.active.slice();
   Object.assign(review, {choice:index,changes:option.changes,active:active.slice(),expected:next});
   persist();
+  showProposed();
   controlPanel();
 }
 function proposalSummary() {

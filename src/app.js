@@ -178,17 +178,12 @@ click("compare", () => {
   takeRail.close();
   original = src;
   const info = playbackInfo();
-  $("a").textContent =
-    "A　変更前　" +
-    info.bpm +
-    " BPM · " +
-    Number(info.seconds.toFixed(2)) +
-    "秒";
+  for (const id of ["a","b"])
+    $(id).dataset.info = info.bpm + " BPM · " + Number(info.seconds.toFixed(2)) + "秒";
   historyA = [past, future];
   past = [];
   future = [];
   draw();
-  msg("B を編集し、A と聴き比べてください");
 });
 function comparisonTick(before, after, at) {
   const section = before.arrangement.sections.find(s => s.begin <= at && at < s.stop);
@@ -206,12 +201,15 @@ function compare(a, replaceTake = false) {
   if (a === showA && !replaceTake) return;
   noteGroup.clear();
   selected = -1;
+  // 案で足したパートは変更前にはない。Bへ戻したら、見ていたパートへ戻る。
+  if (a && review) review.shown = [tr.name,pi];
   showA = a;
   const other = parse(a ? takeRail.previous ?? original : src);
   tick = comparisonTick(model, other, tick);
   if (takeRail.active) repeatSelection.keepRange(other);
   model = other;
   draw();
+  if (!a && review?.shown) returnTo(review.shown);
   if (playing) start(null, true);
 }
 click("a", () => compare(true));
@@ -227,6 +225,7 @@ function finish(adopt) {
     }
   }
   let chosen = adopt ? src : original;
+  const from = !adopt && review?.from;
   src = original;
   original = null;
   review = null;
@@ -235,6 +234,7 @@ function finish(adopt) {
   [past, future] = historyA;
   if (adopt) globalThis.theoTakes?.capture("save", "BeforeAi");
   update(chosen);
+  if (from) returnTo(from);
   msg(adopt ? "変更案を採用しました" : "変更前に戻しました");
 }
 click("accept", () => finish(true));
@@ -811,13 +811,12 @@ function displayPlayback() {
   for (const id of ["a", "b"]) {
     const selected = state.side === id.toUpperCase();
     $(id).setAttribute("aria-pressed", String(selected));
-    if (selected) {
-      const info =
-        state.bpm + " BPM · " + Number(state.seconds.toFixed(2)) + "秒";
-      $(id).textContent =
-        (id === "a" ? "A　変更前" : "B　変更案") + "　" + info;
-    }
+    if (selected) $(id).dataset.info = state.bpm + " BPM · " + Number(state.seconds.toFixed(2)) + "秒";
   }
+  // 速さか長さが変わる案の時だけ、両方の値を並べる。
+  for (const id of ["a", "b"])
+    $(id).textContent = (id === "a" ? "A　変更前" : "B　変更案") +
+      ($("a").dataset.info === $("b").dataset.info ? "" : "　" + $(id).dataset.info);
 }
 let listeningRange = null, alternate = null;
 function stop(betweenTurns = false, keepPreview = false) {

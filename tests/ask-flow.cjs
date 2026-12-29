@@ -21,6 +21,8 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     const start = await source();
     await ask("ベースを入れて");
     assert.match(await page.locator(".ideas button").first().innerText(),/足すパート　Bass/);
+    // 足したパートが開いていて、変更前を聴いて戻っても、採用しても、そのまま直せる。
+    assert.equal(await page.evaluate(()=>tr.name),"Bass");
     await page.click("#play");
     await page.waitForFunction(()=>playing);
     for (const [id,a] of [["a",true],["b",false]]) {
@@ -32,7 +34,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert.deepEqual(await bass(),[[0,36],[1,36],[2,36],[3,36]]);
     const accepted = await source();
 
-    await page.locator(".row b").filter({hasText:"Bass"}).click();
+    assert.equal(await page.evaluate(()=>tr.name),"Bass");
     await page.locator(".note").first().scrollIntoViewIfNeeded();
     await page.locator(".note").first().click();
     await page.keyboard.press("ArrowUp");
