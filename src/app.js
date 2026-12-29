@@ -1936,7 +1936,7 @@ function piano(ruler, explicit) {
           '<div class="pitch ' +
           (!isDrums && gridLabel(127-i,shift).includes("#") ? "black" : "") +
           '"><div class="key" aria-label="'+(isDrums ? drumName(rowPitch(i)) : gridLabel(127-i,shift))+'" title="Shift＋クリックで、この高さの音をまとめて選ぶ">' +
-          (isDrums ? drumName(rowPitch(i)) : rowHeight<14 && (127-i+shift)%12 ? "" : gridLabel(127-i,shift)) +
+          (isDrums ? drumLabel(rowPitch(i)) : rowHeight<14 && (127-i+shift)%12 ? "" : gridLabel(127-i,shift)) +
           "</div></div>",
       ).join("") +
       '<div id="otherNotes" aria-hidden="true"></div><div id="noteLayer"></div><div class="head" id="partHead"></div>';

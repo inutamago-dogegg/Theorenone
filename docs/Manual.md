@@ -41,7 +41,7 @@
 | 低い音から順に弾く | A W S E D F T G Y H U J K |
 | 鍵盤の音域を下げる、上げる | Z、X |
 | 止めて弾いた音を一つ戻す | Backspace |
-| ドラムを叩く | A S D F G H |
+| ドラムを叩く | A S D F G H J K |
 
 ### MIDI鍵盤をつなぐ
 

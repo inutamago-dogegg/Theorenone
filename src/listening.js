@@ -523,7 +523,7 @@ function setupListening() {
         .sort(([a],[b])=>Number(!a)-Number(!b));
     entries.forEach(([name,pitch],i)=>{
       const pad=document.createElement("button");
-      const letter=drums ? "ASDFGH"[i] : "AWSEDFTGYHUJK"[pitch-base];
+      const letter=drums ? "ASDFGHJK"[i] : "AWSEDFTGYHUJK"[pitch-base];
       pad.dataset.pitch=pitch;
       pad.disabled=pitch>127;
       pad.title=drums ? name : label(pitch);
