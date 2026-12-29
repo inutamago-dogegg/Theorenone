@@ -12,7 +12,6 @@ pub(super) const REQUIRED: [&str; 6] = [
 pub(super) struct Plan {
     pub(super) args: Vec<String>,
     pub(super) server: bool,
-    pub(super) config: Value,
     pub(super) account: bool,
     pub(super) exclude: bool,
     pub(super) environments: bool,
@@ -218,6 +217,7 @@ fn schema(cwd: &Path, version: &str, plan: &mut Plan) -> Option<bool> {
     Some(
         compatible(version, &client, &events)
             && rpc(&client, "mcpServerStatus/list")
+            && rpc(&client, "config/read")
             && has(
                 &start,
                 &[
@@ -249,26 +249,28 @@ fn schema(cwd: &Path, version: &str, plan: &mut Plan) -> Option<bool> {
 }
 
 pub(super) fn server_name(row: &Value) -> Option<&str> {
-    row.get("name")?.as_str().filter(|name| {
-        !name.is_empty()
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
-    })
+    plain(row.get("name")?.as_str()?)
 }
-pub(super) fn overrides(list: &str) -> Option<Value> {
-    let rows: Vec<Value> = serde_json::from_str(list).ok()?;
+fn plain(name: &str) -> Option<&str> {
+    (!name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+    .then_some(name)
+}
+/// 使う人が Codex に足した道具を、すべて使わない指定にする。`config/read` の返事から名前だけを使う。
+pub(super) fn overrides(read: &Value) -> Option<Value> {
+    let config = read["config"].as_object()?;
     let mut servers = serde_json::Map::new();
-    for row in &rows {
-        let name = server_name(row)?;
-        servers.insert(name.into(), serde_json::json!({"enabled":false}));
+    match config.get("mcp_servers") {
+        None | Some(Value::Null) => {}
+        Some(rows) => {
+            for name in rows.as_object()?.keys() {
+                servers.insert(plain(name)?.into(), json!({"enabled":false}));
+            }
+        }
     }
-    Some(serde_json::json!({"mcp_servers":servers}))
-}
-pub(super) fn list_args(policy: &[String]) -> Vec<&str> {
-    let mut args: Vec<_> = policy.iter().skip(1).map(String::as_str).collect();
-    args.extend(["mcp", "list", "--json"]);
-    args
+    Some(json!({"mcp_servers":servers}))
 }
 
 pub(super) fn negotiate(
@@ -285,87 +287,60 @@ pub(super) fn negotiate(
         args.extend(["-c".into(), format!("model_reasoning_effort={}", json!(e))]);
     }
     let isolation = Failure::Isolation { sent: false };
-    let (version, mut plan) = loop {
-        w.tick()?;
-        let mut plan = Plan::default();
-        let version;
-        if force_exec {
-            version = Probe::start(bin, cwd, &["--version"]).finish(w, &mut [])?;
-        } else {
-            let before = stamp(bin);
-            let cached = {
-                let mut cache = codex.cache.lock().unwrap();
-                if cache.as_ref().map(|c| &c.stamp) != before.as_ref() {
-                    *cache = None;
-                }
-                cache.as_ref().map(|c| (c.version.clone(), c.shape.clone()))
-            };
-            let mut list;
-            let fresh = cached.is_none();
-            if let Some((v, shape)) = cached {
-                version = v;
-                plan = shape;
-                list = Probe::start(bin, cwd, &list_args(&args));
-            } else {
-                let v = Probe::start(bin, cwd, &["--version"]);
-                w.tick()?;
-                let mut generated = Probe::start(
-                    bin,
-                    cwd,
-                    &[
-                        "app-server",
-                        "generate-json-schema",
-                        "--experimental",
-                        "--out",
-                        "schema",
-                    ],
-                );
-                w.tick()?;
-                list = Probe::start(bin, cwd, &list_args(&args));
-                version = v.finish(w, &mut [&mut generated, &mut list])?;
-                if recent(&version, false) {
-                    let result = generated.finish(w, &mut [&mut list]);
-                    w.tick()?;
-                    plan.server = result.is_ok() && schema(cwd, &version, &mut plan) == Some(true);
-                } else {
-                    drop(generated);
-                }
-                if cwd.join("schema").exists() {
-                    fs::remove_dir_all(cwd.join("schema")).map_err(|_| Failure::Storage)?;
-                }
+    let mut plan = Plan::default();
+    let version;
+    w.tick()?;
+    if force_exec {
+        version = Probe::start(bin, cwd, &["--version"]).finish(w, &mut [])?;
+    } else {
+        let before = stamp(bin);
+        let cached = {
+            let mut cache = codex.cache.lock().unwrap();
+            if cache.as_ref().map(|c| &c.stamp) != before.as_ref() {
+                *cache = None;
             }
-            if !plan.server {
-                drop(list);
-            } else {
-                let result = list.finish(w, &mut []);
+            cache.as_ref().map(|c| (c.version.clone(), c.shape.clone()))
+        };
+        if let Some((v, shape)) = cached {
+            version = v;
+            plan = shape;
+        } else {
+            let v = Probe::start(bin, cwd, &["--version"]);
+            w.tick()?;
+            let mut generated = Probe::start(
+                bin,
+                cwd,
+                &[
+                    "app-server",
+                    "generate-json-schema",
+                    "--experimental",
+                    "--out",
+                    "schema",
+                ],
+            );
+            version = v.finish(w, &mut [&mut generated])?;
+            if recent(&version, false) {
+                let result = generated.finish(w, &mut []);
                 w.tick()?;
-                if !fresh && stamp(bin) != before {
-                    *codex.cache.lock().unwrap() = None;
-                    continue;
-                }
-                let rows = result.map_err(|e| {
-                    if e == Failure::Interrupted {
-                        isolation
-                    } else {
-                        e
-                    }
-                })?;
-                let config = overrides(&rows).ok_or(isolation)?;
-                if fresh
-                    && let Some(stamp_before) = before
-                    && stamp(bin).as_ref() == Some(&stamp_before)
-                {
-                    *codex.cache.lock().unwrap() = Some(Cached {
-                        stamp: stamp_before,
-                        version: version.clone(),
-                        shape: plan.clone(),
-                    });
-                }
-                plan.config = config;
+                plan.server = result.is_ok() && schema(cwd, &version, &mut plan) == Some(true);
+            } else {
+                drop(generated);
+            }
+            if cwd.join("schema").exists() {
+                fs::remove_dir_all(cwd.join("schema")).map_err(|_| Failure::Storage)?;
+            }
+            if plan.server
+                && let Some(before) = before
+                && stamp(bin).as_ref() == Some(&before)
+            {
+                *codex.cache.lock().unwrap() = Some(Cached {
+                    stamp: before,
+                    version: version.clone(),
+                    shape: plan.clone(),
+                });
             }
         }
-        break (version, plan);
-    };
+    }
     if r.research {
         *args
             .iter_mut()

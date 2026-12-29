@@ -161,7 +161,6 @@ fn backups_and_extensions() {
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
     let mut s = open(&p).unwrap();
     s.save(data(true)).unwrap();
-    assert!(!backup().contains_key(&name));
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
     fs::write(&path, &saved).unwrap();
     restore(true);

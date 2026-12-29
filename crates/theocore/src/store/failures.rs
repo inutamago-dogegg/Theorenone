@@ -6,6 +6,7 @@ use std::{
 };
 #[path = "../../tests/store_support/mod.rs"]
 pub(crate) mod support;
+use super::transaction::WRITTEN;
 use support::*;
 thread_local! {
 static COUNT:Cell<usize>=const{Cell::new(0)};
@@ -128,8 +129,8 @@ fn numbered_recovery() {
     let mut s = Store::create(&p, L, data(false)).unwrap();
     watch(&mut s, 0);
     let expected = numbered(&mut s).unwrap();
-    assert_eq!(COUNT.get(), 19);
-    for n in 1..=19 {
+    assert_eq!(COUNT.get(), 17);
+    for n in 1..=17 {
         for crash in [true, false] {
             let dir = Folder::new();
             let mut original = Store::create(&dir, L, data(false)).unwrap();
@@ -154,7 +155,7 @@ fn numbered_recovery() {
             let retry = if crash { &mut reopened } else { &mut original };
             watch(retry, 0);
             assert_eq!(numbered(retry).unwrap(), expected);
-            assert_eq!(COUNT.get(), if n >= 3 { 0 } else { 19 });
+            assert_eq!(COUNT.get(), if n >= 3 { 0 } else { 17 });
             assert_eq!(open(&dir).unwrap().raw(), &data(true));
             assert_eq!(Store::previous(&dir, L).unwrap(), data(false));
         }
@@ -188,15 +189,15 @@ fn extended(count: usize, steps: usize) {
 }
 #[test]
 fn one_extra_file() {
-    extended(1, 19);
+    extended(1, 17);
 }
 #[test]
 fn two_extra_files() {
-    extended(2, 21);
+    extended(2, 19);
 }
 #[test]
 fn killed() {
-    for n in 1..=17 {
+    for n in 1..=15 {
         let p = Folder::new();
         Store::create(&p, L, data(false)).unwrap();
         kill(&p, "save", n);
@@ -215,7 +216,7 @@ fn killed() {
 }
 #[test]
 fn retry() {
-    for n in 1..=17 {
+    for n in 1..=15 {
         let p = Folder::new();
         let mut s = Store::create(&p, L, data(false)).unwrap();
         watch(&mut s, n);
@@ -234,7 +235,7 @@ fn counts() {
         let f = extra(count);
         watch(&mut s, 0);
         s.save(f).unwrap();
-        assert_eq!(COUNT.get(), 17 + 2 * count);
+        assert_eq!(COUNT.get(), 15 + 2 * count);
     }
 }
 #[test]
@@ -269,7 +270,7 @@ fn bytes() {
         .unwrap_err();
     assert_eq!(
         fs::read_to_string(p.join(".theopuzzle/commit.json")).unwrap(),
-        "{\n  \".theopuzzle/previous.json\": \"{\\n  \\\"project.json\\\": \\\"前\\\\n\\\"\\n}\\n\",\n  \"project.json\": \"後\"\n}\n"
+        "{\n  \"project.json\": \"後\"\n}\n"
     );
     inject(0);
     s.save(Files::from([("project.json".into(), "後".into())]))
@@ -278,4 +279,264 @@ fn bytes() {
         fs::read_to_string(p.join(".theopuzzle/previous.json")).unwrap(),
         "{\n  \"project.json\": \"前\\n\"\n}\n"
     );
+}
+
+/// 確定した直後に落ち、開き直す前に同期が書き換えた形。後から来た本文を残し、書いていた本文は退避する。
+#[test]
+fn changes_made_while_stopped_are_not_overwritten() {
+    // 3は確定した直後、9は途中まで置き換えた後。
+    for n in [3, 9] {
+        let p = Folder::new();
+        Store::create(&p, L, data(false)).unwrap();
+        kill(&p, "save", n);
+        fs::write(p.join("cards/1"), "外").unwrap();
+        // 消すはずだったカードも、外で書き足されていれば消さない。
+        fs::write(p.join("cards/2"), "外2").unwrap();
+        for first in [true, false] {
+            let mut s = open(&p).unwrap();
+            let mut expected = data(true);
+            expected.insert("cards/1".into(), "外".into());
+            assert_eq!(s.raw(), &expected, "{n}");
+            assert_eq!(fs::read(p.join("cards/2")).unwrap(), "外2".as_bytes());
+            let kept = p.join(L.workspace).join("damaged-1");
+            assert_eq!(s.take_set_aside(), first.then(|| kept.clone()));
+            assert_eq!(fs::read(kept.join("cards/1")).unwrap(), "後".as_bytes());
+            assert!(!kept.join("project.json").exists());
+            assert!(!kept.with_file_name("damaged-2").exists());
+        }
+    }
+}
+/// 開いたままの窓が確定をやり直す時も同じ。手元との食い違いは、いつもの保存と同じに知らせる。
+#[test]
+fn retry_does_not_overwrite_changes() {
+    let p = Folder::new();
+    let mut s = Store::create(&p, L, data(false)).unwrap();
+    watch(&mut s, 3);
+    s.save(data(true)).unwrap_err();
+    inject(0);
+    fs::write(p.join("cards/1"), "外").unwrap();
+    let mut next = data(true);
+    next.insert("cards/1".into(), "その次".into());
+    assert!(matches!(s.save(next), Err(Error::Changed(k)) if k == "cards/1"));
+    assert_eq!(fs::read(p.join("cards/1")).unwrap(), "外".as_bytes());
+}
+/// 控えへ戻す途中で落ちた時は、退避済みの壊れた側を置き換えて続ける。
+#[test]
+fn interrupted_restore_continues() {
+    for outside in [false, true] {
+        let p = Folder::new();
+        let mut s = Store::create(&p, L, data(false)).unwrap();
+        s.save(data(true)).unwrap();
+        drop(s);
+        fs::write(p.join("cards/1"), "壊れた").unwrap();
+        let root = p.to_path_buf();
+        let mut first = true;
+        // 確定の記録を置いたところで止めた形を、実際の復元が書く記録から作る。
+        let mut log = Patch::new();
+        Store::restore(&p, L, |files, _| {
+            if std::mem::take(&mut first) {
+                log = files
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Some(v.clone())))
+                    .collect();
+            }
+            Ok(vec!["cards/3".into()])
+        })
+        .unwrap();
+        log.insert("cards/3".into(), None);
+        for (k, v) in data(true) {
+            fs::write(root.join(k), v).unwrap();
+        }
+        fs::write(p.join("cards/1"), if outside { "外" } else { "壊れた" }).unwrap();
+        fs::remove_file(p.join("cards/2")).unwrap();
+        fs::write(p.join(L.workspace).join("commit.json"), json(&log)).unwrap();
+        let mut expected = data(false);
+        if outside {
+            expected.insert("cards/1".into(), "外".into());
+        }
+        assert_eq!(open(&p).unwrap().raw(), &expected);
+        assert!(!p.join("cards/3").exists());
+    }
+}
+/// 写している間は、ほかの窓の保存を待たせる。違う時点のカードを混ぜない。
+#[cfg(feature = "works")]
+#[test]
+fn duplicate_is_one_moment() {
+    let p = Folder::new();
+    let work = p.join("作品");
+    let mut s = Store::create(&work, L, data(false)).unwrap();
+    // 前の保存が途中なら、そろえてから写す。
+    watch(&mut s, 3);
+    s.save(data(true)).unwrap_err();
+    inject(0);
+    let mut other = None;
+    let mut seen = 0;
+    let copy = p.join("写し");
+    let s = std::cell::RefCell::new(s);
+    let tried = std::cell::RefCell::new(&mut other);
+    let count = std::cell::RefCell::new(&mut seen);
+    Store::duplicate(&work, L, &copy, |_| {
+        **count.borrow_mut() += 1;
+        if **count.borrow() == 3 {
+            **tried.borrow_mut() = Some(s.borrow_mut().save(data(false)));
+        }
+        false
+    })
+    .unwrap();
+    assert!(matches!(other, Some(Err(Error::Busy(..)))));
+    assert_eq!(open(&copy).unwrap().raw(), &data(true));
+    s.into_inner().save(data(false)).unwrap();
+    assert_eq!(open(&work).unwrap().raw(), &data(false));
+    assert_eq!(open(&copy).unwrap().raw(), &data(true));
+}
+
+fn many(count: usize) -> Files {
+    let mut f = data(false);
+    for i in 1..=count {
+        f.insert(format!("cards/{i}"), "本文".repeat(32));
+    }
+    f
+}
+/// 一文字ごとの保存で、作品全体を書き直さない。
+#[test]
+fn typing_writes_only_what_changed() {
+    let mut totals = Vec::new();
+    for count in [10, 1000] {
+        let p = Folder::new();
+        let mut f = many(count);
+        let mut s = Store::create(&p, L, f.clone()).unwrap();
+        let whole: usize = f.iter().map(|(k, v)| k.len() + v.len()).sum();
+        f.insert("cards/5".into(), "始".into());
+        s.save(f.clone()).unwrap();
+        WRITTEN.set(0);
+        for i in 0..300 {
+            f.insert("cards/5".into(), format!("{}{i}", "本文".repeat(32)));
+            s.save(f.clone()).unwrap();
+        }
+        // 一回に、変わった一枚の五倍まで。
+        assert!(WRITTEN.get() < 300 * 5 * 200, "{}", WRITTEN.get());
+        totals.push(WRITTEN.get());
+        // 開き直した後の一回も同じ。
+        let before = f.clone();
+        let mut s = open(&p).unwrap();
+        s.raw = f.clone();
+        s.canonical = f.clone();
+        WRITTEN.set(0);
+        f.insert("cards/5".into(), "次".into());
+        s.save(f).unwrap();
+        assert!(WRITTEN.get() < 1000.min(whole), "{}", WRITTEN.get());
+        assert_eq!(Store::previous(&p, L).unwrap(), before);
+    }
+    assert!(totals[1] < totals[0] * 11 / 10, "{totals:?}");
+}
+/// 控えの並びは増え続けず、どの一回の後でも直前の形へ戻せる。
+#[test]
+fn every_save_can_go_back_one() {
+    let p = Folder::new();
+    let mut last = data(false);
+    let mut s = Store::create(&p, L, last.clone()).unwrap();
+    let mut rebuilt = 0;
+    let base = p.join(".theopuzzle/previous.json");
+    let mut seen = Vec::new();
+    for i in 0..60 {
+        let mut next = last.clone();
+        match i % 4 {
+            0 => next.insert("cards/1".into(), format!("{i}{}", "長".repeat(20000))),
+            1 => next.insert("cards/2".into(), i.to_string()),
+            // 視点だけの保存は、直前の形を進めない。次の控えには入る。
+            2 => next.insert(".theopuzzle/view.json".into(), i.to_string()),
+            _ => match next.remove("extra.json") {
+                None => next.insert("extra.json".into(), i.to_string()),
+                old => old,
+            },
+        };
+        let prior = Store::previous(&p, L).ok();
+        s.save(next.clone()).unwrap();
+        let now = Store::previous(&p, L).ok();
+        assert_eq!(now, if i % 4 == 2 { prior } else { Some(last) }, "{i}");
+        if i % 7 == 0 {
+            s = open(&p).unwrap();
+        }
+        let data = fs::read(&base).unwrap();
+        rebuilt += usize::from(data != seen);
+        seen = data;
+        assert!(p.join(".theopuzzle/previous.log").metadata().unwrap().len() < 600 * 1024);
+        last = next;
+    }
+    assert!((2..6).contains(&rebuilt), "{rebuilt}");
+}
+/// 並びの書きかけ、欠け、写しとの食い違いで、控えが読めなくなったり混ざったりしない。
+#[test]
+fn a_damaged_journal_never_mixes() {
+    for case in 0..5 {
+        let p = Folder::new();
+        let mut s = Store::create(&p, L, data(false)).unwrap();
+        let mut states = vec![data(false)];
+        for i in 0..3 {
+            let mut next = data(false);
+            next.insert("cards/1".into(), i.to_string());
+            s.save(next.clone()).unwrap();
+            states.push(next);
+        }
+        drop(s);
+        let log = p.join(".theopuzzle/previous.log");
+        let base = p.join(".theopuzzle/previous.json");
+        let mut text = fs::read(&log).unwrap();
+        let expected = match case {
+            0 => {
+                text.extend(b"0123");
+                &states[2]
+            }
+            1 => {
+                text.truncate(text.len() - 3);
+                &states[1]
+            }
+            2 => {
+                text[70] ^= 1;
+                &states[0]
+            }
+            // 前の版は写しだけを書き換える。
+            3 => {
+                fs::write(&base, json(&data(true))).unwrap();
+                &data(true)
+            }
+            _ => {
+                text.clear();
+                &states[0]
+            }
+        };
+        fs::write(&log, &text).unwrap();
+        assert_eq!(&Store::previous(&p, L).unwrap(), expected, "{case}");
+        let mut s = open(&p).unwrap();
+        assert_eq!(s.raw(), &states[3]);
+        for i in 5..7 {
+            let mut next = data(false);
+            next.insert("cards/1".into(), i.to_string());
+            s.save(next.clone()).unwrap();
+            assert_eq!(&Store::previous(&p, L).unwrap(), states.last().unwrap());
+            states.push(next);
+        }
+        drop(s);
+        let kept = Store::restore(&p, L, |_, _| Ok(vec![])).unwrap();
+        assert!(kept.is_dir());
+        assert_eq!(open(&p).unwrap().raw(), &states[4]);
+        // 戻した版は、一つのファイルでそのまま読める。
+        assert_eq!(fs::read_to_string(&base).unwrap(), json(&states[4]));
+    }
+}
+/// 前の版が確定した直後に落ちた作品も、同じ決まりで開く。
+#[test]
+fn an_older_commit_is_recovered() {
+    let p = Folder::new();
+    Store::create(&p, L, data(false)).unwrap();
+    let mut log: Patch = data(true).into_iter().map(|(k, v)| (k, Some(v))).collect();
+    log.insert("cards/2".into(), None);
+    log.insert(".theopuzzle/previous.json".into(), Some(json(&data(false))));
+    fs::write(p.join(".theopuzzle/commit.json"), json(&log)).unwrap();
+    fs::write(p.join("graph.json"), "1,2,3").unwrap();
+    fs::write(p.join("cards/2"), "外").unwrap();
+    let s = open(&p).unwrap();
+    assert_eq!(s.raw()["cards/1"], "後");
+    assert_eq!(s.raw()["cards/2"], "外");
+    assert_eq!(Store::previous(&p, L).unwrap(), data(false));
 }

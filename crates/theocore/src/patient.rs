@@ -28,6 +28,12 @@ pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     patient(to, REPLACE, || once(from, to))
 }
 
+/// 続きを書くために開く。
+#[cfg(feature = "store")]
+pub(crate) fn open(path: &Path) -> io::Result<fs::File> {
+    patient(path, REPLACE, || fs::File::options().write(true).open(path))
+}
+
 /// 断られた時だけ、前の物を退かしてから置く入れ替え。
 ///
 /// 退かした直後に落ちると、元の名前の物がない。記録、写し、控えのどれかから
@@ -180,11 +186,11 @@ fn posix(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn patient(
+fn patient<T>(
     path: &Path,
     wait: Duration,
-    mut work: impl FnMut() -> io::Result<()>,
-) -> io::Result<()> {
+    mut work: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
     #[cfg(windows)]
     {
         use std::time::Instant;

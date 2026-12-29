@@ -521,20 +521,18 @@ fn wording() {
         Busy,
         Settings,
     ] {
-        let words = reason.words(true, None);
+        let words = reason.words(None);
         check(&words.what, false);
         check(words.next.as_deref().unwrap(), matches!(reason, Limit(_)));
-        check(&words.kept.unwrap(), false);
-        assert!(reason.words(false, None).kept.is_none());
     }
     assert!(
         Limit(Some(1))
-            .words(false, Some("12:34"))
+            .words(Some("12:34"))
             .next
             .unwrap()
             .contains("12:34")
     );
-    for w in [cancelled_words(true), not_kept_words()] {
+    for w in [cancelled_words(), not_kept_words()] {
         check(&w.what, false);
         if let Some(next) = &w.next {
             check(next, false);

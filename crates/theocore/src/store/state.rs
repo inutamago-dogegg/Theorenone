@@ -276,17 +276,7 @@ impl Store {
     /// 案と視点を含む記録を、作品と同じ確定に加える。
     pub(crate) fn stage_text(&self, patch: &mut Patch, state: String) -> Result<()> {
         let name = self.internal("state.json");
-        let path = self.path(&name)?;
-        if !self.raw.is_empty() && patch.keys().any(|k| !(self.layout.ephemeral)(k)) {
-            let prev = self.previous_name();
-            self.path(&prev)?;
-            let mut files = self.raw.clone();
-            files.insert(
-                name.clone(),
-                optional(&path)?.unwrap_or_else(|| json(&State::new_record())),
-            );
-            patch.insert(prev, Some(json(&files)));
-        }
+        self.path(&name)?;
         patch.insert(name, Some(state));
         Ok(())
     }
