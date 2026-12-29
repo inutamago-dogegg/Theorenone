@@ -48,10 +48,12 @@ const root = require("./app.cjs").url;
     await page.waitForSelector("#refLane:not(.expanded) #referenceDesk.loaded");
     // 狭い窓のAI編集は、押すと開き、もう一度押すと閉じる。閉じた分はトラックと音に回る。
     const grid = ()=>page.evaluate(()=>$("rollArea").offsetHeight+$("songArea").offsetHeight);
-    const before = await grid();
+    const state = ()=>page.evaluate(()=>[innerWidth,innerHeight,document.body.className,$("aiRail").offsetHeight,$("refLane").className,$("refLane").offsetHeight,$("status").innerText].join("|"));
+    const before = await grid(), closed = await state();
     await page.click("#control");
     assert.equal(await page.evaluate(()=>document.activeElement.id),"prompt");
-    assert(before-await grid()>=60);
+    const opened = await grid();
+    assert(before-opened>=60,before+" → "+opened+"\n"+closed+"\n"+await state());
     await page.fill("#prompt","書きかけ");
     await page.click("#control");
     assert.equal(await grid(),before);
