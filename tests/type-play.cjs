@@ -153,6 +153,17 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       await key.press("Control+z");
       assert.equal(+await slider().inputValue(),first-2);
     }
+    // 混ぜている間も、つまみから手を離さずに今の音を弾いて確かめられる。曲には入らない。
+    for (const view of ["#workspace [data-view=Mix]","#effectsTab"]) {
+      await page.locator(view).click();
+      await page.locator("#rack input[type=range]:visible, #liveEffects input[type=range]:visible").first().focus();
+      const before=await page.evaluate(()=>src);
+      await key.down("d");
+      await page.waitForFunction(()=>[...liveKeys.values()].some(k=>k.node));
+      await key.up("d");
+      assert.equal(await page.evaluate(()=>src),before);
+      assert.equal(await page.evaluate(()=>liveKeys.size),0);
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

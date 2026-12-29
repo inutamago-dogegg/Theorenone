@@ -450,7 +450,7 @@ function setupListening() {
   function watch() {
     watching=null;
     if(!held.size) return;
-    if(!playable() || document.querySelector("dialog[open]:not(.docked)") || !pads.getClientRects().length)
+    if(!playable() || document.querySelector("dialog[open]:not(.docked)") || !shown() && !mixing())
       return silence();
     watching=requestAnimationFrame(watch);
   }
@@ -464,16 +464,19 @@ function setupListening() {
     $("grid").querySelectorAll(".pitch")[pitchRow(pitch-gridShift())]?.classList.add("pressed");
     liveKeys.set(code,pending);
     if(!box.tap) preview(pitch,96,{key:code,pending},0,chosenVoice());
-    pending.release=box.playIn(pitch,96,false,code.startsWith("Key"),eventMs);
+    if(shown()) pending.release=box.playIn(pitch,96,false,code.startsWith("Key"),eventMs);
   }
   window.addEventListener("blur",silence);
   window.addEventListener("keyup",e=>release(e.code,true),true);
   document.addEventListener("visibilitychange",()=>{ if(document.hidden) silence(); });
+  // ミキサーとエフェクトの画面では、触っている音を弾いて確かめるだけ。マス目が見えないので、曲には入れない。
+  const shown=()=>!!pads.getClientRects().length;
+  const mixing=()=>document.body.classList.contains("mixView") || liveEffects.visible();
   box.typePlay=e=>{
     if(primaryModifier(e) || e.altKey || e.metaKey || e.shiftKey || !/^Key[A-Z]$/.test(e.code) ||
-       e.target.isContentEditable || e.target.closest?.("input,select,textarea,[role=textbox]") ||
+       e.target.isContentEditable || e.target.closest?.("input:not([type=range],[type=checkbox]),select,textarea,[role=textbox]") ||
        document.querySelector("dialog[open]:not(.docked)") || !playable() ||
-       !pads.getClientRects().length || shortcutTarget(e)) return false;
+       !shown() && !mixing() || shortcutTarget(e)) return false;
     const move=!drums && (e.code==="KeyZ" ? lower : e.code==="KeyX" ? higher : null);
     const pad=pads.querySelector('[data-code="'+e.code+'"]');
     if(!move && !pad) return false;
