@@ -100,10 +100,12 @@ globalThis.beside = (() => {
 
   function layout() {
     if (!place) return;
-    const r = rail.getBoundingClientRect(), t = timeline.getBoundingClientRect();
+    const r = rail.getBoundingClientRect();
     const narrow = getComputedStyle(rail).position !== "fixed";
     let {x,y,width,height} = place;
     rail.classList.toggle("besideDocked", !large && !narrow && !place.floating);
+    // 狭い窓では、下のAI編集の右端を空けて置く。曲の並びもマス目も隠さない。
+    rail.classList.toggle("besideRow", narrow && !place.floating);
     panel.classList.toggle("dockedPicture", !large && !narrow && !place.floating);
     if (large) {
       x = y = 0;
@@ -119,12 +121,16 @@ globalThis.beside = (() => {
       // Keep long proposals above the picture in the rail's scroll area.
       panel.style.visibility = getComputedStyle(rail).visibility;
       panel.style.clipPath = "inset(0 0 " + Math.max(0,y+height-r.bottom) + "px 0)";
+    } else if (!place.floating) {
+      width = 200;
+      height = r.height-6;
+      x = r.right-width-4;
+      y = r.top+3;
     } else {
-      const bounds = narrow ? t : {left:0,top:0,width:innerWidth,height:innerHeight,right:innerWidth,bottom:innerHeight};
-      width = Math.min(width,bounds.width,narrow && !place.floating ? 200 : Infinity);
-      height = Math.min(height,bounds.height,narrow && !place.floating ? 144 : Infinity);
-      x = clamp(place.floating ? x : bounds.right-width-8,bounds.left,bounds.right-width);
-      y = clamp(place.floating ? y : bounds.top+5,bounds.top,bounds.bottom-height);
+      width = Math.min(width,innerWidth);
+      height = Math.min(height,innerHeight);
+      x = clamp(x,0,innerWidth-width);
+      y = clamp(y,0,innerHeight-height);
     }
     if (large || narrow || place.floating) {
       panel.style.visibility = "";
@@ -207,7 +213,7 @@ globalThis.beside = (() => {
     panel.hidden = true;
     large = false;
     place = null;
-    rail.classList.remove("besideDocked");
+    rail.classList.remove("besideDocked","besideRow");
   }
   function show(row, position = place) {
     reset();
@@ -295,8 +301,7 @@ globalThis.beside = (() => {
       dragged = true;
       if (handle === title) {
         const r = rail.getBoundingClientRect();
-        place.floating = !(getComputedStyle(rail).position === "fixed" &&
-          move.clientX>=r.left && move.clientX<=r.right && move.clientY>=r.top && move.clientY<=r.bottom);
+        place.floating = !(move.clientX>=r.left && move.clientX<=r.right && move.clientY>=r.top && move.clientY<=r.bottom);
         if (place.floating) Object.assign(place,{x:box.left+dx,y:box.top+dy,width:box.width,height:box.height});
       } else {
         const dock = !place.floating && getComputedStyle(rail).position === "fixed";

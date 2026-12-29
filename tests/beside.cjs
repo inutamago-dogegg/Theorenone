@@ -177,7 +177,7 @@ const listing = async () => (await fetch(root+"/beside/list",{
     await page.setViewportSize({width:980,height:768});
     await page.waitForFunction(()=>document.querySelector("#beside").getBoundingClientRect().right<=980);
     const pic = await bounds("beside");
-    for (const id of ["rollArea","roll","transport"]) {
+    for (const id of ["timeline","rollArea","roll","transport"]) {
       const b = await bounds(id);
       assert(pic.y+pic.height<=b.y || b.y+b.height<=pic.y || pic.x+pic.width<=b.x || b.x+b.width<=pic.x,id);
     }
