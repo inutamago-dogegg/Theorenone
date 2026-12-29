@@ -1,3 +1,17 @@
+// ブラウザの英語の「Choose Files」を出さず、ほかと同じボタンで選ばせる。
+function nameFilePickers(root) {
+  for (const input of root.querySelectorAll("input[type=file]:not([hidden])")) {
+    if (input.closest(".refOpen")) continue;
+    const button = document.createElement("button"), name = document.createElement("span"), folder = input.webkitdirectory;
+    button.type = "button";
+    button.textContent = folder ? "フォルダーを選ぶ…" : "ファイルを選ぶ…";
+    button.title = input.title;
+    button.onclick = e => { e.preventDefault(); input.click(); };
+    input.addEventListener("change",()=>name.textContent = folder ? (input.files[0]?.webkitRelativePath.split("/")[0] ?? "") : (input.files[0]?.name ?? ""));
+    input.hidden = true;
+    input.after(button," ",name);
+  }
+}
 function panel(title, body) {
   stopPalette();
   const d = $("studio");
@@ -8,6 +22,7 @@ function panel(title, body) {
     .replace("AI 操作・外部連携", "AI編集")
     .replace("区間・ステム書き出し", "書き出し")
     .replace(/^ライブラリ　\/　参考区間と試聴/, "参考曲・素材")
+    .replace("プロジェクト・復旧", "素材をまとめて保存・復旧")
     .replace(/^和声/, "コード進行・役割");
   const grid = d.querySelector(".boardGrid");
   if (grid && d.open) {
@@ -38,6 +53,7 @@ function panel(title, body) {
       contents = document.createElement("div");
     label.textContent = caption;
     contents.innerHTML = body;
+    nameFilePickers(contents);
     panelSections(contents);
     contents.choice = p;
     boardTools(grid, tile, label, contents);
@@ -52,8 +68,9 @@ function panel(title, body) {
     "</h2>" +
     body +
     '<p id="notice"></p>';
+  nameFilePickers(d);
   d.classList.toggle("withPrompt", !!d.querySelector("#prompt"));
-  d.classList.toggle("fitBody", !!d.querySelector("#exportPane"));
+  d.classList.toggle("fitBody", !!d.querySelector("#exportPane, #transforms"));
   d.classList.toggle("withReference", !!d.querySelector("#referenceDesk"));
   panelSections(d);
   if (handle) d.prepend(handle);
@@ -106,7 +123,7 @@ async function plugin(data) {
     safeMode !== "normal" &&
     (safeMode === "all" || safeMode === "source" || String(ti) === safeMode)
   )
-    throw Error("復旧モード中です。プロジェクト・復旧で通常に戻してください");
+    throw Error("復旧モード中です。「素材をまとめて保存・復旧」で通常に戻してください");
   let res = await fetch("/plugin", {
     method: "POST",
     body: JSON.stringify(data),
@@ -229,38 +246,39 @@ function soundPanel() {
     "音源・素材　/　" + trackLabel(tr),
     `
  <div class="soundDesk">
-<div class="soundTabs"><button data-sound="0">楽器</button><button data-sound="1">エフェクト</button><button data-sound="2">素材</button><button data-sound="3">音色管理</button><button data-sound="4">MIDI・入出力</button></div>
+<div class="soundTabs"><button data-sound="0">楽器</button><button data-sound="1">エフェクト</button><button data-sound="2">素材</button><button data-sound="3">保存した音色</button><button data-sound="4">MIDI・入出力</button></div>
 <div data-page="0 1"><div class="pluginPick"><input aria-label="VST3 を検索" id="findPlugin" type="search" placeholder="VST3 を検索"><select id="plugins" aria-label="VST3"></select> <button id="retryPlugin" hidden>選択した音源を再び使う</button></div></div>
 <div data-page="0"><button id="probe">楽器を読み込む</button> <button id="editorVst">音色を編集</button> <button id="freeze">フリーズ</button> <button id="resumeInstrument">フリーズを解除</button> <button id="unfreeze">内蔵音源に戻す</button>
  
 <p id="vstStatus"></p><button id="loadControls">音源のつまみ</button><div id="vstPoints"></div>
  <details><summary>VST3 プリセット</summary><p><input type="file" id="preset" accept=".vstpreset"> <button id="loadPreset">プリセットを読み込む</button> <button id="savePreset">プリセットを保存</button></p></details>
-<details><summary>SoundFont 2</summary><select id="bankLibrary" aria-label="登録音源"><option value="">登録音源</option></select><input type="file" id="fontFile" accept=".sf2"> <select id="program"></select> <button id="renderSF">SoundFontでトラックを音声にする</button>
- </details></div>
-<div data-page="1"><p><input id="chainName" maxlength="80" placeholder="チェーン名"><button id="saveChain">チェーンを保存</button></p><select id="fxTarget"></select><button id="addInsert">選択中の VST3 を挿入</button> <button id="enableInserts">チェーンを有効化</button><div id="insertList"></div><small>試奏時は挿入FXをバイパス</small><details><summary>素材に適用</summary><p><select id="fxSource"></select> <button id="fxRegion">素材にエフェクトをかける</button></p></details></div>
-<div data-page="3"><details id="soundIndex"><summary>素材ライブラリ</summary>
- <label title="先頭15秒を解析。測定値とタグはこのパソコンに保存">フォルダー追加 <input id="indexFiles" type="file" webkitdirectory multiple></label>
- <button id="indexAnalyze">解析を再開</button><button id="indexStop">解析・試聴停止</button><button id="indexClear">追加した索引とタグを解除</button><output id="indexReport"></output>
- <p>比較 <select id="indexReference"><option value="">全件表示</option></select> <small>低・中・高域と広がりの差が小さい順</small></p><p>検索 <input id="indexSearch" placeholder="音色・ファイル名・タグ・BPM"></p>
- <select size="5" id="indexMatches" style="width:100%"></select><p id="indexInfo"></p>
- <input id="indexTags" maxlength="240" placeholder="タグ・評価"><button id="indexSave">タグ保存</button>
- <button id="indexListen">素材を聴く</button><button id="indexUse">選択</button><button id="chainRemove">チェーン登録解除</button></details>
- <details id="voicePalette"><summary>保存した音色</summary><input id="soundName" placeholder="登録名・タグ" maxlength="80"><button id="saveSound">現在の音色を登録</button><br><input type="search" id="soundSearch" placeholder="登録名・音源で検索"><select id="soundChoice"></select><button id="enableChoice">選択したVST3を有効化</button><select id="testFactor"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select><input id="testAmount" type="number" min="-24" max="12" value="-6" style="width:64px"><button id="soundOriginal">A 変更前</button><button id="soundCandidate">B 変更案</button><button id="stopSound">停止</button><button id="chooseSound">この音色にする</button><button id="deleteSound">音色の登録を解除</button></details>
- <details id="sharedVoice"><summary>共有音色</summary>
-<input id="definitionName" placeholder="共有音色の名前" maxlength="64"><button id="storeDefinition">今の音色を共有する</button>
-<select id="voiceDefinition"></select><button id="useDefinition" title="個別に編集すると共有が解除されます">共有音色を使う</button></details></div>
-<div data-page="4"><p>奏法 <select id="artChoice"></select> <button id="saveArt">奏法を反映</button> </p><p>送信 MIDI チャンネル <select id="sendChannel"></select> <small>MIDI書き出しにも適用</small></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を調べる</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
+<div id="fontDesk"><h3>SoundFont</h3><p><input type="file" id="fontFile" accept=".sf2" hidden><button id="pickFont">SF2 ファイルを読み込む…</button></p>
+<p id="fontRow"><select id="bankLibrary" aria-label="読み込んだ SoundFont"><option value="">読み込んだファイル</option></select> <select id="program" aria-label="音色"></select> <button id="renderSF" title="パートの音符を、この音色で鳴らす">この音色にする</button></p></div></div>
+<div data-page="1"><p><label>かける所 <select id="fxTarget"></select></label></p><div id="insertList" title="上から順にかかる。鍵盤で弾く時はかからない"></div><p id="fxAdd"><button id="addInsert">選んだ VST3 を足す</button> <button id="enableInserts">足した VST3 を有効にする</button></p><p id="chainLoad"><select id="chainPick" aria-label="保存した並び"></select><button id="applyChain">並びを足す</button><button id="chainRemove">消す</button></p><p id="chainRow"><input id="chainName" maxlength="80" placeholder="この並びの名前"><button id="saveChain">並びを保存</button></p><details><summary>素材に適用</summary><p><select id="fxSource"></select> <button id="fxRegion">素材にエフェクトをかける</button></p></details></div>
+<div data-page="3"><div id="voicePalette"><p><input type="search" id="soundSearch" placeholder="音色を探す"> <select id="soundChoice" aria-label="音色"></select> <button id="enableChoice">この VST3 を使えるようにする</button></p>
+<p>比べる <select id="testFactor" aria-label="比べる点"><option value="voice">音色だけ</option><option value="gain">音量だけ dB</option><option value="pitch">音域だけ 半音</option></select> <input id="testAmount" aria-label="変える量" type="number" min="-24" max="12" value="-6" style="width:64px"> <button id="soundOriginal">A 今の音</button> <button id="soundCandidate">B 選んだ音</button> <button id="stopSound">停止</button></p>
+<p><button id="chooseSound">この音色にする</button> <button id="deleteSound">登録から消す</button></p>
+<h3>今の音色を保存</h3><p><input id="soundName" placeholder="名前" maxlength="80"> <button id="saveSound">保存</button></p></div>
+ <details id="sharedVoice"><summary>パートどうしで同じ音色を使う</summary>
+<p><input id="definitionName" placeholder="共有する音色の名前" maxlength="64"> <button id="storeDefinition">今の音色を共有する</button></p>
+<p><select id="voiceDefinition" aria-label="共有中の音色"></select> <button id="useDefinition" title="個別に編集すると共有が解除されます">この共有音色を使う</button></p></details></div>
+<div data-page="4"><p>奏法 <select id="artChoice"></select></p><p title="鳴らす時も、MIDI に書き出す時も使う">MIDI チャンネル <select id="sendChannel"></select></p><details id="vstPorts"><summary>楽器の入出力端子</summary><label><input type="checkbox" id="enablePorts">個別指定</label> MIDI 入力 <select id="midiPort"></select> 音声出力 <select id="audioPort"></select> <button id="readPorts">端子を調べる</button><button id="savePorts">楽器の配線を反映</button><small id="instrumentId"></small>
 <p>追加配線 <select id="routeTrack"></select> MIDIチャンネル <input id="routeChannel" type="number" min="1" max="16" value="2" style="width:60px"><button id="receiveNotes" title="受信元の演奏も残ります。送信だけにするには元トラックの音量を0に">このトラックからも受信</button>
 音声出力番号（0始まり）<input id="returnBus" type="number" min="0" max="63" value="1" style="width:60px"><button id="routeAudio">このトラックへ返す</button></p>
-<div id="instrumentRoutes"></div></details><p>基準周波数 A4 <input id="pitchHz" type="number" min="300" max="600" step="any"> Hz <button id="setPitchHz">調律を適用</button></p><details id="midiEvents"><summary>MIDI 制御イベント</summary><small>同じチャンネルの全トラックに反映</small>
+<div id="instrumentRoutes"></div></details><p><label>A4 の高さ <input id="pitchHz" type="number" min="300" max="600" step="any" title="曲全体"> Hz</label></p><details id="midiEvents"><summary title="同じチャンネルの全トラックに効く">ペダルやピッチベンドなど</summary>
 <select id="controlPick"></select> <button id="controlPrev">前へ</button> <button id="controlNext">次へ</button>
-<p>位置（四分音符＝960目盛）<input type="number" id="ctlTime" min="0" max="20000000"> CH <input type="number" id="ctlChannel" min="1" max="16">
+<p><label>位置 <input id="ctlTime" title="小節.拍.細かい位置" pattern="\\d+(\\.\\d+){0,2}" required style="width:7em"></label> <label>チャンネル <input type="number" id="ctlChannel" min="1" max="16"></label>
 <select id="ctlType"><option>CC</option><option>ピッチベンド</option><option>キー圧</option><option>チャンネル圧</option><option>プログラム変更</option></select>
 番号 <input type="number" id="ctlParam" min="0" max="127"> 値 <input type="number" id="ctlValue" min="0"></p>
-<p><label><input id="followProgram" type="checkbox">このトラックの内蔵音色をプログラム変更の楽器群に合わせる</label></p>
-<button id="ctlSave">制御を反映</button><button id="ctlDelete">制御を削除</button></details>
+<p><label><input id="followProgram" type="checkbox">プログラム変更に合わせて、このパートの音色を替える</label></p>
+<button id="ctlSave">入れる</button> <button id="ctlDelete">消す</button></details>
 </div>
-<div data-page="2"><input id="audioFile" type="file" accept="audio/*"><button id="insertAudio">現在位置へ配置</button>
+<div data-page="2"><input id="audioFile" type="file" accept="audio/*" hidden><button id="insertAudio">音声ファイルを再生位置に置く…</button>
+<div id="soundIndex"><h3>素材のフォルダー</h3><p><input id="indexFiles" type="file" webkitdirectory multiple hidden><button id="pickFolder" title="先頭15秒の低域・中域・高域を調べる">フォルダーを選ぶ…</button> <output id="indexReport"></output> <button id="indexAnalyze">続きを調べる</button><button id="indexStop">止める</button></p>
+<div id="indexBody"><p><input type="search" id="indexSearch" placeholder="ファイル名・タグ・BPM"> <label>近い順 <select id="indexReference"><option value="">なし</option></select></label></p>
+<select size="6" id="indexMatches" aria-label="素材" style="width:100%"></select><p id="indexInfo"></p>
+<p><button id="indexListen">聴く</button> <button id="indexUse">再生位置に置く</button></p>
+<p><input id="indexTags" maxlength="240" placeholder="タグ・評価"> <button id="indexSave">タグを保存</button> <button id="indexClear">フォルダーを一覧から外す</button></p></div></div>
  <div id="regions"></div></div></div>`,
   );
   const target = tr,
@@ -280,7 +298,7 @@ function soundPanel() {
     : "内蔵音源";
 
   $("pitchHz").value = model.tuning;
-  click("setPitchHz", () => {
+  $("pitchHz").onchange = () => {
     const f = $("pitchHz");
     if (!f.value || !f.checkValidity())
       return notice("300〜600Hzで指定してください");
@@ -288,7 +306,7 @@ function soundPanel() {
     if (model.tuningRow == null) edit((l) => l.unshift(line));
     else replace(model.tuningRow, line);
     soundPanel();
-  });
+  };
   midiControlEditor();
   const midiPort = $("midiPort"),
     audioPort = $("audioPort");
@@ -406,7 +424,7 @@ function soundPanel() {
     $("plugins").selectedIndex = match?.index ?? -1;
     $("plugins").onchange?.();
   };
-  $("unfreeze").disabled = !tr.vst;
+  $("unfreeze").hidden = !tr.vst;
   function detach(lines) {
     if (target.vst) {
       patch(lines, target.vst.row, "");
@@ -505,7 +523,9 @@ function soundPanel() {
       presetSelect.value = oldFont.slice(1).join(":");
     library.value = fontId;
   }
+  $("fontRow").hidden = !fontId;
   function addBank(bank) {
+    $("fontRow").hidden = false;
     library.add(new Option(bank.name || bank.id, bank.id));
     library.lastElementChild.bank = bank;
   }
@@ -522,6 +542,7 @@ function soundPanel() {
       }
     })
     .catch((e) => notice(e.message));
+  $("pickFont").onclick = () => $("fontFile").click();
   $("fontFile").onchange = async (e) => {
     try {
       const file = e.target.files[0];
@@ -581,7 +602,7 @@ function soundPanel() {
   let select = $("plugins");
   instrumentPanel(target, current, select);
   voicePalette(target, current, index);
-  soundIndex(current, select);
+  soundIndex(current);
   const choices = [null],
     art = $("artChoice");
   art.add(new Option("指定なし", "0"));
@@ -598,7 +619,7 @@ function soundPanel() {
         art.selectedIndex = choices.length - 1;
     }
   }
-  click("saveArt", () => {
+  art.onchange = () => {
     if (target !== tr) return notice("トラックを選び直してください");
     const choice = choices[art.selectedIndex];
     if (
@@ -614,7 +635,7 @@ function soundPanel() {
       })
     )
       soundPanel();
-  });
+  };
   insertPanel(target, current, select);
   let available = (tr.regions ?? []).filter((r) => r.id !== tr.vst?.freeze);
   for (let r of available)
@@ -653,7 +674,7 @@ function soundPanel() {
   });
   if (typeof soundPicker !== "undefined" && !soundPicker.windows()) {
     // A song made on Windows keeps its controls, so its frozen sound can still be looked after here.
-    if (!model.tracks.some(t => t.vst || t.inserts?.length)) soundPicker.hidePlugins();
+    if (!model.tracks.some(t => t.vst || t.inserts?.some(v => !v.native))) soundPicker.hidePlugins();
   } else plugin({ action: "list" })
     .then(({ result, blocked = [] }) => {
       for (let name of result)
@@ -666,7 +687,6 @@ function soundPanel() {
           ),
         );
       if (!result.length) select.add(new Option("VST3 が見つかりません", ""));
-      select.dispatchEvent(new Event("indexReady"));
       const reset = select.parentNode?.querySelector("#retryPlugin");
       if (!reset) return;
       select.onchange = () => (reset.hidden = !blocked.includes(select.value));
@@ -829,7 +849,8 @@ function soundPanel() {
         notice(e.message);
       }
     });
-  click("insertAudio", async () => {
+  click("insertAudio", () => $("audioFile").click());
+  $("audioFile").onchange = async () => {
     try {
       current();
       let f = $("audioFile").files[0];
@@ -841,7 +862,7 @@ function soundPanel() {
     } catch (e) {
       notice(e.message);
     }
-  });
+  };
   const regions=tr.regions??[];
   if (!regions.length) return;
   const pick=document.createElement("select"), div=document.createElement("div");
@@ -949,16 +970,20 @@ function renderPanel(stem = -1) {
  <label for="format">形式</label>
  <div><select id="format" title="${/^Win/i.test(navigator.platform) ? "MP3はFFmpegがなくても書き出せます。WAVとMP3以外の音声にはFFmpegが必要です" : "WAV以外の音声にはFFmpegが必要です"}">
   <optgroup label="音声"><option value="wav">WAV</option><option value="mp3">MP3</option><option value="flac">FLAC</option><option value="ogg">OGG</option><option value="aiff">AIFF</option><option value="aac">AAC</option><option value="m4a">M4A</option><option value="all">上の全部を一つの ZIP</option></optgroup>
-  <optgroup label="ゲーム"><option value="game" title="選択区間のミックス・全ステム WAV、位置情報、全曲 MIDI。余韻はループの後に残します">ゲーム用 ZIP</option></optgroup>
+  <optgroup label="ゲーム"><option value="game">ゲーム用 ZIP</option></optgroup>
   <optgroup label="ほかの作曲ソフト・楽譜"><option value="midi">MIDI</option><option value="midi0">MIDI 形式0</option><option value="mpe" title="全トラックを1ゾーンに統合。ペダルは音長へ変換。その他の制御値とSysExを除外">MPE（微調律・同時15音まで）</option><option value="musicxml">MusicXML</option><option value="daw" title="曲全体の演奏ノートとミックス値。ミュートとソロも反映">DAWproject 1.0</option></optgroup></select>
-  <label data-for="game"><input type="checkbox" id="gameIntro">開始前をイントロとして同梱</label>
-  <label data-for="game"><input type="checkbox" id="gameMaster">全曲WAV・確認用MP3も同梱</label>
-  <label data-for="daw" title="音色とエフェクトを通した音も残す"><input type="checkbox" id="includeAudio">ステムを含める</label></div>
+  <label data-for="daw" title="音色とエフェクトを通した音も残す"><input type="checkbox" id="includeAudio">パートごとの音も入れる</label></div>
+ <span data-for="game">入る物</span>
+ <div data-for="game">範囲のWAV、パートごとのWAV、ループの位置、曲全体のMIDI
+  <label><input type="checkbox" id="gameIntro">範囲より前をイントロとして入れる</label>
+  <label><input type="checkbox" id="gameMaster">曲全体のWAVとMP3も入れる</label></div>
  <label for="stem" data-for="audio">パート</label>
  <div data-for="audio"><select id="stem"><option value="-1">全部を混ぜて一つに</option><option value="-2">各トラックを個別に</option></select></div>
  <label for="exportRate" data-for="audio game">音質</label>
  <div data-for="audio game"><select id="exportRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="88200">88.2 kHz</option><option value="96000">96 kHz</option></select> 16 bit ステレオ
-  <label><input type="checkbox" id="tail">余韻（最長10秒）</label></div>
+  <label><input type="checkbox" id="tail">終わりの響きを残す（最長10秒）</label></div>
+ <label for="exportLoud" data-for="audio">大きさ</label>
+ <div data-for="audio"><select id="exportLoud"><option value="">曲のまま</option><option value="1" title="−14 LUFS、山は−1 dBまで。各トラックを個別に出す時は変わらない">配信の曲に合わせる</option></select></div>
  </div>
  <details id="outputOptions" data-for="audio game"><summary>細かい設定<small></small></summary>
  <label data-for="audio"><input type="checkbox" id="monitorBounce">聴きながら書き出す</label>
@@ -977,6 +1002,8 @@ function renderPanel(stem = -1) {
     $("exportWhere").hidden = ["score","daw"].includes(kind);
     $("barRow").hidden = $("exportWhere").hidden || $("exportWhere").selectedIndex !== $("exportWhere").length-1;
     const names = {monitorBounce:"実時間", dry:"処理前"};
+    // パートごとの音は、互いの大きさの差を残す。
+    $("exportLoud").disabled = $("stem").value !== "-1";
     $("outputOptions").querySelector("summary small").textContent = kind !== "audio" ? "" :
       Object.keys(names).filter(id => $(id).checked).map(id => names[id]).join("・");
   }
@@ -1112,6 +1139,7 @@ function renderPanel(stem = -1) {
     format: $("format").value,
     dry: $("dry").checked,
     tail: $("tail").checked,
+    loud: !!$("exportLoud").value,
   });
   click("saveOutput", () => {
     localStorage.exportPreset = JSON.stringify(settings());
@@ -1124,6 +1152,7 @@ function renderPanel(stem = -1) {
     $("exportRate").value = preset.rate ?? 44100;
     $("exportRate").onchange();
     for (const k of ["dry", "tail"]) $(k).checked = !!preset[k];
+    $("exportLoud").value = preset.loud ? "1" : "";
     $("tail").dataset.chosen = "1";
     summaries();
     syncExportTail(frame(plan.end), true);
@@ -1160,6 +1189,7 @@ function renderPanel(stem = -1) {
         tail,
         dry: $("dry").checked,
         ...(monitor && { monitor }),
+        loud: !!$("exportLoud").value,
         stem: +$("stem").value,
         formats: format === "all" ? outputFormats : [format],
       }, "range");
@@ -1228,10 +1258,9 @@ function designPanel() {
     const match = current();
     const conflict = tr.designs?.some(d => d !== match && d.from <= to && from <= d.to);
     $("designSave").disabled = !valid || conflict;
-    $("designDelete").disabled = !match;
+    $("designDelete").hidden = !match;
     $("designMessage").textContent = !valid ? "小節範囲を確認してください" :
-      conflict ? "登録済み区間と重なります。一覧から区間を選択してください" :
-      match ? "登録済み" : "新規区間";
+      conflict ? "ほかのメモの範囲と重なっています。一覧から選んでください" : "";
     const rows = $("designRows");
     rows.replaceChildren();
     if (!valid) return;
@@ -1260,7 +1289,7 @@ function designPanel() {
       const intent = row.insertCell();
       for (const d of track.designs ?? []) {
         const b = document.createElement("button");
-        b.textContent = d.from + "–" + d.to + "　" + (d.values[0] || "役割未指定");
+        b.textContent = d.from + "〜" + d.to + "　" + (d.values[0] || "役割なし");
         b.onclick = () => choose(d.from,d.to);
         intent.append(b);
         if (d.from <= to && d.to >= from) {
@@ -1269,7 +1298,6 @@ function designPanel() {
           intent.append(desc);
         }
       }
-      if (!intent.childNodes.length) intent.textContent = "未記入";
       const notes = (track.performance ?? []).filter(n => n.start < end && n.start+n.len > begin)
         .sort((a,b) => a.start-b.start);
       const drum = drumVoice(track.voice) || model.patterns.some(x => x.name === track.apply && x.steps);
@@ -1278,9 +1306,13 @@ function designPanel() {
         const pos = model.grid.position(n.start);
         const key = drum ? drums.get(n.pitch) ?? label(n.pitch) : pos.bar + "小節";
         if (!lanes.has(key)) lanes.set(key, []);
-        lanes.get(key).push((drum ? pos.bar + "." : "") + pos.beat +
-          (pos.tick ? "+" + pos.tick : "") + (drum ? "" : " " + label(n.pitch)) +
-          " (" + n.len + "/" + n.vel + ")");
+        // 同じ時に鳴る音は一つにまとめる。拍の途中は小数で書く。
+        const beats = [...model.grid.beatsBetween(n.start-pos.tick,n.start-pos.tick+3841)];
+        const at = (drum ? pos.bar + "." : "") + +(pos.beat + pos.tick/(beats[1][0]-beats[0][0])).toFixed(2);
+        const hits = lanes.get(key), same = hits.at(-1);
+        if (drum) hits.push(at);
+        else if (same?.at === at) same.names.push(label(n.pitch));
+        else hits.push({at,names:[label(n.pitch)],toString() { return this.at + " " + this.names.join("・"); }});
       }
       const box = document.createElement("div");
       box.className = "designEvents";
@@ -1294,7 +1326,7 @@ function designPanel() {
     const match = current();
     const values = inputs.map(i => i.value.trim());
     if (remove && !match) return show();
-    if (!remove && !values.some(Boolean)) return notice("設計を1項目以上入力してください");
+    if (!remove && !values.some(Boolean)) return notice("役割を一つは書いてください");
     const line = "design " + JSON.stringify([+first.value,+last.value,...values]);
     if (!edit(lines => {
       if (remove) lines.splice(match.row, 1);
@@ -1306,7 +1338,7 @@ function designPanel() {
       else lines.splice(tr.end, 0, "  " + line);
     })) return notice($("status").textContent);
     show();
-    $("designMessage").textContent = remove ? "削除しました" : "曲に反映しました";
+    $("designMessage").textContent = remove ? "消しました" : "残しました";
   }
   click("designSave", () => save(false));
   click("designDelete", () => save(true));
@@ -1320,12 +1352,12 @@ function harmonyPanel() {
     `
  <section class="designDesk">
  <div>曲頭　${model.displayBpm} BPM　${model.plan.beats}/${model.plan.denominator}　キー ${model.key}
- <p>比較範囲　<input id="designFirst" type="number" required min="1" max="100000" aria-label="開始小節"> 〜
+ <p>範囲　<input id="designFirst" type="number" required min="1" max="100000" aria-label="開始小節"> 〜
  <input id="designLast" type="number" required min="1" max="100000" aria-label="終了小節"> 小節</p></div>
- <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>区間と設計</th><th title="四分音符＝960目盛。ドラムは楽器別に小節.拍。ミュートを含む">発音　拍＋目盛（長さ / 強さ）</th></tr></thead><tbody id="designRows"></tbody></table></div>
- <h4>選択パートの設計</h4>
+ <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>役割のメモ</th><th title="数字は拍。ドラムは小節.拍">入っている音</th></tr></thead><tbody id="designRows"></tbody></table></div>
+ <h4>このパートの役割</h4>
  <div id="designFields"></div>
- <p><button class="hot" id="designSave">区間に記録</button> <button id="designDelete">記録を削除</button> <span id="designMessage"></span></p>
+ <p><button class="hot" id="designSave">残す</button> <button id="designDelete">消す</button> <span id="designMessage"></span></p>
  ${hasSteps() ? '<button id="designSteps">ドラムのステップ入力</button> <small>トラックのパターンを編集</small>' : ''}
  </section>
  <details><summary>コード進行・ボイシング</summary>
@@ -2195,7 +2227,9 @@ function transformPanel() {
   const board=$("studio").open && $("studio").querySelector(".boardGrid");
   panel(board ? "配置の変換" : "移調・変換",
     '<div id="transforms"></div><button id="hearTransform" aria-pressed="false">聴く</button> ' +
-    '<button id="commitTransform" class="hot">適用</button> <button id="clearTransform">元に戻す</button>');
+    '<button id="commitTransform" class="hot">適用</button> <button id="clearTransform">変換を外す</button>'+
+    '<style>#transforms{display:grid;grid-template-columns:max-content max-content;gap:10px 14px;align-items:center;margin-bottom:16px}'+
+    '#transforms span{display:flex;gap:6px;align-items:center}#transforms input[type=checkbox]{margin:0}</style>');
   const root=$("transforms"), fields={};
   for (const [key,name] of Object.entries({
     transpose:"高さ（半音）", scale:"速さ %", velocity:"強さ %", invert:"上下を反転する中心の音", reverse:"後ろから鳴らす"
@@ -2216,10 +2250,18 @@ function transformPanel() {
         : key==="transpose" ? {type:"number",min:-127,max:127,value:value??0} : {type:"number",min:1,max:400,value});
       f.required=true;
     }
-    const row=document.createElement("p"), caption=document.createElement("label");
-    caption.append(name+" ",f);
-    row.append(caption);
-    root.append(row);
+    const caption=document.createElement("label"), cell=document.createElement("span");
+    caption.htmlFor=f.id;
+    caption.textContent=name;
+    cell.append(f);
+    if (key==="transpose") for (const step of [-12,12]) {
+      const b=document.createElement("button");
+      b.type="button";
+      b.textContent=step<0 ? "−1オクターブ" : "＋1オクターブ";
+      b.onclick=()=>{ f.value=+f.value+step; f.oninput(); };
+      cell.append(b);
+    }
+    root.append(caption,cell);
     f.oninput=()=>{ if (hearing()) run(false,true); };
   }
   const hearing=()=>$("hearTransform").getAttribute("aria-pressed")==="true";
@@ -2400,9 +2442,22 @@ function midiControlEditor() {
     param = $("ctlParam"),
     ch = $("ctlChannel"),
     time = $("ctlTime");
+  // 再生位置と同じ「小節.拍.細かい位置」で読み書きする。
+  const written = t => {
+    const at = song.grid.position(t);
+    return at.bar + "." + at.beat + "." + String(Math.floor(at.tick)).padStart(3,"0");
+  };
+  const read = text => {
+    const [bar,beat = 1,rest = 0] = text.split(".").map(Number);
+    if (bar < 1) return NaN;
+    const from = song.grid.at(bar), spot = [...song.grid.beatsBetween(from,song.grid.at(bar+1))][beat-1];
+    return spot && rest < 3840 ? spot[0]+rest : NaN;
+  };
   let page = 0;
   function fill() {
-    pick.replaceChildren(new Option("新規追加　全" + rows.length + "件", ""));
+    pick.replaceChildren(new Option("新しく足す" + (rows.length ? "　全" + rows.length + "件" : ""), ""));
+    pick.hidden = !rows.length;
+    $("controlPrev").hidden = $("controlNext").hidden = rows.length <= 100;
     for (
       let index = page * 100;
       index < Math.min(rows.length, page * 100 + 100);
@@ -2411,7 +2466,7 @@ function midiControlEditor() {
       const [t, c, k, n, v] = rows[index].event;
       pick.add(
         new Option(
-          t +
+          written(t) +
             " · ch " +
             (c + 1) +
             " · " +
@@ -2440,13 +2495,13 @@ function midiControlEditor() {
       64,
       127,
     ];
-    time.value = t;
+    time.value = written(t);
     ch.value = c + 1;
     kind.selectedIndex = k;
     param.value = n;
     value.value = v;
     kind.onchange();
-    $("ctlDelete").disabled = !pick.value;
+    $("ctlDelete").hidden = !pick.value;
   };
   click("controlPrev", () => {
     page--;
@@ -2465,14 +2520,14 @@ function midiControlEditor() {
         id === "ctlSave" &&
         [time, ch, param, value].some(
           (f) => !f.disabled && (!f.value || !f.checkValidity()),
-        )
+        ) || id === "ctlSave" && !Number.isInteger(read(time.value))
       )
         return notice("値の範囲を確認してください");
       const text =
         id === "ctlDelete"
           ? ""
           : midiEventText([
-              +time.value,
+              read(time.value),
               +ch.value - 1,
               kind.selectedIndex,
               param.disabled ? 0 : +param.value,

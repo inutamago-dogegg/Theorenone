@@ -20,7 +20,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       });
       console.log(width,sizes.slice(0,4));
       assert(sizes[0]===25 && sizes[1]>=22 && sizes[2]>=14 && sizes.slice(4).every(x=>x<1));
-      await page.screenshot({path:"docs/images/play-and-extend/keys-"+width+".png"});
+      if (process.env.THEORENONE_SHOTS==="1")
+        await page.screenshot({path:"docs/images/play-and-extend/keys-"+width+".png"});
     }
     // 音のないうちにベースを選ぶと、鍵盤と同じ低い所がマス目に出る。戻すと元の高さ。
     const shows=name=>page.evaluate(name=>{

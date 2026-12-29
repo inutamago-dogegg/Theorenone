@@ -47,7 +47,7 @@ const { chromium } = require("playwright"),
         .getAttribute("data-name"),
       "ミキサー",
     );
-    await p.click("#dualCode");
+    await require("./menu.cjs").press(p,"dualCode");
     assert(await p.isVisible("#editor"));
     await require("./menu.cjs").home(p);
     await p.click("#songMenuButton").then(()=>p.click("[data-view=All]"));

@@ -52,9 +52,9 @@ impl Failure {
             Self::Limit(_) => {
                 let next = returns.map_or_else(
                     || "上限が戻ってから、もう一度頼んでください。".into(),
-                    |t| format!("{t}以降に、もう一度頼んでください。"),
+                    |t| format!("再開予定　{t}"),
                 );
-                return words("Codexの利用上限に達しました。", Some(&next), kept);
+                return words("利用上限に達しました。", Some(&next), kept);
             }
             Self::Offline => (
                 "Codexに接続できませんでした。",
@@ -89,7 +89,7 @@ impl Failure {
 
 /// 取りやめたときの案内。
 pub fn cancelled_words(kept: bool) -> Words {
-    words("依頼を取りやめました。", None, kept)
+    words("依頼をやめました。", None, kept)
 }
 
 /// 保存できなくなったときの案内。

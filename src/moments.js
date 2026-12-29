@@ -2,7 +2,7 @@ const Moments = (() => {
   let raw = "[]", items = [], revision = 0, writing = 0, moving = false, deferred = false;
   const listeners = new Set(), warnings = new Map(), shown = new Set();
   let listing=0;
-  const visible = () => document.getElementById("refList")?.getClientRects().length;
+  const visible = () => document.getElementById("refManage")?.getClientRects().length;
   const editing = () => document.querySelector("#rangeNames:popover-open input");
   function read() {
     try { return localStorage.getItem("references") || "[]"; }
@@ -99,7 +99,7 @@ const Moments = (() => {
   requestAnimationFrame(()=>setTimeout(()=>{
     void refresh();
     const observer=new IntersectionObserver(showWarning);
-    const watch=()=>{const el=document.getElementById("refList"); if(el) observer.observe(el);};
+    const watch=()=>{const el=document.getElementById("refManage"); if(el) observer.observe(el);};
     watch();
     document.addEventListener("click",()=>{if(warnings.size) requestAnimationFrame(showWarning);},true);
   },0));

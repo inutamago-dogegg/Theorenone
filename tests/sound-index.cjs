@@ -40,17 +40,16 @@ await p.click('[data-sound="1"]')
       if (!i) {
         await p.fill("#chainName", "sample-chain");
         await p.click("#saveChain");
-        await p.click("#indexUse");
+        await p.click("#applyChain");
         assert.equal(await p.evaluate(() => tr.inserts.length), 2);
       }
-      await p.click('[data-sound="3"]')
-await p.click("#soundIndex summary");
+      await p.click('[data-sound="2"]')
       await p.setInputFiles("#indexFiles", dir);
       await p.waitForFunction(() =>
         $("indexReport").textContent.includes("2 / 2"),
       );
       const status = await p.textContent("#indexReport");
-      assert(status.includes("解析失敗 1"), status);
+      assert(status.includes("読めない 1"), status);
       await p.fill("#indexSearch", "tick.wav");
       assert.match(await p.textContent("#indexInfo"), /RMS/);
       await p.selectOption("#indexReference", "0");
@@ -63,7 +62,7 @@ await p.click("#soundIndex summary");
         );
         await p.reload();
       } else {
-        assert(status.includes("キャッシュ 1"), status);
+        assert.match(await p.getAttribute("#indexReport","title"),/1 件/);
         await p.fill("#indexSearch", "test-tag");
         assert.equal(await p.locator("#indexMatches option").count(), 1);
         await p.click("#indexClear");

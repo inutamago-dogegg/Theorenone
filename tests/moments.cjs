@@ -49,8 +49,12 @@ async function delay(page,action,begin,interrupt){
     const opened=await p.evaluate(r=>Moments.open(r),first);
     for(const [key,value] of Object.entries(JSON.parse(raw)[0])) assert.deepEqual(opened[key],value);
     await p.click("#addReference");
-    await p.selectOption("#refList",first.uuid);
+    // 一覧を開いてそのまま打ち、Enterで選べる。
+    await p.waitForFunction(()=>document.activeElement.id==="searchRef");
+    await p.keyboard.type("広");
+    await p.keyboard.press("Enter");
     await p.waitForFunction(()=>$("impression").value==="広い");
+    assert.equal(await p.isVisible("#refManager"),false);
     await p.waitForFunction(()=>$("refHarmony").value==="C G");
     // 波形は選んだ範囲だけを映すので、範囲の外の印は出ない。
     await p.waitForFunction(()=>[...document.querySelectorAll(".refMark")].map(e=>e.textContent).join()==="頭");
@@ -72,7 +76,7 @@ async function delay(page,action,begin,interrupt){
     assert.equal(await input.inputValue(),"こちら");
     await delay(p,"rename",()=>input.press("Enter"),async()=>{
       assert(await input.isDisabled());
-      await p.selectOption("#refList",second.uuid);
+      await require("./menu.cjs").reference(p,second.uuid);
       await p.waitForFunction(()=>$("impression").value==="近い");
     });
     await p.waitForFunction(()=>Moments.all()[0].rangeName==="こちら");
@@ -82,7 +86,7 @@ async function delay(page,action,begin,interrupt){
     await other.close();
     await p.evaluate(()=>{$("refStart").value="0.1";$("refEnd").value="0.4";$("refEnd").dispatchEvent(new Event("change"));});
     await delay(p,"keep",()=>p.evaluate(()=>$("keepRange").onclick()),async()=>{
-      await p.selectOption("#refList",first.uuid);
+      await require("./menu.cjs").reference(p,first.uuid);
       await p.waitForFunction(()=>$("impression").value==="広い");
     });
     await p.waitForFunction(()=>Moments.all().length===3);
@@ -108,8 +112,7 @@ async function delay(page,action,begin,interrupt){
     assert.equal(await p.locator("#refList option").count(),3);
     assert.equal(await p.evaluate(()=>localStorage.references),raw);
     fs.unlinkSync(file);
-    await p.selectOption("#refList","");
-    await p.selectOption("#refList",first.uuid);
+    await require("./menu.cjs").reference(p,first.uuid);
     await p.waitForFunction(()=>$("status").textContent.includes("残した範囲だけ"));
     assert(Math.abs(await p.evaluate(()=>+$("beatOffset").value)-0.2)<0.001);
     assert.deepEqual(await p.evaluate(()=>[+$("refStart").value,+$("refEnd").value]),[0,1]);

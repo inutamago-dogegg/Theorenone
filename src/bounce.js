@@ -190,6 +190,7 @@ function exportAudio(song, options, screen) {
         stop = start + (rendered.byteLength - 44) / 4;
         capped ||= stop === limit;
       } else if (!rendered) rendered = await outputRange(wav, intro ? 0 : a, stop, rate);
+      if (options.loud === true && i === -1 && !game) rendered = matchLoudness(rendered, rate);
       longest = Math.max(longest, stop - a);
       if (job.cancelled) return;
       const pcm = intro

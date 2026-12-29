@@ -1,9 +1,9 @@
 {
   "table": {"actions":[{"id":"base","name":"基本","keys":["A","Space","Delete","Mod+A","Mod+C","Mod+X","Mod+V","Mod+Z","Mod+Y","Mod+Shift+Z","Mod+S","Alt+A","F1","F24","Shift+F2","Escape","Shift+F10","F6","Shift+F6","Shift+Backspace","Mod+Backspace"],"scopes":[]},{"id":"dialog","name":"閉じる","keys":["Escape"],"scopes":["dialog"]}],"overlays":["dialog"]},
   "common": [
-    {"action":{"id":"delete","name":"音符を削除","words":["除く","消す","除く","音符を削除"],"keys":["Delete","Backspace"]},"words":["除く","消す","デリート","削除"]},
-    {"action":{"id":"new","name":"新しい作品","keys":["Mod+N"]},"words":["新規","作る"]},
-    {"action":{"id":"undo","name":"取り消し","words":["元に戻す"],"keys":["Mod+Z"]},"words":["元に戻す","アンドゥ"]}
+    {"action":{"id":"delete","name":"音符を削除","words":["除く","消す","除く","音符を削除"],"keys":["Delete","Backspace"]},"words":["除く","消す","デリート","さくじょ","けす","delete","削除"]},
+    {"action":{"id":"new","name":"新しい作品","keys":["Mod+N"]},"words":["新規","作る","あたらしいさくひん","しんき","new"]},
+    {"action":{"id":"undo","name":"取り消し","words":["元に戻す"],"keys":["Mod+Z"]},"words":["元に戻す","アンドゥ","もとにもどす","とりけし","戻す","undo"]}
   ],
   "invalid": [
     {"id":"delete","name":"削除","keys":["Backspace","Delete"]},

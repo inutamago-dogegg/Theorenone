@@ -177,7 +177,7 @@ function createSongLanes() {
         click("addReference", () => {
           // 先頭は見出しなので、選べる曲が無ければ、すぐファイルを選ぶ。
           $("refLane").classList.remove("idle");
-          if ($("refList").options.length > 1) return $("refList").focus();
+          if ($("refList").options.length > 1) return $("refManager").showPopover();
           $("refFile").click();
         });
         click("newtrack", () => {

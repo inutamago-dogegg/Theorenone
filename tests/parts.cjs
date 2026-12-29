@@ -49,7 +49,7 @@ const { chromium } = require("playwright"),
     await p.click("#saveRef");
     const saved = await p.waitForFunction(old => [...$("refList").options].find(o => !old.includes(o.value))?.value, kept);
     await p.selectOption("#partMethod", "parts");
-    await p.selectOption("#refList", await saved.jsonValue());
+    await require("./menu.cjs").reference(p,await saved.jsonValue());
     await p.waitForFunction(() => $("partMethod").value === "persistent");
     await p.click("#extractParts");
     await p.waitForSelector("#partResults");
