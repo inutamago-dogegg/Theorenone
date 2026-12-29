@@ -2055,6 +2055,7 @@ function piano(ruler, explicit) {
     layer.comparison = comparison;
     compareNotes(unit,otherPlace);
   }
+  markMoved();
   if (typeof FeelPanel !== "undefined") FeelPanel.paint(layer,model,{ti,pi},gridNotes,unit);
   if (typeof VelocityLane !== "undefined") VelocityLane.paint(unit);
   $("listening").sync?.();

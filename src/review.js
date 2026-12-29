@@ -70,6 +70,18 @@ function trackChanges(base, proposal) {
   return [["足すパート",added],["変わるパート",changed],["消えるパート",gone],["そのまま",same]]
     .filter(([,names]) => names.length).map(([label,names]) => label + "　" + names.join("、")).join("\n");
 }
+// 案が動かしたつまみに、変わった音符と同じ枠を付ける。
+function markMoved() {
+  if (original !== null) comparisonPlace();
+  const other = original !== null && comparisonCache.song.tracks.find(t => t.name === tr.name);
+  const values = t => ({gain:t.gain,pan:t.pan,lowpass:t.fx?.lowpass ?? 22000,drive:t.fx?.drive ?? 0,send:t.fx?.send ?? 0,
+    delay:t.fx?.delay ?? 0,space:t.fx?.space ?? "",
+    ...Object.fromEntries(["eqLow","eqMid","eqHigh","compressThreshold","compressRatio","compressAttack","compressRelease","compressMakeup"]
+      .map((id,i) => [id,(t.tone ? [...t.tone.eq,t.tone.threshold,t.tone.ratio,t.tone.attack,t.tone.release,t.tone.makeup] : [0,0,0,-18,1,10,120,0])[i]]))});
+  const now = values(tr), then = other && values(other);
+  for (const id of Object.keys(now))
+    ($(id) ?? $(id+"Value"))?.closest(".effectRow,.fader")?.classList.toggle("moved",!!then && now[id] !== then[id]);
+}
 // 届いた案は、足したパートか変わった所を開いて見せる。すぐ聴いて、手でも直せるように。
 function showProposed() {
   const prior = parse(original), before = new Map(prior.tracks.map(t => [t.name,t]));

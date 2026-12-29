@@ -215,24 +215,21 @@ if (process.argv.includes("--audio-model")) {
       context.src.replace("-14 4 12 140 2", "-18 1 10 120 0"),
       "  \n  \n" + score[2],
     ]);
-    context.$("beforeEffect").onclick();
+    // 一つのスイッチで切って戻す。止まっている曲は鳴り出さない。
+    context.$("effectPower").onclick();
     assert.equal(fx.plan(pass).channels[0].send,0);
-    context.$("afterEffect").onclick();
-    assert.equal(context.starts,1);
+    context.$("effectPower").onclick();
     assert.equal(fx.plan(pass).channels[0].send,80);
-    context.playing = false;
-    context.$("afterEffect").onclick();
-    assert.equal(context.starts,2);
-    context.playing = false;
+    assert.equal(context.starts,0);
     const notices = [];
     context.msg = text => notices.push(text);
     for (const key of ["original","alternate","listeningRange"]) {
       context[key] = {};
-      context.$("beforeEffect").onclick();
-      context.$("afterEffect").onclick();
+      context.$("effectPower").onclick();
       context[key] = null;
     }
-    assert.equal(notices.length,6);
+    assert.equal(notices.length,3);
+    assert.equal(fx.plan(pass).channels[0].send,80);
     assert.equal(context.starts,2);
     assert.equal(fx.plan(pass).channels[0].send,80);
     console.log("live FX timing, bypass, overlapping volume, loop, meters and controls OK");
@@ -257,11 +254,13 @@ const {chromium} = require("playwright");
     await page.click('[data-view="Mix"]');
     await page.getByRole("button",{name:"FX",exact:true}).first().click();
     await page.evaluate(()=>seek(480));
-    await page.click("#beforeEffect");
+    await page.click("#effectPower");
+    assert.equal(await page.evaluate(()=>playing),false);
+    await page.click("#play");
     await page.waitForFunction(()=>playing && nodes.length && anchor !== null);
     assert.equal(await page.evaluate(()=>origin),480);
-    assert.equal(await page.getAttribute("#beforeEffect","aria-pressed"),"true");
-    await page.click("#afterEffect");
+    assert.equal(await page.getAttribute("#effectPower","aria-pressed"),"false");
+    await page.click("#effectPower");
     const before = await page.evaluate(()=>[src,past.length,generation]);
     await page.locator("#send").scrollIntoViewIfNeeded();
     const box = await page.locator("#send").boundingBox();
@@ -282,8 +281,8 @@ const {chromium} = require("playwright");
     const after = await page.evaluate(()=>src);
     assert.match(after,/fx 1234 13 [6789]\d 39 1 1/);
     assert.equal(after.replace(/fx 1234 13 \d+ /,"fx 1234 13 21 "),before[0]);
-    for (const id of ["beforeEffect","afterEffect"]) {
-      await page.click("#"+id);
+    for (let i=0;i<2;i++) {
+      await page.click("#effectPower");
       assert.equal(await page.locator("#liveEffects #songVolume").count(), 0);
       assert.equal(await page.evaluate(()=>generation),before[2]);
     }
@@ -296,7 +295,7 @@ const {chromium} = require("playwright");
         return box.scrollWidth <= box.clientWidth &&
           [...box.querySelectorAll(".effectRow")].every(row=>row.scrollWidth <= row.clientWidth) &&
           [...box.querySelectorAll("#knobs strong")].every(h=>
-            getComputedStyle(h).fontSize === getComputedStyle($("effectAB").querySelector("strong")).fontSize);
+            getComputedStyle(h).fontSize === getComputedStyle($("effectHead").querySelector("strong")).fontSize);
       }));
     }
     for (const id of ["lowpass","drive","send","delay","eqLow","eqMid","eqHigh","compressThreshold","compressRatio"]) {
@@ -389,10 +388,10 @@ const {chromium} = require("playwright");
     await page.click("#undo");
     if (await page.evaluate(()=>src)!==bare) await page.click("#undo");
     assert.equal(await page.evaluate(()=>src),bare);
-    await page.click("#beforeEffect");
+    await page.click("#effectPower");
     await page.click('[data-view="Arrange"]');
     await require("./menu.cjs").press(page,"effectsTab");
     assert(await page.isVisible("#liveEffects"));
-    assert.equal(await page.getAttribute("#afterEffect","aria-pressed"),"true");
+    assert.equal(await page.getAttribute("#effectPower","aria-pressed"),"true");
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e); process.exitCode=1;});

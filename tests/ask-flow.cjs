@@ -241,6 +241,12 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert(Math.abs(now-was) < 1,[was,now].join());
     assert.equal(await page.evaluate(()=>tr.name),"B");
     assert(await page.isVisible("#liveEffects"));
+    // 動いたつまみに枠が付く。変更前へ切り替えても同じ所に付き、採用か捨てるで消える。
+    const moved = ()=>page.evaluate(()=>[...document.querySelectorAll(".moved [id$=Value]")].map(e=>e.id));
+    for (const id of ["b","a","b"]) {
+      if (await page.isEnabled("#comparison #"+id)) await page.click("#comparison #"+id);
+      assert.deepEqual(await moved(),["driveValue","compressMakeupValue"]);
+    }
     // 続きを頼んでも、そろえ直す。
     const options = await page.evaluate(()=>review.options.length);
     await distort("歪ませ方をもっと強く");
@@ -249,6 +255,7 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     assert(Math.abs(now-was) < 1.6,[was,now].join());
     await page.click("#cancel");
     assert.equal(await page.isVisible("#liveEffects"),false);
+    assert.deepEqual(await moved(),[]);
     // 音量を頼んだ時は、頼んだ通りに大きくなる。
     await distort("歪ませて、もっと大きく");
     [was,now] = await loudness();
