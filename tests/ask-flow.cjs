@@ -50,6 +50,26 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
       await page.keyboard.press("ControlOrMeta+z");
       await page.waitForFunction(text=>src===text,earlier);
     }
+    // 届いた案の上でそのまま弾いて直し、採用を押さずに続きを頼む。直した所は残る。
+    await ask("ベースを入れて");
+    await page.locator(".note").first().scrollIntoViewIfNeeded();
+    await page.locator(".note").first().click();
+    await page.keyboard.press("ArrowUp");
+    await page.evaluate(()=>{ stop(); clearNoteSelection(); $("listening").moveInput(960); document.activeElement.blur(); });
+    await page.keyboard.press("a");
+    await page.waitForFunction(()=>c.notes.length>4);
+    assert.deepEqual((await bass()).filter(n=>n[0]<1).map(n=>n[1]),[37,await page.evaluate(()=>+$("soundPads").querySelector("button").dataset.pitch)]);
+    const edited = await source();
+    await ask("ベースの最後の小節だけ動かして");
+    assert.deepEqual(await page.evaluate(()=>original),edited);
+    assert.deepEqual((await bass()).filter(n=>n[0]<1),(await page.evaluate(text=>{
+      const song=parse(text), i=song.tracks.findIndex(t=>t.name==="Bass");
+      return song.plan.notes.filter(n=>n.track===i && n.start<3840).map(n=>[n.start/3840,n.pitch]);
+    },edited)));
+    await page.click("#cancel");
+    assert.equal(await source(),edited);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForFunction(text=>src===text,start);
     assert.deepEqual(errors,[]);
     console.log("ask flow OK");
   } finally { await browser.close(); }

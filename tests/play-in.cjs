@@ -117,9 +117,13 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.click("#explore");
     await p.evaluate(()=>{ send(70); send(70,0); });
     await p.click("#closeTrial");
-    await p.evaluate(()=>{ $("compare").click(); });
+    // 比較中は、変更前には入らず、変更案には弾き足せる。捨てれば元のまま。
+    await p.evaluate(()=>{ $("compare").click(); $("a").click(); });
     await p.evaluate(()=>{ send(70); send(70,0); });
     assert.equal((await notes()).length,3);
+    await p.evaluate(()=>$("b").click());
+    await p.evaluate(()=>{ send(70); send(70,0); });
+    assert.equal((await notes()).length,4);
     await p.evaluate(()=>$("cancel").click());
     await p.evaluate(()=>$("aiMore").open=true);
     await p.selectOption("#engine",{index:0});
@@ -127,8 +131,9 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.click("#execute");
     await p.waitForFunction(()=>review!==null);
     await p.evaluate(()=>{send(70);send(70,0)});
-    assert.equal((await notes()).length,3);
+    assert.equal((await notes()).length,4);
     await p.evaluate(()=>$("cancel").click());
+    assert.equal((await notes()).length,3);
     await p.evaluate(()=>{
       update(blank.slice(0,-1)+"  at bar 5 use part1\n}");
       select(0,1);

@@ -176,7 +176,7 @@ function updateExecute() {
   const codex = $("engine").selectedIndex && $("provider").value === "codex";
   const button = $("execute");
   button.disabled = !!(codex && (codexJob || (review?.codex &&
-    (review.options.length >= codexMaxIdeas || src !== review.expected))));
+    review.options.length >= codexMaxIdeas && src === review.expected)));
   button.textContent = codex
     ? (codexJob ? "依頼中…" : "Codexに頼む")
     : automatic ? "すぐに適用" : "変更を確認";
@@ -319,9 +319,8 @@ function assistantUI() {
     for (const el of [...box.querySelectorAll("#requestTrack,.examples"),$("engine")]) el.style.display = "none";
     const label = document.createElement("label");
     label.htmlFor = "prompt";
-    const room = codexMaxIdeas-review.options.length;
-    label.textContent = !room ? "案は"+codexMaxIdeas+"つまでです。採用するか元に戻すと、また頼めます。" :
-      src !== review.expected ? "手で直した所を残して続けて頼むには、先に「採用」を押してください。" :
+    label.textContent = src !== review.expected ? "手で直した案の続きを頼む" :
+      review.options.length >= codexMaxIdeas ? "案は"+codexMaxIdeas+"つまでです。採用するか元に戻すと、また頼めます。" :
       "選んだ案をもう少し変える";
     field.parentElement.before(label);
   }

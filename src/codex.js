@@ -525,6 +525,12 @@ function codexStatus() {
 }
 async function askCodex(prompt,action) {
   if (codexJob) return notice(codexErrors.busy);
+  // 手で直した案は、直した所ごと採用してから続きを頼む。Ctrl+Zで案の前に戻れる。
+  if (review?.codex && src !== review.expected) {
+    if (showA) compare(false);
+    finish(true);
+    if (review) return;
+  }
   const session = review;
   if (session && (!session.codex || src !== session.expected || session.options.length >= codexMaxIdeas)) return;
   if ((token && prompt.includes(token)) || /(?:[A-Za-z]:[\\/]|\\\\|file:\/|(?:^|\s)\/(?:Users|home|tmp|var|mnt|Volumes)\/)/im.test(prompt)) {
