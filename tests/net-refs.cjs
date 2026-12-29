@@ -136,7 +136,7 @@ const url = require("./app.cjs").url;
       await page.keyboard.press("Space");
       await page.waitForFunction(()=>!playing);
       await page.click('.nrCurrent [title="その他"]');
-      await page.click('[title="曲を鳴らしたら止める"]');
+      await page.click('[title="自分の曲を鳴らしたら止める"]');
       await play.click();
       await page.click("#play");
       await page.waitForFunction(()=>playing);

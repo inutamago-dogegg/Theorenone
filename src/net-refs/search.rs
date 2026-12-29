@@ -34,7 +34,10 @@ impl Connection {
         );
         settings.model = Some("gpt-6.2-sol".into());
         settings.effort = Some("low".into());
-        let pair = Arc::new(Pair([Codex::new(settings.clone()), Codex::new(settings)]));
+        let pair = Arc::new(Pair([
+            Codex::new(settings.clone()),
+            Codex::new(settings).priority(),
+        ]));
         for i in 0..2 {
             let clients = pair.clone();
             thread::spawn(move || {

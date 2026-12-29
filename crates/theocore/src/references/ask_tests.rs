@@ -331,3 +331,37 @@ fn site_name_is_not_a_title() {
     assert_eq!(title.as_deref(), Some("推測"));
     drop(job);
 }
+
+#[test]
+fn three_from_one_site_unless_named() {
+    for (words, expected) in [("空", 4), ("mock.invalidの空", 6)] {
+        let s = seeker(|r, link| {
+            if r.research {
+                for i in 0..5 {
+                    link.send(Answer::Reply(row(&format!("https://mock.invalid/{i}"))));
+                }
+                link.send(Answer::Reply(row("https://other.invalid/0")));
+            } else {
+                translated(link);
+            }
+            Ok(())
+        });
+        let found = collect(s.seek(words, None, &[]))
+            .iter()
+            .filter(|e| matches!(e, Event::Found(_)))
+            .count();
+        assert_eq!(found, expected, "{words}");
+    }
+}
+
+#[test]
+fn near_keeps_only_what_matched() {
+    for (near, expected) in [
+        ("駅で人を待つ、雨は不明", Some("駅で人を待つ")),
+        ("霧は不明。青い海の灯台", Some("青い海の灯台")),
+        ("雨は不明", None),
+    ] {
+        let line = json!({"url":"https://mock.invalid/work","near":near}).to_string();
+        assert_eq!(Suggestion::read(&line).unwrap().near.as_deref(), expected);
+    }
+}

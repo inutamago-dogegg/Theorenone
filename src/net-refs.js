@@ -439,7 +439,7 @@ globalThis.netRefs = (() => {
     }
     f.src = url.href;
     const box = el("div","nrMoments"), menu = el("div","nrMenu");
-    const toggle = button("曲を鳴らしたら止める","曲を鳴らしたら止める",()=>{
+    const toggle = button("自分の曲を鳴らしたら止める","自分の曲を鳴らしたら止める",()=>{
       pauseWithSong = !pauseWithSong;
       check();
     });

@@ -281,6 +281,7 @@ pub struct Codex {
     connections: Arc<Mutex<Connections>>,
     cache: Arc<Mutex<Option<compat::Cached>>>,
     settings: Arc<Settings>,
+    priority: bool,
     #[cfg(test)]
     case: &'static str,
     #[cfg(test)]
@@ -294,11 +295,18 @@ impl Codex {
             connections: Default::default(),
             cache: Default::default(),
             settings: Arc::new(settings),
+            priority: false,
             #[cfg(test)]
             case: tests::CASE.get(),
             #[cfg(test)]
             trace: Default::default(),
         }
+    }
+    /// 利用枠を多く使う代わりに速く答えさせる。使う人の設定は変えない。
+    /// 指定できない版には送らず、モデルや契約に無い速さは Codex が普通の速さで動かす。
+    pub fn priority(mut self) -> Self {
+        self.priority = true;
+        self
     }
     /// 待機中と取り消し後の片付け中のプロセスを終了する。
     pub fn shutdown(&self) {
