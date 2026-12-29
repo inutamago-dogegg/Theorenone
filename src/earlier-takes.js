@@ -293,15 +293,18 @@ const takeRail = (() => {
       if (request === epoch) status.textContent = "前の形を読み込めませんでした。「前の形」を閉じて開き直してください";
     }
   }
+  let undoAfter = false;
   async function restore(selection) {
     const request = epoch;
+    undoAfter = false;
     status.textContent = "";
     try {
       const result = session.restore(selection);
       paint();
       const done = await result;
+      if (done && undoAfter) $("undo").click();
       if (done) {
-        msg((selection ? "選んだ小節を戻しました" : "前の形に戻しました")+(done.notice ? "。"+done.notice : ""));
+        if (!undoAfter) msg((selection ? "選んだ小節を戻しました" : "前の形に戻しました")+(done.notice ? "。"+done.notice : ""));
         await reset();
       }
     } catch (error) {
@@ -317,6 +320,13 @@ const takeRail = (() => {
     toggle.setAttribute("aria-expanded", "false");
     $("recent").after(toggle);
     document.body.classList.add("takesInstalled");
+    // 戻し終わる前に押された「元に戻す」は、捨てずに、戻し終わってから効かせる。
+    window.addEventListener("keydown", e => {
+      if (!session.saving || shortcutTarget(e) !== "undo") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      undoAfter = true;
+    }, true);
     rail = document.createElement("aside");
     rail.hidden = true;
     rail.id = "takeRail";

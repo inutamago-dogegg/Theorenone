@@ -57,7 +57,7 @@ async function exportAudio(page,label) {
     await page.click("#newtrack");
     await require("./sound-steps.cjs").choose(page,"Bass");
     const source=await page.evaluate(()=>src);
-    assert.equal(await page.inputValue("#rename"),"Bass 2");
+    assert.equal(await page.inputValue("#rename"),"Bass");
     await page.click("#rename");
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(()=>src),source);

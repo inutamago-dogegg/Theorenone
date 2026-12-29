@@ -253,7 +253,7 @@
       width: var(--trackSize,275px);
       height: 100%;
       background: inherit;
-      z-index: 1;
+      z-index: 2;
     }
     .ruler span {
       position: absolute;
@@ -385,6 +385,11 @@
       border: 0;
       border-radius: 8px;
     }
+    dialog.choices {width:320px;}
+    dialog.choices h2 {margin:4px 0 14px;font-size:16px;}
+    dialog.choices form {display:grid;gap:8px;}
+    dialog.choices button {height:auto;padding:10px 12px;text-align:left;font-size:14px;}
+    dialog.choices button[value=""] {justify-self:end;padding:6px 12px;font-size:12px;}
     dialog::backdrop {
       background: #19181599;
     }
@@ -2007,7 +2012,8 @@
     #refLane.expanded { position:fixed; inset:var(--dockTop) var(--assistantWidth) 30px 0; z-index:18; overflow:auto; padding:0 14px 18px; }
     #refLane.expanded #library { position:sticky; top:0; z-index:5; }
     #refLane.expanded .refSource { position:sticky; top:0; z-index:4; background:var(--panel); }
-    .row .voiceTag { color:inherit; font-size:11px; max-width:72px; overflow:hidden; text-overflow:ellipsis; }
+    .row .voiceTag { color:inherit; font-size:11px; max-width:72px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .row .voiceTag[hidden] { display:none; }
     .clip .intent { position:absolute; inset:0 0 auto auto; max-width:72%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; background:var(--panel); color:var(--accent); font-size:11px; padding:1px 4px; cursor:pointer; }
     #intentLine { display:flex; align-items:center; gap:5px; }
     #intentLine input { width:0; flex:1; }
@@ -2273,9 +2279,14 @@
     .clip:not(:hover,:focus-within) > .intent.empty {opacity:0;}
     .tools #otherParts {margin-left:10px;}
     .tools #feel {margin-left:14px;}
-    :root .tools #otherParts.on {background:transparent;color:var(--accent);border-color:var(--accent);}
+    :root .tools #otherParts.on:not(:focus-visible) {outline:none;}
+    :root .tools #otherParts.on {background:var(--panel);color:var(--accent);border-color:var(--accent);}
     #count {display:none;}
-    #addReference {position:sticky;left:112px;margin:10px 0;}
+    #newtrack {padding-inline:9px;}
+    #addAudio,#addReference {position:sticky;margin:10px 0;padding-inline:9px;}
+    #addAudio {left:96px;}
+    #addReference {left:168px;}
+    #refLane:not(.idle) ~ #timeline #addReference {display:none;}
     #inspect .trackFields {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);}
     #inspect #openSoundList {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
     :root .volumeToggle svg {width:15px;height:13px;display:block;fill:none;stroke:currentColor;stroke-width:2;}
@@ -2289,6 +2300,9 @@
     #roll {flex:1;min-height:0;}
     .mixView #rollDesk,.mixView #explore {display:none;}
     .tools #explore:not([hidden]) {color:var(--accent);border:1px solid var(--accent);background:var(--raised);}
+    body .tools :is(#explore,#otherParts) {margin-left:8px;padding-inline:9px;}
+    body .tools .noteLength {margin-left:8px;}
+    body .tools :is(#snap,#noteLength) {margin-left:6px;}
     .tools #explore[aria-expanded=true] {background:var(--accent);color:var(--on);}
     #rollDesk #listening {font-size:12px;margin:0;padding:7px 10px;border:0;border-top:1px solid var(--edge);background:var(--panel);max-height:60%;overflow:auto;flex:none;}
     #listening:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;}
@@ -2354,7 +2368,9 @@
     #recentRows .recentSong { display:grid; grid-template-columns:minmax(0,1fr) 3em; gap:4px; margin-block:4px; }
     #recentRows .recentOpen { display:grid; grid-template-columns:minmax(0,1fr) auto; width:100%; height:auto; text-align:left; padding:8px; gap:4px; white-space:normal; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
     #recentRows .recentListen { height:auto; padding:0; }
-    #recentRows .recentFile { grid-template-columns:minmax(0,1fr) 3em 3em; content-visibility:auto; contain-intrinsic-block-size:auto 48px; }
+    #recentRows .recentFile { grid-template-columns:minmax(0,1fr) 3em 3em; }
+    /* 見えている行の高さを後から直すと窓が動くので、画面に入りきらない行だけ省く。 */
+    #recentRows .recentFile:nth-child(n+25) { content-visibility:auto; contain-intrinsic-block-size:auto 40px; }
     #recentRows .recentMore { grid-column:3; grid-row:1; height:auto; padding:0; }
     #recentRows [role=menu] { grid-column:1/-1; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px; }
     #recentRows .recentUndo { grid-template-columns:minmax(0,1fr) auto; align-items:center; overflow-wrap:anywhere; }
@@ -2463,7 +2479,7 @@
       <option>1/32</option>
       <option value="1/12">1/12(八分三連)</option>
       <option value="1/24">1/24(十六分三連)</option></select></label
-    ><label>音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
+    ><label class="noteLength">音の長さ<select id="noteLength" style="field-sizing:content"><option value="960">1/4</option><option value="grid">グリッドと同じ</option><option value="1920">1/2</option><option value="3840">1/1</option><option value="480">1/8</option><option value="320">1/12(八分三連)</option><option value="160">1/24(十六分三連)</option><option value="240">1/16</option><option value="120">1/32</option></select></label>
     <button id="otherParts" title="マス目にほかのパートの音を表示">ほかのパート</button>
     <button id="feel" aria-controls="feelPanel" aria-expanded="false">ノリ</button>
     <span title="横の拡大">↔</span><button id="minus" title="横に縮小">−</button><button id="plus" title="横に拡大">＋</button>

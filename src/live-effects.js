@@ -270,8 +270,8 @@ const liveEffects = (() => {
     const knobs = $("knobs");
     knobs.innerHTML = `
       <div id="effectSound"><strong>響き</strong></div>
-      <div id="effectEq"><strong>EQ</strong> <button id="eqReset">EQ を解除</button></div>
-      <div id="effectComp"><strong>コンプレッサー</strong> <button id="compReset">圧縮を解除</button></div>`;
+      <div id="effectEq"><strong>EQ</strong> <button id="eqReset">EQをリセット</button></div>
+      <div id="effectComp"><div><strong>コンプレッサー</strong> <button id="compReset">コンプレッサーをリセット</button></div></div>`;
     function source(kind, index, value) {
       return replaceLine(kind, effectLine(kind, kind === "fx" ? fx : eq, index, value));
     }
@@ -410,6 +410,8 @@ const effectStyle = `<style>
   #effectAB [aria-pressed=true] { background:var(--accent); color:var(--on) }
   #knobs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr)); gap:8px 12px }
   #knobs > div { min-width:0 }
+  #knobs #effectComp { grid-column:1/-1; display:grid; grid-template-columns:inherit; gap:0 12px }
+  #effectComp > div:first-child { grid-column:1/-1 }
   #knobs strong, #effectAB strong { font-size:inherit }
   #knobs strong { display:inline-flex; align-items:center; min-height:32px }
   #knobs button { font-size:inherit; padding:2px 6px }

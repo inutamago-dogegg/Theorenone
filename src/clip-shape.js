@@ -50,10 +50,13 @@ const clipShape = (() => {
     entry.drums = drums;
     return entry.style = ";--shape:url('data:image/svg+xml,"+svg+"')";
   }
-  function label(box, name) {
+  // 自動で付いた名前は、同じクリップを何か所かで使っていて見分けが要る時だけ出す。
+  function label(box, name, track) {
+    const plain = track && /^(part|chord|clip)\d+$/.test(name) &&
+      track.places.filter(q => q.name === name).length === 1;
     // The selection alone can change too; the name is added once.
     if (box.dataset.clipName == null) box.title = box.title ? name + "　" + box.title : name;
-    box.dataset.clipName = name;
+    box.dataset.clipName = plain ? "" : name;
     if (parseFloat(box.style.width) < 70) box.classList.add("compactName");
   }
   function preview(place,boxes,scale,drums) {
@@ -93,6 +96,7 @@ if (typeof document !== "undefined") {
       content:""; position:absolute; inset:17px 0 2px; pointer-events:none;
       background:var(--ink); mask:var(--shape) 0 0 / 100% 100% no-repeat;
     }
+    #arr .clip[data-clip-name=""][style*="--shape"]::before { inset:6px 0 5px; }
     #arr .clip.active, #arr .clip:hover { z-index:1; }
     #arr .clip.compactName.active, #arr .clip.compactName:not(.narrow):hover { overflow:visible; }
     #arr .lane .clip:not(.narrow) .intent { max-width:calc(50% - 15px); height:16px; line-height:14px; }

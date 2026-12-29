@@ -129,7 +129,7 @@ const {choose,open}=require("./sound-steps.cjs");
     await page.click("#newtrack");
     await choose(page,"Bass");
     await play("af");
-    await page.locator("#arr .voiceTag").filter({hasText:"Flute"}).first().click();
+    await page.locator("#arr .row b").filter({hasText:"Flute"}).first().click();
     const before=await score();
     assert.match(before,/instrument "Flute"/);
     assert.match(before,/instrument "Bass"/);

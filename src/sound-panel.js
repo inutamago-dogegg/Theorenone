@@ -288,7 +288,7 @@ const soundPicker = (() => {
         if (held?.closest(".soundRow")?.dataset.key === row.key)
           restore = held === held.parentElement.firstChild ? star : play;
         const group = lib.stars.has(row.key) ? "★" : lib.recent.has(row.key) ? "最近使った音" :
-          row.kind === "built-in" ? (row.voice >= 13 ? row.source : "計算で作った音") : "";
+          row.kind === "built-in" ? (row.voice >= 13 ? row.source : "内蔵シンセ") : "";
         if (group && group !== previousGroup) {
           const heading = document.createElement("strong");
           heading.textContent = group;

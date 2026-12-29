@@ -43,5 +43,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.evaluate(()=>update(blank.replace("meter 4/4","meter 4/4\nmeter_at 19200 3/4")));
     await at(0,5);
     assert.deepEqual((await places(0)).at(-1),[5,9]);
+    // 途中の小節で作っているときに足したトラックは、同じ所から始まる。
+    await page.click("#newtrack");
+    assert.deepEqual(await places(1),[[5,9]]);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

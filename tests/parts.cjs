@@ -48,7 +48,11 @@ const { chromium } = require("playwright"),
     await p.waitForFunction(() => $("refList").options.length === 2);
     await p.selectOption("#partMethod", "parts");
     await p.selectOption("#refList", { index: 1 });
-    await p.waitForFunction(() => $("partMethod").value === "persistent");
+    await p.waitForFunction(() => $("partMethod").value === "persistent").catch(async error => {
+      // 開けなかった理由は画面の知らせに出る。
+      throw Error(error.message+" "+await p.evaluate(() => JSON.stringify([$("status").textContent,
+        $("refList").value,$("metrics").textContent,logs.slice(0,5).map(x => x.message)])));
+    });
     await p.click("#extractParts");
     await p.waitForSelector("#partResults");
     assert.equal(await p.locator("#partEdit input").last().inputValue(), "63");

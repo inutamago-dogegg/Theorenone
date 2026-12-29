@@ -67,7 +67,7 @@ const ChordPanel = (() => {
   const stale = "曲が変わりました。場所を選び直してください";
   const wording = text => (text || "").replaceAll("配置","クリップ").replaceAll("曲の文","曲のテキスト");
   function say(text) {
-    if (panel) $("chordStatus").textContent = wording(text);
+    if (panel) $("chordStatus").title = $("chordStatus").textContent = wording(text);
   }
   function valid(a) {
     return active === a && a.s.source === src && a.s.song === model && a.target === chosen() &&
@@ -314,7 +314,6 @@ const ChordPanel = (() => {
     const labels = namesFor(ti), marker = +$("chordGuide").value;
     const other = marker >= 0 ? namesFor(marker) : null;
     strip.classList.toggle("guided",!!other);
-    $("chordGuideLabel").textContent = other ? "目印　"+trackLabel(model.tracks[marker]) : "";
     const hadFocus = strip.contains(document.activeElement);
     const at = cursor?.a ?? cells[0]?.a;
     const current = held.length ? ChordModel.held(held,model.key) : "";
@@ -500,6 +499,9 @@ const ChordPanel = (() => {
     say("");
     drawStrip(true);
     revealTrack();
+    // 音のない小節で開いたら、すぐ和音を選べる。
+    const here = cell(Math.max(p.start,Math.min(tick,p.stop-1)));
+    if (!showA && !model.plan.notes.some(n=>n.track===ti && n.start<here.b && n.start+n.len>here.a)) choose(here);
   }
   function paint(song,index,place,unit) {
     if (!entry) return;
@@ -574,9 +576,11 @@ const ChordPanel = (() => {
       lastKey=key;
       $("bassBars").textContent=(bars[0]===bars[1]?bars[0]:bars.join("〜"))+"小節";
       const reason=showA?"編集するには B を選択してください":bassInput(model,bars).reason;
+      const kick=!!reason || bassInput(model,bars).kicks.length;
       for (const button of row.querySelectorAll("button")) {
-        button.disabled=!!reason;
-        button.title=reason || "この範囲のベースを「"+button.textContent+"」にします";
+        const missing=reason || (button.dataset.bass==="kick" && !kick ? "この範囲にキックを入れると使えます" : "");
+        button.disabled=!!missing;
+        button.title=missing || "この範囲のベースを「"+button.textContent+"」にします";
       }
     };
     for (const [id,{name}] of Object.entries(BassLine.patterns)) {
@@ -619,7 +623,7 @@ const ChordPanel = (() => {
     panel.innerHTML = `
       <div id="chordHead">
         <div class="chordLine"><select aria-label="和音の区切り" id="chordUnit"><option>小節ごと</option><option>拍ごと</option></select>
-          <label>目印 <select id="chordGuide"></select></label><span id="chordGuideLabel"></span>
+          <label>目印 <select id="chordGuide"></select></label>
           <span id="chordStatus" role="status"></span><span id="chordFocus"></span>
           <div class="chordLine" id="bassShortcut" role="group" aria-label="ベース"><strong>ベース</strong><span id="bassBars"></span></div></div>
         <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
@@ -669,7 +673,7 @@ const ChordPanel = (() => {
     const style = document.createElement("style");
     style.textContent = `
       body.chordOpen {--toolsHeight:40px!important}
-      body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 690px),200px)!important}
+      body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 630px),200px)!important}
       body.chordOpen #rollDesk #listening {max-height:max(46px,calc(100% - 314px))}
       body.chordOpen #feelPanel:not([hidden]) {max-height:none;overflow:visible}
       #chordPanel {flex:none;position:relative;overflow:auto;max-height:var(--chordLimit,30vh);scrollbar-width:thin;
@@ -694,7 +698,7 @@ const ChordPanel = (() => {
       #bassShortcut {gap:3px 5px;padding:0;font-size:12px;margin-left:auto}
       #chordPanel #bassShortcut strong {font-size:12px;letter-spacing:normal}
       #bassShortcut button {white-space:nowrap;padding:3px;font-size:12px}
-      #chordGuide,#chordGuideLabel {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      #chordGuide {max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
       #chordFocus {margin-left:auto;overflow:hidden;text-overflow:ellipsis}
       #chordHead label {min-width:0;overflow:hidden}
       #chordStrip {height:28px;position:relative;margin-left:54px;overflow:clip;touch-action:none;user-select:none}
@@ -702,7 +706,8 @@ const ChordPanel = (() => {
       #chordStrip button {position:absolute;bottom:0;height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0}
       #chordStrip.guided button {height:52px;display:flex;flex-direction:column-reverse;align-items:stretch;line-height:26px}
       #chordStrip span {display:block;height:24px;line-height:24px;background:var(--panel);color:var(--ink);overflow:hidden}
-      #chordStatus {min-width:0;padding-left:6px}
+      #chordStatus {flex:1 1 0;min-width:0;padding-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #bassShortcut > * {white-space:nowrap}
       #chordPanel.narrow {scroll-padding-top:104px}
       #chordPanel.narrow #chordHead .chordLine {flex-wrap:wrap}
       #chordPanel.narrow #chordStatus {flex:1 0 100%;order:1;min-height:17px}

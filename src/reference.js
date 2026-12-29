@@ -317,17 +317,16 @@ function referencePanel(expanded = true) {
 <div class="refLevel"><button id="refMute" aria-label="ミュート" title="ミュート" aria-pressed="false"></button><input type="range" min="0" max="100" id="refVolume" aria-label="試聴音量"><output id="refLevel"></output></div></div>
 </div>
 <div id="refShelf"></div><div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">全区間</button><button id="analyze">再解析</button><button id="abortAnalysis" hidden>中止</button></div>
-<div id="metrics" aria-live="polite"></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
 <div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button><button id="bringTempo">テンポを適用</button></div>
-<div class="refLine"><button id="refGuess">コード推定</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">コード進行を追加</button></div>
+<div class="refLine"><button id="refGuess">コード推定</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony">曲に入れる</button></div>
 <div id="guessInfo"></div><details id="refBand"><summary>推定コードを楽器で鳴らす</summary>
 <div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
 <div class="bandVoices"><label>高音<select id="refHigh"></select></label><label>中音<select id="refMid"></select></label><label>低音<select id="refLow"></select></label></div>
 <div class="refLine"><button id="bandPlay" title="楽器で試聴" aria-label="楽器で試聴">▶</button><button id="bandStop" title="停止" aria-label="試聴停止">■</button><button id="bandEdit" class="hot">変更案として開く</button><button id="bandSave">別の曲として保存</button></div></details><details id="refFine"><summary>拍の調整・解析設定</summary>
 <div class="refLine"><label>拍数 <input type="number" id="refBeats" min="1" max="12" value="4"></label><label>強拍 (0始まり) <input type="number" id="refAccent" min="0" max="11" value="0"></label><label>拍の開始 (秒) <input id="beatOffset" type="number" step="0.001" min="0" value="0"></label></div>
 <div class="refLine"><label>基準 MIDI <input type="number" id="refRoot"></label><select id="analysisMode"><option value="energy">音量変化</option><option value="transient">高域の変化</option></select><button id="resetEstimate">推定値に戻す</button></div><span id="estimates"></span><span id="correction"></span></details></div>
-<div id="balance" class="refPage" hidden><div class="refLine"><button id="compareA">A　参考曲</button><button id="compareB">B　制作中</button><select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select></div><output id="matchInfo"></output></div>
+<div id="balance" class="refPage" hidden><div id="metrics" aria-live="polite"></div><div class="refLine"><button id="compareA">A　参考曲</button><button id="compareB">B　制作中</button><select id="compareMode"><option value="stereo">ステレオ</option><option value="mid">中央 M</option><option value="side">左右差 S</option><option value="low">低域 〜200 Hz</option><option value="high">高域 2 kHz〜</option></select></div><output id="matchInfo"></output></div>
 <div id="use" class="refPage" hidden><div class="refLine"><button id="bringAudio">トラックに配置</button><button id="bringSample">鍵盤に割当</button><button id="zones">割当一覧</button></div></div>
 <div class="refLine refSave"><input id="impression" placeholder="区間メモ" aria-label="区間メモ"><button id="saveRef">区間を保存</button></div>
  <details id="midiSource"><summary>参考 MIDI からトラックと範囲を選択</summary>
@@ -1528,9 +1527,10 @@ function referencePanel(expanded = true) {
 
   function commitMelody(score, suffix) {
     stopSample();
-    if (!update(score.text)) return;
+    if (!update(score.text)) return false;
     select(score.index,model.tracks[score.index].places.findIndex(q => q.name === score.name));
     notice(score.message+suffix);
+    return true;
   }
   const partMemory = setupParts(() => buffer, range, run, stopSample, monitor, commitMelody);
   $("refFile").insertMelody = async (file,target,at,region) => {
@@ -1587,17 +1587,21 @@ function referencePanel(expanded = true) {
       const score = melodyScore(before,target,at,size,result.notes,beat.bpm,result.polyphonic);
       parse(score.text);
       report(3,"参考曲に残しています"+suffix);
-      const id = await storeAudio(audio);
-      if (!current()) return;
-      const {bpm,offset,meter,downbeat} = beat;
-      await load(null,file.name,{key:id,songBeat:{bpm,offset,meter,downbeat},a:0,b:end},version,audio);
-      if (!current()) return;
-      analysis = beat;
-      $("refRoot").value = beat.root ?? "";
-      $("refHarmony").value = "";
-      paintReference();
-      if (!await saveRange(true)) throw Error("参考曲を保存できません。保存先を確認してください");
-      if (current()) commitMelody(score,suffix);
+      // 録音を残せなくても、聴き取った旋律は曲へ入れる。
+      let kept = false;
+      try {
+        const id = await storeAudio(audio);
+        if (!current()) return;
+        const {bpm,offset,meter,downbeat} = beat;
+        await load(null,file.name,{key:id,songBeat:{bpm,offset,meter,downbeat},a:0,b:end},version,audio);
+        if (!current()) return;
+        analysis = beat;
+        $("refRoot").value = beat.root ?? "";
+        $("refHarmony").value = "";
+        paintReference();
+        kept = await saveRange(true);
+      } catch {}
+      if (current()) commitMelody(score,suffix+(kept ? "" : "。録音は参考曲に残せませんでした"));
     } catch (error) {
       if (!signal.aborted) notice(error.message+suffix);
     } finally {
@@ -2025,12 +2029,14 @@ function referencePanel(expanded = true) {
   run("bringHarmony", () => {
     const text = $("refHarmony").value.trim();
     if (!text || /[{}\n\r]/.test(text)) throw Error("コードを入力してください");
-    progression(text, model.key, "close", model.bar);
-    let i = 1;
-    while (model.progressions.some((g) => g.name === "reference" + i)) i++;
-    const name = "reference" + i;
-    if (edit((l) => l.push("chords " + name + " {", "  " + text, "}")))
-      notice(name + " を追加しました。楽曲設計のコード進行で使えます");
+    if (showA) throw Error("編集できる曲に切り替えてください");
+    const score = harmonyScore(model,tr,Math.floor(tick),text,+$("refTempo").value);
+    if (!commitMelody(score,"")) return;
+    // 置いた和音が見えて、刻みをそのまま選び直せるようにする。
+    referencePanel(false);
+    for (const n of gridNotes) noteGroup.add(noteKey(n));
+    selected = [...noteGroup].at(-1);
+    draw(true);
   });
   run("bringTempo", () => {
     if (!$("refTempo").value) throw Error("BPMを入力してください");

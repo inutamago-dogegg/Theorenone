@@ -116,6 +116,16 @@ const {chromium} = require("playwright");
       await clips.nth(3).click();
       await page.waitForFunction(()=>$("otherNotes").childElementCount>0,null,{timeout:5000});
     }
+    // 空のピアノは、低いベースだけでなく、鍵盤で弾く高さに近い和音の所を開く。
+    await page.evaluate(()=>{
+      const part=(name,n)=>trackText(name).replace("bars 4","bars 4\n    "+n+":1/4");
+      update(["tempo 120","meter 4/4",part("Bass","C2"),part("Chords","C4"),trackText("Empty")].join("\n"));
+    });
+    await clips.nth(2).click();
+    assert(await page.evaluate(()=>{
+      const top=pitchRow(60)*rowHeight, roll=$("roll");
+      return top>=roll.scrollTop && top+rowHeight<=roll.scrollTop+roll.clientHeight-25;
+    }));
     // An empty drum clip must show its rows, also right after the voice changes.
     const rowsVisible=()=>page.evaluate(()=>{
       const r=$("roll").getBoundingClientRect(), keys=[...document.querySelectorAll("#grid .key")];

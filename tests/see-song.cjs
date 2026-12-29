@@ -77,7 +77,8 @@ async function controls(items) {
         await edit(voice,()=>require("./sound-steps.cjs").choose(page,voice));
       }
       const length = page.getByLabel("長さ (小節)",{exact:true});
-      await edit(voice+" 8小節",async()=>{
+      if (voice!=="ピアノ") assert.equal(await length.inputValue(),"8");
+      else await edit(voice+" 8小節",async()=>{
         await length.click();
         await key("ControlOrMeta+a");
         await key("8");
@@ -211,18 +212,19 @@ async function controls(items) {
     async function shape(voice) {
       return lane(voice).locator(".clip").evaluateAll(clips=>clips.map(el=>{
         const label=getComputedStyle(el,"::after"), shape=getComputedStyle(el,"::before");
-        const name=el.dataset.clipName, r=el.getBoundingClientRect();
+        const name=el.dataset.clipName||"", r=el.getBoundingClientRect();
         const ctx=document.createElement("canvas").getContext("2d");
         ctx.font=label.fontSize+" "+label.fontFamily;
         const width=ctx.measureText(name).width, left=r.left+parseFloat(label.left);
         const top=r.top+parseFloat(label.top), bottom=top+parseFloat(label.lineHeight);
-        if (!name || label.content!==JSON.stringify(name) || !(width<=parseFloat(label.width)) ||
+        // 自動で付いた名前は、同じクリップを何度も使う時だけ出る。
+        if (label.content!==JSON.stringify(name) || !(width<=parseFloat(label.width)) ||
             left<r.left || left+width>r.right || top<r.top || bottom>r.bottom ||
-            bottom>r.top+parseFloat(shape.top) || !(parseFloat(shape.height)>0) ||
+            name && bottom>r.top+parseFloat(shape.top) || !(parseFloat(shape.height)>0) ||
             shape.maskImage==="none") throw Error("クリップの表示 "+name);
         for (const child of el.querySelectorAll(".intent")) {
           const b=child.getBoundingClientRect();
-          if (b.width && b.left<left+width && b.right>left && b.top<bottom && b.bottom>top)
+          if (name && b.width && b.left<left+width && b.right>left && b.top<bottom && b.bottom>top)
             throw Error("メモと重なる "+name);
         }
         return decodeURIComponent(shape.maskImage).match(/M[\d.]+ [\d.]+h/g);

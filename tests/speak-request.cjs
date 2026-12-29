@@ -84,7 +84,7 @@ const {url} = require("./app.cjs");
     assert(await page.isVisible("#editScope"));
     await page.evaluate(()=>$("aiMore").open=true);
     await page.selectOption("#engine",{index:0});
-    assert.equal(await page.innerText("#requestSelection"),"今のパート　ピアノ 1　1〜4小節");
+    assert.equal(await page.innerText("#requestSelection"),"今のパート　ピアノ　1〜4小節");
     await page.evaluate(()=>$("aiMore").open=true);
     await page.selectOption("#engine",{index:1});
     await page.evaluate(()=>update(barNameChange(src,{first:1,count:2,name:"サビ",action:"name_bars"})));

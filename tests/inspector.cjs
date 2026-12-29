@@ -18,15 +18,16 @@ const { chromium } = require("playwright"),
         () => $("inspect").scrollWidth === $("inspect").clientWidth,
       ),
     );
-    for (const [key, v] of [
-      ["gain", "94"],
-      ["pan", "-21"],
+    // 音量はdBで打ち、曲には%で残る。
+    for (const [key, typed, v, next] of [
+      ["gain", "-0.5", "94", "−0.4"],
+      ["pan", "-21", "-21", "-20"],
     ]) {
-      await p.fill("#" + key + "Value", v);
+      await p.fill("#" + key + "Value", typed);
       await p.press("#" + key + "Value", "Enter");
       assert.equal(await p.inputValue("#" + key), v);
       await p.press("#" + key, "ArrowRight");
-      assert.equal(await p.inputValue("#" + key + "Value"), String(+v + 1));
+      assert.equal(await p.inputValue("#" + key + "Value"), next);
     }
     await p.click("#newtrack");
     await require("./menu.cjs").press(p,"copy");

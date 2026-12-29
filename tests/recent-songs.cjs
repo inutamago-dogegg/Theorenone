@@ -7,6 +7,7 @@ for (const name of ["language","pattern","functions","model","recent-songs"])
 const app = fs.readFileSync("src/app.js","utf8");
 vm.runInContext(app.slice(app.indexOf("function trackLabel("),app.indexOf("function trackLabelFor(")),scope);
 vm.runInContext(`
+let model = {tracks:[]};
 const today = new Date(2026,2,9,0,5);
 assert.equal(recentActions({}).map(a=>a[0]).join(), "duplicate,remove");
 assert.equal(recentActions({canTrash:true}).map(a=>a[0]).join(), "duplicate,trash,remove");
@@ -27,7 +28,11 @@ assert.equal(recentSummary(parse(trio)).detail,"Keys、Bass、Drums　16小節")
 assert.equal(recentSummary(parse(trio.replace("Bass","Keys"))).detail,"Keys×2、Drums　16小節");
 const external = parse(melody);
 const lead = external.tracks[0];
-assert.equal(trackLabel(lead),"Keys 1");
+model = external;
+assert.equal(trackLabel(lead),"Keys");
+model = parse([melody,trackText("Track_02").replace("Piano","Keys")].join("\\n"));
+assert.deepEqual(model.tracks.map(t=>trackLabel(t)),["Keys 1","Keys 2"]);
+model = external;
 lead.vst = {plugin:"Piano 2"};
 assert.equal(recentSummary(external).detail,"Piano 2　4小節");
 lead.name = "Lead";
