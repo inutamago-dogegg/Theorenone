@@ -2401,7 +2401,9 @@
     .menu [role=menuitemcheckbox] { padding-left:30px !important; position:relative; }
     .menu [role=menuitemcheckbox][aria-checked=true]::before { content:"✓"; position:absolute; left:11px; font-weight:700; }
     #refLane.expanded :is(.refReadout,.refTransport) { flex-wrap:wrap; row-gap:5px; }
-    #refLane.expanded #refTrack { order:-1; flex-basis:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; visibility:visible !important; }
+    /* 曲の名前は上の選び欄にあり、長さをそろえる相手はこの欄に無い。 */
+    #refLane.expanded :is(#refTrack,#pinReference) { display:none; }
+    #refLane .pair { display:inline-flex; gap:4px; white-space:nowrap; }
     #refLane.expanded .refLevel { flex:1; min-width:120px; }
     #refLane.expanded #refVolume { width:0; flex:1; min-width:40px; }
     #referenceDesk.score :is(#refTrack,#refMoment,#refTone,#monoRef,#keepRange,#refMarks,.refSave,#partTools,.refRegion,#pinReference,[data-ref=use],#refHint,.refTicks) { display:none; }
