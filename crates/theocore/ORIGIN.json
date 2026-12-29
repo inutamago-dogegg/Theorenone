@@ -1,6 +1,6 @@
 {
   "repository": "theoreate",
-  "commit": "c7101f444f19a5483e31b115a878ea6fd4bd86c5",
+  "commit": "1f804ada8e23736465abf7ae827c2d5d57a7652a",
   "files": {
     "Cargo.toml": "0cfb8a8422bf8e4df0012602d983ae4fc1226f799c6b79f9af93d231695e25d8",
     "LICENSE": "c4d5e3552396966b0ac2030d3f02cafba4c8112a2233c399c4ce9f458617c994",
@@ -62,12 +62,12 @@
     "src/references/browser/registry.rs": "dcd4e8773c638103839f3d3bf9b88de9a18052d50b02c5c54533856d4a9f3fb8",
     "src/references/browser/tests.rs": "a1a10b59973b250ca2162eb2ef432ec0f350fe3e121cdb50e3b5a000e75f17cc",
     "src/references/keep.rs": "1b699987a4fabf3c4975e9c51acb92167350ae2b8119b390a17f1d3c9f327e12",
-    "src/references/link.rs": "937c1ea1451e73ec72a368882b101e7450e30d77f9cd7aa4bb990c93abf69466",
+    "src/references/link.rs": "6255682acf41fafc07eca4e2564789825445981526b9edaeb958a1316066d182",
     "src/references/net.rs": "ac56b08cc0b18fd7780364018471a7984eecbf1a53287b3a4ad00909a8b77c54",
     "src/references/own.rs": "78d07858bfc3671f094cf8ada82d7516de44de0ca2b198b7a42a168bd03c3f9a",
     "src/references/page.rs": "1e3abfba3c9bb716d58114b0e2f564baae323d21cbba750195bccd6dbfcc28a8",
-    "src/references/page_tests.rs": "8a73268f11f03c926b7a12f829551be154018f5b2ac0bf12b92ad8ac056800c7",
-    "src/references/tests.rs": "bb9e101580b6a1d12833b7164cc64d5c5d99c2323eaa65fa5fcffd9a798b87f4",
+    "src/references/page_tests.rs": "82c32359de727527a190f2a3413c270b1aee79bd5c94ba7e2f32026a80d56d90",
+    "src/references/tests.rs": "ffed8882ac730661d0905ffee07b2e19a09e75c724ac55f8476e9bd0ec315e26",
     "src/references/web.rs": "15608e0caa8082c02500a95c63ec91dfc02b7dc27b64fd299d467e995a114b31",
     "src/references/web_tests.rs": "b4fdd3a95f476498823a06fee0ae5341444b84689a56266b15ec5b2de136dfdb",
     "src/shared.rs": "f50a9bcae6077e9b80878066ca4297bc832007952614e6d76250fec76574bc6a",

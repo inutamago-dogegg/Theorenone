@@ -50,35 +50,44 @@ fn sample() -> Reference {
     }
 }
 
+/// 架空のリンク。サイトの名前と番号を分けて持ち、実在の作品へのリンクと見分けられるようにする。
+pub(super) fn work(host: &str, id: &str) -> String {
+    format!("{host}/{id}")
+}
+
 #[test]
 fn sites() {
-    for (path, site) in [
-        ("youtu.be/zzzzzzzzzzz", "youtube"),
-        ("music.youtube.com/watch?v=zzzzzzzzzzz", "youtube"),
-        ("m.youtube.com/shorts/zzzzzzzzzzz", "youtube"),
-        ("www.youtube-nocookie.com/embed/zzzzzzzzzzz", "youtube"),
-        ("youtube.com/live/zzzzzzzzzzz", "youtube"),
-        ("vimeo.com/00000/abc", "vimeo"),
-        ("player.vimeo.com/video/00000?h=abc", "vimeo"),
-        ("sp.nicovideo.jp/watch/sm00000", "nicovideo"),
-        ("nico.ms/sm00000", "nicovideo"),
-        ("www.nicovideo.jp/watch/sm00000", "nicovideo"),
-        ("soundcloud.com/zzzz/aaaa", "soundcloud"),
-        ("soundcloud.com/zzzz/sets/aaaa", "soundcloud"),
-        ("on.soundcloud.com/aaaa", "page"),
-        ("open.spotify.com/intl-ja/track/zzzz", "spotify"),
-        ("music.apple.com/jp/album/zzzz/0000?i=0001", "apple"),
-        ("zzzz.bandcamp.com/album/aaaa", "bandcamp"),
-        ("youtube.com.example/watch?v=zzzzzzzzzzz", "page"),
-        ("youtu.be/short", "page"),
-        ("youtu.be/0000000000!", "page"),
+    for (host, id, site) in [
+        ("youtu.be", "zzzzzzzzzzz", "youtube"),
+        ("music.youtube.com", "watch?v=zzzzzzzzzzz", "youtube"),
+        ("m.youtube.com", "shorts/zzzzzzzzzzz", "youtube"),
+        ("www.youtube-nocookie.com", "embed/zzzzzzzzzzz", "youtube"),
+        ("youtube.com", "live/zzzzzzzzzzz", "youtube"),
+        ("vimeo.com", "00000/abc", "vimeo"),
+        ("player.vimeo.com", "video/00000?h=abc", "vimeo"),
+        ("sp.nicovideo.jp", "watch/sm00000", "nicovideo"),
+        ("nico.ms", "sm00000", "nicovideo"),
+        ("www.nicovideo.jp", "watch/sm00000", "nicovideo"),
+        ("soundcloud.com", "zzzz/aaaa", "soundcloud"),
+        ("soundcloud.com", "zzzz/sets/aaaa", "soundcloud"),
+        ("on.soundcloud.com", "aaaa", "page"),
+        ("open.spotify.com", "intl-ja/track/zzzz", "spotify"),
+        ("music.apple.com", "jp/album/zzzz/0000?i=0001", "apple"),
+        ("zzzz.bandcamp.com", "album/aaaa", "bandcamp"),
+        ("youtube.com.example", "watch?v=zzzzzzzzzzz", "page"),
+        ("youtu.be", "short", "page"),
+        ("youtu.be", "0000000000!", "page"),
     ] {
+        let path = work(host, id);
         let l = link::read(&format!("https://{path}")).unwrap();
         assert_eq!(l.site, site, "{path}");
         assert_eq!(l.embed.is_some(), !matches!(site, "page" | "bandcamp"));
         if site == "youtube" {
             assert_eq!(l.ref_key, "youtube:zzzzzzzzzzz");
-            assert_eq!(l.url, "https://www.youtube.com/watch?v=zzzzzzzzzzz");
+            assert_eq!(
+                l.url,
+                format!("https://{}", work("www.youtube.com", "watch?v=zzzzzzzzzzz"))
+            );
             assert_eq!(
                 l.embed_at(90.).unwrap(),
                 "https://www.youtube.com/embed/zzzzzzzzzzz?start=90"
@@ -93,24 +102,24 @@ fn sites() {
     }
     for (from, to) in [
         (
-            "youtu.be/zzzzzzzzzzz?si=a&t=9",
-            "www.youtube.com/watch?v=zzzzzzzzzzz",
+            work("youtu.be", "zzzzzzzzzzz?si=a&t=9"),
+            work("www.youtube.com", "watch?v=zzzzzzzzzzz"),
         ),
         (
-            "open.spotify.com/intl-ja/track/zzzz?si=a",
-            "open.spotify.com/track/zzzz",
+            work("open.spotify.com", "intl-ja/track/zzzz?si=a"),
+            work("open.spotify.com", "track/zzzz"),
         ),
         (
-            "m.soundcloud.com/zzzz/aaaa?si=a",
-            "soundcloud.com/zzzz/aaaa",
+            work("m.soundcloud.com", "zzzz/aaaa?si=a"),
+            work("soundcloud.com", "zzzz/aaaa"),
         ),
         (
-            "music.apple.com/jp/album/a/000?i=001&l=ja",
-            "music.apple.com/jp/album/a/000?i=001",
+            work("music.apple.com", "jp/album/a/000?i=001&l=ja"),
+            work("music.apple.com", "jp/album/a/000?i=001"),
         ),
         (
-            "zzzz.bandcamp.com/track/aaaa?from=a",
-            "zzzz.bandcamp.com/track/aaaa",
+            work("zzzz.bandcamp.com", "track/aaaa?from=a"),
+            work("zzzz.bandcamp.com", "track/aaaa"),
         ),
     ] {
         let l = link::read(&format!("https://{from}")).unwrap();

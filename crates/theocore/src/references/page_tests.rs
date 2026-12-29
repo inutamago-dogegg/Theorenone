@@ -1,4 +1,4 @@
-use super::super::net;
+use super::super::{net, tests::work};
 use super::*;
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -128,7 +128,10 @@ fn redirects() {
         if r.starts_with("GET /s ") {
             response(
                 301,
-                "Location: https://soundcloud.com/test/fiction\r\n",
+                &format!(
+                    "Location: https://{}\r\n",
+                    work("soundcloud.com", "test/fiction")
+                ),
                 b"",
             )
         } else {
@@ -221,11 +224,11 @@ fn metadata() {
 }
 #[test]
 fn embeds() {
-    for url in [
-        "https://youtu.be/FAKE_____01",
-        "https://vimeo.com/000000",
-        "https://soundcloud.com/test/fiction",
-        "https://open.spotify.com/track/fiction",
+    for (host, id) in [
+        ("youtu.be", "FAKE_____01"),
+        ("vimeo.com", "000000"),
+        ("soundcloud.com", "test/fiction"),
+        ("open.spotify.com", "track/fiction"),
     ] {
         let net = server(|r| {
             if r.contains("oembed") {
@@ -238,7 +241,7 @@ fn embeds() {
                 response(500, "", b"")
             }
         });
-        let c = lookup(net, url, &|| false).unwrap();
+        let c = lookup(net, &format!("https://{}", work(host, id)), &|| false).unwrap();
         assert_eq!(c.reference.author.as_deref(), Some("Author"));
         assert!(c.link.embed.is_some());
     }
@@ -250,7 +253,11 @@ fn embeds() {
                 response(200, "", b"<title>Test</title>")
             }
         });
-        let result = lookup(net, "https://youtu.be/FAKE_____01", &|| false);
+        let result = lookup(
+            net,
+            &format!("https://{}", work("youtu.be", "FAKE_____01")),
+            &|| false,
+        );
         match status {
             404 => assert_eq!(result.unwrap_err(), Failure::Gone),
             403 => assert_eq!(result.unwrap_err(), Failure::Refused),
@@ -265,7 +272,8 @@ fn embeds() {
             br#"<script data-tralbum='{"current":{"type":"track","id":0}}'></script>"#,
         )
     });
-    let c = lookup(net, "https://fiction.bandcamp.com/track/test", &|| false).unwrap();
+    let url = format!("https://{}", work("fiction.bandcamp.com", "track/test"));
+    let c = lookup(net, &url, &|| false).unwrap();
     assert_eq!(c.link.embed, link::bandcamp_embed("track", "0"));
     let c = lookup(
         server(|_| {
@@ -275,7 +283,7 @@ fn embeds() {
                 br#"<meta property="og:title" content="Moon, by day, by Someone"><meta property="og:site_name" content="Someone">"#,
             )
         }),
-        "https://fiction.bandcamp.com/track/test",
+        &url,
         &|| false,
     )
     .unwrap()

@@ -197,7 +197,8 @@ pub fn read(input: &str) -> Result<Link, Invalid> {
             {
                 let id = p.join("/");
                 let url = format!("https://soundcloud.com/{id}");
-                let mut embed = Url::parse("https://w.soundcloud.com/player/").unwrap();
+                let mut embed = Url::parse("https://w.soundcloud.com").unwrap();
+                embed.set_path("/player/");
                 embed.query_pairs_mut().append_pair("url", &url);
                 return Ok(known(
                     "soundcloud",
