@@ -741,7 +741,7 @@ const ChordPanel = (() => {
     sheet = $("chordSheet");
     const style = document.createElement("style");
     style.textContent = `
-      body.chordOpen {--toolsHeight:40px!important}
+      body.chordOpen {--toolsHeight:var(--barHeight,40px)!important}
       body.chordOpen.chordCompact {--songSize:clamp(calc(var(--refHeight,42px) + 68px),calc(100vh - 630px),200px)!important}
       body.chordOpen #rollDesk #listening {max-height:max(46px,calc(100% - 314px))}
       body.chordOpen #feelPanel:not([hidden]) {max-height:none;overflow:visible}

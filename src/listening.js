@@ -495,6 +495,13 @@ function setupListening() {
   }
   lower.onclick=()=>shift(-12);
   higher.onclick=()=>shift(12);
+  // まだ音のないパートは、窓を縮めても下の鍵盤と同じ高さが見えるように、下の端を保つ。
+  let rollHeight=0;
+  new ResizeObserver(()=>{
+    const now=$("roll").clientHeight, before=rollHeight;
+    rollHeight=now;
+    if(before>25 && now>25 && before!==now && !gridNotes?.length && !drums) $("roll").scrollTop+=before-now;
+  }).observe($("roll"));
   box.syncPads=()=>{
     if(song!==songIdentity) {
       song=songIdentity;

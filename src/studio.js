@@ -712,8 +712,12 @@ function soundPanel() {
     .catch((e) => {
       // VST3を使わない人には出さない。選ぼうとした時に、使えるようにする手順を出す。
       if (!select.isConnected) return;
-      select.add(new Option("VST3は準備をすると使えます", ""));
-      for (const el of [select,$("findPlugin")]) el?.addEventListener("focus",() => notice(e.message));
+      if (!select.options.length) select.hidden=true;
+      const help=document.createElement("button");
+      help.textContent="VST3を使う準備…";
+      help.onclick=() => notice(e.message);
+      select.after(help);
+      $("findPlugin")?.addEventListener("focus",() => notice(e.message));
     });
   for (let [id, action] of Object.entries({
     loadPreset: "load_preset",
@@ -1263,6 +1267,9 @@ function designPanel() {
       conflict ? "ほかのメモの範囲と重なっています。一覧から選んでください" : "";
     const rows = $("designRows");
     rows.replaceChildren();
+    // 誰も書いていないメモの欄は、音の欄に場所を譲る。
+    const noted = model.tracks.some(track => track.designs?.length);
+    rows.closest("table").querySelector(".designNote").hidden = !noted;
     if (!valid) return;
     inputs.forEach((input,i) => input.value = match?.values[i] ?? "");
     const begin = model.grid.at(from), end = model.grid.at(to+1);
@@ -1287,6 +1294,7 @@ function designPanel() {
       meta.textContent = [voiceLabel(track.voice) === btn.textContent ? "" : voiceLabel(track.voice), track.follow, track.apply].filter(Boolean).join(" / ");
       cell.append(meta);
       const intent = row.insertCell();
+      intent.hidden = !noted;
       for (const d of track.designs ?? []) {
         const b = document.createElement("button");
         b.textContent = d.from + "〜" + d.to + "　" + (d.values[0] || "役割なし");
@@ -1354,7 +1362,7 @@ function harmonyPanel() {
  <div>曲頭　${model.displayBpm} BPM　${model.plan.beats}/${model.plan.denominator}　キー ${model.key}
  <p>範囲　<input id="designFirst" type="number" required min="1" max="100000" aria-label="開始小節"> 〜
  <input id="designLast" type="number" required min="1" max="100000" aria-label="終了小節"> 小節</p></div>
- <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th>役割のメモ</th><th title="数字は拍。ドラムは小節.拍">入っている音</th></tr></thead><tbody id="designRows"></tbody></table></div>
+ <div style="overflow:auto;max-height:32vh"><table><thead><tr><th>パート</th><th class="designNote">役割のメモ</th><th title="数字は拍。ドラムは小節.拍">入っている音</th></tr></thead><tbody id="designRows"></tbody></table></div>
  <h4>このパートの役割</h4>
  <div id="designFields"></div>
  <p><button class="hot" id="designSave">残す</button> <button id="designDelete">消す</button> <span id="designMessage"></span></p>
@@ -2228,8 +2236,8 @@ function transformPanel() {
   panel(board ? "配置の変換" : "移調・変換",
     '<div id="transforms"></div><button id="hearTransform" aria-pressed="false">聴く</button> ' +
     '<button id="commitTransform" class="hot">適用</button> <button id="clearTransform">変換を外す</button>'+
-    '<style>#transforms{display:grid;grid-template-columns:max-content max-content;gap:10px 14px;align-items:center;margin-bottom:16px}'+
-    '#transforms span{display:flex;gap:6px;align-items:center}#transforms input[type=checkbox]{margin:0}</style>');
+    '<style>#transforms{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 14px;align-items:center;margin-bottom:16px}'+
+    '#transforms span{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#transforms input[type=checkbox]{margin:0}</style>');
   const root=$("transforms"), fields={};
   for (const [key,name] of Object.entries({
     transpose:"高さ（半音）", scale:"速さ %", velocity:"強さ %", invert:"上下を反転する中心の音", reverse:"後ろから鳴らす"

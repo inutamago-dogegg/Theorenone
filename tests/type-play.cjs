@@ -13,12 +13,17 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const notes=()=>page.evaluate(()=>c.notes.map(n=>[n.start,n.pitch]));
     for(const width of [1366,980]) {
       await page.setViewportSize({width,height:800});
+      // 窓の大きさを変えた知らせは次の描画で届く。人が見る形になってから測る。
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
       const sizes=await page.evaluate(()=>{
         const keys=[...$("soundPads").children], r=i=>keys[i].getBoundingClientRect();
         return [keys.length,r(0).width,r(15).width,$("roll").clientHeight,
           ...[1,2,4,5,6,8,9,11,12,13].map((n,i)=>Math.abs(r(n).left-r(i+15).left-r(i+15).width/2))];
       });
       console.log(width,sizes.slice(0,4));
+      // 高さが足りない時に、どの段が増えたかを残す。
+      console.log(await page.evaluate(()=>[...document.querySelectorAll("header,footer,section,.tools,#rollDesk>*,#refLane,#aiRail,#timeline")]
+        .filter(e=>e.offsetParent).map(e=>(e.id||e.className)+" "+e.offsetHeight).join(", ")));
       assert(sizes[0]===25 && sizes[1]>=22 && sizes[2]>=14 && sizes.slice(4).every(x=>x<1));
       if (process.env.THEORENONE_SHOTS==="1")
         await page.screenshot({path:"docs/images/play-and-extend/keys-"+width+".png"});
