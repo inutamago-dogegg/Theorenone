@@ -115,6 +115,7 @@ function midi() {
     await page.mouse.move(wave.x+wave.width*.45,wave.y+20,{steps:4});
     await page.mouse.up();
     await page.waitForFunction(() => /^3〜4小節を/.test(document.querySelector(".scoreCopy").textContent));
+    assert.equal(await page.getAttribute("#refLoop","aria-pressed"),"true");
     // 前後を見るために広げても、選んだ小節は残る。
     await page.click('.scoreRoll [title="見える小節を増やす"]');
     assert(/^3〜4小節を/.test(await page.textContent(".scoreCopy")));
