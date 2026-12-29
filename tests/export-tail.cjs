@@ -98,6 +98,18 @@ const { chromium } = require("playwright");
       return max;
     };
     assert.ok(peak(wet.subarray(dry.length)) > peak(wet.subarray(-441 * 4)));
+    // 書き出している間は、右上の同じ所から止められ、その後また書き出しの画面を開ける。
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await p.route("**/wav", async route => { await held; await route.continue(); });
+    const name = await p.textContent("#render");
+    await require("./menu.cjs").press(p,"wav");
+    await p.waitForFunction(() => $("render").dataset.cancel);
+    await p.click("#render");
+    release();
+    await p.waitForFunction(() => lastBounce.state === "cancelled");
+    await p.waitForFunction(old => $("render").textContent === old, name);
+    await p.unroute("**/wav");
     await p.setViewportSize({ width: 980, height: 800 });
     await require("./menu.cjs").press(p,"render");
     await p.selectOption("#exportWhere",{label:"曲全体"});
