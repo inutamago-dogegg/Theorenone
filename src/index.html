@@ -1334,6 +1334,15 @@
     .taskPane input[type=number] { width:8em; }
     .taskPane summary { cursor:pointer; }
     .taskPane summary small { margin-inline-start:.6em; }
+    #studio.fitBody:not(.docked,.board) { width:min(470px,96vw); }
+    #studio #exportPane [hidden] { display:none; }
+    .exportRows { display:grid; grid-template-columns:4em minmax(0,1fr); gap:12px 10px; margin-block:8px 14px; }
+    #studio .exportRows label { margin-block:5px 0; }
+    .exportRows input[type=number] { width:5.5em; }
+    #barRow { margin-top:8px; }
+    .exportActions { display:flex; align-items:center; gap:8px; margin-top:16px; }
+    #exportMessage { flex:1; min-width:0; }
+    #exportMessage #notice { margin:0; }
     #studio #knobs p {
       display: grid;
       align-items: center;
@@ -2288,6 +2297,7 @@
     #rack .volumeScaleMarks i {position:absolute;right:0;bottom:calc(var(--at) * 100%);transform:translateY(50%);font-style:normal;white-space:nowrap;}
     #rack .volumeScaleMarks i:nth-child(2) {color:var(--ink);font-weight:700;}
     #rack .stripMeters {grid-area:meter;justify-self:start;display:flex;gap:2px;height:100%;min-height:0;}
+    .movingLine svg {width:14px;height:12px;display:block;fill:none;stroke:currentColor;stroke-width:1.6;}
     #rack .stripMeters .movingLine {align-self:flex-start;}
     #rack .stripMeters meter {writing-mode:vertical-lr;direction:rtl;width:7px;height:100%;}
     #rack .stripTools {grid-area:tools;display:grid;grid-template-columns:1fr 1fr;gap:4px;width:100%;}
