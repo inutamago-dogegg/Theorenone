@@ -54,10 +54,13 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   group.append(undoBars,action,extend,redo,del);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
   const syncFade = fadeBarsUI(group,get,commit);
-  shiftBarsUI(group,get,commit);
+  const syncSteps = shiftBarsUI(group,get,commit);
   function position() {
     if (!get()) return;
-    del.title=commandHint("全部のパートから選んだ小節を消して詰める","delete");
+    const only = get().part!=null;
+    del.textContent = only ? "消す" : "消して詰める";
+    del.title = commandHint(only ? trackLabel(tr)+"のこの小節だけを消す" : "全部のパートから選んだ小節を消して詰める","delete");
+    handle.title = only ? "ドラッグで、このパートの小節だけを移動" : "ドラッグで全部のパートの小節を移動";
     const narrow = timeline.clientWidth-trackWidth<760;
     extend.textContent = extend.dataset.plain || narrow ? "最後まで続ける" : "和音に合わせて最後まで";
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-8;
@@ -70,7 +73,18 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   }
   new ResizeObserver(position).observe(timeline);
   function run(op,at,size) {
-    const [first,last] = size ? [at,at+size] : get();
+    const [first,last] = size ? [at,at+size] : get(), part = size ? null : get().part;
+    if (part!=null && op!=="paste") {
+      if (op==="copy" || op==="cut") PartBars.copy(first,last);
+      if (op==="copy") return;
+      const name = trackLabel(tr);
+      return commit(()=>{
+        const done = partBars(src,part,op==="move" ? op : "clear",first,last,at);
+        return {...done,message:name+"の"+(op==="move" ? barSpan(first,last)+"を、"+barSpan(done.first,done.last)+"へ移しました" :
+          barSpan(first,last)+"を消しました")};
+      },"part");
+    }
+    PartBars.forget();
     if (op==="paste") at = Math.floor(model.grid.number(tick));
     if (op==="copy") {
       edit(src,op,first,last,at,songIdentity);
@@ -138,17 +152,23 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   const handle = band.cloneNode();
   handle.id = "rangeHandle";
   Object.assign(handle.style,{zIndex:"1",pointerEvents:"auto",cursor:"grab"});
-  handle.title = "ドラッグで全部のパートの小節を移動";
   let drag, suppress;
   function sync(ruler) {
     naming.sync(ruler);
     syncFade();
-    undoBars.hidden = !review;
+    undoBars.hidden = !review || get()?.part!=null;
     if (menuSong && menuSong!==model) closeMenu();
     if (menuSong) showLine(insertAt);
     if (drag && drag.song!==model) endDrag();
     const range = get();
     if (!range) return handle.remove();
+    syncSteps();
+    // 名前は全部のパートの小節に付く。だんだん消すのも曲の終わりの全部のパート。
+    for (const id of ["nameBars","fadeBars"]) {
+      const whole = group.querySelector("#"+id);
+      if (range.part!=null) whole.hidden = true;
+      else if (id==="nameBars") whole.hidden = false;
+    }
     undoBars.disabled = !!review && (showA || !canRevert(model,original,...range));
     const next = ContinueBars.plan(model,ti,...range);
     // 続けられない小節を選んだ時は出さない。押した後は隣のボタンが指の下へ来ないよう、場所を残す。
@@ -177,6 +197,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (group.contains(e.target) || e.target===button) return;
     // The chosen bars are what "この小節だけ戻す" brings back, so keep them while using that column. The loop and export buttons read them too.
     if (e.target.closest("#aiRail,#takeRail,#refLane,#loop,#render,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#softer,#louder,#chordButton,#chordPanel,#drumBeats")) return;
+    // 小節を選んだままパートの名前を押すと、そのパートだけに絞る。
+    if (get() && e.target.closest("#arr .lane .row") && !e.target.closest("input,select")) return;
     const ruler = e.target.closest("#arr .ruler");
     // Let the original clip or piano-roll handler receive this same press.
     if (!ruler) return clear();
@@ -258,6 +280,24 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   arr.addEventListener("click",e=>{
     if (suppress && !e.target.closest("button")) e.stopPropagation();
   },true);
+  arr.addEventListener("click",e=>{
+    const row = get() && e.target.closest(".lane .row");
+    if (!row || e.target.closest("button,input,select")) return;
+    e.stopPropagation();
+    const [first,last,] = get(), i = [...arr.querySelectorAll(".lane")].indexOf(row.closest(".lane"));
+    const part = get().part===i ? undefined : i, at = model.grid.at(first), until = model.grid.at(last);
+    select(i,Math.max(0,model.tracks[i].places.findIndex(q=>q.stop>at && q.start<until)),true);
+    choose(first,last,part);
+    if (!playing) showBars();
+  },true);
+  function pastePart() {
+    const at = Math.floor(model.grid.number(tick));
+    commit(()=>{
+      const done = PartBars.put(at);
+      if (done.i!==ti) select(done.i,0,true);
+      return done;
+    },"part");
+  }
   function key(e,op) {
     if (e.code==="Escape" && (drag || get() || menu.isConnected)) {
       if (menu.isConnected) closeMenu();
@@ -270,5 +310,5 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (!e.repeat) run(op);
     return true;
   }
-  return {group,position,key,sync};
+  return {group,position,key,sync,pastePart};
 }

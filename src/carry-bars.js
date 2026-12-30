@@ -3,8 +3,8 @@
 const CarryBars = (() => {
   let held;
   const sound = /^\s*(instrument|mix|fx|tone|vst|vst_ports|sample|insert|processor)\s/;
-  function copy(source,first,last) {
-    held = {source,first,last,song:songIdentity,note:localCopy};
+  function copy(source,first,last,only) {
+    held = {only,source,first,last,song:songIdentity,note:localCopy};
   }
   // 後から音符やクリップをコピーしたら、そちらを貼る。
   const ready = () => !!held && held.song !== songIdentity && held.note === localCopy;
@@ -48,6 +48,7 @@ const CarryBars = (() => {
     const begin = to.grid.at(at), lines = to.lines.slice(), adds = [];
     const instrument = (song,t) => song.lines[t.instrument]?.trim();
     from.tracks.forEach((track,i) => {
+      if (copied.only && track.name !== copied.only) return;
       const chosen = notes.filter(n => n.track === i && n.start < b && n.start+n.len > a &&
         // 前の小節からはみ出した切れ端は写さない。伸ばしている音は頭から鳴らす。
         (n.start >= a || n.start+n.len-a >= Math.min(480,n.len/2)));
