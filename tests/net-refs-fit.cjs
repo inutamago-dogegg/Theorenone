@@ -153,6 +153,8 @@ const folder = process.env.THEORENONE_SHOTS;
         await check();
       }
       assert.deepEqual(errors,[]);
+      // 通信を差し替えたまま閉じると、Playwrightが閉じ終わらないことがある。
+      await page.unrouteAll({behavior:"wait"});
       await page.close();
     }
     }));

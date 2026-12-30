@@ -22,6 +22,8 @@ const profile = require("node:path").join(process.env.THEORENONE_TEST_DIR,"edge"
     pid = processInfo.find(p=>p.type==="browser").id;
     const page = context.pages()[0];
     page.setDefaultTimeout(15000);
+    // Edgeは、新しい入れ物で最初に通信する前に、Cookieの準備で10秒以上かけることがある。済んでから開く。
+    await context.cookies(runner.url);
     const seen = [];
     for (const kind of ["request","response","requestfailed"]) page.on(kind,r=>seen.push(kind+" "+r.url()));
     await page.goto(runner.url,{waitUntil:"domcontentloaded"}).catch(async e=>{

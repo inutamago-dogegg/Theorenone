@@ -1,6 +1,6 @@
 if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright"), assert = require("node:assert/strict");
-const {url} = require("./app.cjs");
+const {url,quiet} = require("./app.cjs");
 (async()=>{
   const browser = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
   try {
@@ -19,7 +19,8 @@ const {url} = require("./app.cjs");
     const waiting = new Map();
     page.on("request",r=>waiting.set(r,Date.now()));
     for (const end of ["requestfinished","requestfailed"]) page.on(end,r=>waiting.delete(r));
-    const reload = () => page.reload().catch(e=>{
+    const settled = quiet(page);
+    const reload = () => settled().then(()=>page.reload()).catch(e=>{
       console.error("終わっていない読み込み",[...waiting].map(([r,at])=>r.method()+" "+r.url()+" "+(Date.now()-at)+"ms"));
       throw e;
     });
@@ -162,7 +163,7 @@ const {url} = require("./app.cjs");
     await page.keyboard.insertText("もう少し");
     assert.match(await field.inputValue(),/もう少し$/);
     available = false;
-    await Promise.all([page.waitForResponse("**/speech/ready"),page.reload()]);
+    await Promise.all([page.waitForResponse("**/speech/ready"),reload()]);
     await page.evaluate(()=>speechInput.ready());
     assert.equal(await mic.count(),0);
     console.log("speak request OK");
