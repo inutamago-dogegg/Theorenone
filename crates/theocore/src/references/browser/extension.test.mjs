@@ -27,7 +27,7 @@ test("公開鍵から決まる番号、権限、印の寸法", () => {
 
 test("ページを読めなくても一通送り、成功と失敗の印を戻す", async () => {
   const badges = [];
-  let click, reset, sent;
+  let click, reset, sent, reloads = 0;
   const chrome = {
     action: {
       onClicked: { addListener: fn => { click = fn; } },
@@ -37,6 +37,7 @@ test("ページを読めなくても一通送り、成功と失敗の印を戻�
     contextMenus: { onClicked: { addListener() {} } },
     runtime: {
       onInstalled: { addListener() {} },
+      reload() { reloads++; },
       sendNativeMessage: async (name, data) => {
         sent = [name, data];
         return { ok: true, picture: false };
@@ -49,12 +50,18 @@ test("ページを読めなくても一通送り、成功と失敗の印を戻�
   });
   vm.runInContext(source("worker.js").toString(), context);
   await click({ ...tab, id: 1 });
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), ["com.theo.references", tab]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), ["com.theo.references", { ...tab, version: "theo-version" }]);
   reset();
   chrome.runtime.sendNativeMessage = async () => { throw Error(); };
   await click({ ...tab, id: 1 });
   reset();
   assert.deepEqual(badges, ["✓", "", "!", ""]);
+  assert.equal(reloads, 0);
+  chrome.runtime.sendNativeMessage = async () => ({ ok: true, reload: true });
+  await click({ ...tab, id: 1 });
+  assert.equal(reloads, 0);
+  reset();
+  assert.equal(reloads, 1);
 });
 
 test("通常の一押しでは時刻を送らない", () => {
