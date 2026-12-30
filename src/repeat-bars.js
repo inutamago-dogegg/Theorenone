@@ -42,6 +42,7 @@ const repeatSelection = (() => {
     button.textContent = action.textContent = "この" + (last-first) + "小節を複製";
     // 一つのパートだけを後ろへずらすと、ほかのパートと合わなくなる。後ろに音があれば、入れ替えることをボタンに書く。
     action.hidden = !!only && !partHasNotes(model,range.part,first,last);
+    action.classList.toggle("hot",!only || !partHasNotes(model,range.part,last,last+last-first));
     if (only) {
       const next = barSpan(last,last+last-first), over = partHasNotes(model,range.part,last,last+last-first);
       if (over) action.textContent = next+"を置き換える";
