@@ -248,8 +248,12 @@ const soundPicker = (() => {
       filter();
       if (leaving) leave();
     });
+    // 参考の欄が後から開いた時だけ譲る。初めから開いていれば、鳴らしても止めても一覧は残る。
+    let besideReference = $("refLane").classList.contains("expanded");
     const observer = new MutationObserver(() => {
-      if ($("refLane").classList.contains("expanded") || $("aiRail").classList.contains("reviewWide")) close();
+      const expanded = $("refLane").classList.contains("expanded");
+      if (expanded && !besideReference || $("aiRail").classList.contains("reviewWide")) return close();
+      besideReference = expanded;
     });
     for (const el of [$("refLane"), $("aiRail")]) observer.observe(el, {attributes:true, attributeFilter:["class"]});
     const instance = view = {auto, root, target, track:tr, place:p, player, observer, keys, lib};

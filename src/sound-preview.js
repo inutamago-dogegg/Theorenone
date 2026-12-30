@@ -71,7 +71,7 @@ const soundPreview = (() => {
     const notify = (key, status) => (session.onStatus ?? api.onStatus)?.(key, status);
     const valid = () => active === session && model === song && src === text &&
       generation === ticket && live === playing && ti === index && p === place &&
-      !alternate && !listeningRange && !audition && original === null && !showA;
+      !alternate && !listeningRange && (!audition || silent) && original === null && !showA;
     function release(item) {
       if (item) Promise.resolve().then(() => item.dispose()).catch(() => {});
     }
@@ -108,9 +108,11 @@ const soundPreview = (() => {
       pending?.abort();
       ready = false;
       const reason = hardware ? "直接出力中は音を替えられません。通常の再生でお試しください"
-        : alternate || listeningRange || audition || original !== null || showA
+        : alternate || listeningRange || original !== null || showA
           ? "聴き比べを終えてから音を選んでください"
         : "";
+      // 曲の再生と同じで、試す音を鳴らす時は参考曲をその位置で止める。
+      if (!reason && !silent && audition) $("waveform")?.pauseReference?.();
       if (reason) {
         notify(key, "failed");
         return Promise.resolve(result("failed", reason));
