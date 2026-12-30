@@ -208,8 +208,11 @@ const url = require("./app.cjs").url;
       // AIの枠が切れていても、手元の物とAIを使わない検索の結果は並び、戻る時刻は下に出る。
       const at = Math.floor(Date.now()/1000)+6*86400;
       Object.assign(state,{problem:"limit:"+at,found:true,hold:false});
+      const typed = page.waitForResponse(r=>r.url().endsWith("/refs/own") && r.request().postDataJSON().text==="静かなピアノ");
       await query.fill("静かなピアノ");
-      await first.waitFor();
+      await typed;
+      // 前の検索の並びが、残した物だけの並びに替わってから数える。
+      await page.waitForFunction(()=>document.querySelectorAll(".nrRow").length===1);
       const lines = ()=>page.locator(".nrRow .nrName span").allTextContents(), mine = await lines();
       assert(mine.length>0);
       await query.press("Enter");

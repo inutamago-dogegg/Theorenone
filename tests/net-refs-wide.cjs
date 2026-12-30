@@ -102,7 +102,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
         await card(0).locator(".nwMark").click();
         await card(3).locator(".nwView").click({modifiers:["Shift"]});
         await count(4);
-        await card(2).locator(".nwView").click({modifiers:["Control"]});
+        await card(2).locator(".nwView").click({modifiers:["ControlOrMeta"]});
         await count(3);
         await action("この曲に入れる").click();
         await page.waitForFunction(()=>netRefs.ids().length===3);
