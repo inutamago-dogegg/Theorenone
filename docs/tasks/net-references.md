@@ -228,6 +228,8 @@
 - 差し込む口: `#refLane` の一番上に置く `<div id="netRefs">`、`ReferenceDesk.open(ファイル)`(手元の音声とMIDIを開く。読めなければ失敗を返す)、`ReferenceDesk.show(true/false)`(波形と譜面の部分を出し入れする)、今の一覧を渡す `ReferenceDesk.rows()`。どれも担当の会話が用意済み。
 - 一行の形: `{id, title, author, site, tool, medium, cover, length, at, near, kept, here, url, embed}`。`here` はこの曲で使う物。中身のファイルがない物と壊れた物には `missing:true` が付く。`url` は元のページ、`embed` は公式の埋め込み用HTTPSアドレス。YouTubeは入口で `enablejsapi=1` と画面の `origin` を付ける。
 
+- 探す順、AIへの頼み方、合う物の選び方は、共通部品 Theocore の `references::find` にある。ここ(`src/net-refs/search.rs`)は、頼みを渡し、届いた分を画面の一行の形に直し、前に探した結果を残すだけ。探し方の直しは Theoreate で行い、写す。
+
 ## 確かめること
 
 1. 言葉を入れる → 届いた曲を鳴らす → 鳴らしたまま音を置く → 残す → 曲を保存して閉じる → 別の新しい曲を作る → 「静かなピアノ」のようなうろ覚えで同じ物を出す。手数を数える。
