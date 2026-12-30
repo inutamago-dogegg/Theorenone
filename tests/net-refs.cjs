@@ -40,7 +40,7 @@ const url = require("./app.cjs").url;
           }
           await page.waitForSelector("#refLane:not(.deskAway) #referenceDesk");
           assert.equal(await page.locator(".refTabs").isVisible(),false);
-          await page.keyboard.press("Escape");
+          await page.click("#control");
           await page.waitForSelector("#refLane:not(.expanded)",{state:"attached"});
         }
       }
@@ -67,6 +67,11 @@ const url = require("./app.cjs").url;
       if (width===1366) {
         await page.locator('.nrRow[data-kind="picture"] .nrView').first().click();
         await page.waitForSelector("#beside img");
+        // 絵は曲の並びの空きに出て、小節の目盛りにも、下の操作の列にも重ならない。
+        assert(await page.evaluate(()=>{
+          const r = $("beside").getBoundingClientRect(), song = $("songArea").getBoundingClientRect();
+          return r.top>=song.top+20 && r.bottom<=song.bottom+1;
+        }));
         assert(await page.locator('.nrRow[data-kind="video"]').count());
       }
       await query.fill("雨の夜");

@@ -152,8 +152,10 @@ globalThis.beside = (() => {
     place = {...(position || {floating:false,x:0,y:0,width:320,height:280}),id:row.id};
     title.textContent = row.title;
     if (!place.floating && getComputedStyle(rail).visibility === "hidden") {
-      const edge = timeline.getBoundingClientRect();
-      Object.assign(place,{floating:true,x:edge.right-place.width,y:edge.top});
+      const edge = $("songArea").getBoundingClientRect();
+      // 曲の並びの空きに収め、目盛りと下の操作の列を隠さない。
+      const height = Math.min(place.height,Math.max(140,edge.height-26));
+      Object.assign(place,{floating:true,x:edge.right-place.width,y:edge.bottom-height,height});
     }
     panel.hidden = false;
     layout();

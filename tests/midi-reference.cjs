@@ -222,6 +222,12 @@ function midi() {
     assert.deepEqual(await page.evaluate(() => ReferenceDesk.rows().filter(r => r.medium === "midi").map(r => [r.title,r.length > 0])),[["好きな曲",true]]);
     await page.click("#listen");
     await page.waitForFunction(() => audition);
+    // Escは選択や入力をやめるだけで、参考の欄も鳴っている参考曲もそのまま残る。
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press("Escape");
+    await page.focus(".nrQuery");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await page.evaluate(() => [!!audition,$("refLane").classList.contains("expanded"),document.activeElement.matches("input")]),[true,true,false]);
     await page.evaluate(() => ReferenceDesk.show(false));
     assert(!await page.isVisible("#referenceDesk") && await page.evaluate(() => !audition));
     await page.evaluate(() => ReferenceDesk.rows()[0].open());
