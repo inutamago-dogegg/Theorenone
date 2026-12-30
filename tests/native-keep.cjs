@@ -43,6 +43,11 @@ const ask=async(name,data)=>{
     const file=path.join(folder,"worker.js"),current=fs.readFileSync(file,"utf8");
     fs.writeFileSync(file,current.replace(/const version = "[^"]+"/,'const version = "before"'));
     const ctx=await open();
+    // フォルダーから入れる人は、デベロッパーモードを入れている。無いと、読み直した所で止められる。
+    const settings=await ctx.newPage();
+    await settings.goto((channel==="chrome"?"chrome":"edge")+"://extensions");
+    await settings.evaluate(()=>new Promise(r=>chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true},r)));
+    await settings.close();
     try{
       const cdp=await ctx.browser().newBrowserCDPSession();
       const {id}=await cdp.send("Extensions.loadUnpacked",{path:folder});
