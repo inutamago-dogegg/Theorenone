@@ -2320,7 +2320,7 @@ document.onkeydown = (e) => {
     e.preventDefault();
     // 右の欄の参考曲を触っている間は、参考曲を鳴らして止める。
     // 自分の曲へ入れた直後は、入れた音を聴く。交互に鳴らしている間は、どこを触っていても止める。
-    const reference = e.target.closest?.("#refLane") && !e.target.closest(".scoreCopy") && !$("listen").disabled;
+    const reference = e.target.closest?.("#refLane") && !e.target.closest(".scoreCopy,#bringHarmony,#bringAudio,#partSong") && !$("listen").disabled;
     if (!e.repeat) $(alternate ? "alternate" : reference ? "listen" : "play").click();
     return;
   }

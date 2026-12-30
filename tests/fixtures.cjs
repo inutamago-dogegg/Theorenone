@@ -61,8 +61,11 @@ const assert=require('node:assert/strict')
  // 参考曲のコードは、鳴る和音として曲に入り、置いた音がそのまま選ばれている。
  const placed=await p.evaluate(()=>({starts:[...new Set(gridNotes.map(n=>Math.floor(n.start/model.bar)))],count:model.plan.notes.length,chosen:noteGroup.size,all:gridNotes.length}))
  assert.deepEqual(placed.starts,[0,1]);assert(placed.count>already);assert.equal(placed.chosen,placed.all)
+ // 参考の欄は開いたまま。続けてSpaceを押すと、入れた和音が自分の曲で鳴る。
+ assert(await p.isVisible('#refGuess'))
+ await p.keyboard.press('Space');await p.waitForFunction(()=>playing && !audition)
+ await p.keyboard.press('Space');await p.waitForFunction(()=>!playing)
  await p.click('#undo');assert.equal(await p.evaluate(()=>src),previous)
- await require("./menu.cjs").press(p,"library")
  const kept=await p.evaluate(()=>[...$('refList').options].map(o=>o.value))
  await p.click('#saveRef');const saved=await p.waitForFunction(old=>[...$('refList').options].find(o=>!old.includes(o.value))?.value,kept)
  await p.click('#resetEstimate')

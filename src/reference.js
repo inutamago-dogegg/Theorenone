@@ -336,7 +336,7 @@ function referencePanel(expanded = true) {
 <div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">曲全体</button><button id="analyze">調べ直す</button><button id="abortAnalysis" hidden>中止</button></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory"><span>メモ</span><span>残した好み</span></button></div>
 <div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><span class="pair"><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></span><button id="bringTempo">自分の曲をこの速さにする</button></div>
-<div class="refLine"><button id="refGuess">和音を調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony" title="再生位置から">選んだパートに入れる</button></div>
+<div class="refLine"><button id="refGuess">和音を調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony" title="再生位置から">自分の曲に入れる</button></div>
 <div id="guessInfo"></div><details id="refBand"><summary>調べた和音を楽器で鳴らす</summary>
 <div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
 <div class="bandVoices"><label>高音<select id="refHigh"></select></label><label>中音<select id="refMid"></select></label><label>低音<select id="refLow"></select></label></div>
@@ -1694,8 +1694,13 @@ function referencePanel(expanded = true) {
     await analyze(ref);
   }
 
-  function commitMelody(score, suffix) {
-    stopSample();
+  // 欄がピアノロールに重なる並びでだけ、置いた音が見えるように閉じる。右の欄なら、開いたまま続けられる。
+  function makeRoom() {
+    const {classList:shown} = document.body;
+    if (shown.contains("refAbove") || !shown.contains("sideRail")) referencePanel(false);
+  }
+  function commitMelody(score, suffix, keep) {
+    if (!keep) stopSample();
     if (!update(score.text)) return false;
     select(score.index,model.tracks[score.index].places.findIndex(q => q.name === score.name));
     notice(score.message+suffix);
@@ -2236,9 +2241,9 @@ function referencePanel(expanded = true) {
     if (!text || /[{}\n\r]/.test(text)) throw Error("コードを入力してください");
     if (showA) throw Error("編集できる曲に切り替えてください");
     const score = harmonyScore(model,tr,Math.floor(tick),text,+$("refTempo").value);
-    if (!commitMelody(score,"")) return;
+    if (!commitMelody(score,"",true)) return;
     // 置いた和音が見えて、刻みをそのまま選び直せるようにする。
-    referencePanel(false);
+    makeRoom();
     for (const n of gridNotes) noteGroup.add(noteKey(n));
     selected = [...noteGroup].at(-1);
     draw(true);
@@ -2291,7 +2296,7 @@ function referencePanel(expanded = true) {
         if (id === "bringSample") {
           samplerPanel();
           if ($("studio").classList.contains("board")) revealTile("サンプラー");
-        } else referencePanel(false);
+        } else makeRoom();
       } else notice($("status").textContent);
     });
 }
