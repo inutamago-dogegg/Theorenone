@@ -56,7 +56,9 @@ const ask=async(name,data)=>{
           if(text)return text;
           await wait(100);
         }
-        throw Error("印が出ない");
+        const seen=await sw.evaluate(async()=>[await chrome.tabs.query({}).then(l=>l.map(t=>[t.id,t.active,t.url])),
+          await chrome.runtime.sendNativeMessage("com.theo.references",{url:"https://example.invalid/probe",title:"確かめ"}).catch(e=>e.message)]);
+        throw Error("印が出ない　"+JSON.stringify(seen));
       };
       const idle=async()=>{while(await (await worker()).evaluate(async()=>{const [t]=await chrome.tabs.query({active:true});return chrome.action.getBadgeText({tabId:t.id})}))await wait(200)};
       const menu=async info=>{
@@ -64,6 +66,7 @@ const ask=async(name,data)=>{
         await sw.evaluate(async info=>{const [t]=await chrome.tabs.query({active:true});chrome.contextMenus.onClicked.dispatch({pageUrl:t.url,...info},t)},info);
         return badge();
       };
+      await worker();
       const clock=Date.now();
       await press();
       assert.equal(await badge(),"✓",channel+" ページ");
