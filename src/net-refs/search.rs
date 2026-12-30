@@ -45,7 +45,11 @@ impl Connection {
         settings.model = Some("gpt-6.2-sol".into());
         settings.effort = Some("low".into());
         let pair = Arc::new(Pair([
-            Codex::new(settings.clone()),
+            // 会話を残すのは探す側だけ。開いている会話はほかの接続からは消せないので、消すのも探す側に任せる。
+            Codex::new(Settings {
+                talks: None,
+                ..settings.clone()
+            }),
             // 続けて絞るのは最後の会話だけ。前の会話は、次を始めた時と、開き直してつないだ時に消す。
             Codex::new(settings).priority().latest_only(),
         ]));
