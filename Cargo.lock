@@ -2347,7 +2347,7 @@ dependencies = [
 
 [[package]]
 name = "theorenone"
-version = "0.48.1"
+version = "0.48.2"
 dependencies = [
  "base64",
  "hound",
