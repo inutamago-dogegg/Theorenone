@@ -32,7 +32,7 @@ if (process.argv.includes("--unit")) {
   // Exercise the real job and range code without launching a browser or server.
   const read = name => fs.readFileSync(require.resolve("../src/" + name + ".js"), "utf8");
   const buttons = { title: { value: "Song" }, wav: { dataset: {} }, status: {} };
-  const song = { tracks: [{}], plan: { end: 3840, channels: [], inserts: [],
+  const song = { tracks: [{}], grid: { number: t => 1 + t / 3840, at: n => (n - 1) * 3840 }, plan: { end: 3840, channels: [], inserts: [],
     outputFx: {}, notes: [], regions: [] } };
   let saved, repeat = false;
   const runJob = Function("$", "timeline", "pedalPlayback", "request", "download", "notice",
@@ -116,6 +116,22 @@ const { chromium } = require("playwright");
     assert.ok(await p.isChecked("#tail"));
     await p.uncheck("#tail");
     assert.equal((await save("#bounce")).length, dry.length);
+    // 曲全体は曲名だけ、一部なら小節、パートごとなら画面に出ている名前がファイルに付く。
+    const named = async (where, from, to, stem = "-1") => {
+      await p.selectOption("#exportWhere",{label:where});
+      if (from) { await p.fill("#fromBar",from); await p.fill("#toBar",to); }
+      await p.selectOption("#stem",stem);
+      await Promise.all([p.waitForEvent("download"),p.click("#bounce")]);
+      await p.waitForFunction(() => lastBounce.state === "done");
+      // 言語の設定がない機械では、ブラウザーが日本語のファイル名を「download」に変えるので、知らせの名前を見る。
+      return (await p.textContent("#status")).trim().split(/\s+/).at(-1);
+    };
+    const title = await p.inputValue("#title"), part = await p.evaluate(() => trackLabel(model.tracks[0]));
+    assert.equal(await named("曲全体"), title + ".wav");
+    assert.equal(await named("小節で指定","2","3"), title + "-2〜3小節.wav");
+    assert.equal(await named("小節で指定","4","4"), title + "-4小節.wav");
+    assert.equal(await named("曲全体",null,null,"0"), title + "-" + part + ".wav");
+    await p.selectOption("#stem","-1");
     // 「配信の曲に合わせる」は、測った大きさを−14 LUFSへ寄せ、山を−1 dBまでに収める。
     const loudness = () => p.evaluate(list => {
       const data = new Int16Array(Uint8Array.from(list).buffer,44), n = data.length/2;

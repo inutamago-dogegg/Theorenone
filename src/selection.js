@@ -94,7 +94,11 @@ function pasteNotes(notes, at, fromShift=0) {
   if (at < 0 || end > model.bar * 1024)
     return msg("貼り付け位置を確認してください");
   if (onlyHere || p.overrides) return writeOverrides([], null, copies);
-  const bars = Math.max(c.bars, Math.ceil(end / model.bar));
+  let bars = Math.max(c.bars, Math.ceil(end / model.bar));
+  // 次のクリップへ響きが届く音は、クリップを延ばさずに残す。
+  const next = Math.min(...tr.places.filter(q=>q.start>=p.stop).map(q=>q.start));
+  if (p.start+bars*model.bar*p.factor > next && copies.every(n=>p.start+n.start*p.factor<next))
+    bars = Math.max(c.bars, Math.floor((next-p.start)/p.factor/model.bar));
   const index = c.notes.length;
   if (
     edit((lines) => {
@@ -108,6 +112,27 @@ function pasteNotes(notes, at, fromShift=0) {
     selected = noteKey(c.notes.at(-1));
     draw();
   }
+}
+// クリップをまたぐ音は、それぞれの場所のクリップへ分けて入れる。一度のCtrl+Zで全部戻る。
+function pasteAcross(notes, at, shift, [before,...from]=[src,ti,pi]) {
+  const first = Math.min(...notes.map(n=>n.start)), origin = p.start, factor = p.factor;
+  let rest = notes.map(n=>({...n,start:origin+Math.round((at+n.start-first)*factor)})).sort((a,b)=>a.start-b.start), done = true;
+  while (rest.length && done) {
+    const head = rest[0].start;
+    done = clipEdit.toward(head);
+    if (!done) break;
+    const next = Math.min(...tr.places.filter(q=>q.start>head).map(q=>q.start));
+    const here = rest.filter(n=>n.start<next).map(n=>({...n,start:Math.round((n.start-p.start)/p.factor)})), was = src;
+    rest = rest.filter(n=>n.start>=next);
+    pasteNotes(here,Math.min(...here.map(n=>n.start)),shift);
+    done = src!==was;
+  }
+  const step = past.lastIndexOf(before);
+  if (src!==before && step>=0) {
+    past.length = step+1;
+    if (!done && update(past.pop(),false,true)) select(...from,true);
+  }
+  return done;
 }
 function editKey(e,id) {
   if (id && !Object.hasOwn(editNames,id)) return false;
@@ -140,13 +165,15 @@ function editKey(e,id) {
   }
   if (showA) return false;
   if (id === "paste" && localCopy) {
-    if (localCopy.notes)
-      pasteNotes(
+    const began = [src,ti,pi];
+    if (localCopy.notes && clipEdit.toward(tick))
+      pasteAcross(
         localCopy.notes,
         Math.max(0, Math.round((tick - p.start) / p.factor / step()) * step()),
         localCopy.shift,
+        began,
       );
-    else if (!notes.length) clipEdit.run("paste");
+    else if (!localCopy.notes && !notes.length) clipEdit.run("paste");
     return true;
   }
   if (id === "duplicate") {

@@ -181,7 +181,7 @@ const fixed=Function("performance",read("feel-model")+"\nreturn FeelModel")({now
 function input(kind,stamp,latency,output,tick=480,now=1) {
   const ctx={currentTime:now,...latency,getOutputTimestamp:()=>output};
   const FeelModel=fixed,speed=timeline({bpm:120,tempos:[]});
-  const box={},status={},repeatSelection={clear(){}},canEnter=()=>true,playing=true,loop=true,
+  const box={toPlayhead(){}},status={},repeatSelection={clear(){}},canEnter=()=>true,playing=true,loop=true,
     anchor=0.5,p={start:0,stop:3840,factor:1},c={bars:1},model={bar:3840},
     step=()=>240,inputLength=()=>120,playbackBus={position:t=>Math.max(0,480+(t-1)*1920)},
     songIdentity=1,ti=0,pi=0,pitch=60,held=new Map(),liveKeys=new Map(),

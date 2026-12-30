@@ -162,8 +162,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await p.evaluate(()=>c.bars),5);
     await p.keyboard.press("Backspace");
     assert.equal(await p.evaluate(()=>c.bars),4);
-    for(const [extra,reason] of [["  at bar 5 use part1",/連動コピー/],
-      ["  clip next {\n    bars 1\n  }\n  at bar 5 use next",/後ろ/]]) {
+    for(const extra of ["  at bar 5 use part1","  clip next {\n    bars 1\n  }\n  at bar 5 use next"]) {
       await p.evaluate(extra=>{
         if(!update(blank.slice(0,-1)+extra+"\n}")) throw Error(extra);
         select(0,0);
@@ -172,14 +171,18 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       // 再生位置にあるクリップへ入る。前のクリップは延ばさない。
       await pad(4);
       assert.deepEqual(await p.evaluate(()=>[pi,c.bars,gridNotes.map(n=>n.start)]),[1,extra.includes("next") ? 1 : 4,[0]]);
-      // 一音ずつ入れてきて次のクリップに届いたら、理由を出して止まる。
+      // 一音ずつ入れてきて次のクリップに届いたら、その中へ続く。連動コピーなら、前のクリップも変わるので理由を出して止まる。
       await p.keyboard.press("ControlOrMeta+z");
       await p.evaluate(()=>{ select(0,0); seek(4*model.bar-inputLength()); });
       await pad(4);
       const before=await notes();
       assert.equal(before.length,1);
       await pad(4);
-      assert.match(await p.innerText("#listenStatus"),reason);
+      if(extra.includes("next")) {
+        assert.deepEqual(await p.evaluate(()=>[pi,tr.places[0].clip.notes.length,c.notes.map(n=>n.start)]),[1,1,[0]]);
+        continue;
+      }
+      assert.match(await p.innerText("#listenStatus"),/連動コピー/);
       assert.deepEqual(await notes(),before);
     }
     await p.evaluate(()=>{
@@ -276,6 +279,17 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(at+duration,3840);
     assert.equal(await p.evaluate(()=>c.bars),1);
     await p.evaluate(()=>{stop();$("loop").click()});
+    // 止めて1音ずつ入れて、次のクリップに届いたら、その中へ続く。
+    await p.evaluate(()=>{
+      const clip=(name,at)=>"  clip "+name+" {\n    bars 1\n  }\n  at bar "+at+" use "+name+"\n";
+      if(!update("tempo 120\nmeter 4/4\ntrack A {\n  instrument \"Piano\"\n  mix 80 0 0 0\n"+clip("a",1)+clip("b",2)+"}")) throw Error();
+      select(0,0); seek(0);
+      $("noteLength").value=[...$("noteLength").options].find(o=>o.text==="1/4").value;
+      $("noteLength").dispatchEvent(new Event("change",{bubbles:true}));
+      document.activeElement?.blur();
+    });
+    for (const key of ["a","s","d","f","g","h"]) await p.keyboard.press(key);
+    assert.deepEqual(await p.evaluate(()=>[tr.places.map(q=>q.clip.notes.map(n=>n.start/960)),pi]),[[[0,1,2,3],[0,1]],1]);
     await p.setViewportSize({width:980,height:800});
     assert(await p.evaluate(()=>$("roll").clientHeight>0 && $("listening").scrollWidth===$("listening").clientWidth));
     assert.deepEqual(errors,[]);

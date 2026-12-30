@@ -169,16 +169,26 @@ jobs:
     needs: [version, build]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
+      # 受け取りが途中で止まることがある。待ち続けず、もう一度受け取る。
+      - id: fetch
+        uses: actions/download-artifact@v8
+        timeout-minutes: 4
+        continue-on-error: true
+        with: &apps
           pattern: app-*
           path: dist
           merge-multiple: true
+      - if: steps.fetch.outcome != 'success'
+        run: rm -rf dist
+      - if: steps.fetch.outcome != 'success'
+        uses: actions/download-artifact@v8
+        timeout-minutes: 4
+        with: *apps
       - name: Releasesに出す
         env:
           GH_TOKEN: ${{ github.token }}

@@ -530,7 +530,7 @@ function referencePanel(expanded = true) {
     if (!live || alternate) return null;
     const elapsed=Math.max(0,FeelModel.contextTime(ctx,eventMs)-started), beat=grid();
     const pass=live.loop ? Math.floor((cursor-live.a+elapsed*live.rate)/(live.b-live.a)) : 0;
-    return {...live,seconds:referencePosition(live,cursor,elapsed),pass,run:runs,bpm:beat ? 44100*60/beat.step : null};
+    return {...live,seconds:referencePosition(live,cursor,elapsed),pass,run:runs,bpm:beat ? 44100*60/beat.step : null,meter:score.active ? score.meter(live.a) : null};
   };
   // MIDIの帯は曲全体を見せたまま、選んだ小節を囲む。音声の帯は選んだ範囲を広げて見せる。
   const shown = () => score.active ? [0,buffer.length] : range();
@@ -1170,7 +1170,7 @@ function referencePanel(expanded = true) {
       }
       row.onclick = () => {
         picker.hidePopover();
-        void openMoment(ref.uuid);
+        void thenHear(() => openMoment(ref.uuid));
       };
       shelf.append(row);
       $("refList").add(
@@ -1193,7 +1193,7 @@ function referencePanel(expanded = true) {
       }
       row.onclick = () => {
         picker.hidePopover();
-        void openKept(ref.id);
+        void thenHear(() => openKept(ref.id));
       };
       shelf.prepend(row);
     }
@@ -1797,7 +1797,14 @@ function referencePanel(expanded = true) {
     list();
   }
   let scoreId;
-  $("refFile").openAudio = async (f, action) => {
+  // 開いた参考曲は、続けてSpaceで聴ける。待つ間に自分の曲を鳴らしたり、ほかを触っていれば、そのまま。
+  async function thenHear(open) {
+    const from = document.activeElement;
+    await open();
+    if (!playing && !$("listen").disabled && [from,document.body].includes(document.activeElement)) $("listen").focus({preventScroll:true});
+  }
+  $("refFile").openAudio = (f, action) => thenHear(() => openReference(f, action));
+  async function openReference(f, action) {
     if (ReferenceScore.midi(f)) {
       const source = await ReferenceScore.read(f);
       if (!source) return;
@@ -1823,7 +1830,7 @@ function referencePanel(expanded = true) {
       $("partTools").scrollIntoView();
       $("extractParts").click();
     }
-  };
+  }
   $("refFile").onchange = async (e) => {
     const f = e.target.files[0];
     try {

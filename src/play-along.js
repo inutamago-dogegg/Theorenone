@@ -16,7 +16,7 @@ const PlayAlong = (() => {
     // 次の一周の頭は少し早く弾きがち。終わりぎわに弾いた音は、次の周の頭として受け取る。
     const early=(at.b-seconds)/at.rate;
     if (at.loop && early<.08) { seconds=at.a-(at.b-seconds); pass++; }
-    const note={pitch,vel,at:seconds-at.a,len:.1,pass,bpm:at.bpm,rate:at.rate,down:eventMs};
+    const note={pitch,vel,at:seconds-at.a,len:.1,pass,bpm:at.bpm,meter:at.meter,rate:at.rate,down:eventMs};
     let last=passes.at(-1);
     if (last?.pass!==pass) passes.push(last={pass,notes:[]});
     last.notes.push(note);
@@ -33,6 +33,9 @@ const PlayAlong = (() => {
     const pass=best();
     if (!pass) return;
     if (showA || review) return msg("聴き比べを終えてから置いてください");
+    const began=[src,ti,pi], kept=CarryBars.firstTempo(src,pass.notes[0].bpm,pass.notes[0].meter);
+    if (kept!==src && !update(kept,true,true)) return;
+    $("listening").toPlayhead();
     const local=$("listening").inputPosition(), begin=Math.round(local/step())*step();
     const beat=n=>n.bpm ? n.bpm/60*960 : speedAt();
     function speedAt() { return timeline(model.plan).tick(1); }
@@ -44,7 +47,7 @@ const PlayAlong = (() => {
         len:Math.max(1,Math.round(n.len*beat(n)/p.factor)),...(played?{played}:{})};
     });
     const first=Math.min(...notes.map(n=>n.start));
-    pasteNotes(notes,first,gridShift());
+    if (!pasteAcross(notes,first,gridShift(),began)) return;
     followInputNotes(first,Math.max(...notes.map(n=>n.start+n.len)),notes.map(n=>n.pitch));
     clear();
   }
