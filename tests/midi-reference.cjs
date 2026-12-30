@@ -67,13 +67,13 @@ function midi() {
     assert.deepEqual(await places(),before);
     assert.equal(await page.evaluate(() => src),song);
     assert.deepEqual(await page.locator(".scoreParts span").allInnerTexts(),["Lead","Low","Beat"]);
-    const inked = await page.locator(".scoreRoll canvas").evaluate(c => {
-      const data = c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+    // 譜面は、欄の大きさが決まった次の描画で出る。
+    await page.waitForFunction(() => {
+      const c = document.querySelector(".scoreRoll canvas"), data = c.getContext("2d").getImageData(0,0,c.width,c.height).data;
       let n = 0;
       for (let i=0;i<data.length;i+=4) if (data[i] === 0x15 && data[i+1] === 0x65 && data[i+2] === 0xa0) n++;
-      return n;
-    });
-    assert(inked > 100,"音符が見えません");
+      return n > 100;
+    },null,{timeout:3000}).catch(() => assert.fail("音符が見えません"));
     // 鳴らしながら、自分の曲を弾いて直す。参考曲は止まらない。
     await page.click("#listen");
     await page.waitForFunction(() => audition && $("waveform").heardReference(performance.now())?.seconds > .3);
@@ -205,6 +205,47 @@ function midi() {
     await page.locator(".scoreParts button").nth(3).click();
     assert.notEqual(await picture(),whole);
     await page.locator(".scoreParts button").nth(3).click();
+    // 気に入った小節に印を付ける。鳴らしながらでも止まらず、押すとそこへ戻り、メモの言葉でも探せる。
+    const star = page.locator(".scoreKeep"), chips = page.locator(".scoreKept button");
+    await page.evaluate(() => ReferenceDesk.rows()[0].open());
+    await page.click("#listen");
+    await page.waitForFunction(() => audition);
+    await star.click();
+    assert.equal(await star.getAttribute("aria-pressed"),"true");
+    assert.equal(await chips.count(),1);
+    assert(await page.evaluate(() => !!audition));
+    const marked = await chips.first().getAttribute("data-from");
+    await page.fill(".scoreMemo","上がり方");
+    await page.keyboard.press("Enter");
+    await page.click("#stopRef");
+    assert.match(await chips.first().textContent(),/上がり方/);
+    await page.evaluate(() => { ReferenceDesk.show(false); });
+    await page.evaluate(() => ReferenceDesk.rows().find(r => /上がり方/.test(r.title)).open());
+    await page.waitForFunction(from => document.querySelector(".scoreCopy").textContent.startsWith(from) &&
+      document.querySelector('.scoreKept button[aria-pressed=true]')?.dataset.from === from,marked);
+    // 残した小節を押しても、範囲を外しても、再生のボタンと音符と一覧は動かない。
+    const tops = () => page.evaluate(() => ["#listen",".scoreRoll",".scoreCopy",".scoreParts"].map(q => Math.round(document.querySelector(q).getBoundingClientRect().top)));
+    await page.evaluate(() => ReferenceDesk.rows()[0].open());
+    await page.waitForFunction(() => $("alternate").getAttribute("aria-label")?.includes("と交互に聴く"));
+    const still = await tops();
+    await page.keyboard.press("Escape");
+    await chips.first().click();
+    assert(await page.isVisible("#refBack"));
+    assert.deepEqual(await tops(),still);
+    await page.click("#refBack");
+    assert.deepEqual(await tops(),still);
+    // いくつ残しても一段に収まり、今残した小節が見えている。
+    await page.locator(".scoreRoll canvas").focus();
+    for (let i=0;i<3;i++) { await page.keyboard.press("ArrowRight"); if (await star.getAttribute("aria-pressed") === "false") await star.click(); }
+    assert.deepEqual(await tops(),still);
+    while (await chips.count() > 1) { await chips.last().click(); await star.click(); }
+    await chips.first().click();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => audition && !playing);
+    await page.click("#stopRef");
+    await star.click();
+    assert.equal(await chips.count(),0);
+    assert.equal(await page.evaluate(() => src),song);
     // 半音ずつ高さを変えると、見える音符も入る音も変わる。ドラムは変わらず、次に開いた時も同じ高さ。
     await page.evaluate(() => ReferenceDesk.rows()[0].open());
     await page.selectOption("#refKey","3");

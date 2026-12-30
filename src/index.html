@@ -2427,8 +2427,12 @@
     .menu [role=menuitemcheckbox] { padding-left:30px !important; position:relative; }
     .menu [role=menuitemcheckbox][aria-checked=true]::before { content:"✓"; position:absolute; left:11px; font-weight:700; }
     #refLane.expanded :is(.refReadout,.refTransport) { flex-wrap:wrap; row-gap:5px; }
-    /* 曲の名前は上の選び欄にあり、長さをそろえる相手はこの欄に無い。 */
-    #refLane.expanded :is(#refTrack,#pinReference) { display:none; }
+    /* 曲の名前は上の選び欄、繰り返す秒は下の開始と終了にあり、長さをそろえる相手はこの欄に無い。 */
+    #refLane.expanded :is(#refTrack,#pinReference,#momentRange) { display:none; }
+    /* 範囲を選んでも外しても、下の再生と音符が動かないよう、この段はいつも一段ぶん取る。 */
+    #refLane.expanded #referenceDesk.loaded #alternate { order:8; flex:1 1 calc(100% - 96px); min-width:0; overflow:hidden; text-overflow:ellipsis; }
+    #refLane.expanded #referenceDesk.loaded #refBack { order:9; flex:none; }
+    #refLane.expanded #referenceDesk.loaded #refBack[hidden] { display:block; visibility:hidden; }
     #referenceDesk.score #refKey { margin-right:auto; }
     #refLane .pair { display:inline-flex; gap:4px; white-space:nowrap; }
     #refLane.expanded .refLevel { flex:1; min-width:120px; }
@@ -2504,18 +2508,24 @@
     :is(#netRefs,#netRefsWide) .nrProgress span { white-space:normal; overflow-wrap:anywhere; }
     body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
     #refScore[hidden], #refLane:not(.expanded) #refScore { display:none; }
-    .scoreRoll { position:relative; height:clamp(170px,34vh,420px); overflow:hidden; border:1px solid var(--edge); border-radius:4px; }
+    .scoreRoll { position:relative; height:clamp(170px,27vh,420px); overflow:hidden; border:1px solid var(--edge); border-radius:4px; }
     body.sideRail.refBoth .scoreRoll { height:clamp(110px,20vh,420px); }
     .scoreRoll canvas { display:block; width:100%; height:100%; touch-action:none; }
     .scoreRoll canvas:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
     .scoreNow { position:absolute; inset-block:0; width:2px; background:#d5243d; pointer-events:none; }
     .scoreDrag { position:absolute; inset-block:0; background:#36b99d45; border-inline:2px solid #28ad92; pointer-events:none; }
     #referenceDesk #refScore .scoreCopy { display:block; width:100%; margin:7px 0; background:var(--accent); color:var(--on); font-weight:600; white-space:normal; padding:7px 8px; line-height:1.35; }
+    #referenceDesk .scoreKeep[aria-pressed=true] { color:var(--accent); }
+    .scoreMarks { display:flex; gap:5px; margin:7px 0; }
+    .scoreKept { position:relative; display:flex; flex:0 1 auto; min-width:0; gap:4px; overflow-x:auto; scrollbar-width:none; }
+    #referenceDesk .scoreKept button { flex:none; padding:2px 7px; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+    #referenceDesk .scoreKept button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+    #referenceDesk .scoreMemo { flex:1 0 112px; width:112px; height:26px; padding:2px 6px; font-size:12px; }
     #refScore progress { width:100%; height:4px; display:block; }
     #refScore progress[hidden] { display:none; }
     .scoreParts { display:grid; grid-template-columns:10px minmax(0,1fr) 30px 30px; gap:4px 7px; align-items:center; }
     /* パートが多くても、選ぶ間、再生と譜面が見えている。 */
-    body.sideRail .scoreParts { max-height:max(116px,calc(100vh - 666px)); overflow-y:auto; scrollbar-width:thin; padding-right:4px; }
+    body.sideRail .scoreParts { max-height:max(104px,calc(73vh - 460px)); overflow-y:auto; scrollbar-width:thin; padding-right:4px; }
     .scoreParts i { width:10px; height:10px; border-radius:2px; }
     .scoreParts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .scoreParts .quiet { color:var(--muted); }

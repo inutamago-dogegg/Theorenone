@@ -842,14 +842,17 @@ function referencePanel(expanded = true) {
       } catch {}
     }
     marks.select(selected);
-    if (!selected && alternateButton.hidden && !alternate) return;
+    // 右の欄では、範囲を選んでも外しても再生と音符の位置が動かないよう、段を出したままにする。
+    const steady = !!buffer && lane.classList.contains("expanded"), hide = !selected && !steady;
+    alternateButton.disabled = !selected && !alternate && !score.active;
+    if (hide && alternateButton.hidden && !alternate) return;
     const [first,end] = ownBars(), last = end-1;
     const bars = first === last ? first : first + "〜" + last;
     const label = alternate ? (alternate.reference ? "参考曲" : "自分の曲") + "の番" : "";
     $("turnStatus").textContent = label;
     const text = alternate ? "交互を止める（今は" + label.slice(0,-2) + "）" : "自分の曲の" + bars + "小節と交互に聴く";
-    if (alternateButton.hidden === !selected && alternateButton.textContent === text) return;
-    alternateButton.hidden = !selected;
+    if (alternateButton.hidden === hide && alternateButton.getAttribute("aria-label") === text) return;
+    alternateButton.hidden = hide;
     alternateButton.setAttribute("aria-pressed", String(!!alternate));
     // 狭い時は小節の番号を畳む。
     const numbers = document.createElement("span");
@@ -861,6 +864,7 @@ function referencePanel(expanded = true) {
   };
   run("alternate", () => {
     if (alternate) return stop();
+    if (score.active) score.pick();
     takeRail.close();
     const savedTick = tick, savedPosition = position();
     const input = $("listening").inputPosition(), place = [ti,pi].join();
@@ -1204,9 +1208,12 @@ function referencePanel(expanded = true) {
     $("refList").value = uuid;
     return $("refList").onchange();
   };
-  async function openKept(id) {
+  async function openKept(id,spot) {
     lane.showDesk(true);
-    try { await openScore(await ReferenceScore.load(id)); } catch (e) { notice(e.message); }
+    try {
+      if (!score.active || scoreId !== id) await openScore(await ReferenceScore.load(id));
+      if (spot) score.go(spot.from,spot.to);
+    } catch (e) { notice(e.message); }
   }
   lane.showDesk = on => {
     if (!on) {
@@ -1217,7 +1224,9 @@ function referencePanel(expanded = true) {
     if (on) lane.alignWave?.();
   };
   lane.references = () => [
-    ...ReferenceScore.list().map(r => ({id:r.id,title:r.name,medium:"midi",length:r.length,open:() => openKept(r.id)})),
+    ...ReferenceScore.list().flatMap(r => [{id:r.id,title:r.name,medium:"midi",length:r.length,open:() => openKept(r.id)},
+      // メモを付けた小節は、メモの言葉でも探せる。
+      ...(r.spots ?? []).filter(s => s.note).map(s => ({id:r.id+"-"+s.from+"-"+s.to,title:r.name+"　"+s.note,medium:"midi",length:r.length,open:() => openKept(r.id,s)}))]),
     ...Moments.all().map(r => ({id:r.uuid,title:r.name+(r.rangeName ? "　"+r.rangeName : ""),medium:"audio",length:(r.b-r.a)/44100,open:() => openMoment(r.uuid)})),
   ];
   const unsubscribe = Moments.subscribe(ids => {
