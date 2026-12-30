@@ -1,0 +1,38 @@
+name: hunt2
+# 一時的な調査。原因が分かったら消す。
+on:
+  push:
+    branches: ["claude/project-thread-rga7a1"]
+    paths: [".github/workflows/hunt2.yml"]
+permissions:
+  contents: read
+jobs:
+  reset:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.50.0 -p '*windows-x64.zip' -O a.zip
+          mkdir -p x target/release && /c/Windows/System32/tar.exe -xf a.zip -C x
+          find x -name theorenone.exe -exec cp {} target/release/ \;
+          cat > r.cjs <<'J'
+          const net=require("net"),runner=require("./tests/app.cjs"),fs=require("fs"),os=require("os"),path=require("path");
+          (async()=>{
+            const dir=fs.mkdtempSync(path.join(os.tmpdir(),"theo-test-"));
+            const app=runner.launch({...process.env,LOCALAPPDATA:dir,HOME:dir,THEORENONE_TEST_DIR:dir,THEORENONE_PORT:"17946"});
+            const ok=()=>fetch(runner.url+"/health",{headers:{connection:"close"},signal:AbortSignal.timeout(5000)}).then(r=>r.status,e=>e.name+" "+(e.cause?.code??""));
+            for(let i=0;i<60&&await ok()!==200;i++)await new Promise(r=>setTimeout(r,100));
+            console.log("start",await ok());
+            let n=0;const end=Date.now()+240000;
+            while(Date.now()<end){
+              await Promise.all(Array.from({length:60},(_,k)=>new Promise(done=>{const s=net.connect(17946,"127.0.0.1",()=>{if(k%3)s.write("GET / HTTP/1.1\r\n");s.resetAndDestroy();});s.on("error",()=>{});s.on("close",done);})));
+              n+=60; if(n%600===0){const a=await ok(); if(a!==200){console.log("STOPPED after",n,a,await ok(),"exit",app.exitCode);break;}}
+            }
+            console.log("RESETS",n,await ok()); app.kill(); process.exit(0);
+          })();
+          J
+          node r.cjs
