@@ -244,6 +244,18 @@ function referenceGrid(song, edits = {}) {
     accent: Number(edits.downbeat ?? song?.downbeat) || 0 };
 }
 
+// 選んだ範囲の頭が、参考曲の拍のどこに当たるか。範囲を選んでいない時は、聴き始めた所に近い小節の頭。曲の初めの無音は飛ばす。
+function referenceHead(a, grid, from = 0) {
+  if (!grid) return a;
+  const {origin,step,meter,accent} = grid, slack = 44100*.04;
+  if (a > 0) {
+    const beat = origin+Math.round((a-origin)/step)*step;
+    return Math.abs(a-beat) < step/4 ? beat : a;
+  }
+  const bar = meter*step, rest = (origin+accent*step)%bar, first = rest > bar-slack ? rest-bar : rest;
+  return first+Math.max(0,Math.round((from-first)/bar))*bar;
+}
+
 function referenceBounds(x, y, length, grid, free) {
   const limit = v => Math.max(0, Math.min(length, v));
   const a = limit(Math.min(x,y)), b = limit(Math.max(x,y));
@@ -530,7 +542,8 @@ function referencePanel(expanded = true) {
     if (!live || alternate) return null;
     const elapsed=Math.max(0,FeelModel.contextTime(ctx,eventMs)-started), beat=grid();
     const pass=live.loop ? Math.floor((cursor-live.a+elapsed*live.rate)/(live.b-live.a)) : 0;
-    return {...live,seconds:referencePosition(live,cursor,elapsed),pass,run:runs,bpm:beat ? 44100*60/beat.step : null,meter:score.active ? score.meter(live.a) : null};
+    return {...live,seconds:referencePosition(live,cursor,elapsed),pass,run:runs,bpm:beat ? 44100*60/beat.step : null,
+      head:referenceHead(Math.round(live.a*44100),beat,pass ? 0 : cursor*44100)/44100,bar:beat ? beat.meter*beat.step/44100 : 0,meter:score.active ? score.meter(live.a) : null};
   };
   // MIDIの帯は曲全体を見せたまま、選んだ小節を囲む。音声の帯は選んだ範囲を広げて見せる。
   const shown = () => score.active ? [0,buffer.length] : range();

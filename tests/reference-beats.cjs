@@ -1,10 +1,19 @@
 const assert = require("node:assert/strict");
 const src = require("node:fs").readFileSync("src/reference.js","utf8");
-const {referenceGrid:grid,referenceBounds:bounds,referenceBar:bar,referenceBeatState:state,harmonyInside:inside,harmonySymbols:split} =
+const {referenceGrid:grid,referenceBounds:bounds,referenceHead:head,referenceBar:bar,referenceBeatState:state,harmonyInside:inside,harmonySymbols:split} =
   new Function(src.slice(src.indexOf("function referenceGrid("),src.indexOf("function referencePanel("))+
-    "return {referenceGrid,referenceBounds,referenceBar,referenceBeatState,harmonyInside,harmonySymbols}")();
+    "return {referenceGrid,referenceBounds,referenceHead,referenceBar,referenceBeatState,harmonyInside,harmonySymbols}")();
 const song = {bpm:120,offset:0.1,meter:3,downbeat:1}, beat = grid(song);
 assert.equal(beat.step,22050);
+// 曲を通して聴く時は小節の頭、選んだ範囲なら範囲の頭の拍へ、弾いた音をそろえる。0.6秒が初めの小節の頭。
+const seconds = (...a) => Math.round(head(...a)/441)/100;
+assert.equal(seconds(0,beat),.6);
+assert.equal(seconds(0,beat,2*44100),2.1);
+assert.equal(seconds(0,beat,2.9*44100),3.6);
+assert.equal(seconds(1.11*44100,beat),1.1);
+assert.equal(seconds(1.35*44100,beat),1.35);
+assert.equal(seconds(0,grid({bpm:120,offset:0,meter:4,downbeat:0})),0);
+assert.equal(seconds(500,null),.01);
 assert.deepEqual(bounds(5000,47000,90000,beat),[4410,48510]);
 assert.deepEqual(bounds(47000,5000,90000,beat),[4410,48510]);
 assert.deepEqual(bounds(5000,47000,90000,beat,true),[5000,47000]);
