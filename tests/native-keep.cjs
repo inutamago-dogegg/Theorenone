@@ -56,7 +56,7 @@ const ask=async(name,data)=>{
           if(text)return text;
           await wait(100);
         }
-        const seen=await sw.evaluate(async()=>[await chrome.tabs.query({}).then(l=>l.map(t=>[t.id,t.active,t.url])),
+        const seen=await sw.evaluate(async()=>[steps,await chrome.tabs.query({}).then(l=>l.map(t=>[t.id,t.active,t.url])),
           await chrome.runtime.sendNativeMessage("com.theo.references",{url:"https://example.invalid/probe",title:"確かめ"}).catch(e=>e.message)]);
         throw Error("印が出ない　"+JSON.stringify(seen));
       };
@@ -66,7 +66,14 @@ const ask=async(name,data)=>{
         await sw.evaluate(async info=>{const [t]=await chrome.tabs.query({active:true});chrome.contextMenus.onClicked.dispatch({pageUrl:t.url,...info},t)},info);
         return badge();
       };
-      await worker();
+      await (await worker()).evaluate(()=>{
+        self.steps=[];
+        const note=(name,run)=>async(...a)=>{const at=Date.now();steps.push([name,"初め",at]);
+          try{const r=await run(...a);steps.push([name,Date.now()-at,JSON.stringify(r)?.slice(0,200)]);return r}catch(e){steps.push([name,Date.now()-at,e.message]);throw e}};
+        chrome.scripting.executeScript=note("ページを読む",chrome.scripting.executeScript.bind(chrome.scripting));
+        chrome.runtime.sendNativeMessage=note("渡す",chrome.runtime.sendNativeMessage.bind(chrome.runtime));
+        chrome.action.onClicked.addListener(()=>steps.push(["押された",Date.now()]));
+      });
       const clock=Date.now();
       await press();
       assert.equal(await badge(),"✓",channel+" ページ");
