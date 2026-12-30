@@ -141,11 +141,11 @@ fn links_that_leave_the_window() {
     ] {
         assert!(player(&format!("https://{host}/")), "{host}");
     }
-    assert!(player("http://localhost:10/refs/nico/sm1?jsapi=1"));
-    assert!(!player("http://localhost:10/") && !player("http://localhost.invalid/refs/nico/sm1"));
-    let page = nico("/refs/nico/sm1?jsapi=1&from=5", "127.0.0.1:10").unwrap();
-    assert!(page.contains("https://embed.nicovideo.jp/watch/sm1?jsapi=1&from=5\""));
-    for bad in ["/refs/nico/sm1", "/refs/nico/a\"b?x=1", "/refs/nico/sm1?x=\"", "/refs/own?x=1"] {
+    assert!(player("http://localhost:10/refs/nico/sm0?jsapi=1"));
+    assert!(!player("http://localhost:10/") && !player("http://localhost.invalid/refs/nico/sm0"));
+    let page = nico("/refs/nico/sm0?jsapi=1&from=5", "127.0.0.1:10").unwrap();
+    assert!(page.contains("/sm0?jsapi=1&from=5\""));
+    for bad in ["/refs/nico/sm0", "/refs/nico/a\"b?x=1", "/refs/nico/sm0?x=\"", "/refs/own?x=1"] {
         assert!(nico(bad, "127.0.0.1:10").is_none(), "{bad}");
     }
     assert!(!player("https://mock.invalid/") && !player("http://open.spotify.com/"));

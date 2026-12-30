@@ -350,7 +350,8 @@ const url = require("./app.cjs").url;
         }
         assert.deepEqual(await page.locator(".nrMoments button").allTextContents(),["0:03","0:40"]);
         // ニコニコはlocalhostの名のページを挟み、一押しで鳴り、時刻が取れ、自分の曲と重ならない。
-        state.library.set("960",{id:"960",medium:"video",title:"砂の時計",kept:true,url:"https://example.com/960",embed:"https://embed.nicovideo.jp/watch/sm960"});
+        const made = "sm0"; // 無い番号
+        state.library.set("960",{id:"960",medium:"video",title:"砂の時計",kept:true,url:"https://example.com/960",embed:`https://embed.nicovideo.jp/watch/${made}`});
         await query.fill("砂の時計");
         await page.locator(".nrView",{hasText:"砂の時計"}).first().click();
         const nico = frame.frameLocator("iframe");
