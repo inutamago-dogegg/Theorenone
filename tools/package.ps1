@@ -33,6 +33,7 @@ try {
     Copy-Item -LiteralPath $sounds -Destination $soundDir.FullName
     Copy-Item -LiteralPath $sounds[1] -Destination $licenses
     Copy-Item -LiteralPath 'src/vendor/fflate.LICENSE' -Destination $licenses -Force
+    Copy-Item -LiteralPath 'crates/theocore/src/references/words.LICENSE.md' -Destination $licenses -Force
     $graph = cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json
     if ($LASTEXITCODE) { throw 'Could not enumerate dependencies' }
     $graph.packages | Where-Object source | ForEach-Object {

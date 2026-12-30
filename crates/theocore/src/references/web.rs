@@ -1,11 +1,11 @@
-//! 登録の要らない公開の検索。
+//! 登録の要らない公開の検索。曲、漫画、アニメ。絵と動画は `wide`。
 use super::{Candidate, Job, Medium, Reference, link, net::Net, page::candidate};
 use serde_json::{Value, json};
 use std::{collections::HashSet, sync::Mutex, thread, time::Duration};
 use url::Url;
 #[cfg(test)]
 #[path = "web_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 /// 入れた言葉、直した言葉と、欲しい種類の順。種類が空なら全部を探す。
 #[derive(Default, Clone)]
@@ -24,7 +24,6 @@ pub fn web(words: Words, count: usize) -> Job<Candidate> {
 #[derive(Clone, Copy)]
 enum Source {
     Music,
-    Images,
     Media,
 }
 fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
@@ -54,14 +53,6 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
                     .append_pair("limit", "50");
                 requests.push((Source::Music, url, None));
             }
-        }
-        if wanted(Medium::Picture) {
-            let mut url = Url::parse("https://api.openverse.org/v1/images/").unwrap();
-            url.query_pairs_mut()
-                .append_pair("q", en.unwrap_or(ja))
-                .append_pair("mature", "false")
-                .append_pair("page_size", &count.min(20).to_string());
-            requests.push((Source::Images, url, None));
         }
         if wanted(Medium::Comic) || wanted(Medium::Video) {
             let kind = match (wanted(Medium::Comic), wanted(Medium::Video)) {
@@ -168,15 +159,6 @@ fn convert(source: Source, v: &Value) -> Option<Candidate> {
             v["artworkUrl100"].as_str(),
             v["trackTimeMillis"].as_f64().map(|n| n / 1000.),
             Some("Apple Music"),
-        ),
-        Source::Images => (
-            v["foreign_landing_url"].as_str()?,
-            Medium::Picture,
-            v["title"].as_str()?,
-            v["creator"].as_str(),
-            v["thumbnail"].as_str(),
-            None,
-            v["provider"].as_str(),
         ),
         Source::Media => {
             let medium = match v["type"].as_str()? {

@@ -255,7 +255,7 @@ fn decode(kind: &str, b: &[u8]) -> String {
     enc.decode(b).0.into_owned()
 }
 
-fn unescape(mut s: &str) -> String {
+pub(super) fn unescape(mut s: &str) -> String {
     let mut out = String::new();
     while let Some((a, b)) = s.split_once('&') {
         out.push_str(a);

@@ -87,4 +87,4 @@ VST3などの追加機能、画面の試験、配布版の作り方は [開発�
 
 ## ライセンス
 
-ソースコード、文書、画像は、**読むために公開しています。オープンソースではありません**。複製、改変、再配布には作者の許可が要ります。配布版は無料で使えます(仕事でも可)。作った作品の権利は、作った人にあります。使っている部品の許諾文は、配布版の `licenses` フォルダと [fflateの許諾文](src/vendor/fflate.LICENSE) にあります。録音した楽器の音には、Frank Wenほかの [FluidR3 GM](https://packages.ubuntu.com/source/noble/fluid-soundfont)(MITライセンス)を使い、許諾文と一緒に `sounds` フォルダに入れています。VST3プラグインとFFmpegは同梱していません。全文は [LICENSE](LICENSE) にあります。
+ソースコード、文書、画像は、**読むために公開しています。オープンソースではありません**。複製、改変、再配布には作者の許可が要ります。配布版は無料で使えます(仕事でも可)。作った作品の権利は、作った人にあります。使っている部品の許諾文は、配布版の `licenses` フォルダと [fflateの許諾文](src/vendor/fflate.LICENSE) にあります。録音した楽器の音には、Frank Wenほかの [FluidR3 GM](https://packages.ubuntu.com/source/noble/fluid-soundfont)(MITライセンス)を使い、許諾文と一緒に `sounds` フォルダに入れています。ネットの参考資料を探す時に使う日本語と英語の語の表は、[JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)から作った物で、この表だけは[CC BY-SA 4.0](crates/theocore/src/references/words.LICENSE.md)です。VST3プラグインとFFmpegは同梱していません。全文は [LICENSE](LICENSE) にあります。
