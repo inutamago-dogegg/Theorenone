@@ -12,6 +12,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
       page.on("pageerror",e=>errors.push(e.message));
       const state = await fake(page,{own});
       state.library.get("1").site = "空の棚";
+      if (own===300) state.library.get("298").cover = "";
       if (width===1366 && own===300) Object.assign(state.library.get("300"),{url:"",embed:""});
       await page.goto(url);
       await page.evaluate(()=>{ setSong(blank,"小径"); ViewMenu.showReference(); });
@@ -47,12 +48,14 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
       assert(await grid.evaluate(el=>{
         const ends = new Map();
         for (const card of el.querySelectorAll(".nwCard")) {
-          const r = card.getBoundingClientRect(), img = card.querySelector("img,video").getBoundingClientRect();
+          const r = card.getBoundingClientRect(), img = card.querySelector("img,video,.nwNone").getBoundingClientRect();
           if (r.width<99.9 || Math.abs(img.width-r.width)>.1) return false;
           ends.set(r.top,Math.max(ends.get(r.top) || 0,r.right));
         }
         return ends.size>1 && [...ends.values()].every(x=>Math.abs(x-el.getBoundingClientRect().left-el.clientWidth+4)<1);
       }));
+      // 絵の無い物は、灰色の空きにせずサイトの名前を出す。
+      if (own===300) assert.equal(await card(2).locator(".nwNone").textContent(),state.library.get("298").site);
       await bounded();
       assert.deepEqual(await bounds(),before);
       if (width===1366) {

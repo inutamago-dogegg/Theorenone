@@ -138,7 +138,7 @@ globalThis.netRefs = (() => {
     list.classList.toggle("long",list.children.length > 3);
     const types = new Set(rows.map(kind));
     if (types.size < 2 || !types.has(medium)) medium = "";
-    filters.style.visibility = types.size > 1 ? "visible" : "hidden";
+    filters.style.visibility = types.size ? "visible" : "hidden";
     for (const b of filters.children) b.setAttribute("aria-pressed",b.value === medium);
     let head;
     for (const item of list.children) {

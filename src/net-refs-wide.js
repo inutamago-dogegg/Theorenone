@@ -134,6 +134,9 @@ globalThis.netRefsWide = (() => {
       ratios[i] = value;
       distribute(lines[places[i].line]);
     };
+    // 絵が無い、または取れない時は、枠の中にサイトの名前を出す。
+    const none = ()=>el("div","nwNone",row.site || row.title);
+    image.onerror = ()=>image.replaceWith(none());
     if (sample && row.id && /^[\w-]+$/.test(row.id)) {
       image.preload = "metadata";
       image.muted = true;
@@ -143,7 +146,7 @@ globalThis.netRefsWide = (() => {
       image.referrerPolicy = "no-referrer";
       if (/^\/beside\/[\w-]+$/.test(row.cover) || /^https:\/\//i.test(row.cover)) image.src = row.cover;
     }
-    open.append(image,el("span","",row.title),el("small","",[row.author,row.site].filter(Boolean).join(" · ")));
+    open.append(image.getAttribute("src") ? image : none(),el("span","",row.title),el("small","",[row.author,row.site].filter(Boolean).join(" · ")));
     if (!row.id) fresh.add(row);
     const mark = fresh.has(row) ? netRefs.mark(row) : button("","選ぶ",e=>select(i,e));
     mark.classList.add("nwMark");

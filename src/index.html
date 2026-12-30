@@ -2362,7 +2362,8 @@
     .nwCard .nwView {display:block;width:100%;height:100%;text-align:left;}
     #netRefsWide .nwCard.current {outline:1px solid var(--accent);}
     #netRefsWide .nwView {padding:0;border:0;}
-    .nwView :is(img,video) {display:block;width:100%;height:calc(100% - 40px);background:var(--surface);}
+    .nwView :is(img,video,.nwNone) {display:block;width:100%;height:calc(100% - 40px);background:var(--surface);}
+    .nwView .nwNone {display:grid;place-items:center;padding:4px;box-sizing:border-box;overflow:hidden;font-size:12px;text-align:center;color:var(--muted);}
     .nwView :is(span,small) {display:block;padding-right:24px;line-height:20px;}
     .nwView small {font-size:11px;color:var(--muted);}
     .nwCard .nwMark {position:absolute;bottom:5px;right:3px;}
