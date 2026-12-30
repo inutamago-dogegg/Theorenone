@@ -132,6 +132,8 @@ globalThis.netRefs = (() => {
     callout.show(row.title,line(index) || list,{label:"戻す",run:()=>restore().catch(e=>warn(e.message))});
   }
   const kinds = [["","すべて"],["music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ほか"]];
+  // 残した絵は、元の大きさのまま並べると重いので、小さくした物を受け取る。
+  const thumb = row=>https(row.cover) ? row.cover : /^\/beside\/[\w-]+$/.test(row.cover) ? row.cover+"?small" : "";
   const line = i=>list.querySelectorAll(".nrRow")[i];
   const kind = row => ["audio","midi","song"].includes(row.medium) ? "music" : row.medium;
   function filter() {
@@ -166,7 +168,7 @@ globalThis.netRefs = (() => {
         pic.alt = "";
         pic.loading = "lazy";
         pic.referrerPolicy = "no-referrer";
-        if (https(row.cover) || /^\/beside\/[\w-]+$/.test(row.cover)) pic.src = row.cover;
+        if (thumb(row)) pic.src = thumb(row);
         view.append(pic);
       }
       view.append(description(row));
@@ -778,7 +780,7 @@ globalThis.netRefs = (() => {
     root.append(progress);
     if (!search) own();
   }
-  return {request:listRequest,open,setHere,addHere,refresh,controls,mark,paint,ids:()=>links.map(l=>l.id),here:row=>!!link(row),subscribe(run) {
+  return {request:listRequest,open,thumb,setHere,addHere,refresh,controls,mark,paint,ids:()=>links.map(l=>l.id),here:row=>!!link(row),subscribe(run) {
     listeners.add(run);
     return ()=>listeners.delete(run);
   }};

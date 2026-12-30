@@ -92,7 +92,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
         await tool.selectOption("音箱");
         await choice("種類").selectOption("picture");
         await page.waitForFunction(()=>[...document.querySelectorAll(".nwView img")].length>0 &&
-          [...document.querySelectorAll(".nwView img")].every(img=>Number(img.src.split("/").pop())%10===3));
+          [...document.querySelectorAll(".nwView img")].every(img=>Number(new URL(img.src).pathname.split("/").pop())%10===3));
         assert.equal(await site.inputValue(),"水辺文庫");
         assert.equal(await tool.inputValue(),"音箱");
         await site.selectOption("");
