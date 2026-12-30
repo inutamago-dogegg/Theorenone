@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import vm from "node:vm";
 import helpers from "./extension/message.js";
-const { message, inspectPage, picture, imageLimit } = helpers;
+const { message, said, inspectPage, picture, imageLimit } = helpers;
 
 const tab = { title: "窓", url: "https://example.invalid/a" };
 const source = name => readFileSync(new URL("./extension/" + name, import.meta.url));
@@ -79,6 +79,19 @@ test("見えている面積で選び、動画がなければページを残す",
   videos.length = 0;
   assert.deepEqual(message(tab, info, inspectPage(true)), tab);
   assert.deepEqual(message(tab, info, { at: Infinity }), tab);
+});
+
+test("何が残ったかを、そのまま言う", () => {
+  const ok = { ok: true, picture: false, already: false }, moment = { menuItemId: "moment" };
+  assert.equal(said({}, {}, ok), "残しました");
+  assert.equal(said({}, {}, { ...ok, already: true }), "もう残してあります");
+  assert.equal(said({}, { image: "" }, { ...ok, picture: true }), "絵を残しました");
+  assert.equal(said({}, { image: "" }, ok), "絵は取れず、ページだけ残しました");
+  assert.equal(said(moment, { at: 42.5 }, { ...ok, already: true }), "0:42 を残しました");
+  assert.equal(said(moment, { at: 3723 }, ok), "1:02:03 を残しました");
+  assert.equal(said(moment, {}, ok), "時刻は取れず、ページだけ残しました");
+  assert.equal(said({}, {}), "残せませんでした");
+  assert.equal(said({}, {}, { ok: false, reason: "shelf" }), "残せませんでした");
 });
 
 test("小さい絵だけを送る", async t => {

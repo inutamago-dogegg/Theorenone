@@ -9,7 +9,7 @@ chrome.runtime.onInstalled.addListener(() => {
 const timers = new Map();
 async function save(tab, info = {}) {
   const tabId = tab.id;
-  let text = "!";
+  let text = "!", words = said(info, {});
   try {
     const frames = await chrome.scripting.executeScript({
       target: { tabId }, func: inspectPage, args: [info.menuItemId === "moment"],
@@ -18,9 +18,12 @@ async function save(tab, info = {}) {
     if ("image" in data) data.bytes = await picture(info.srcUrl).catch(() => undefined);
     const reply = await chrome.runtime.sendNativeMessage(host, data);
     if (reply.ok && (!("image" in data) || reply.picture)) text = "✓";
+    words = said(info, data, reply);
   } catch {
     // 受け手が未登録の時も印で知らせる。
   }
+  // 印は、拡張機能をバーに出していないと見えない。文を差し込めないページは印だけ。
+  chrome.scripting.executeScript({ target: { tabId }, func: tell, args: [words] }).catch(() => {});
   clearTimeout(timers.get(tabId));
   await chrome.action.setBadgeText({ tabId, text });
   timers.set(tabId, setTimeout(() => {

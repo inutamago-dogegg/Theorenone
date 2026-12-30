@@ -62,6 +62,24 @@ const url = require("./app.cjs").url;
     await line.waitFor({state:"detached"});
     await page.click("#callout button:text('戻す')");
     await line.waitFor();
+    // ブラウザーで残して窓へ戻ると、見ている一覧に出る。
+    const outside = async(address,title)=>{
+      const {row} = await ask("look",{url:address});
+      const kept = row.id || (await ask("keep",{row})).row.id;
+      const {seen} = await ask("item",{id:kept});
+      await ask("change",{id:kept,seen,title});
+      await page.waitForTimeout(1200);
+      await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    };
+    await query.fill("");
+    await line.waitFor();
+    await outside("https://example.invalid/lamp","灯りの坂");
+    await rows.filter({hasText:"灯りの坂"}).waitFor();
+    await page.click(`#netRefs [title="一覧を開く"]`);
+    await page.waitForSelector("#netRefsWide .nwCard");
+    await outside("https://example.invalid/rail","錆びた線路");
+    await page.locator("#netRefsWide .nwCard").filter({hasText:"錆びた線路"}).waitFor();
+    await page.keyboard.press("Escape");
     // つながらない時も、題は残した物から出る。
     await query.fill("雨の夜に合う静かなピアノ");
     await query.press("Enter");

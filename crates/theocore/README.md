@@ -120,7 +120,6 @@ theocore = { path = "crates/theocore", features = ["store", "works"] }
 - `ask::Seeker`(`assist` も選んだ時)、`web::web`(曲、漫画、アニメ)、`wide::wide`(絵、動画)を並べて始め、`poll` で届いた物から `ref_key` で重なりを除いて並べます。`Past` を次の依頼へ渡すと、前の話を受けて絞れます。AIを使わない時は、`words::Terms::read` が頼みの文を手元の表で語に分けます。
 - AIの言葉(`ask::Event::Words`)が届いたら `many::many` で候補を集め、`Seeker::choose` に番号順の題と、同じ番号を書いた小さな絵の一覧を渡すと、頼みに合う物が合う順の番号で返ります。一件に似た物は `Seeker::seek_like` で探します。
 - 混んでいて断られた言葉は、`many` の後に `many::again` で間をあけて尋ね直せます。最後まで読めない言葉が残ると `None` が届くので、画面で知らせてください。
-- 起動の時に `introduce("ツール名/版 (公開のURL)")` を一度呼ぶと、Wikimediaにだけ名乗ります。
 - `many` はOpenverseも使います。使っていることと、Openverseによる推奨や保証ではないことを、画面に出してください。
 - ニコニコ動画の検索は営利の利用ができません。売る形にする時は、`wide.rs` の `SOURCES` から外してください。
 - 語の表 `words.tsv` はCC BY-SA 4.0です。配布版に `words.LICENSE.md` を入れてください。
