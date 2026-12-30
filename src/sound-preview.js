@@ -100,6 +100,17 @@ const soundPreview = (() => {
         select(key,item);
       };
     }
+    // 曲の中で試した音は、曲を止めても選んだまま残す。聴き終えてから決められる。
+    function pause() {
+      if (!live || !valid() || !ready || saving) return null;
+      return () => {
+        node?.stop();
+        node = null;
+        live = false;
+        ticket = generation;
+        liveEffects.audition(null);
+      };
+    }
     function select(key, reuse) {
       const result = (status, reason = "") => ({key, status, reason});
       if (active !== session || saving) return Promise.resolve(result("stale"));
@@ -244,7 +255,7 @@ const soundPreview = (() => {
         if (active !== session) release(current?.item);
       }
     }
-    const session = active = {select: key => select(key), cancel, commit, follow, toSong, onStatus, failed() {
+    const session = active = {select: key => select(key), cancel, commit, follow, toSong, pause, onStatus, failed() {
       if (ready) notify(current.key, "failed");
       cancel();
     }};
@@ -274,7 +285,7 @@ const soundPreview = (() => {
     lastSample?.stop();
     lastSample = null;
   }
-  const api = {begin, assignBuiltin, loopClip, toSong: () => active?.toSong(), cancel: cancelPreview, follow: () => active?.follow(),
+  const api = {begin, assignBuiltin, loopClip, toSong: () => active?.toSong(), pause: () => active?.pause?.(), cancel: cancelPreview, follow: () => active?.follow(),
     failed: () => active?.failed()};
   return api;
 })();

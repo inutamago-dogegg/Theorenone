@@ -375,6 +375,12 @@ const soundPicker = (() => {
         return;
       }
       if (inside) e.stopImmediatePropagation();
+      // 音をマウスで選んだ後のSpaceは、その音のまま曲を鳴らす。
+      if (inside && spacePlays(e)) {
+        e.preventDefault();
+        if (!e.repeat) $("play").click();
+        return;
+      }
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Escape") {
         e.preventDefault();

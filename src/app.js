@@ -1110,11 +1110,16 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     else if (sample === voiceSample) notice(e.message);
   }
 }
-click("play", () => (playing && !alternate ? stop() : start(null, false, null, true)));
+function stopSong() {
+  const held = soundPreview.pause();
+  stop(false, !!held);
+  held?.();
+}
+click("play", () => (playing && !alternate ? stopSong() : start(null, false, null, true)));
 click("stop", () => {
   if (alternate) return stop();
   $("waveform")?.stopReference?.();
-  stop();
+  stopSong();
   tick = SongTools.loop()[0];
   $("listening").followInput();
 });
@@ -1172,7 +1177,7 @@ function clock() {
     if ($("listening").tap && tick >= end) stop();
     else if (!alternate && !loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
-      stop();
+      stopSong();
     }
   }
   if (playing && performance.now() > followUntil) {
