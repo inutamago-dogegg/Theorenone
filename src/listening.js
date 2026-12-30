@@ -302,7 +302,7 @@ function setupListening() {
     const end=n.start+n.len, span=c.span??c.bars*model.bar;
     let bars=c.bars;
     // 押したまま次のクリップへ入った音は、クリップを伸ばさずに鳴り終わりまで残す。
-    const ringing=n.start<span && tr.places.some(q=>q!==p && (q.name===p.name ||
+    const ringing=end>span && n.start<span && tr.places.some(q=>q!==p && (q.name===p.name ||
       q.start>=p.start && q.start<p.start+Math.ceil(end/model.bar)*model.bar*p.factor));
     if(end>span && !ringing) {
       if(tr.places.some(q=>q!==p && q.name===p.name)) {
@@ -391,7 +391,7 @@ function setupListening() {
     const there=tr.places.findIndex(q=>at>=q.start-slack && at<q.stop && !(q.stop-at<=slack && tr.places.some(o=>o.start===q.stop)));
     if(there>=0) return there!==pi && select(ti,there,true);
     // 後ろに別のクリップがあると、今のクリップは延ばせない。
-    if(at<p.start-(playing ? model.bar : 0) || at>=p.stop && tr.places.some(q=>q.start>=p.stop && q.start<=at)) {
+    if(at<p.start || at>=p.stop && tr.places.some(q=>q.start>=p.stop && q.start<=at)) {
       clipEdit.make(ti,at,playing ? Infinity : model.bar);
       if(!playing) seek(at,false);
     }
@@ -440,7 +440,7 @@ function setupListening() {
     if(playing) stepping=false;
     // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
     const heard=playing && anchor!=null ? heardTick(eventMs) : null;
-    if(!tap && heard!=null && ctx.currentTime>=anchor) followClip(heard);
+    if(!tap && heard!=null && ctx.currentTime>=anchor) followClip(Math.max(origin,heard));
     if(!playing && !stepping && position===snapped(tick)) followClip(tick);
     // 頭の音は少し早く弾きがち。半目盛りか0.08秒までの早さなら、最初の音として受け取る。
     const head=tap?.begin??p.start;

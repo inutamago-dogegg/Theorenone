@@ -115,7 +115,7 @@ const clipEdit = (() => {
       added.push("  }");
       if (track.places[0]?.implicit) added.unshift("  at bar 1 use "+track.places[0].clip.name);
       lines.splice(track.end,0,...added,"  at bar "+first+" use "+name);
-    })) select(i,j,playing);
+    },null,null,model,playing)) select(i,j,playing);
   }
   function open(x,y,at,empty=false,target=ti) {
     const list = [];

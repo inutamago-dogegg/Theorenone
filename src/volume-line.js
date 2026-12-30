@@ -165,14 +165,14 @@ function placementScore(before,lines,copy,extra) {
   return lines.filter(line=>line!==null).join("\n");
 }
 
-function editPlacement(track,change,copy=null,extra=null,song=model) {
-  if (song===model && !copy?.snapshot && !extra && !track.automation?.length && !track.parameters?.length) return edit(change);
+function editPlacement(track,change,copy=null,extra=null,song=model,keepPlaying=false) {
+  if (!keepPlaying && song===model && !copy?.snapshot && !extra && !track.automation?.length && !track.parameters?.length) return edit(change);
   const lines = song.lines.slice();
   try {
     change(lines);
     const next = placementScore(track,lines,copy,extra);
     if (extra) visibleVolumes.add(track.name);
-    return update(next);
+    return update(next,true,keepPlaying);
   } catch (error) {
     msg(error.message);
     draw();
