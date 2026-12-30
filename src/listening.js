@@ -390,12 +390,10 @@ function setupListening() {
     if(at>=p.start-slack && at<p.stop-slack) return;
     const there=tr.places.findIndex(q=>at>=q.start-slack && at<q.stop && !(q.stop-at<=slack && tr.places.some(o=>o.start===q.stop)));
     if(there>=0) return there!==pi && select(ti,there,true);
-    // 後ろに別のクリップがあると、今のクリップは延ばせない。
-    if(at<p.start || at>=p.stop && tr.places.some(q=>q.start>=p.stop && q.start<=at)) {
-      clipEdit.make(ti,at,playing ? Infinity : model.bar);
-      if(!playing) seek(at,false);
-    }
+    clipEdit.toward(at,playing ? Infinity : model.bar);
   }
+  // 止めている時に入れる所を、再生位置に合わせる。続けて入れている途中なら、弾いた続きのまま。
+  box.toPlayhead=()=>{ if(!playing && !stepping && position===snapped(tick)) followClip(tick); };
   let atEnd=null;
   box.openEnd=()=>{
     atEnd=null;
@@ -441,7 +439,7 @@ function setupListening() {
     // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
     const heard=playing && anchor!=null ? heardTick(eventMs) : null;
     if(!tap && heard!=null && ctx.currentTime>=anchor) followClip(Math.max(origin,heard));
-    if(!playing && !stepping && position===snapped(tick)) followClip(tick);
+    box.toPlayhead();
     // 頭の音は少し早く弾きがち。半目盛りか0.08秒までの早さなら、最初の音として受け取る。
     const head=tap?.begin??p.start;
     const early=heard!=null && heard>=head-Math.max(step()*p.factor/2,.08/speed.seconds(1));
