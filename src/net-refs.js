@@ -69,6 +69,9 @@ globalThis.netRefs = (() => {
   function raise(pressed) {
     const batch = search.fit.map(row=>rows.find(r=>same(r,row)) || row), before = search.raised || [];
     search.raised = pressed ? [...batch,...before] : [...before,...batch];
+    // 同じく合う曲なら、中で鳴らして時刻まで残せる所の物を先に置く。
+    const later = row=>row.medium === "song" && !players[https(row.embed)?.hostname];
+    if (!pressed) search.raised = [...search.raised.filter(r=>!later(r)),...search.raised.filter(later)];
     search.fit = null;
     showFit();
     display([...search.raised,...rows],0,true);
@@ -391,6 +394,7 @@ globalThis.netRefs = (() => {
     },
     "w.soundcloud.com":{
       init:()=>["playProgress","play","pause","finish"].map(value=>({method:"addEventListener",value})),
+      first:t=>[{method:"seekTo",value:t*1000}],
       auto:"auto_play=true", on:m=>({play:true,pause:false,finish:false})[m.method],
       time:m=>m.value?.currentPosition/1000,
       pause:()=>[{method:"pause"}], play:t=>[{method:"seekTo",value:t*1000},{method:"play"}]
@@ -415,7 +419,8 @@ globalThis.netRefs = (() => {
       begin:()=>[{command:"play"}],
       on:m=>typeof m.payload?.isPaused === "boolean" ? !m.payload.isPaused : undefined,
       time:m=>m.payload?.position/1000,
-      pause:()=>[{command:"pause"}], play:t=>[{command:"seek",timestamp:t},{command:"play"}]
+      // playは頭から鳴らし直すので、飛んだ後はresumeを送る。
+      pause:()=>[{command:"pause"}], play:t=>[{command:"seek",timestamp:t},{command:"resume"}]
     }
   };
   function send(action,t) {
@@ -441,6 +446,11 @@ globalThis.netRefs = (() => {
     const on = frame.api.on(msg);
     if (on && !frame.on && pauseWithSong && playing) stopSong();
     if (on != null) frame.on = on;
+    // 番地で始まりを渡せない所は、鳴り始めた時に一度だけ前の所へ飛ぶ。
+    if (on && frame.from && frame.api.first) {
+      send("first",frame.from);
+      frame.from = 0;
+    }
     const t = frame.api.time(msg,frame);
     if (Number.isFinite(t) && t >= 0) clock = t;
   });
@@ -492,7 +502,7 @@ globalThis.netRefs = (() => {
       };
       note.onchange = ()=>saveMoment(row,item).catch(e=>warn(e.message,note));
       const jump = button(stamp(item.at),stamp(item.at),()=>{
-        if (frame?.api) send("play",item.at);
+        if (frame?.api) { frame.from = 0; send("play",item.at); }
         else if (!frame) return open(row);
       });
       line.append(jump,note);
@@ -528,7 +538,8 @@ globalThis.netRefs = (() => {
     f.onload = ()=>{ if (frame === f) send("init"); };
     f.onerror = ()=>{ if (frame === f) refused(); };
     // 前に止めた所、リンクに付いた時刻から始める。
-    const from = Math.floor(link(row)?.at || row.at || 0);
+    const from = f.from = Math.floor(link(row)?.at || row.at || 0);
+    if (from && url.hostname === "open.spotify.com") url.searchParams.set("t",from);
     if (from && f.api === youtube) url.searchParams.set("start",from);
     if (from && url.hostname === "player.vimeo.com") url.hash = "t="+from+"s";
     if (url.hostname === "embed.nicovideo.jp") {
@@ -585,8 +596,8 @@ globalThis.netRefs = (() => {
   }
   async function open(row,anchor=input) {
     touch();
-    const url = https(row.embed);
-    const embedded = url && url.origin !== location.origin;
+    let url = https(row.embed);
+    let embedded = url && url.origin !== location.origin;
     const picture = row.medium === "picture";
     if (!row.open && !embedded && !picture && !https(row.url) &&
         !(row.kept && ["picture","video","audio"].includes(row.medium))) {
@@ -616,6 +627,13 @@ globalThis.netRefs = (() => {
     }
     lane.classList.add("nrSite");
     ReferenceDesk.show(false);
+    // Bandcampは、残した番地だけでは鳴らす画面の番号が分からないので、開く時にページで確かめる。
+    if (!embedded && https(row.url)?.hostname.endsWith(".bandcamp.com")) {
+      const found = await request("look",{url:row.url}).catch(()=>{});
+      if (token !== selection) return;
+      row.embed = found?.row?.embed || "";
+      embedded = !!(url = https(row.embed));
+    }
     if (row.medium === "audio" && row.kept) {
       const res = await fetch("/beside/"+encodeURIComponent(row.id));
       if (!res.ok) throw Error("missing");

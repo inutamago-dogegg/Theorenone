@@ -376,10 +376,30 @@ const url = require("./app.cjs").url;
         await again.click();
         await again.waitFor({state:"hidden"});
         assert(await page.locator(".nrView").count()>=held);
+        // 始まりを番地で渡せないサイトでも、前の所から鳴る。
+        state.library.set("962",{id:"962",medium:"song",title:"霧の笛",kept:true,at:21,url:"https://example.com/962",embed:"https://w.soundcloud.com/?url=962"});
+        await query.fill("霧の笛");
+        await page.locator(".nrView",{hasText:"霧の笛"}).first().click();
+        await frame.getByText("21000").waitFor();
+        // 後から届いた物でも、中で鳴らせる曲は、鳴らせない曲より上に入る。
+        await page.mouse.move(400,700);
+        Object.assign(state,{batch:20,hold:false,fit:null,offset:0});
+        await page.route("**/refs/more",async route=>{
+          const data = route.request().postDataJSON(), song = (id,embed)=>({title:id,author:"空井 岳",site:"音箱",medium:"song",cover:"",url:"https://example.com/"+id,embed});
+          const plain = song("先の曲",""), whole = song("後の曲","https://player.vimeo.com/video/1");
+          const list = [plain,whole].slice(0,Math.min(data.fit+1,2));
+          await route.fulfill({json:{rows:data.seen ? [] : [plain],fit:list.slice(data.fit),words:[],changed:[],seconds:1,doing:{},done:data.fit>=2}});
+        });
+        await query.fill("順の確かめ");
+        await query.press("Enter");
+        await page.waitForFunction(()=>[...document.querySelectorAll(".nrView")].slice(0,2).map(b=>b.title).join()==="後の曲,先の曲");
+        await page.unroute("**/refs/more");
         // 時刻を教えないサイトは、打ち込む形が欄に見える。
-        state.library.set("961",{id:"961",medium:"song",title:"貝の歌",kept:true,url:"https://example.com/961",embed:"https://bandcamp.com/EmbeddedPlayer/track=1/size=large/transparent=true/"});
+        state.library.set("961",{id:"961",medium:"song",title:"貝の歌",kept:true,url:"https://fiction.bandcamp.com/",embed:""});
+        state.embed = "https://bandcamp.com/EmbeddedPlayer/track=1/size=large/transparent=true/";
         await query.fill("貝の歌");
         await page.locator(".nrView",{hasText:"貝の歌"}).first().click();
+        await page.waitForSelector("#netRefs iframe");
         assert(await page.locator("#netRefs iframe").evaluate(f=>f.src.includes("/artwork=small/tracklist=false/")));
         await page.click('[title="今の所を残す"]');
         assert.equal(await page.getAttribute(".nrTime","placeholder"),"1:23");

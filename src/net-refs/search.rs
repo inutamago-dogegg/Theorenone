@@ -96,6 +96,14 @@ impl Record {
     fn visible(&self, host: &str) -> Value {
         // 合う物を先に出す。
         let mut rows = self.fit.clone();
+        // 同じく合う曲なら、中で鳴らして時刻まで残せる所の物が先。画面の並べ方と同じ。
+        rows.sort_by_key(|v| {
+            let site = link::read(string(&v["url"])).map(|l| l.site);
+            v["medium"] == "song"
+                && !site.is_ok_and(|s| {
+                    ["youtube", "vimeo", "soundcloud", "spotify", "nicovideo"].contains(&s.as_str())
+                })
+        });
         rows.extend(
             self.rows
                 .iter()
@@ -484,13 +492,7 @@ impl Search {
         let judged = rows.iter().map(|r| string(&r["url"]).to_owned());
         self.judged
             .extend(judged.filter(|url| self.researched.contains(url)));
-        let mut order: Vec<_> = order.into_iter().filter_map(|i| rows.get(i)).collect();
-        // 同じく合う曲なら、中で鳴らして時刻まで残せる所の物を先に置く。
-        order.sort_by_key(|v| {
-            let site = link::read(string(&v["url"])).map(|l| l.site);
-            v["medium"] == "song" && site.is_ok_and(|s| matches!(s.as_str(), "apple" | "bandcamp"))
-        });
-        for v in order {
+        for v in order.into_iter().filter_map(|i| rows.get(i)) {
             let key = link::read(string(&v["url"])).map(|l| l.ref_key);
             if let Ok(key) = key {
                 self.record.shown.insert(key, string(&v["title"]).into());
@@ -1014,10 +1016,10 @@ mod checks {
         s.poll(None, Instant::now());
         assert_eq!(urls(&s.more(3, 2, now).unwrap()["fit"]), ["1", "9"]);
         assert_eq!(s.more(3, 4, now).unwrap()["problem"], Value::Null);
-        // 開き直した時は、合う物が先。次の頼みでは、どれも出した物とみなす。
+        // 開き直した時は、合う物が先で、中で鳴らせない曲はその最後。次の頼みでは、どれも出した物とみなす。
         let kept: Record = serde_json::from_value(json!(s.record)).unwrap();
         let shown = kept.visible("localhost");
-        assert_eq!(urls(&shown["rows"]), ["7", "8", "1", "9", "0", "2"]);
+        assert_eq!(urls(&shown["rows"]), ["7", "8", "9", "1", "0", "2"]);
         assert_eq!(kept.shown.len(), 6);
     }
     /// 混んでいて断られた物が後から届けば、新しい物だけを選んで下へ足す。届かない言葉が残れば知らせる。

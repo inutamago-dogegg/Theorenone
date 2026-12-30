@@ -53,6 +53,15 @@ module.exports = async function fake(page,options={}) {
       };
       setTimeout(()=>tell("loadComplete",{videoInfo:{lengthInSeconds:60}}),50);
       </script>`});
+    if (url.origin === "https://w.soundcloud.com") return route.fulfill({contentType:"text/html;charset=utf-8",body:`<button>頭</button><script>
+      const tell=method=>parent.postMessage(JSON.stringify({method}),"*");
+      onmessage=e=>{
+        const m=JSON.parse(e.data);
+        if(m.method==="seekTo") document.querySelector("button").textContent=m.value;
+        if(m.value==="play") setTimeout(()=>tell("play"),50);
+      };
+      tell("ready");
+      </script>`});
     // 保存だけの入口は番地が違う。
     if (url.hostname === "127.0.0.1" && path.match(/^\/(songs\/draft|records|keys|control)/)) return route.continue();
     if (url.origin !== require("./app.cjs").url) return route.abort();
@@ -120,7 +129,7 @@ module.exports = async function fake(page,options={}) {
       case "stop": job.stop = true; return json({});
       case "past": return json(jobs.slice(0,50).map(({fit,rows,...job})=>({...job,
         rows:fit ? [...fit,...rows.filter(r=>!fit.some(f=>f.url===r.url))] : rows})));
-      case "look": return json({row:{...row(90),url:data.url,embed:state.deny ? "" : row(90).embed}});
+      case "look": return json({row:{...row(90),url:data.url,embed:state.deny ? "" : state.embed || row(90).embed}});
       case "file":
       case "keep": {
         if (name==="file") state.audio = req.postDataBuffer();
