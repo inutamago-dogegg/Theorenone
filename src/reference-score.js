@@ -247,8 +247,18 @@ const ReferenceScore = (() => {
       paint(true);
       host.changed();
     }
-    async function render() {
-      const job = ++ticket, own = score, {song,time,buffer} = own;
+    let rendering = null;
+    function render() {
+      // 続けて押した時は、頼み済みの一つが済んでから、最後の形だけを作る。
+      const job = ++ticket, prior = rendering;
+      progress.hidden = false;
+      return rendering = (async() => {
+        await prior;
+        if (job === ticket) await make(job);
+      })();
+    }
+    async function make(job) {
+      const own = score, {song,time,buffer} = own;
       const plan = parse(heard(own.source,song,own.muted,own.solo,own.shift)).plan;
       const size = 8, blocks = [];
       for (let bar=1;bar<=own.bars;bar+=size) blocks.push(bar);
