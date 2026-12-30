@@ -51,13 +51,23 @@ jobs:
                 throw e;\n''')
           open(p,'w',encoding='utf-8').write(s)
           P
+          python - <<'P'
+          p='tests/keep-played.cjs';s=open(p,encoding='utf-8').read()
+          s=s.replace('"--no-first-run"]','"--no-first-run","--log-net-log="+process.env.NETLOG]')
+          s=s.replace('seen.push(kind+" "+r.url())','seen.push((Date.now()-g0)+" "+kind+" "+r.url().slice(0,60))')
+          s=s.replace('    const seen = [];\n','    const seen = [], g0=Date.now(); page.on("framenavigated",()=>seen.push((Date.now()-g0)+" navigated"));\n')
+          s=s.replace('    return page;\n','    if(marks[1]-marks[0]>4000){console.log("SLOW",JSON.stringify(seen));globalThis.slow=true;}\n    return page;\n')
+          s=s.replace('    await stopped;\n  }\n  try','    await stopped;\n    if(globalThis.slow){globalThis.slow=false;await wait(500);require("node:fs").copyFileSync(process.env.NETLOG,process.env.NETLOG+"."+Date.now()+".json");}\n  }\n  try')
+          open(p,'w',encoding='utf-8').write(s)
+          P
+          export NETLOG="$(cygpath -w "$PWD")\\out\\net"
           node --check tests/keep-played.cjs
           end=$((SECONDS+900)); n=0; bad=0; mkdir -p out
           while [ $SECONDS -lt $end ]; do
             n=$((n+1))
             if [ ${{ matrix.n }} -gt 4 ]; then node tests/run.cjs --part 3/4 > one.log 2>&1 || bad=$((bad+1))
             else node tests/run.cjs keep-played > one.log 2>&1 || bad=$((bad+1)); fi
-            cat one.log >> out/all.log; grep -a "^TIME\|FAIL\|^PASS keep" one.log || true
+            cat one.log >> out/all.log; grep -a "^TIME\|^SLOW\|FAIL\|^PASS keep" one.log || true
           done
           echo "RUNS $n BAD $bad"
       - if: always()
