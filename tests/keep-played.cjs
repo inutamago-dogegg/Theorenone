@@ -22,7 +22,15 @@ const profile = require("node:path").join(process.env.THEORENONE_TEST_DIR,"edge"
     pid = processInfo.find(p=>p.type==="browser").id;
     const page = context.pages()[0];
     page.setDefaultTimeout(15000);
-    await page.goto(runner.url,{waitUntil:"domcontentloaded"});
+    const seen = [];
+    for (const kind of ["request","response","requestfailed"]) page.on(kind,r=>seen.push(kind+" "+r.url()));
+    await page.goto(runner.url,{waitUntil:"domcontentloaded"}).catch(async e=>{
+      // 開き直せなかった時に、アプリとブラウザーのどちらで止まったかを分ける。
+      const asked = Date.now();
+      const answer = await fetch(runner.url,{signal:AbortSignal.timeout(5000)}).then(async r=>r.status+" "+(await r.text()).length,e=>e.name);
+      console.log("アプリの応答",answer,Date.now()-asked+"ms","終了",app.exitCode,"ブラウザーの通信",seen);
+      throw e;
+    });
     return page;
   }
   async function close(crash) {
