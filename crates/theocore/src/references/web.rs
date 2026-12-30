@@ -127,6 +127,7 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
 }
 
 /// 曲を一つの言葉で探す。関係のない物も混じるので、選んでから見せる。
+#[cfg(feature = "assist")]
 pub(super) fn songs(
     net: Net,
     country: &str,
