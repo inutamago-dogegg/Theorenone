@@ -307,11 +307,15 @@ globalThis.netRefsWide = (() => {
     }
   }
   let lastWidth, lastHeight;
+  const column = ()=>[document.querySelector("#netRefs .nrCurrent"),$("referenceDesk")];
   function layout() {
     if (root.hidden) return;
     const top = $("timeline").getBoundingClientRect(), bottom = $("rollArea").getBoundingClientRect();
     const lane = $("refLane");
-    const right = lane.classList.contains("expanded") ? Math.min(top.right,lane.getBoundingClientRect().left) : top.right;
+    const side = lane.getBoundingClientRect();
+    // 右の列に出す物がない間は、その列まで使う。
+    const right = !lane.classList.contains("expanded") ? top.right :
+      column().some(node=>node?.offsetHeight) ? Math.min(top.right,side.left) : side.right;
     Object.assign(root.style,{left:top.left+"px",top:top.top+"px",width:right-top.left+"px",height:bottom.bottom-top.top+"px"});
     const line = lines[at(grid.scrollTop)], offset = grid.scrollTop-(line?.top || 0);
     width = grid.clientWidth;
@@ -560,7 +564,7 @@ globalThis.netRefsWide = (() => {
     lines = [];
     layout();
     reset();
-    for (const node of [$("timeline"),$("rollArea"),$("refLane"),grid]) resize.observe(node);
+    for (const node of [$("timeline"),$("rollArea"),$("refLane"),grid,...column()]) if (node) resize.observe(node);
     grid.focus({preventScroll:true});
   }
   function close() {

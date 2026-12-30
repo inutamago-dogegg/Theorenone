@@ -36,7 +36,12 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
         assert(await page.locator("#netRefsWide *").count()<400);
         assert(await page.evaluate(()=>[document.querySelector(".nwBar"),document.querySelector(".nwGrid")].every(el=>
           el.clientWidth>=300 && el.scrollWidth<=el.clientWidth)));
-        assert(await page.evaluate(()=>$("netRefsWide").getBoundingClientRect().right<=$("refLane").getBoundingClientRect().left+1));
+        // 右の列に物があればその手前まで、なければ右端まで使う。
+        await page.waitForFunction(()=>{
+          const side = $("refLane").getBoundingClientRect(), right = $("netRefsWide").getBoundingClientRect().right;
+          const shown = [document.querySelector("#netRefs .nrCurrent"),$("referenceDesk")].some(node=>node?.offsetHeight);
+          return Math.abs(right-(shown ? side.left : side.right))<=1;
+        });
       };
       let start = Date.now();
       await opener.click();
@@ -205,6 +210,20 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
         assert.equal(calls(),1);
       }
       assert.deepEqual(await bounds(),before);
+      if (width===1366 && own===300) {
+        await page.reload();
+        await page.click("#tabReference");
+        await opener.click();
+        await card(0).waitFor();
+        await bounded();
+        const free = await page.evaluate(()=>$("netRefsWide").getBoundingClientRect().right);
+        const bytes = [...Buffer.from("MThd"),0,0,0,6,0,0,0,1,0,96,...Buffer.from("MTrk"),0,0,0,12,0,144,60,90,96,128,60,0,0,255,47,0];
+        await page.evaluate(b=>ReferenceDesk.open(new File([new Uint8Array(b)],"試聴.mid")),bytes);
+        await page.waitForSelector("#referenceDesk.loaded",{state:"visible"});
+        await bounded();
+        assert(await page.evaluate(()=>$("netRefsWide").getBoundingClientRect().right)<free-100);
+        assert(await page.locator("#netRefsWide").isVisible());
+      }
       assert.deepEqual(errors,[]);
       await page.close();
     }
