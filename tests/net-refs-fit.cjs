@@ -15,7 +15,7 @@ const folder = process.env.THEORENONE_SHOTS;
       page.setDefaultTimeout(10000);
       const errors = [];
       page.on("pageerror",e=>errors.push(e.message));
-      const state = await fake(page,{own:1,batch:25,count:40,hold:true,broken:[1,2],empty:[3,7]});
+      const state = await fake(page,{own:1,batch:25,count:40,hold:true,broken:[1,2],empty:[3,4,5,7]});
       const shot = async name=>{
         if (!folder) return;
         const file = name+(wide ? "-wide" : "")+(width===980 ? "-980" : "")+".png";
@@ -63,6 +63,8 @@ const folder = process.env.THEORENONE_SHOTS;
           if (!wide) {
             const r = await view(i).locator(".nrNone").boundingBox();
             assert.deepEqual([r.width,r.height],[36,36]);
+            assert.equal(await view(i).locator(".nrNone svg").count(),1);
+            assert.equal(await view(i).locator(".nrNone").textContent(),"");
           }
           assert(await page.evaluate(()=>![...document.images].some(img=>img.offsetWidth && img.complete && !img.naturalWidth)));
           if (i===2) await shot("no-picture");
@@ -103,21 +105,23 @@ const folder = process.env.THEORENONE_SHOTS;
         if (action==="keep") await item(4).locator(".nrKeep").click();
         if (action==="select") await item(0).locator(".nwMark").click();
         if (action==="keep") await item(4).locator('[aria-pressed=true]').waitFor();
-        const position = title=>box.evaluate((el,title)=>{
+        // 見えている行が全部、同じ場所で、同じ「+」を押せること。下のボタンに場所を譲る一行だけは除く。
+        const position = ()=>box.evaluate(el=>{
           const b = el.getBoundingClientRect();
-          const row = [...el.querySelectorAll(".nrRow,.nwCard")].find(node=>{
-            if (title) return node.firstChild.title===title;
-            const r = node.getBoundingClientRect();
-            return r.top>=b.top+32 && r.bottom<=b.bottom;
-          });
-          return [row.firstChild.title,row.getBoundingClientRect().top];
-        },title);
+          return [...el.querySelectorAll(".nrRow,.nwCard")].map(node=>{
+            const r = node.getBoundingClientRect(), k = node.querySelector(".nrKeep")?.getBoundingClientRect();
+            if (r.bottom<=b.top || r.top>=b.bottom || r.bottom>innerHeight-90) return null;
+            const hit = k ? document.elementFromPoint(k.x+k.width/2,k.y+k.height/2) : null;
+            return [node.firstChild.title,r.top,k ? !!hit?.closest(".nrKeep") : null];
+          }).filter(Boolean);
+        });
         const old = await fake.settled(page,position);
         state.fit = [4,35,0];
         if (action!=="auto") {
           await fit.waitFor();
           assert.equal(await fit.textContent(),"合う物 3件");
-          assert.deepEqual(await position(old[0]),old);
+          assert(old.length>2);
+          assert.deepEqual(await position(),old);
           await check();
           if (action==="hover") {
             await shot("fit-button");

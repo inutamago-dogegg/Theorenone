@@ -333,7 +333,6 @@ globalThis.netRefsWide = (() => {
   grid.onscroll = draw;
   function reset() {
     finish(true);
-    grid.style.removeProperty("--nrExtra");
     clear();
     chosen.clear();
     cursor = anchor = total = grid.scrollTop = 0;

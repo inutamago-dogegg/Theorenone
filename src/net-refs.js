@@ -44,7 +44,7 @@ globalThis.netRefs = (() => {
   }
   const read = key => personalRecords.value("codex","netRefs",key) || [];
   let key = draftKey, identity = songIdentity, links = read(key);
-  let root, input, back, filters, list, progress, current, historyBox, file, wide;
+  let root, input, back, filters, list, foot, progress, current, historyBox, file, wide;
   let opened, frame, clock, pauseWithSong = true, wasPlaying = playing, visible = false;
   let search, ticket = 0, previous = [], rows = [], mine, medium = "", undo, selection = 0;
   let fit, grid, afterFind;
@@ -62,23 +62,8 @@ globalThis.netRefs = (() => {
     if (e.target.closest?.(".nrList,.nwGrid")) touch();
   },true);
   function showFit(batch) {
-    if (fit.hidden && !batch?.length) return;
-    const box = grid || list, bounds = box.getBoundingClientRect();
-    const row = [...box.querySelectorAll(".nrRow:not([hidden]),.nwCard")].find(node=>{
-      const r = node.getBoundingClientRect();
-      return r.bottom>bounds.top && r.top<bounds.bottom;
-    });
-    const y = row?.getBoundingClientRect().top;
     fit.hidden = !batch?.length;
     fit.textContent = fit.hidden ? "" : "合う物 "+batch.length+"件";
-    box.style.removeProperty("--nrExtra");
-    if (!row) return;
-    const top = box.scrollTop+row.getBoundingClientRect().top-y;
-    box.scrollTop = top;
-    if (top>box.scrollTop) {
-      box.style.setProperty("--nrExtra",Math.ceil(top)+"px");
-      box.scrollTop = top;
-    }
   }
   function raise() {
     const batch = search.fit.map(row=>rows.find(r=>same(r,row)) || row);
@@ -173,6 +158,14 @@ globalThis.netRefs = (() => {
   }
   const kinds = [["","すべて"],["music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ほか"]];
   // 残した絵は、元の大きさのまま並べると重いので、小さくした物を受け取る。
+  const marks = {
+    song:"M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0M19 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0",
+    video:"M3 5h18v14H3zM10 9v6l5-3z",
+    picture:"M3 5h18v14H3zM3 17l5-5l4 4l3-3l6 5M16.5 9h.01",
+    comic:"M4 3h16v18H4zM4 11h16M13 3v8M10 11v10",
+    page:"M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"
+  };
+  marks.audio = marks.song;
   const thumb = row=>https(row.cover) ? row.cover : /^\/beside\/[\w-]+$/.test(row.cover) ? row.cover+"?small" : "";
   const line = i=>list.querySelectorAll(".nrRow")[i];
   const kind = row => ["audio","midi","song"].includes(row.medium) ? "music" : row.medium;
@@ -190,7 +183,12 @@ globalThis.netRefs = (() => {
     }
   }
   function image(row,src,cls="") {
-    const none = ()=>el("div",cls+" nrNone",row.site || row.title);
+    // 一覧の小さな枠には種類の印、大きな枠にはサイトの名前。
+    const none = ()=>{
+      const box = el("div",cls+" nrNone",cls ? row.site || row.title : "");
+      if (!cls) box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(marks[row.medium] || marks.page)+'"/></svg>';
+      return box;
+    };
     if (!src) return none();
     const pic = el("img",cls);
     pic.alt = "";
@@ -230,7 +228,6 @@ globalThis.netRefs = (() => {
   }
   function display(batch,top=0,raised=false) {
     rows = [];
-    list.style.removeProperty("--nrExtra");
     list.replaceChildren();
     for (const box of [filters,list]) box.classList.toggle("kept",!!mine);
     append(batch,null,raised);
@@ -744,7 +741,10 @@ globalThis.netRefs = (() => {
       else if (!down) input.focus();
     };
     progress = el("div","nrTools nrProgress");
-    root.append(bar,historyBox,current,filters,fit,list,progress);
+    // 一覧の下に出すので、出ても上の行は動かず、隠れない。
+    foot = el("div","nrFoot");
+    foot.append(fit,progress);
+    root.append(bar,historyBox,current,filters,list,foot);
     lane.classList.add("withRefs");
     filter();
   }
@@ -781,12 +781,12 @@ globalThis.netRefs = (() => {
     if (!e.target.closest("#callout")) undo = null;
     if (root && e.target !== input && !historyBox.contains(e.target)) {
       // 履歴を押下時に畳むと、その下の行がクリックの前に動く。
-      if (root.classList.contains("nrFinding") && e.target.closest(".nrList,.nrFilters,.nrProgress")) return;
+      if (root.classList.contains("nrFinding") && e.target.closest(".nrList,.nrFilters,.nrFoot")) return;
       historyBox.replaceChildren();
     }
   },true);
   lane.addEventListener("click",e=>{
-    if (e.target.closest(".nrList,.nrFilters,.nrProgress")) historyBox.replaceChildren();
+    if (e.target.closest(".nrList,.nrFilters,.nrFoot")) historyBox.replaceChildren();
   },true);
   window.addEventListener("blur",()=>setTimeout(()=>{
     if (frame && document.activeElement === frame) frame.blur();
@@ -851,8 +851,7 @@ globalThis.netRefs = (() => {
     tools.prepend(back,input);
     tools.append(wide);
     tools.after(historyBox);
-    list.before(fit);
-    root.append(progress);
+    foot.append(fit,progress);
     if (!search) own();
   }
   return {request:listRequest,open,thumb,setHere,addHere,refresh,controls,watch,mark,paint,ids:()=>links.map(l=>l.id),here:row=>!!link(row),subscribe(run) {

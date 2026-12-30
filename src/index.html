@@ -2455,10 +2455,11 @@
     #refLane.expanded.withRefs > * { flex:none; }
     #refLane.expanded #netRefs { display:contents; font-size:13px; }
     #refLane.expanded #referenceDesk { order:1; width:100%; }
-    #refLane.expanded :is(.nrFilters,.nrFit,.nrList,.nrProgress) { order:2; }
-    #refLane.expanded:not(.idle,.deskAway,.besideWide) #netRefs.nrFinding :is(.nrFilters,.nrFit,.nrList,.nrProgress) { order:0; }
-    #netRefs .nrFit { flex:none; align-self:center; border-color:var(--edge); }
-    #netRefsWide .nwBar > .nrFit { flex:none; height:28px; border-color:var(--edge); }
+    #refLane.expanded :is(.nrFilters,.nrList,.nrFoot) { order:2; }
+    #refLane.expanded:not(.idle,.deskAway,.besideWide) #netRefs.nrFinding :is(.nrFilters,.nrList,.nrFoot) { order:0; }
+    #netRefs .nrFoot { flex:none; display:flex; align-items:center; gap:8px; }
+    #netRefs .nrFit { flex:none; border-color:var(--accent); }
+    #netRefsWide .nwBar > .nrFit { flex:none; height:28px; border-color:var(--accent); }
     #refLane.expanded:not(.idle,.deskAway,.besideWide) #netRefs.nrFinding .nrList { flex:none; min-height:0; max-height:45%; }
     #refLane.expanded .refSource { position:static; }
     #netRefs :is(button,input,span,small) { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
@@ -2474,7 +2475,6 @@
     #netRefs .nrHistory { max-height:120px; }
     #netRefs .nrHistory button { display:block; width:100%; text-align:left; }
     #netRefs .nrList { position:relative; flex:none; margin-right:-10px; scrollbar-gutter:stable; overflow-anchor:none; }
-    .nrList::after,.nwGrid::after { content:""; position:absolute; top:100%; left:0; width:1px; height:var(--nrExtra,0px); pointer-events:none; }
     #netRefs .nrList.long { flex:0 1 auto; min-height:min(196px,24vh); }
     #netRefs .nrRow { position:relative; border-bottom:1px solid var(--edge); }
     #netRefs .nrList h4 { margin:0; padding:8px 0 3px; font-size:11px; font-weight:normal; color:var(--muted); }
@@ -2484,7 +2484,7 @@
     #netRefs .nrView { text-align:left; gap:7px; padding:5px 0; }
     #netRefs .nrView :is(img,.nrNone) { flex:none; width:36px; height:36px; object-fit:cover; border-radius:3px; background:var(--edge); }
     #netRefs .nrNone { display:grid; place-items:center; overflow:hidden; white-space:normal; overflow-wrap:anywhere; text-align:center; color:var(--muted); background:var(--surface); }
-    #netRefs .nrView .nrNone { font-size:10px; line-height:12px; }
+    #netRefs .nrView .nrNone svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
     #netRefs .nrPicture.nrNone { height:200px; }
     #netRefs .nrName, #netRefs .nrName > * { display:block; }
     #netRefs small { color:var(--muted); font-size:11px; }
@@ -2510,7 +2510,7 @@
     #netRefsWide .nrProgress button { flex:none; }
     #netRefs .nrMoments { max-height:64px; margin-top:6px; }
     #netRefs .nrTime { width:100%; }
-    #netRefs .nrProgress { font-size:12px; color:var(--muted); }
+    #netRefs .nrProgress { flex:1; min-width:0; font-size:12px; color:var(--muted); }
     /* 戻る時刻まで読めるように、長い時は二段にする。 */
     :is(#netRefs,#netRefsWide) .nrProgress span { white-space:normal; overflow-wrap:anywhere; }
     body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
