@@ -2,12 +2,12 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   const edit = rangeEditor();
   const timeline = document.getElementById("timeline");
   const group = document.createElement("div");
-  group.style.cssText = "position:absolute;display:flex;flex-wrap:wrap;gap:3px;bottom:10px;z-index:6;white-space:nowrap";
+  group.style.cssText = "position:absolute;display:flex;flex-wrap:wrap;gap:2px;bottom:10px;z-index:6;white-space:nowrap";
   const del = document.createElement("button");
   del.id = "deleteRange";
   del.textContent = "消して詰める";
 
-  for (const b of [action,del]) b.style.cssText = "height:24px;padding:1px 6px;font-size:12px";
+  for (const b of [action,del]) b.style.cssText = "height:24px;padding:1px 5px;font-size:12px";
   // 選んでいるパートだけを弾き直す。
   const redo = document.createElement("button");
   redo.id = "retakeBars";
@@ -69,14 +69,16 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     del.title = commandHint(only ? trackLabel(tr)+"のこの小節だけを消す" : "全部のパートから選んだ小節を消して詰める","delete");
     handle.title = only ? "ドラッグで、このパートの小節だけを移動" : "ドラッグで全部のパートの小節を移動";
     const narrow = timeline.clientWidth-trackWidth<760;
-    extend.textContent = extend.dataset.rest ? "ほかも最後まで続ける" : extend.dataset.plain || narrow ? "最後まで続ける" : "和音に合わせて最後まで";
-    const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-8;
+    extend.textContent = extend.dataset.rest || (extend.dataset.plain || narrow ? "最後まで続ける" : "和音に合わせて最後まで");
+    const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-4;
     const [a,b] = get();
+    // トラックを足すボタンと同じ段の、選んだ帯の下。入りきらない時は、足すボタンのすぐ右まで使う。
+    const row = $("addParts"), start = row.offsetLeft+row.offsetWidth+6;
     group.style.bottom = "";
-    group.style.maxWidth = timeline.clientWidth-trackWidth-8+"px";
-    group.style.top = Math.min($("addParts").offsetTop,timeline.scrollTop+timeline.clientHeight-group.offsetHeight-4)+"px";
-    // 選んだ帯の真下、トラックを足すボタンと同じ段。小節の番号も音も隠さない。
-    group.style.left = Math.max(left+trackWidth,Math.min(right,x(a)))+"px";
+    group.style.maxWidth = left+timeline.clientWidth-start-4+"px";
+    row.style.minHeight = group.offsetHeight+"px";
+    group.style.top = row.offsetTop+"px";
+    group.style.left = Math.max(start,Math.min(right,Math.max(left+trackWidth,x(a))))+"px";
   }
   new ResizeObserver(position).observe(timeline);
   function run(op,at,size) {
@@ -168,7 +170,10 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (menuSong) showLine(insertAt);
     if (drag && drag.song!==model) endDrag();
     const range = get();
-    if (!range) return handle.remove();
+    if (!range) {
+      $("addParts").style.minHeight = "";
+      return handle.remove();
+    }
     syncSteps();
     // 名前は全部のパートの小節に付く。だんだん消すのも曲の終わりの全部のパート。
     for (const id of ["nameBars","fadeBars","spaceBars"]) {
@@ -181,7 +186,10 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     // 続けられない小節を選んだ時は出さない。押した後は隣のボタンが指の下へ来ないよう、場所を残す。
     // 旋律だけ先まで弾いてあれば、残りの伴奏をまとめて続ける。
     const rest = next || range.part!=null ? [] : ContinueBars.others(model,ti,...range);
-    if (rest.length) extend.dataset.rest = "1";
+    if (rest.length) {
+      const ends = [...new Set(rest.map(i=>ContinueBars.plan(model,i,...range).stop-1))].sort((a,b)=>a-b);
+      extend.dataset.rest = "ほか"+rest.length+"パートを"+[ends[0],ends.at(-1)].slice(ends.length>1 ? 0 : 1).join("〜")+"小節まで続ける";
+    }
     else delete extend.dataset.rest;
     extend.disabled = !next && !rest.length;
     const chosen = range.join();
@@ -190,7 +198,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const fits = drumPart(model,tr) || !model.tracks.some((t,i)=>i!==ti && !drumPart(model,t) && t.places.length);
     if (fits) extend.dataset.plain = "1";
     else delete extend.dataset.plain;
-    extend.title = next ? trackLabel(tr)+"のこの小節の形を、和音に合わせて"+(next.stop-1)+"小節目まで続ける" : rest.length ? rest.map(i=>trackLabel(model.tracks[i])).join("、")+"を、曲の最後まで繰り返す" : "音があり、後ろが空いている小節を選んでください";
+    extend.title = next ? trackLabel(tr)+"のこの小節の形を、和音に合わせて"+(next.stop-1)+"小節目まで続ける" : rest.length ? rest.map(i=>trackLabel(model.tracks[i])).join("、")+"の、この小節を繰り返す" : "音があり、後ろが空いている小節を選んでください";
     band.style.left = handle.style.left = x(range[0])+"px";
     band.style.width = handle.style.width = x(range[1])-x(range[0])+"px";
     if (handle.parentNode!==ruler) ruler.append(handle);
@@ -244,6 +252,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const j = tr.places.findIndex(q=>q.stop>at && q.start<until);
     if (j>=0 && j!==pi) select(ti,j,true);
     seek(at,false);
+    showLane();
     if (j<0) return;
     const from = (at-p.start)/p.factor, to = (until-p.start)/p.factor;
     $("roll").scrollLeft = Math.max(0,from/960*zoom);

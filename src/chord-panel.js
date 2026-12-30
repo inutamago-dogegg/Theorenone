@@ -663,10 +663,11 @@ const ChordPanel = (() => {
     if (!row) return;
     const box = row.getBoundingClientRect();
     const top = timeline.getBoundingClientRect().top + timeline.clientTop;
+    const bottom = $("addParts").getBoundingClientRect().top-5;
     const start = top + ($("arr").querySelector(".ruler")?.offsetHeight ?? 0);
     // 一段が入りきらない高さでは、名前が読める上端を優先する。
-    timeline.scrollTop += box.top < start || box.height > top+height-start
-      ? box.top-start : Math.max(0,box.bottom-top-height);
+    timeline.scrollTop += box.top < start || box.height > bottom-start
+      ? box.top-start : Math.max(0,box.bottom-bottom);
     lastScroll = timeline.scrollTop;
   }
   function toggle(open) {

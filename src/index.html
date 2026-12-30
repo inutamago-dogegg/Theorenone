@@ -160,10 +160,18 @@
         var(--panel, #d7d4cc) 53px 54px
       );
       background-position: 0 25px;
+      scroll-padding: 25px 0 40px;
     }
+    /* パートが多くても下の端に残す。小節を選んだ時のボタンもこの段に出るので、クリップに重ならない。 */
     #addParts {
       position: sticky;
       left: 6px;
+      bottom: 5px;
+      z-index: 4;
+      align-items: flex-start;
+      background: var(--surface, #ece9e2);
+      box-shadow: 0 0 0 100vmax var(--surface, #ece9e2);
+      clip-path: inset(-5px -100vmax);
       width: max-content;
       margin: 10px 0;
       display: flex;
