@@ -226,6 +226,12 @@ struct Search {
     /// 選ぶためだけに集めている物。選ばれるまで並べない。
     many: Option<references::Job<Candidate>>,
     pool: Vec<Candidate>,
+    /// 混んでいて断られた言葉の尋ね直しと、それで届いた物。
+    again: Option<references::Job<Option<Candidate>>>,
+    late: Vec<Candidate>,
+    pictures: bool,
+    /// 尋ね直しても、読めない言葉が残ったか。
+    missed: bool,
     choosing: Option<(references::Job<Vec<usize>>, Vec<Value>, Instant)>,
     /// AIが調べて見つけた物の番地と、選ぶ時にもう見せた物の番地。
     researched: HashSet<String>,
@@ -267,6 +273,10 @@ impl Search {
             made: None,
             many: None,
             pool: vec![],
+            again: None,
+            late: vec![],
+            pictures: false,
+            missed: false,
             choosing: None,
             researched: HashSet::new(),
             judged: HashSet::new(),
@@ -396,6 +406,7 @@ impl Search {
             } else {
                 made.media.clone()
             };
+            self.pictures = media.is_empty() || media.contains(&Medium::Picture);
             self.many = Some(many::many(made, media, POOL));
         }
     }
@@ -426,6 +437,26 @@ impl Search {
                 add(v.clone())
             }
         }
+        self.judge(seeker, rows, now)
+    }
+    /// 後から届いた物のうち、まだ選ぶ時に見せていない物だけを選んでもらう。
+    fn judge_late(&mut self, seeker: &Seeker, now: Instant) {
+        let mut seen: HashSet<_> = self.pool.iter().map(|c| c.link.ref_key.clone()).collect();
+        let mut rows = vec![];
+        for c in std::mem::take(&mut self.late) {
+            let key = &c.link.ref_key;
+            if rows.len() < POOL
+                && !self.record.shown.contains_key(key)
+                && self.like.as_ref().is_none_or(|l| l.0 != c.link.url)
+                && seen.insert(key.clone())
+            {
+                rows.push(self.view(&c))
+            }
+        }
+        self.judge(seeker, rows, now)
+    }
+    fn judge(&mut self, seeker: &Seeker, rows: Vec<Value>, now: Instant) {
+        let Some(made) = &self.made else { return };
         if rows.is_empty() {
             return;
         }
@@ -450,11 +481,9 @@ impl Search {
         }
     }
     fn chosen(&mut self, order: Vec<usize>, rows: &[Value]) {
-        self.judged = rows
-            .iter()
-            .map(|r| string(&r["url"]).to_owned())
-            .filter(|url| self.researched.contains(url))
-            .collect();
+        let judged = rows.iter().map(|r| string(&r["url"]).to_owned());
+        self.judged
+            .extend(judged.filter(|url| self.researched.contains(url)));
         let mut order: Vec<_> = order.into_iter().filter_map(|i| rows.get(i)).collect();
         // 同じく合う曲なら、中で鳴らして時刻まで残せる所の物を先に置く。
         order.sort_by_key(|v| {
@@ -510,6 +539,8 @@ impl Search {
             && self.web.iter().all(Vec::is_empty)
             && self.held.is_empty()
             && self.many.is_none()
+            && self.again.is_none()
+            && self.late.is_empty()
             && self.choosing.is_none()
     }
     fn stop(&mut self) {
@@ -517,6 +548,8 @@ impl Search {
         self.web = Default::default();
         self.held.clear();
         self.many = None;
+        self.again = None;
+        self.late.clear();
         self.choosing = None;
     }
     /// 直した言葉の結果が、まだ届くかもしれないか。
@@ -576,7 +609,31 @@ impl Search {
                         if let Some(seeker) = seeker {
                             self.choose(seeker, now)
                         }
+                        if let Some(made) = self.made.as_ref().filter(|_| self.pictures) {
+                            self.again = Some(many::again(made))
+                        }
                     }
+                }
+            }
+            if let Some(mut again) = self.again.take() {
+                match again.poll() {
+                    Step::Item(c) => {
+                        match c {
+                            Some(c) => self.late.push(c),
+                            None => self.missed = true,
+                        }
+                        self.again = Some(again);
+                        received = true
+                    }
+                    Step::Waiting => self.again = Some(again),
+                    Step::Done => (),
+                }
+            }
+            if self.again.is_none() && self.choosing.is_none() && !self.late.is_empty()
+            {
+                match seeker {
+                    Some(seeker) => self.judge_late(seeker, now),
+                    None => self.late.clear(),
                 }
             }
             if let Some((mut job, rows, since)) = self.choosing.take() {
@@ -599,6 +656,10 @@ impl Search {
         }
         if self.many.is_none() && self.choosing.is_none() && !self.expecting(now) {
             self.lift()
+        }
+        // 尋ね直しても届かず、合う物も少ない時だけ知らせ、もう一度探せるようにする。
+        if self.missed && self.done() && self.problem.is_none() && self.record.fit.len() < 10 {
+            self.problem = Some("busy".into())
         }
     }
     /// `fit` は、受け取った合う物の数。
@@ -952,11 +1013,42 @@ mod checks {
         s.poll(None, Instant::now());
         s.poll(None, Instant::now());
         assert_eq!(urls(&s.more(3, 2, now).unwrap()["fit"]), ["1", "9"]);
+        assert_eq!(s.more(3, 4, now).unwrap()["problem"], Value::Null);
         // 開き直した時は、合う物が先。次の頼みでは、どれも出した物とみなす。
         let kept: Record = serde_json::from_value(json!(s.record)).unwrap();
         let shown = kept.visible("localhost");
         assert_eq!(urls(&shown["rows"]), ["7", "8", "1", "9", "0", "2"]);
         assert_eq!(kept.shown.len(), 6);
+    }
+    /// 混んでいて断られた物が後から届けば、新しい物だけを選んで下へ足す。届かない言葉が残れば知らせる。
+    #[test]
+    fn refused_pictures_are_added_later_or_told() {
+        struct First;
+        impl Provider for First {
+            fn run(&self, r: &assist::Request, link: &assist::Link) -> Result<(), Failure> {
+                assert!(r.prompt.contains("\n0 ") && !r.prompt.contains("\n1 "));
+                link.send(assist::Event::Reply(json!({"order":[0]}).to_string()));
+                Ok(())
+            }
+        }
+        let mut s = Search::new(1, "波".into(), "localhost", Past::default(), Instant::now());
+        s.words(ask::Words::default());
+        s.pool.push(hit(3, ""));
+        s.again = Some(references::Job::start(|out| {
+            for c in [Some(hit(3, "")), Some(hit(4, "")), None] {
+                out.send(c);
+            }
+        }));
+        let seeker = Seeker::new(Arc::new(First), vec![]);
+        let begun = Instant::now();
+        while !s.done() && begun.elapsed() < Duration::from_secs(10) {
+            s.poll(Some(&seeker), Instant::now());
+            thread::sleep(Duration::from_millis(5));
+        }
+        s.poll(Some(&seeker), Instant::now());
+        assert_eq!(s.record.fit.len(), 1);
+        assert_eq!(s.record.fit[0]["url"], s.view(&hit(4, ""))["url"]);
+        assert_eq!(s.more(0, 0, Instant::now()).unwrap()["problem"], "busy");
     }
     #[test]
     fn continuing_is_decided_by_the_words_or_the_answer() {

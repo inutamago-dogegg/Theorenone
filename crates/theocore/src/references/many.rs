@@ -32,6 +32,56 @@ pub fn many(words: &Words, media: Vec<Medium>, count: usize) -> Job<Candidate> {
         &REFUSED,
     )
 }
+/// `many` で断られた言葉と、時間の内に尋ねられなかった言葉の絵を、間をあけて尋ね直す。
+/// 読めた返事は覚えているので、外へ出るのは残りの分だけ。前に渡した物も混じる。
+/// 最後まで読めない言葉が残った時は、`None` を渡して終わる。
+pub fn again(words: &Words) -> Job<Option<Candidate>> {
+    retry(|| Net::new(Duration::from_secs(8)), words.clone())
+}
+fn retry(net: impl Fn() -> Net + Send + 'static, words: Words) -> Job<Option<Candidate>> {
+    Job::start(move |out| {
+        let mut left: Vec<_> = [(Source::Commons, 25), (Source::Metropolitan, 6)]
+            .into_iter()
+            .flat_map(|(source, each)| {
+                let address = move |en: &String| {
+                    Some((
+                        source,
+                        source.address("", Some(en), &each.to_string())?,
+                        each,
+                    ))
+                };
+                words.many_en.iter().filter_map(address).collect::<Vec<_>>()
+            })
+            .collect();
+        for wait in [0, 3, 7, 13] {
+            // 止められたら、待つ途中でもすぐ終わる。
+            for _ in 0..wait * 10 {
+                if out.cancelled() {
+                    return;
+                }
+                thread::sleep(PAUSE / 15);
+            }
+            left.retain(|(source, url, each)| {
+                !out.cancelled()
+                    && fetch(
+                        net(),
+                        *source,
+                        url.clone(),
+                        *each,
+                        &|| out.cancelled(),
+                        &|_, c| {
+                            out.send(Some(c));
+                        },
+                    )
+                    .is_none()
+            });
+            if left.is_empty() {
+                return;
+            }
+        }
+        out.send(None);
+    })
+}
 fn gather(
     net: Net,
     words: Words,
@@ -79,7 +129,7 @@ fn gather(
                     scope.spawn(move || ask(Source::Niconico, order, ja, None, 10));
                 }
             }
-            // Commonsは検索が混んでいると断る。言葉を増やすと時間切れが増えたので、4つを一つずつ、一度だけ尋ね直す。
+            // Commonsは検索が混んでいると断る。ここでは時間の内に収まる4つだけを一つずつ、一度だけ尋ね直す。残りは `again` で尋ねる。
             if wanted(Medium::Picture) {
                 scope.spawn(move || {
                     for (order, en) in words.many_en.iter().take(4).enumerate() {

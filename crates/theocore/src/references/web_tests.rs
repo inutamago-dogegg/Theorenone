@@ -5,7 +5,7 @@ use super::super::{
 use super::*;
 use std::time::Instant;
 
-pub(in crate::references) fn collect(mut job: Job<Candidate>) -> Vec<Candidate> {
+pub(in crate::references) fn collect<T>(mut job: Job<T>) -> Vec<T> {
     let mut items = Vec::new();
     let start = Instant::now();
     loop {

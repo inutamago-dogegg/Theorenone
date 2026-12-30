@@ -1,7 +1,7 @@
 // 右の列。検索が進んでも、開いた物と既に並んだ行には触れない。
 globalThis.netRefs = (() => {
   const lane = $("refLane"), listeners = new Set();
-  const messages = {offline:"つながりません",missing:"見つかりません",login:"Codexに入っていません",
+  const messages = {offline:"つながりません",missing:"見つかりません",login:"Codexに入っていません",busy:"混んでいて届かない絵があります",
     other:"開けません"};
   function said(problem) {
     return /^limit/.test(problem) ? codexFailure(problem) : messages[problem] || messages.other;

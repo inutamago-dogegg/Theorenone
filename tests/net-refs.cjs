@@ -362,6 +362,20 @@ const url = require("./app.cjs").url;
         await nico.getByText("▶").waitFor();
         await nico.locator("button").evaluate(()=>onmessage({data:{eventName:"play"}}));
         await page.waitForFunction(()=>!playing);
+        // 混んでいて届かない絵がある時は、並びを残したまま、訳と「もう一度」を下に出す。
+        Object.assign(state,{problem:"busy",found:true});
+        await query.fill("鳥の影");
+        await query.press("Enter");
+        await page.getByText("混んでいて届かない絵があります",{exact:true}).waitFor();
+        const again = page.getByRole("button",{name:"もう一度",exact:true});
+        await again.waitFor();
+        if (process.env.THEORENONE_SHOTS) await page.screenshot({path:process.env.THEORENONE_SHOTS+"/busy.png"});
+        const held = await page.locator(".nrView").count();
+        assert(held>0);
+        Object.assign(state,{problem:null,found:false});
+        await again.click();
+        await again.waitFor({state:"hidden"});
+        assert(await page.locator(".nrView").count()>=held);
         // 時刻を教えないサイトは、打ち込む形が欄に見える。
         state.library.set("961",{id:"961",medium:"song",title:"貝の歌",kept:true,url:"https://example.com/961",embed:"https://bandcamp.com/EmbeddedPlayer/track=1/size=large/transparent=true/"});
         await query.fill("貝の歌");

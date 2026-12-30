@@ -146,3 +146,29 @@ fn the_same_words_are_not_asked_again() {
     }
     assert_eq!(*count.lock().unwrap(), 2);
 }
+#[test]
+fn refused_words_are_asked_later_and_told_when_none_answers() {
+    for answers in [true, false] {
+        let count = Arc::new(Mutex::new(0));
+        let asked = count.clone();
+        let net = server(move |r| {
+            if !r.starts_with("GET /w/api.php") {
+                return response(200, "", br#"{"objectIDs":[]}"#);
+            }
+            let mut n = asked.lock().unwrap();
+            *n += 1;
+            let body = if *n < 4 || !answers {
+                json!({"error":{"code":"cirrussearch-too-busy-error"}})
+            } else {
+                json!({"query":{"pages":[{"index":1,"title":"File:遠い岬.jpg","imageinfo":[{"descriptionurl":format!("https://commons.wikimedia.org/wiki/File:{n}.jpg"),"thumburl":"https://img.test/c","extmetadata":{}}]}]}})
+            };
+            response(200, "", body.to_string().as_bytes())
+        });
+        let items = collect(retry(move || net, words()));
+        let found = items.iter().flatten().count();
+        assert_eq!(items.iter().any(Option::is_none), !answers);
+        // 二つの言葉を、読めるまで。読めた言葉は尋ね直さない。
+        let expected = if answers { (2, 5) } else { (0, 8) };
+        assert_eq!((found, *count.lock().unwrap()), expected);
+    }
+}
