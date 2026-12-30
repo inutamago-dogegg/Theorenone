@@ -1204,9 +1204,12 @@ function referencePanel(expanded = true) {
     $("refList").value = uuid;
     return $("refList").onchange();
   };
-  async function openKept(id) {
+  async function openKept(id,spot) {
     lane.showDesk(true);
-    try { await openScore(await ReferenceScore.load(id)); } catch (e) { notice(e.message); }
+    try {
+      if (!score.active || scoreId !== id) await openScore(await ReferenceScore.load(id));
+      if (spot) score.go(spot.from,spot.to);
+    } catch (e) { notice(e.message); }
   }
   lane.showDesk = on => {
     if (!on) {
@@ -1217,7 +1220,9 @@ function referencePanel(expanded = true) {
     if (on) lane.alignWave?.();
   };
   lane.references = () => [
-    ...ReferenceScore.list().map(r => ({id:r.id,title:r.name,medium:"midi",length:r.length,open:() => openKept(r.id)})),
+    ...ReferenceScore.list().flatMap(r => [{id:r.id,title:r.name,medium:"midi",length:r.length,open:() => openKept(r.id)},
+      // メモを付けた小節は、メモの言葉でも探せる。
+      ...(r.spots ?? []).filter(s => s.note).map(s => ({id:r.id+"-"+s.from+"-"+s.to,title:r.name+"　"+s.note,medium:"midi",length:r.length,open:() => openKept(r.id,s)}))]),
     ...Moments.all().map(r => ({id:r.uuid,title:r.name+(r.rangeName ? "　"+r.rangeName : ""),medium:"audio",length:(r.b-r.a)/44100,open:() => openMoment(r.uuid)})),
   ];
   const unsubscribe = Moments.subscribe(ids => {

@@ -22,9 +22,14 @@ const ReferenceScore = (() => {
     root.innerHTML = `
       <div class="scoreRoll"><canvas tabindex="0" aria-label="参考曲の音符・左右キーで1小節移動・ドラッグで小節を選択"></canvas><i class="scoreNow"></i><i class="scoreDrag" hidden></i></div>
       <button class="scoreCopy"></button>
+      <div class="scoreKept"></div>
       <progress hidden aria-label="音を用意しています"></progress>
       <div class="scoreParts"></div>`;
     const canvas = root.querySelector("canvas"), now = root.querySelector(".scoreNow"), drag = root.querySelector(".scoreDrag");
+    const kept = root.querySelector(".scoreKept"), star = document.createElement("button");
+    star.className = "scoreKeep";
+    star.title = "この小節を残す";
+    star.setAttribute("aria-label",star.title);
     const copy = root.querySelector(".scoreCopy"), size = document.createElement("span");
     size.className = "zoom";
     size.setAttribute("role","group");
@@ -32,6 +37,7 @@ const ReferenceScore = (() => {
     size.innerHTML = '<button title="見える小節を増やす">−</button><i>↔</i><button title="見える小節を減らす">+</button>';
     root.querySelector(".scoreRoll").append(size);
     const [less,more] = size.querySelectorAll("button");
+    size.prepend(star);
     const progress = root.querySelector("progress"), parts = root.querySelector(".scoreParts");
     const g = canvas.getContext("2d");
     const key = document.createElement("select");
@@ -133,6 +139,7 @@ const ReferenceScore = (() => {
           if (q > p) g.fillRect(x(Math.max(left,p)),head,x(Math.min(right,q))-x(Math.max(left,p)),height-head);
       }
       const [from,to] = target(), at = Math.floor(model.grid.number(tickNow()));
+      markKept(from,to);
       copy.textContent = (to-from > 1 ? from+"〜"+(to-1) : from)+"小節を、自分の曲の"+at+"小節目へ入れる";
     }
     // 全体の帯。選んだ小節を囲む。
@@ -220,6 +227,54 @@ const ReferenceScore = (() => {
     more.onclick = () => zoom(Math.ceil(bars/2));
     copy.onclick = () => CarryBars.insert(heard(score.source,score.song,score.muted,score.solo,score.shift),...target());
 
+    // 気に入った小節を、参考曲ごとに残す。押すとそこへ戻る。
+    const span = (from,to) => (to-from > 1 ? from+"〜"+(to-1) : from)+"小節";
+    const spots = () => list().find(r => r.id === score.id)?.spots ?? [];
+    function saveSpots(next) {
+      const rows = list();
+      personalRecords.save("scoreReferences",rows.map(r => r.id === score.id ? {...r,spots:next} : r),rows);
+      drawKept();
+    }
+    function drawKept() {
+      kept.replaceChildren(...spots().map(({from,to,note}) => {
+        const b = document.createElement("button");
+        b.textContent = note ? span(from,to)+" "+note : span(from,to);
+        b.dataset.from = from;
+        b.dataset.to = to;
+        b.onclick = () => { writing = String([from,to]); go(from,to); canvas.focus({preventScroll:true}); };
+        return b;
+      }));
+      if (spots().length) kept.append(memo);
+      paint(true);
+    }
+    // メモの欄は、残すか選ぶかした小節の物だけを出す。曲が進んでも入れ替わらず、下の並びも動かない。
+    let writing = "";
+    const memo = document.createElement("input");
+    memo.onchange = () => saveSpots(spots().map(s => String([s.from,s.to]) === writing ? {...s,note:memo.value.trim()} : s));
+    function markKept(from,to) {
+      const same = s => s.from === from && s.to === to, own = spots().some(same);
+      star.textContent = own ? "★" : "☆";
+      star.setAttribute("aria-pressed",String(own));
+      for (const b of kept.querySelectorAll("button")) b.setAttribute("aria-pressed",String(+b.dataset.from === from && +b.dataset.to === to));
+      const open = spots().find(s => String([s.from,s.to]) === writing);
+      memo.hidden = !open;
+      if (!open || memo === document.activeElement) return;
+      memo.value = open.note ?? "";
+      memo.placeholder = span(open.from,open.to)+"のメモ";
+      memo.setAttribute("aria-label",memo.placeholder);
+    }
+    function go(from,to) {
+      const pick = chosen();
+      if (!pick || pick[0] !== from || pick[1] !== to) choose(from,to);
+    }
+    star.onclick = () => {
+      const [from,to] = target(), rest = spots().filter(s => s.from !== from || s.to !== to);
+      // 鳴らしながら印を付けても、そのまま先へ進む。選ぶのは、残した小節を押した時だけ。
+      const added = rest.length === spots().length;
+      writing = added ? String([from,to]) : "";
+      saveSpots(!added ? rest : [...rest,{from,to}].sort((a,b) => a.from-b.from || a.to-b.to));
+    };
+
     function drawParts() {
       const scrolled = parts.scrollTop;
       parts.replaceChildren(...score.song.tracks.flatMap((t,i) => {
@@ -302,17 +357,18 @@ const ReferenceScore = (() => {
         return {buffer:next.buffer,
           beat:{bpm:song.plan.bpm,offset:0,meter:song.plan.beats,downbeat:0},
           show() {
-            score = next; ticket++; bars = 2; first = 1; painted = "";
+            score = next; writing = ""; ticket++; bars = 2; first = 1; painted = "";
             root.hidden = key.hidden = false;
             key.value = score.shift;
             drawParts();
+            drawKept();
             void render();
           }};
       },
       close() { score = null; ticket++; root.hidden = key.hidden = true; progress.hidden = true; },
       get active() { return !!score; },
       get ready() { return !!score?.ready; },
-      paint,overview,snap,
+      paint,overview,snap,go,
       // 帯の上で、選んだ小節の場所。
       selection() { const pick = chosen(); return pick && pick.map(bar => bar > score.bars ? 1 : seconds(bar)*rate/score.buffer.length); }
     };

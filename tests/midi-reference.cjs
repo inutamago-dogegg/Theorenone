@@ -205,6 +205,32 @@ function midi() {
     await page.locator(".scoreParts button").nth(3).click();
     assert.notEqual(await picture(),whole);
     await page.locator(".scoreParts button").nth(3).click();
+    // 気に入った小節に印を付ける。鳴らしながらでも止まらず、押すとそこへ戻り、メモの言葉でも探せる。
+    const star = page.locator(".scoreKeep"), chips = page.locator(".scoreKept button");
+    await page.evaluate(() => ReferenceDesk.rows()[0].open());
+    await page.click("#listen");
+    await page.waitForFunction(() => audition);
+    await star.click();
+    assert.equal(await star.getAttribute("aria-pressed"),"true");
+    assert.equal(await chips.count(),1);
+    assert(await page.evaluate(() => !!audition));
+    const marked = await chips.first().getAttribute("data-from");
+    await page.fill(".scoreKept input","上がり方");
+    await page.keyboard.press("Enter");
+    await page.click("#stopRef");
+    assert.match(await chips.first().textContent(),/上がり方/);
+    await page.evaluate(() => { ReferenceDesk.show(false); });
+    await page.evaluate(() => ReferenceDesk.rows().find(r => /上がり方/.test(r.title)).open());
+    await page.waitForFunction(from => document.querySelector(".scoreCopy").textContent.startsWith(from) &&
+      document.querySelector('.scoreKept button[aria-pressed=true]')?.dataset.from === from,marked);
+    await page.keyboard.press("Escape");
+    await chips.first().click();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => audition && !playing);
+    await page.click("#stopRef");
+    await star.click();
+    assert.equal(await chips.count(),0);
+    assert.equal(await page.evaluate(() => src),song);
     // 半音ずつ高さを変えると、見える音符も入る音も変わる。ドラムは変わらず、次に開いた時も同じ高さ。
     await page.evaluate(() => ReferenceDesk.rows()[0].open());
     await page.selectOption("#refKey","3");

@@ -2511,6 +2511,12 @@
     .scoreNow { position:absolute; inset-block:0; width:2px; background:#d5243d; pointer-events:none; }
     .scoreDrag { position:absolute; inset-block:0; background:#36b99d45; border-inline:2px solid #28ad92; pointer-events:none; }
     #referenceDesk #refScore .scoreCopy { display:block; width:100%; margin:7px 0; background:var(--accent); color:var(--on); font-weight:600; white-space:normal; padding:7px 8px; line-height:1.35; }
+    #referenceDesk .scoreKeep[aria-pressed=true] { color:var(--accent); }
+    .scoreKept { display:flex; flex-wrap:wrap; gap:4px; margin:7px 0; }
+    .scoreKept:empty { display:none; }
+    #referenceDesk .scoreKept button { padding:2px 7px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+    #referenceDesk .scoreKept button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+    #referenceDesk .scoreKept input { flex:1 1 90px; min-width:0; height:26px; padding:2px 6px; font-size:12px; }
     #refScore progress { width:100%; height:4px; display:block; }
     #refScore progress[hidden] { display:none; }
     .scoreParts { display:grid; grid-template-columns:10px minmax(0,1fr) 30px 30px; gap:4px 7px; align-items:center; }
