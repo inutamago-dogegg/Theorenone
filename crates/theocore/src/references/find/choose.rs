@@ -1,19 +1,16 @@
 //! 集めた候補の小さな絵を番号付きの一覧にして、AIに合う物を選んでもらう。
-use super::*;
+use super::super::{Candidate, Job, Medium, Step, ask::Seeker, picture};
+use crate::assist::{Format, Image};
 use image::{DynamicImage, GenericImage, Rgb, RgbImage};
-use theocore::assist::{Format, Image};
+use std::{sync::Mutex, thread, time::Duration};
 
 /// 一枚の一覧は5×5。小さな絵は一辺200。
 const SIDE: u32 = 200;
 const LINE: u32 = 5;
 
 /// `rows` から合う物を、合う順の番号で渡す。
-pub(super) fn choose(
-    seeker: ask::Seeker,
-    words: String,
-    rows: Vec<Value>,
-) -> references::Job<Vec<usize>> {
-    references::Job::start(move |out| {
+pub(super) fn choose(seeker: Seeker, words: String, rows: Vec<Candidate>) -> Job<Vec<usize>> {
+    Job::start(move |out| {
         let stopped = || out.cancelled();
         let pictures = load(&rows, &stopped);
         let titles: Vec<_> = rows.iter().map(title).collect();
@@ -30,25 +27,21 @@ pub(super) fn choose(
         }
     })
 }
-fn title(row: &Value) -> String {
-    let kind = match string(&row["medium"]) {
-        "song" | "audio" => "曲",
-        "video" => "動画",
-        "picture" => "絵",
-        "comic" => "漫画",
-        _ => "ページ",
+fn title(row: &Candidate) -> String {
+    let kind = match super::medium(row) {
+        Medium::Song | Medium::Audio => "曲",
+        Medium::Video => "動画",
+        Medium::Picture => "絵",
+        Medium::Comic => "漫画",
+        Medium::Page => "ページ",
     };
     let short = |s: &str| s.chars().take(90).collect::<String>();
-    let author = string(&row["author"]);
+    let author = row.reference.author.as_deref().unwrap_or_default();
     let by = if author.is_empty() { "" } else { " / " };
-    format!(
-        "[{kind}] {}{by}{}",
-        short(string(&row["title"])),
-        short(author)
-    )
+    format!("[{kind}] {}{by}{}", short(super::title(row)), short(author))
 }
 /// 絵だけを読む。取れない物は題だけで選ぶ。
-fn load(rows: &[Value], stopped: &(dyn Fn() -> bool + Sync)) -> Vec<(usize, DynamicImage)> {
+fn load(rows: &[Candidate], stopped: &(dyn Fn() -> bool + Sync)) -> Vec<(usize, DynamicImage)> {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let done = Mutex::new(Vec::new());
     thread::scope(|scope| {
@@ -58,13 +51,15 @@ fn load(rows: &[Value], stopped: &(dyn Fn() -> bool + Sync)) -> Vec<(usize, Dyna
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     rows.get(i).map(|row| (i, row))
                 } {
-                    let cover = string(&row["cover"]);
-                    if row["medium"] != "picture" || !cover.starts_with("https://") || stopped() {
+                    let cover = row.reference.cover.as_deref().unwrap_or_default();
+                    if super::medium(row) != Medium::Picture
+                        || !cover.starts_with("https://")
+                        || stopped()
+                    {
                         continue;
                     }
                     let read = || {
-                        let from = Some(string(&row["url"]));
-                        references::picture(cover, from, 4 * 1024 * 1024, stopped)
+                        picture(cover, Some(&row.link.url), 4 * 1024 * 1024, stopped)
                             .ok()
                             .and_then(|(_, bytes)| small(&bytes, SIDE))
                     };
@@ -104,7 +99,7 @@ fn jpeg(picture: DynamicImage) -> Option<Image> {
     })
 }
 /// 一枚を、AIに見せる大きさにする。
-pub(super) fn sample(bytes: &[u8]) -> Option<Image> {
+pub fn sample(bytes: &[u8]) -> Option<Image> {
     jpeg(small(bytes, 512)?)
 }
 fn sheets(pictures: &[(usize, DynamicImage)]) -> Vec<Image> {
@@ -181,6 +176,9 @@ fn numbered_sheets() {
     // 番号の地、絵、上下の空き。
     assert!(near(2, 2, [255, 230, 0]) && near(100, 100, [200, 0, 0]) && near(150, 20, [34; 3]));
     assert!(sample(b"x").is_none());
-    let row = json!({"medium":"song","title":"遠い岬","author":"空井 岳"});
+    let mut row = super::tests::hit(1, "");
+    row.reference.medium = Some(Medium::Song);
+    row.reference.title = Some("遠い岬".into());
+    row.reference.author = Some("空井 岳".into());
     assert_eq!(title(&row), "[曲] 遠い岬 / 空井 岳");
 }

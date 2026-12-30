@@ -12,6 +12,8 @@ use std::{
 #[cfg(feature = "assist")]
 pub mod ask;
 pub mod browser;
+#[cfg(feature = "find")]
+pub mod find;
 pub mod keep;
 pub mod link;
 #[cfg(feature = "assist")]

@@ -10,17 +10,14 @@ use std::{
 };
 use theocore::{
     references::{
-        self, Body, Candidate, Found, Medium, Own, Reference, Step, ask, browser, link, many,
+        self, Body, Candidate, Found, Medium, Own, Reference, ask, browser, link,
         own::{Query, Text},
-        page, web, wide,
-        words::{self, Terms},
+        page,
     },
     shelf::{Error, Shelf, stream},
 };
 use tiny_http::{Header, Method, Request, Response};
 
-#[path = "net-refs/choose.rs"]
-mod choose;
 #[path = "net-refs/search.rs"]
 mod search;
 #[path = "net-refs/shape.rs"]

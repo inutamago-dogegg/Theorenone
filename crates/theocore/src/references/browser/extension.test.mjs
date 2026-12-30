@@ -88,6 +88,7 @@ test("何が残ったかを、そのまま言う", () => {
   assert.equal(said({}, { image: "" }, { ...ok, picture: true }), "絵を残しました");
   assert.equal(said({}, { image: "" }, ok), "絵は取れず、ページだけ残しました");
   assert.equal(said(moment, { at: 42.5 }, { ...ok, already: true }), "0:42 を残しました");
+  assert.equal(said(moment, { at: 0 }, ok), "動画を残しました");
   assert.equal(said(moment, { at: 3723 }, ok), "1:02:03 を残しました");
   assert.equal(said(moment, {}, ok), "時刻は取れず、ページだけ残しました");
   assert.equal(said({}, {}), "残せませんでした");
