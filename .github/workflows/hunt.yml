@@ -1,0 +1,60 @@
+name: hunt
+# 一時的な調査。原因が分かったら消す。
+on:
+  push:
+    branches: ["claude/project-thread-rga7a1"]
+    paths: [".github/workflows/hunt.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: hunt
+  cancel-in-progress: true
+jobs:
+  hunt:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1,2,3,4,5,6]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.50.0 -p '*windows-x64.zip' -O a.zip
+          mkdir -p x target/release && unzip -q a.zip -d x
+          find x -name theorenone.exe -exec cp {} target/release/ \;
+          ls -l target/release
+      - run: npm install --no-save playwright
+      - shell: bash
+        run: |
+          python - <<'P'
+          p='tests/keep-played.cjs';s=open(p,encoding='utf-8').read()
+          s=s.replace('"--no-first-run"]','"--no-first-run","--log-net-log="+process.env.NETLOG]')
+          s=s.replace('      throw e;\n','''      const {execSync}=require("node:child_process");
+                console.log(execSync("netstat -ano | findstr 17946 & exit 0",{encoding:"utf8"}));
+                console.log(execSync("tasklist /v /fi \\"imagename eq msedge.exe\\" & exit 0",{encoding:"utf8"}));
+                const t=Date.now();
+                console.log("もう一度",await page.goto(runner.url,{waitUntil:"domcontentloaded",timeout:20000}).then(()=>"開けた",e=>e.name),Date.now()-t);
+                throw e;\n''')
+          open(p,'w',encoding='utf-8').write(s)
+          P
+          node --check tests/keep-played.cjs
+          export NETLOG="$(cygpath -w "$PWD")\\net.json"
+          end=$((SECONDS+960)); n=0; bad=0
+          while [ $SECONDS -lt $end ]; do
+            n=$((n+1)); rm -f net.json
+            if ! node tests/keep-played.cjs kill 5000 > one.log 2>&1; then
+              bad=$((bad+1)); mkdir -p out; cp one.log out/$n.log; cp net.json out/$n.json || true; echo "== $n"; cat one.log
+            fi
+          done
+          echo "RUNS $n BAD $bad"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hunt-${{ matrix.n }}
+          path: out
+          if-no-files-found: ignore
+          retention-days: 2
