@@ -40,7 +40,7 @@ const url = require("./app.cjs").url;
           }
           await page.waitForSelector("#refLane:not(.deskAway) #referenceDesk");
           assert.equal(await page.locator(".refTabs").isVisible(),false);
-          await page.keyboard.press("Escape");
+          await page.click("#control");
           await page.waitForSelector("#refLane:not(.expanded)",{state:"attached"});
         }
       }
@@ -67,6 +67,17 @@ const url = require("./app.cjs").url;
       if (width===1366) {
         await page.locator('.nrRow[data-kind="picture"] .nrView').first().click();
         await page.waitForSelector("#beside img");
+        // 絵を出している間は、曲の並びを絵の手前までにする。最後の小節も、下の操作の列も隠れない。
+        await page.evaluate(()=>$("timeline").scrollLeft=1e6);
+        assert(await page.evaluate(()=>{
+          const r = $("beside").getBoundingClientRect(), song = $("songArea").getBoundingClientRect();
+          return $("arr").getBoundingClientRect().right<=r.left+1 && r.top>=song.top-1 && r.bottom<=song.bottom+1;
+        }));
+        await page.evaluate(()=>$("timeline").scrollLeft=0);
+        // ピアノロールは動かず、絵を閉じると曲の並びも元の広さに戻る。
+        assert.deepEqual((await bounds()).slice(2),before.slice(2));
+        await page.click('#beside [aria-label="閉じる"]');
+        assert.deepEqual(await bounds(),before);
         assert(await page.locator('.nrRow[data-kind="video"]').count());
       }
       await query.fill("雨の夜");

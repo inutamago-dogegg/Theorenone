@@ -32,17 +32,29 @@ globalThis.beside = (() => {
 
   function layout() {
     if (!place) return;
+    timeline.style.marginRight = "";
     const r = rail.getBoundingClientRect();
     const narrow = getComputedStyle(rail).position !== "fixed";
     let {x,y,width,height} = place;
-    rail.classList.toggle("besideDocked", !large && !narrow && !place.floating);
+    rail.classList.toggle("besideDocked", !large && !narrow && !place.floating && !place.inSong);
     // 狭い窓では、下のAI編集の右端を空けて置く。曲の並びもマス目も隠さない。
-    rail.classList.toggle("besideRow", narrow && !place.floating);
-    panel.classList.toggle("dockedPicture", !large && !narrow && !place.floating);
+    rail.classList.toggle("besideRow", narrow && !place.floating && !place.inSong);
+    panel.classList.toggle("dockedPicture", !large && !place.floating && (!narrow || !!place.inSong));
+    const song = $("songArea").getBoundingClientRect();
+    if (place.inSong) {
+      // 曲の並びの右端を空けて置く。どのクリップも、下の操作の列も隠さない。
+      width = clamp((song.width-trackWidth)/2,160,320);
+      height = Math.min(height,Math.max(100,song.height));
+      x = song.right-width;
+      y = Math.max(0,song.bottom-height);
+      timeline.style.marginRight = width+"px";
+    }
     if (large) {
       x = y = 0;
       width = innerWidth;
       height = innerHeight;
+    } else if (place.inSong) {
+      // 上で決めた。
     } else if (!narrow && !place.floating) {
       const bottom = r.bottom - 10;
       const top = $("aiContent").getBoundingClientRect().bottom + 8;
@@ -64,7 +76,7 @@ globalThis.beside = (() => {
       x = clamp(x,0,innerWidth-width);
       y = clamp(y,0,innerHeight-height);
     }
-    if (large || narrow || place.floating) {
+    if (large || narrow || place.floating || place.inSong) {
       panel.style.visibility = "";
       panel.style.clipPath = "";
     }
@@ -72,7 +84,7 @@ globalThis.beside = (() => {
     Object.assign(panel.style,{left:x+"px",top:y+"px",width:width+"px",height:height+"px"});
   }
   const resize = new ResizeObserver(layout);
-  for (const el of [rail,$("aiContent"),timeline]) resize.observe(el);
+  for (const el of [rail,$("aiContent"),$("songArea")]) resize.observe(el);
   addEventListener("resize",layout);
   rail.addEventListener("scroll",layout);
 
@@ -146,15 +158,13 @@ globalThis.beside = (() => {
     large = false;
     place = null;
     rail.classList.remove("besideDocked","besideRow");
+    timeline.style.marginRight = "";
   }
   function show(row, position = place) {
     reset();
     place = {...(position || {floating:false,x:0,y:0,width:320,height:280}),id:row.id};
     title.textContent = row.title;
-    if (!place.floating && getComputedStyle(rail).visibility === "hidden") {
-      const edge = timeline.getBoundingClientRect();
-      Object.assign(place,{floating:true,x:edge.right-place.width,y:edge.top});
-    }
+    if (!place.floating && getComputedStyle(rail).visibility === "hidden") place.inSong = true;
     panel.hidden = false;
     layout();
     const video = row.kind === "video";
@@ -237,10 +247,11 @@ globalThis.beside = (() => {
       dragged = true;
       if (handle === title) {
         const r = rail.getBoundingClientRect();
+        place.inSong = false;
         place.floating = !(move.clientX>=r.left && move.clientX<=r.right && move.clientY>=r.top && move.clientY<=r.bottom);
         if (place.floating) Object.assign(place,{x:box.left+dx,y:box.top+dy,width:box.width,height:box.height});
       } else {
-        const dock = !place.floating && getComputedStyle(rail).position === "fixed";
+        const dock = panel.classList.contains("dockedPicture");
         place.height = clamp(box.height+(dock ? -dy : dy),100,innerHeight);
         if (!dock) {
           place.floating = true;

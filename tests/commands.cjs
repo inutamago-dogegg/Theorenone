@@ -58,7 +58,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
   assert(await p.isVisible('.nrSearch [title="パソコンの曲を開く"]'))
   assert.equal(await p.getAttribute('#library','aria-expanded'),'true')
   assert.equal(await p.getAttribute("#workspace","data-active"),'Arrange')
+  // Escでは欄を閉じない。「AI編集」の見出しで入れ替える。
   await p.keyboard.press('Escape')
+  assert.equal(await p.getAttribute('#library','aria-expanded'),'true')
+  await p.click('#control')
   assert.equal(await p.getAttribute('#library','aria-expanded'),'false')
  }
  await require("./menu.cjs").press(p,"harmony")

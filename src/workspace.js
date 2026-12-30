@@ -1120,7 +1120,8 @@ function initWorkspace() {
       return;
     // 開いている一覧があれば、Escはそれだけを閉じる。
     if (e.key === "Escape" && document.querySelector(':is([popover="auto"],[popover=""]):popover-open')) return;
-    if (e.key === "Escape" && $("refLane").classList.contains("expanded")) return referencePanel(false);
+    // 参考の欄は、曲と並べて使い続ける。Escでは閉じず、欄での入力だけを終える。
+    if (e.key === "Escape" && $("refLane").contains(document.activeElement)) return document.activeElement.blur();
     if (e.key === "Escape" && cancelDockDrag) {
       cancelDockDrag();
       e.preventDefault();

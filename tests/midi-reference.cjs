@@ -222,6 +222,33 @@ function midi() {
     assert.deepEqual(await page.evaluate(() => ReferenceDesk.rows().filter(r => r.medium === "midi").map(r => [r.title,r.length > 0])),[["好きな曲",true]]);
     await page.click("#listen");
     await page.waitForFunction(() => audition);
+    // Escは選択や入力をやめるだけで、参考の欄も鳴っている参考曲もそのまま残る。
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press("Escape");
+    await page.focus(".nrQuery");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await page.evaluate(() => [!!audition,$("refLane").classList.contains("expanded"),document.activeElement.matches("input")]),[true,true,false]);
+    // 聴きながら楽器の一覧を開ける。鳴らさずに選べば参考曲は続き、試しに鳴らす時だけ止まる。
+    await page.click("#openSoundList");
+    await page.evaluate(() => $("listen").click());
+    await page.waitForFunction(() => !audition);
+    await page.evaluate(() => $("listen").click());
+    await page.waitForFunction(() => audition);
+    assert(await page.isVisible("#soundPicker"));
+    const row = i => page.locator(".soundRow button:last-child").nth(i);
+    await page.locator("#soundPicker [data-voice-sample]").uncheck();
+    await row(2).click();
+    await page.waitForFunction(() => document.querySelector(".soundRow.trying small")?.textContent === "選択中");
+    assert(await page.evaluate(() => !!audition));
+    await page.locator("#soundPicker [data-voice-sample]").check();
+    await row(3).click();
+    await page.waitForFunction(() => document.querySelector(".soundRow.trying small")?.textContent === "試聴中");
+    assert(await page.evaluate(() => !audition));
+    await page.locator("#soundPicker").getByRole("button",{name:"元に戻す"}).click();
+    await page.click("#soundClose");
+    assert.equal(await page.evaluate(() => src),song);
+    await page.click("#listen");
+    await page.waitForFunction(() => audition);
     await page.evaluate(() => ReferenceDesk.show(false));
     assert(!await page.isVisible("#referenceDesk") && await page.evaluate(() => !audition));
     await page.evaluate(() => ReferenceDesk.rows()[0].open());

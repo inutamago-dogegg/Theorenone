@@ -310,7 +310,7 @@ globalThis.netRefsWide = (() => {
   const column = ()=>[document.querySelector("#netRefs .nrCurrent"),$("referenceDesk")];
   function layout() {
     if (root.hidden) return;
-    const top = $("timeline").getBoundingClientRect(), bottom = $("rollArea").getBoundingClientRect();
+    const top = $("songArea").getBoundingClientRect(), bottom = $("rollArea").getBoundingClientRect();
     const lane = $("refLane");
     const side = lane.getBoundingClientRect();
     // 右の列に出す物がない間は、その列まで使う。
