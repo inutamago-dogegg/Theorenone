@@ -97,7 +97,7 @@ impl Seeker {
         settings.model.get_or_insert_with(|| "gpt-6.2-sol".into());
         settings.effort.get_or_insert_with(|| "low".into());
         let fast = Arc::new(Codex::new(settings.clone()));
-        let search = Arc::new(Codex::new(settings).priority());
+        let search = Arc::new(Codex::new(settings).priority().latest_only());
         Self {
             rewrite: fast.clone(),
             research: search.clone(),

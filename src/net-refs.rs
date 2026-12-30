@@ -37,11 +37,9 @@ fn string(v: &Value) -> &str {
 fn headless() -> bool {
     cfg!(test) || env::args().any(|s| s == "--headless")
 }
+/// 試験の置き場で動く時は、窓を開いていても、外のサイトと本物のCodexへつながない。
 fn offline() -> bool {
-    cfg!(test)
-        || headless()
-            && (env::var("THEORENONE_TEST_CODEX").as_deref() == Ok("1")
-                || env::var_os("THEORENONE_TEST_DIR").is_some())
+    cfg!(test) || env::var_os("THEORENONE_TEST_DIR").is_some() || crate::codex::faked()
 }
 fn shelf() -> Result<Shelf, &'static str> {
     let (_, dir) = crate::moments::locations().map_err(|_| BAD)?;
@@ -59,7 +57,7 @@ pub fn called() -> bool {
         let dir = dir.join("browser-extension");
         let mut input = std::io::stdin().lock();
         let output = std::io::stdout().lock();
-        if cfg!(test) || env::var_os("THEORENONE_TEST_DIR").is_some() || offline() {
+        if offline() {
             // Native messaging does not receive --headless. Never let a test image trigger a download.
             let mut len = [0; 4];
             if input.read_exact(&mut len).is_ok() && u32::from_ne_bytes(len) <= 64 * 1024 * 1024 {

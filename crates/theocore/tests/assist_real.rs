@@ -119,7 +119,7 @@ fn real_codex() {
         let mut s = Settings::new("assist-test".into(), dir.clone());
         s.model = Some("gpt-6.3-astra".into());
         s.effort = Some("low".into());
-        let c = Arc::new(Codex::new(s));
+        let c = Arc::new(Codex::new(s).latest_only());
         let began = Instant::now();
         let check = c.check(&|| false);
         eprintln!("check {:?}", began.elapsed());
@@ -177,7 +177,7 @@ fn real_codex_times() {
     fs::create_dir(&dir).unwrap();
     let mut s = Settings::new("assist-test".into(), dir.clone());
     s.effort = Some("low".into());
-    let c = Arc::new(Codex::new(s));
+    let c = Arc::new(Codex::new(s).latest_only());
     for label in ["最初", "二回目の新しい接続", "先につないだ後", "使い回し"]
     {
         if label != "使い回し" {
@@ -211,7 +211,7 @@ fn real_codex_again() {
     fs::create_dir(&dir).unwrap();
     let mut s = Settings::new("assist-test".into(), dir.clone());
     s.effort = Some("low".into());
-    let c = Arc::new(Codex::new(s));
+    let c = Arc::new(Codex::new(s).latest_only());
     let outcome = std::panic::catch_unwind(|| {
         let short = || Request {
             prompt: "2+3 の答えを数字だけで書いてください。".into(),

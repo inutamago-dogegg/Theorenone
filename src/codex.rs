@@ -100,6 +100,9 @@ impl Backend for Codex {
     }
 }
 
+pub fn faked() -> bool {
+    fake::enabled()
+}
 fn backend() -> Result<Arc<dyn Backend>, String> {
     if fake::enabled() {
         return Ok(Arc::new(fake::Fake));

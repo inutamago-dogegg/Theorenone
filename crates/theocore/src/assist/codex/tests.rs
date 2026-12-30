@@ -1,5 +1,7 @@
 #[path = "settle_tests.rs"]
 pub(super) mod settle_tests;
+#[path = "talks_tests.rs"]
+mod talks_tests;
 
 fn settings() -> Settings {
     Settings {
@@ -10,6 +12,7 @@ fn settings() -> Settings {
         model: None,
         effort: None,
         limits: [Duration::from_secs(90); 2],
+        talks: None,
     }
 }
 #[test]
@@ -937,7 +940,12 @@ fn fake() {
             methods(
                 &[
                     &REQUIRED[..4],
-                    &["mcpServerStatus/list", "account/read", "config/read"],
+                    &[
+                        "mcpServerStatus/list",
+                        "account/read",
+                        "config/read",
+                        "thread/delete",
+                    ],
                 ]
                 .concat(),
             ),
@@ -1588,10 +1596,43 @@ fn record_rpc(r: &Value) -> bool {
         "mcpServerStatus_list" if Path::new("../fallback").exists() => {
             json!({"id":5,"error":{"code":-32602}})
         }
+        "thread_start" | "thread_resume" if Path::new("../numbered").exists() => {
+            let id = if method == "thread_start" {
+                let count: u64 = fs::read_dir("..")
+                    .unwrap()
+                    .flatten()
+                    .filter(|f| f.file_name().to_string_lossy().starts_with("thread_start-"))
+                    .map(|f| f.metadata().unwrap().len())
+                    .sum();
+                json!(talk(count))
+            } else {
+                r["params"]["threadId"].clone()
+            };
+            json!({"id":2,"result":{"thread":{"id":id}}})
+        }
+        "thread_delete" => {
+            let id = r["params"]["threadId"].as_str().unwrap();
+            if Path::new("../locked").exists() {
+                json!({"id":r["id"],"error":{"code":-32603,"message":"busy"}})
+            } else if Path::new("../missing").exists() {
+                json!({"id":r["id"],"error":{"code":-32600,"message":format!("no rollout found for thread id {id}")}})
+            } else {
+                fs::write(Path::new("..").join(format!("deleted_{id}")), []).unwrap();
+                println!(
+                    "{}",
+                    json!({"method":"thread/deleted","params":{"threadId":id}})
+                );
+                json!({"id":r["id"],"result":{}})
+            }
+        }
         _ => return false,
     };
     println!("{response}");
     true
+}
+
+fn talk(n: u64) -> String {
+    format!("aaaaaaaa-bbbb-cccc-dddd-{n:012}")
 }
 
 struct Fixture {
@@ -1620,6 +1661,7 @@ impl Fixture {
         let mut s = settings();
         let root = Folder::create(&s).unwrap();
         s.directory = root.0.clone();
+        s.talks = Some(root.0.join("talks"));
         for flag in flags {
             fs::write(root.0.join(flag), []).unwrap();
         }
