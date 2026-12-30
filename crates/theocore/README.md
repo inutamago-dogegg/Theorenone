@@ -124,7 +124,7 @@ theocore = { path = "crates/theocore", features = ["store", "works"] }
 - ニコニコ動画の検索は営利の利用ができません。売る形にする時は、`wide.rs` の `SOURCES` から外してください。
 - 語の表 `words.tsv` はCC BY-SA 4.0です。配布版に `words.LICENSE.md` を入れてください。
 - 残すのは `keep`、件数が多い棚では `Own::keep`、うろ覚えの言葉で探すのは `Own::search` です。5,000件の最初の読み込みは数秒かかるので、画面の裏で行います。
-- ブラウザーから残すには、本体の起動の最初に `browser::called` を確かめ、真なら `browser::serve` に渡して終わります。登録は `browser::install` と `remove`、様子は `browser::state` で分かります。
+- ブラウザーから残すには、本体の起動の最初に `browser::called` を確かめ、真なら `browser::serve` に渡して終わります。登録は `browser::install` と `remove`、様子は `browser::state` で分かります。起動のたびに `browser::refresh` を別の糸で呼ぶと、前に入れた物だけが今の版と今の場所に合います。
 
 **守ること**
 

@@ -10,7 +10,7 @@ use std::{
 };
 
 mod registration;
-pub use registration::{Place, State, install, remove, state};
+pub use registration::{Place, State, install, refresh, remove, state};
 #[cfg(windows)]
 mod registry;
 #[cfg(test)]
@@ -54,13 +54,21 @@ pub fn serve<'a>(
     if let Some(dir) = dir {
         let _ = registration::mark(dir);
     }
-    let reply = read(input)
+    let mut stale = false;
+    let mut reply = read(input)
         .and_then(|data| {
+            stale = data["version"]
+                .as_str()
+                .is_some_and(|v| v != registration::version());
             save(shelf, &data, |url, page| {
                 net::picture(url, Some(page), MAX_IMAGE, &|| false).ok()
             })
         })
         .unwrap_or_else(|reason| json!({"ok":false,"reason":reason}));
+    // ブラウザーは、開き直しても前に読み込んだ中身を動かし続ける。
+    if stale && dir.is_some_and(registration::exported) {
+        reply["reload"] = json!(true);
+    }
     let bytes = serde_json::to_vec(&reply)?;
     if bytes.len() > 1024 * 1024 {
         return Err(io::ErrorKind::InvalidData.into());

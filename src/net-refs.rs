@@ -160,27 +160,40 @@ addEventListener("message",e=>{{
         )
     })
 }
+fn browser_place() -> Result<Option<browser::Place>, &'static str> {
+    if let Some(base) = env::var_os("THEORENONE_TEST_BROWSER_ROOT") {
+        return Ok(Some(browser::Place::new(base)));
+    }
+    if headless() {
+        return Ok(None);
+    }
+    if cfg!(windows) {
+        return Ok(Some(browser::Place::new("Software")));
+    }
+    let home = PathBuf::from(env::var_os("HOME").ok_or(BAD)?);
+    Ok(Some(browser::Place::new(home.join(
+        if cfg!(target_os = "macos") {
+            "Library/Application Support"
+        } else {
+            ".config"
+        },
+    ))))
+}
+/// 前に入れた拡張機能を、替わった後の版と exe の場所に合わせる。入れ直しを頼まない。
+pub fn follow_version() {
+    if let (Ok(root), Ok(exe), Ok(Some(place))) = (root(), env::current_exe(), browser_place()) {
+        let _ = browser::refresh(&exe, &root.join("browser-extension"), &place);
+    }
+}
 fn registration(action: &str) -> Answer {
     let dir = root()?.join("browser-extension");
     let exe = env::current_exe().map_err(|_| BAD)?;
-    let place = if let Some(base) = env::var_os("THEORENONE_TEST_BROWSER_ROOT") {
-        browser::Place::new(base)
-    } else if headless() {
+    let Some(place) = browser_place()? else {
         return if action == "state" {
             Ok(json!({"browsers":[],"folder":null}))
         } else {
             Err(BAD)
         };
-    } else if cfg!(windows) {
-        browser::Place::new("Software")
-    } else {
-        browser::Place::new(PathBuf::from(env::var_os("HOME").ok_or(BAD)?).join(
-            if cfg!(target_os = "macos") {
-                "Library/Application Support"
-            } else {
-                ".config"
-            },
-        ))
     };
     match action {
         "install" => {

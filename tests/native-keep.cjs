@@ -5,8 +5,8 @@ const assert=require("node:assert/strict"),cp=require("node:child_process"),fs=r
 const {chromium}=require("playwright");
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),root="http://127.0.0.1:17955";
 const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","base64");
-const exe=path.resolve("target/release/theorenone.exe");
-const start=async()=>{
+const built=path.resolve("target/release/theorenone.exe");
+const start=async(exe=built)=>{
   const app=cp.spawn(exe,["--headless"],{env:{...process.env,THEORENONE_PORT:"17955",THEORENONE_TEST_BROWSER_ROOT:"Software"},stdio:"inherit"});
   for(let i=0;i<100;i++){if(await fetch(root+"/health").catch(()=>0))return app;await wait(200)}
   throw Error("アプリが起動しない");
@@ -39,7 +39,15 @@ const ask=async(name,data)=>{
     let app=await start();
     const {folder}=await ask("browser",{do:"install"});
     assert(fs.existsSync(path.join(folder,"manifest.json")));
+    // 前の版の中身に見立てる。
+    const file=path.join(folder,"worker.js"),current=fs.readFileSync(file,"utf8");
+    fs.writeFileSync(file,current.replace(/const version = "[^"]+"/,'const version = "before"'));
     const ctx=await open();
+    // フォルダーから入れる人は、デベロッパーモードを入れている。無いと、読み直した所で止められる。
+    const settings=await ctx.newPage();
+    await settings.goto((channel==="chrome"?"chrome":"edge")+"://extensions");
+    await settings.evaluate(()=>new Promise(r=>chrome.developerPrivate.updateProfileConfiguration({inDeveloperMode:true},r)));
+    await settings.close();
     try{
       const cdp=await ctx.browser().newBrowserCDPSession();
       const {id}=await cdp.send("Extensions.loadUnpacked",{path:folder});
@@ -86,7 +94,10 @@ const ask=async(name,data)=>{
       await page.goto(at+"/"+channel+"-closed");
       await press();
       assert.equal(await badge(),"✓",channel+" アプリを閉じている時");
-      app=await start();
+      // 新しい版を別の場所に置いて起動する。
+      const next=path.join(fs.mkdtempSync(path.join(os.tmpdir(),"theo-next-")),"theorenone.exe");
+      fs.copyFileSync(built,next);
+      app=await start(next);
       let rows;
       for(let i=0;i<30;i++){
         ({rows}=await ask("own",{text:"",media:[],ids:[],from:0,count:30}));
@@ -97,6 +108,23 @@ const ask=async(name,data)=>{
       assert.deepEqual(kept.map(r=>r.medium).sort(),["page","page","picture"],channel);
       assert(kept.every(r=>r.author==="淡野 澄"&&r.site==="水辺文庫"));
       assert((await ask("browser",{do:"state"})).browsers.includes(channel==="chrome"?"Chrome":"Edge"));
+      // 拡張機能に触らなくても、次の一押しは残り、その次からは新しい中身で動く。
+      assert.equal(fs.readFileSync(file,"utf8"),current);
+      await idle();
+      await page.goto(at+"/"+channel+"-next");
+      await press();
+      assert.equal(await badge(),"✓",channel+" 版を替えた後");
+      let version;
+      for(let i=0;i<60&&(!version||version==="before");i++){
+        await wait(200);
+        version=await ctx.serviceWorkers().filter(w=>w.url().includes(id)).at(-1)?.evaluate(()=>version).catch(()=>undefined);
+      }
+      assert(version&&version!=="before",channel+" 新しい中身を読み直す");
+      sw=undefined;
+      await page.goto(at+"/"+channel+"-again");
+      await press();
+      sw=ctx.serviceWorkers().filter(w=>w.url().includes(id)).at(-1);
+      assert.equal(await badge(),"✓",channel+" 読み直した後");
       await ask("browser",{do:"remove"});
       assert.deepEqual((await ask("browser",{do:"state"})).browsers,[]);
       console.log(channel,"OK　一押しから印まで",first,"ms");
