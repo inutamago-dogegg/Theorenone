@@ -62,10 +62,10 @@ module.exports = async function fake(page,options={}) {
       };
       setTimeout(()=>tell("ready"),location.search.includes("slow") ? 600 : 0);
       </script>`});
-    // 試聴が終わった所。鳴り出すまで飛べず、resumeは頭から鳴らす。
+    // 試聴が終わった所。止まったとは知らせない。鳴り出すまで飛べず、resumeは頭から鳴らす。
     if (url.origin === "https://open.spotify.com") return route.fulfill({contentType:"text/html;charset=utf-8",body:`<button>終わり</button><script>
       let at=30, on=false;
-      const tell=()=>parent.postMessage({type:"playback_update",payload:{position:at*1000,isPaused:!on}},"*");
+      const tell=()=>parent.postMessage({type:"playback_update",payload:{position:at*1000,isPaused:!on && at<30}},"*");
       setInterval(()=>{ if(on) at+=.1; tell(); document.querySelector("button").textContent=(on ? "鳴る " : "止まる ")+Math.floor(at); },100);
       onmessage=e=>{
         const {command,timestamp}=e.data;

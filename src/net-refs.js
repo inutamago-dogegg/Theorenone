@@ -457,6 +457,8 @@ globalThis.netRefs = (() => {
   });
   function jumpTo(at) {
     const f = frame;
+    // Spotifyは試聴が終わっても止まったと知らせないので、知らせを待たずに曲を止める。
+    if (pauseWithSong && playing) stopSong();
     // まだ鳴り始めていなければ、鳴り始めた時に飛ぶ。
     f.from = f.on == null ? at : 0;
     send("play",at);
