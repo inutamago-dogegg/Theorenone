@@ -294,6 +294,12 @@ function referenceBeatState(saved) {
 
 // ほかの画面から参考曲を使う口。
 const ReferenceDesk = {
+  details() {
+    ViewMenu.showReference();
+    $("refLane").classList.add("deskRequested");
+    this.show(true);
+    $("refLane").scrollTop = 0;
+  },
   // 手元の音声かMIDIを開き、右の欄に出す。読めなければ、理由を持つ失敗を返す。
   open: file => $("refFile").openAudio(file),
   // 波形と譜面の部分を出し入れする。隠す時は止める。
@@ -305,6 +311,7 @@ const ReferenceDesk = {
 function referencePanel(expanded = true) {
   const lane = $("refLane");
   lane.classList.toggle("expanded", expanded);
+  if (!expanded) lane.classList.remove("deskRequested");
   if ($("referenceDesk")) {
     if (!expanded && $("rangeNames")?.matches(":popover-open")) $("rangeNames").hidePopover();
     $("library").textContent = expanded ? "閉じる" : "詳細";
@@ -677,7 +684,10 @@ function referencePanel(expanded = true) {
       $(tab.dataset.ref).hidden = !active;
     }
   }
-  for (const tab of tabs) tab.onclick = () => page(tab.dataset.ref);
+  for (const tab of tabs) tab.onclick = () => {
+    if (lane.classList.contains("deskAway")) ReferenceDesk.details();
+    page(tab.dataset.ref);
+  };
   desk.querySelector(".refTabs").after($("memory"));
   page("rhythm");
   const previousRanges = [];
@@ -1133,6 +1143,7 @@ function referencePanel(expanded = true) {
     const shelf = $("refShelf");
     shelf.replaceChildren();
     let refs = Moments.all();
+    lane.classList.toggle("hasMoments",refs.length > 0);
     if (typeof distance === "function")
       refs.sort((a, b) => distance(a) - distance(b));
     for (let ref of refs.filter((r) =>
@@ -1198,7 +1209,10 @@ function referencePanel(expanded = true) {
     try { await openScore(await ReferenceScore.load(id)); } catch (e) { notice(e.message); }
   }
   lane.showDesk = on => {
-    if (!on) stopSample();
+    if (!on) {
+      lane.classList.remove("deskRequested");
+      stopSample();
+    }
     lane.classList.toggle("deskAway",!on);
     if (on) lane.alignWave?.();
   };

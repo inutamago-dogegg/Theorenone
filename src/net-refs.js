@@ -86,6 +86,7 @@ globalThis.netRefs = (() => {
   function similar(row) {
     const b = button("似た物","似た物を探す",()=>{
       input.value = [row.title,row.author].filter(Boolean).join(" ");
+      finding();
       return find(false);
     });
     b.className = "nrSimilar";
@@ -154,7 +155,7 @@ globalThis.netRefs = (() => {
         list.append(el("h4","",mine.has(row) ? "この曲" : "これまでに残した物"));
       const line = el("div","nrRow");
       line.dataset.kind = kind(row);
-      const view = button("",row.title,()=>open(row));
+      const view = button("",row.title,b=>open(row,b));
       view.className = "nrView";
       view.disabled = !!row.missing;
       if (!row.missing) {
@@ -233,6 +234,7 @@ globalThis.netRefs = (() => {
     last = null;
     search = item;
     input.value = item.text;
+    finding();
     medium = item.medium || "";
     mine = null;
     display(item.rows,item.top);
@@ -377,6 +379,7 @@ globalThis.netRefs = (() => {
     }
   }
   function close() {
+    lane.classList.remove("nrSite");
     remember();
     selection++;
     frame = opened = clock = null;
@@ -486,7 +489,16 @@ globalThis.netRefs = (() => {
       if (frame === f && !box.childElementCount) moments(row,box,data.moments || []);
     }).catch(e=>warn(e.message,add));
   }
-  async function open(row) {
+  async function open(row,anchor=input) {
+    const url = https(row.embed);
+    const embedded = url && url.origin !== location.origin;
+    const picture = row.medium === "picture" && (https(row.cover) || /^\/beside\/[\w-]+$/.test(row.cover));
+    if (!row.open && !embedded && !picture && !https(row.url) &&
+        !(row.kept && ["picture","video","audio"].includes(row.medium))) {
+      callout.show("開けるリンクがありません",anchor);
+      return;
+    }
+    root.classList.remove("nrFinding");
     if (row.kept && (row.medium === "picture" || row.medium === "video" && !row.embed && !row.url))
       return beside.pick(row);
     ViewMenu.showReference();
@@ -497,6 +509,7 @@ globalThis.netRefs = (() => {
       ReferenceDesk.show(true);
       return row.open();
     }
+    lane.classList.add("nrSite");
     ReferenceDesk.show(false);
     if (row.medium === "audio" && row.kept) {
       const res = await fetch("/beside/"+encodeURIComponent(row.id));
@@ -505,9 +518,8 @@ globalThis.netRefs = (() => {
       if (token === selection) await ReferenceDesk.open(new File([blob],row.title,{type:blob.type}));
       return;
     }
-    const url = https(row.embed);
-    if (url && url.origin !== location.origin) player(row,url);
-    else if (row.medium === "picture" && (https(row.cover) || /^\/beside\/[\w-]+$/.test(row.cover))) {
+    if (embedded) player(row,url);
+    else if (picture) {
       const img = el("img","nrPicture");
       img.src = row.cover;
       img.alt = row.title;
@@ -526,6 +538,7 @@ globalThis.netRefs = (() => {
     previous = [];
     back.hidden = true;
     medium = input.value = "";
+    root.classList.remove("nrFinding");
     globalThis.netRefsWide?.results();
     historyBox.replaceChildren();
     return own();
@@ -575,6 +588,12 @@ globalThis.netRefs = (() => {
       }
     } catch (e) { warn(e.message,input); }
   }
+  function finding() {
+    if (lane.classList.contains("besideWide")) return;
+    const on = document.activeElement === input || !!input.value;
+    root.classList.toggle("nrFinding",on);
+    if (on && !lane.classList.contains("deskAway") && !lane.classList.contains("idle")) lane.scrollTop = 0;
+  }
   function mount(node) {
     root = node;
     const bar = el("div","nrTools nrSearch");
@@ -583,7 +602,12 @@ globalThis.netRefs = (() => {
     input.placeholder = "雨の夜に合う静かなピアノ";
     input.setAttribute("aria-label","参考を探す");
     input.onclick = history;
+    input.onfocus = finding;
+    root.addEventListener("focusout",e=>{
+      if (!input.value && !root.contains(e.relatedTarget)) root.classList.remove("nrFinding");
+    });
     input.oninput = ()=>{
+      finding();
       if (search) last = snapshot();
       cancel();
       search = null;
@@ -654,7 +678,7 @@ globalThis.netRefs = (() => {
     const shown = !document.hidden && !!input.getClientRects().length && !document.querySelector("dialog:modal");
     if ((visible && !shown) || (playing && !wasPlaying && pauseWithSong)) pause();
     if (shown && !visible) {
-      if (!$("refManager").matches(":popover-open") && (frame || !$("referenceDesk").classList.contains("loaded")))
+      if (!lane.classList.contains("deskRequested") && !$("refManager").matches(":popover-open") && (frame || !$("referenceDesk").classList.contains("loaded")))
         ReferenceDesk.show(false);
       if (!search && !last && !lane.classList.contains("besideWide")) own();
     }
@@ -677,7 +701,14 @@ globalThis.netRefs = (() => {
   window.addEventListener("pagehide",pause);
   window.addEventListener("pointerdown",e=>{
     if (!e.target.closest("#callout")) undo = null;
-    if (root && e.target !== input && !historyBox.contains(e.target)) historyBox.replaceChildren();
+    if (root && e.target !== input && !historyBox.contains(e.target)) {
+      // 履歴を押下時に畳むと、その下の行がクリックの前に動く。
+      if (root.classList.contains("nrFinding") && e.target.closest(".nrList,.nrFilters,.nrProgress")) return;
+      historyBox.replaceChildren();
+    }
+  },true);
+  lane.addEventListener("click",e=>{
+    if (e.target.closest(".nrList,.nrFilters,.nrProgress")) historyBox.replaceChildren();
   },true);
   window.addEventListener("blur",()=>setTimeout(()=>{
     if (frame && document.activeElement === frame) frame.blur();

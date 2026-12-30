@@ -29,6 +29,21 @@ const url = require("./app.cjs").url;
       });
       await page.goto(url);
       await page.evaluate(()=>setSong(blank,"小径"));
+      if (width===1366) {
+        for (const title of ["参考曲の詳細","残した参考曲を選ぶ"]) {
+          await page.keyboard.press("Control+k");
+          await page.fill("#commandSearch",title);
+          await page.locator("#commandList").getByRole("button",{name:title,exact:true}).click();
+          if (title==="残した参考曲を選ぶ") {
+            await page.waitForSelector("#refManager:popover-open");
+            await page.keyboard.press("Escape");
+          }
+          await page.click('[data-ref="memory"]');
+          await page.waitForSelector("#addPref");
+          await page.keyboard.press("Escape");
+          await page.waitForSelector("#refLane:not(.expanded)",{state:"attached"});
+        }
+      }
       const bounds = ()=>page.evaluate(()=>["timeline","arr","roll","grid"].map(id=>$(id).getBoundingClientRect().toJSON()));
       // 狭い窓では、参考の欄を開いた時に右へ場所を取る。その後は動かない。
       if (width<1000) {
@@ -178,7 +193,7 @@ const url = require("./app.cjs").url;
       await query.fill("静かなピアノ");
       state.problem = "offline";
       await query.press("Enter");
-      await page.waitForSelector(".nrProgress:text('つながりません')");
+      await page.waitForSelector(".nrProgress span:text('つながりません')");
       assert(await page.evaluate(()=>document.querySelector(".nrProgress").getBoundingClientRect().top>=
         document.querySelector(".nrList").getBoundingClientRect().bottom));
       const kept = await first.elementHandle(), failed = state.calls.filter(c=>c.name==="find").at(-1);
@@ -237,6 +252,39 @@ const url = require("./app.cjs").url;
       const names = await page.locator(".nrView").allTextContents();
       await page.waitForTimeout(550);
       assert.deepEqual(await page.locator(".nrView").allTextContents(),names);
+      if (width===1366) {
+        const notes = [];
+        for (let i=0;i<32;i++) notes.push(0,144,60,90,96,128,60,0);
+        notes.push(0,255,47,0);
+        const buffer = Buffer.from([...Buffer.from("MThd"),0,0,0,6,0,0,0,1,0,96,
+          ...Buffer.from("MTrk"),0,0,notes.length>>8,notes.length&255,...notes]);
+        await page.setInputFiles(".nrSearch input[type=file]",{name:"試聴.mid",mimeType:"audio/midi",buffer});
+        await page.waitForFunction(()=>$("refTrack").textContent.includes("試聴") && !document.querySelector(".nrQuery").value);
+        await page.click("#listen");
+        await page.waitForFunction(()=>audition && $("waveform").heardReference(performance.now())?.seconds>.2);
+        state.library.set("950",{id:"950",medium:"page",title:"行き先なし",kept:true});
+        await query.fill("行き先なし");
+        const missing = page.locator(".nrView",{hasText:"行き先なし"});
+        await missing.waitFor();
+        assert(await missing.evaluate(el=>{
+          const r=el.closest(".nrRow").getBoundingClientRect();
+          return r.top>=document.querySelector(".nrQuery").getBoundingClientRect().bottom &&
+            r.bottom<=Math.min(innerHeight,$("refLane").getBoundingClientRect().bottom);
+        }));
+        await missing.click();
+        await page.getByText("開けるリンクがありません",{exact:true}).waitFor();
+        const at = await page.evaluate(()=>$("waveform").heardReference(performance.now()).seconds);
+        await page.waitForFunction(t=>audition && $("waveform").heardReference(performance.now())?.seconds>t+.15,at);
+        await query.fill("");
+        await query.blur();
+        const normal = () => page.evaluate(()=>document.querySelector(".nrList").getBoundingClientRect().top >=
+          $("referenceDesk").getBoundingClientRect().bottom);
+        assert(await normal());
+        await query.focus();
+        await page.locator(".nrView",{hasText:"小径の音"}).first().click();
+        await page.waitForFunction(()=>$("refTrack").textContent.includes("小径の音"));
+        assert(await normal());
+      }
       assert.deepEqual(errors,[]);
       await page.close();
     }

@@ -44,7 +44,10 @@ const { chromium } = require("playwright"),
       await tile.locator(".zoomTile").click();
     }
     await p.click("#chooseSample");
-    assert(await p.locator("#refFile").isVisible());
+    assert(await p.isVisible("#refLane.expanded .nrQuery"));
+    const chooser = p.waitForEvent("filechooser");
+    await p.click('.nrSearch [title="パソコンの曲を開く"]');
+    await (await chooser).setFiles([]);
     await require("./menu.cjs").press(p,"library");
     const saved = await require("./save-request.cjs")(p);
     assert(saved.toString().includes("mix 95 -20"));

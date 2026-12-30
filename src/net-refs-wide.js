@@ -107,11 +107,11 @@ globalThis.netRefsWide = (() => {
     grid.focus({preventScroll:true});
     paint();
   }
-  async function view(row) {
+  async function view(row,anchor) {
     if (row.kept && (row.medium === "picture" || row.medium === "video" && !row.url && !row.embed)) {
       close();
       await beside.pick(row);
-    } else await netRefs.open(row);
+    } else await netRefs.open(row,anchor);
   }
   function cardFor(row,i) {
     const card = el("div","nwCard");
@@ -122,7 +122,7 @@ globalThis.netRefsWide = (() => {
       cursor = i;
       paint();
       grid.focus({preventScroll:true});
-      return view(row);
+      return view(row,open);
     });
     open.className = "nwView";
     const sample = row.medium === "video" && !row.url && !row.embed;

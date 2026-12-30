@@ -2433,6 +2433,11 @@
     .scoreRoll .zoom { position:absolute; top:0; right:0; display:flex; align-items:center; background:var(--panel); color:var(--muted); }
     #referenceDesk .scoreRoll .zoom button { min-width:26px; height:20px; padding:0; border:0; background:none; font-size:15px; line-height:1; }
     #refLane.deskAway #referenceDesk, #refLane:not(.expanded) #netRefs { display:none; }
+    #refLane.expanded.idle.deskAway:not(.besideWide,.nrSite) #referenceDesk { display:contents; }
+    #refLane.expanded.idle.deskAway #referenceDesk > :not(.refTabs,.refSource),
+    #refLane.expanded.idle.deskAway:not(.hasMoments) .refSource,
+    #refLane.expanded.idle.deskAway .refSource > :not(#refManage,#refManager) { display:none; }
+    #refLane.expanded.idle.deskAway :is(.refTabs,.refSource) { order:3; }
     #netRefs [hidden] { display:none!important; }
     /* 欄、開いている一つ、並びの順。手元の曲と譜面は、開いている一つの所に出す。 */
     #refLane.expanded.withRefs { display:flex; flex-direction:column; }
@@ -2440,6 +2445,8 @@
     #refLane.expanded #netRefs { display:contents; font-size:13px; }
     #refLane.expanded #referenceDesk { order:1; width:100%; }
     #refLane.expanded :is(.nrFilters,.nrList,.nrProgress) { order:2; }
+    #refLane.expanded:not(.idle,.deskAway,.besideWide) #netRefs.nrFinding :is(.nrFilters,.nrList,.nrProgress) { order:0; }
+    #refLane.expanded:not(.idle,.deskAway,.besideWide) #netRefs.nrFinding .nrList { flex:none; min-height:0; max-height:45%; }
     #refLane.expanded .refSource { position:static; }
     #netRefs :is(button,input,span,small) { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
     #netRefs button { background:transparent; border:1px solid transparent; padding:3px 5px; color:var(--ink); min-height:26px; }
@@ -2479,10 +2486,10 @@
     #netRefs .nrPicture { max-width:100%; max-height:200px; }
     /* 広い一覧と同じ物を、右の列にもう一度並べない。 */
     #refLane.besideWide #netRefs > :not(.nrCurrent) { display:none!important; }
-    #refLane.besideWide.expanded #referenceDesk:not(.loaded) { display:none; }
+    #refLane.besideWide.expanded:not(.deskRequested) #referenceDesk:not(.loaded) { display:none; }
     #netRefsWide .nrHistory { overflow:auto; max-height:120px; }
     #netRefsWide .nrHistory button { display:block; width:100%; text-align:left; }
-    #netRefsWide .nrProgress { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--muted); }
+    #netRefsWide .nrProgress { display:flex; align-items:center; gap:4px; padding:0 6px; font-size:12px; color:var(--muted); }
     #netRefsWide .nrProgress button { flex:none; }
     #netRefs .nrMoments { max-height:64px; margin-top:6px; }
     #netRefs .nrTime { width:100%; }

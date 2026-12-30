@@ -12,6 +12,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
       page.on("pageerror",e=>errors.push(e.message));
       const state = await fake(page,{own});
       state.library.get("1").site = "空の棚";
+      if (width===1366 && own===300) Object.assign(state.library.get("300"),{url:"",embed:""});
       await page.goto(url);
       await page.evaluate(()=>{ setSong(blank,"小径"); ViewMenu.showReference(); });
       const opener = page.locator(':is(.nrSearch,.nwBar) [title="一覧を開く"]');
@@ -140,6 +141,11 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
         const play = page.frameLocator("#netRefs iframe").locator("button");
         await play.click();
         assert.equal(await play.textContent(),"Ⅱ");
+        if (own===300) {
+          await card(0).locator(".nwView").click();
+          await page.getByText("開けるリンクがありません",{exact:true}).waitFor();
+          assert.equal(await play.textContent(),"Ⅱ");
+        }
         await query.fill("雨の庭");
         await card(0).getByText(/雨の庭/).waitFor();
         assert.equal(await play.textContent(),"Ⅱ");
@@ -178,7 +184,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
         assert.equal(await page.locator("#netRefs > :not(.nrCurrent):visible").count(),0);
         await query.fill("静かなピアノ");
         await query.press("Enter");
-        await page.waitForSelector("#netRefsWide .nrProgress:text('検索中')");
+        await page.waitForSelector("#netRefsWide .nrProgress span:text('検索中')");
         await card(0).getByText(/静かなピアノ/).waitFor();
         const add = card(8).locator(".nrKeep");
         await page.waitForFunction(()=>document.querySelectorAll(".nrRow").length>8);
