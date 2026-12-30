@@ -67,13 +67,13 @@ function midi() {
     assert.deepEqual(await places(),before);
     assert.equal(await page.evaluate(() => src),song);
     assert.deepEqual(await page.locator(".scoreParts span").allInnerTexts(),["Lead","Low","Beat"]);
-    const inked = await page.locator(".scoreRoll canvas").evaluate(c => {
-      const data = c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+    // 譜面は、欄の大きさが決まった次の描画で出る。
+    await page.waitForFunction(() => {
+      const c = document.querySelector(".scoreRoll canvas"), data = c.getContext("2d").getImageData(0,0,c.width,c.height).data;
       let n = 0;
       for (let i=0;i<data.length;i+=4) if (data[i] === 0x15 && data[i+1] === 0x65 && data[i+2] === 0xa0) n++;
-      return n;
-    });
-    assert(inked > 100,"音符が見えません");
+      return n > 100;
+    },null,{timeout:3000}).catch(() => assert.fail("音符が見えません"));
     // 鳴らしながら、自分の曲を弾いて直す。参考曲は止まらない。
     await page.click("#listen");
     await page.waitForFunction(() => audition && $("waveform").heardReference(performance.now())?.seconds > .3);
