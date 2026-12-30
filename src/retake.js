@@ -95,7 +95,8 @@ const Retake = (() => {
     const j=tr.places.findIndex(q=>q.stop>at && q.start<until);
     if (j<0) return msg("この小節には、選んでいるパートのクリップがありません");
     if (j!==pi) select(ti,j,true);
-    repeatSelection.choose(first,last);
+    const only=repeatSelection.range()?.part;
+    repeatSelection.choose(first,last,only);
     const take=score(at,until), box=$("listening"), identity=songIdentity, track=ti, place=pi;
     if (!take) return msg("繰り返しの元になる小節を選んでください");
     const hits=[];
@@ -109,7 +110,7 @@ const Retake = (() => {
         if (!box.writeVoice(next,grouped,true)) return stop();
         grouped=true;
         written=next;
-        repeatSelection.choose(first,last);
+        repeatSelection.choose(first,last,only);
       } finally { tap.writing=false; }
     }
     function press(n,duration,ms,vel) {

@@ -157,6 +157,25 @@ const {choose,open}=require("./sound-steps.cjs");
       } else if (await page.isVisible("#soundClose")) await page.click("#soundClose");
       assert.equal(await score(),before);
     }
+    // 行を押した後のSpaceは、その音のまま曲を鳴らす。止めても選んだ音は残り、聴き終えてから決められる。
+    if (!await page.isVisible("#soundQuery")) await open(page);
+    await page.fill("#soundQuery","Strings");
+    await row("Strings").locator("button").last().click();
+    const ready=()=>page.waitForFunction(()=>!$("soundAccept").disabled);
+    await ready();
+    await press("Space");
+    await page.waitForFunction(()=>playing);
+    await ready();
+    await press("Space");
+    await page.waitForFunction(()=>!playing);
+    await page.waitForTimeout(200);
+    assert.equal(await page.isDisabled("#soundAccept"),false);
+    assert.equal(await page.evaluate(()=>src),before);
+    await page.click("#soundAccept");
+    await page.waitForFunction(()=>voices[tr.voice]==="Strings");
+    await press("ControlOrMeta+z");
+    assert.equal(await page.evaluate(()=>src),before);
+    if (await page.isVisible("#soundClose")) await page.click("#soundClose");
     await choose(page,"Strings","commit");
     const changed=await wav();
     assert(!changed.equals(original));

@@ -126,11 +126,17 @@ const ChordModel = (() => {
     if (indexes.has(song)) return indexes.get(song);
     const drums=song.tracks.map(t=>drumPart(song,t));
     const durations=zero(), parts=song.tracks.map(()=>[]), offsets=[];
-    let total=0;
+    let total=0, final;
     for (const n of song.plan.notes) {
       parts[n.track].push(n);
-      if (!drums[n.track] && !drumVoice(n.voice)) durations[mod(n.pitch)]+=n.len;
+      if (drums[n.track] || drumVoice(n.voice)) continue;
+      durations[mod(n.pitch)]+=n.len;
+      if (!final || n.start>final.start || n.start===final.start && n.pitch>final.pitch) final=n;
     }
+    // 5つの高さだけの旋律は、いくつものキーに同じだけ合う。長く鳴る主和音の音と、最後の音で選ぶ。
+    const home=(root,third)=>2*durations[root]+durations[mod(root+third)]+durations[mod(root+7)]+
+      (final && mod(final.pitch)===root ? sum(durations)/2 : 0);
+    const settled=root=>song.keyRow!=null || durations.filter(Boolean).length<4 ? 0 : Math.max(home(root,4),home(mod(root+9),3));
     for (const part of parts) {
       offsets.push(total);
       total+=part.length;
@@ -138,9 +144,9 @@ const ChordModel = (() => {
     const preferred=major(song.key);
     const scales=sharp.map((_,root)=>{
       const pcs=natural.map(x=>mod(root+x));
-      return {root,pcs,total:sum(pcs.map(x=>durations[x]))};
+      return {root,pcs,total:sum(pcs.map(x=>durations[x])),settled:settled(root)};
     });
-    scales.sort((x,y)=>y.total-x.total || +(y.root===preferred)- +(x.root===preferred));
+    scales.sort((x,y)=>y.total-x.total || y.settled-x.settled || +(y.root===preferred)- +(x.root===preferred));
     const data={parts:parts.map(intervals),offsets,scale:scales[0].pcs,
       solo:song.tracks.some(t=>t.solo),source:song.lines.join("\n")};
     indexes.set(song,data);
