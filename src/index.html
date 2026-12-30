@@ -1779,6 +1779,10 @@
     #referenceDesk:not(.loaded) .refManagerFoot {
       display: none;
     }
+    /* 何も開いていない時は、残した好みがある時だけ、その名前で一覧の下に出す。 */
+    #refLane.idle:not(.hasPrefs) .refTabs, #refLane.idle [data-ref=memory] span:first-child, #refLane:not(.idle) [data-ref=memory] span+span { display:none; }
+    #refLane.idle.deskAway .refTabs { border:0; }
+    #refLane.idle.deskAway #referenceDesk .refTabs button { color:var(--ink); box-shadow:none; font-weight:normal; }
     #refManager[popover] { position:fixed; margin:0; inset:auto; width:360px; padding:8px; border:1px solid var(--edge); border-radius:5px; background:var(--panel); color:var(--ink); box-shadow:0 6px 22px #0004; }
     #refManager:popover-open { display:flex; flex-direction:column; align-items:stretch; flex-wrap:nowrap; gap:6px; }
     #referenceDesk #searchRef { flex:none; height:30px; }

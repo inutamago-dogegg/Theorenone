@@ -217,9 +217,13 @@ function commandActions() {
     $("chordType").focus();
   }});
   const unique=new Map(actions.map(a=>[a.id,a]));
-  for (const id of ["library","refManage"]) {
-    unique.set(id,{id,title:actionNames[id],run:()=>{
+  for (const id of ["library","refManage","addPref"]) {
+    unique.set(id,{id,title:actionNames[id] || $(id).textContent,run:()=>{
       ReferenceDesk.details();
+      if (id==="addPref") {
+        $("refLane").querySelector('[data-ref="memory"]').click();
+        $("pref").focus();
+      }
       if (id==="refManage") $("refManage").click();
     }});
   }
@@ -246,7 +250,7 @@ function commandPalette() {
         !b.getClientRects().length;
     };
     // 参考曲を置く前は、参考曲だけの操作を並べない。
-    const idle = id => !["library","refManage","addReference"].includes(id) && !!$(id)?.closest?.("#refLane.idle");
+    const idle = id => !["library","refManage","addReference","addPref"].includes(id) && !!$(id)?.closest?.("#refLane.idle");
     // 同じ所を開く名前が二つある時は、ボタンの方だけを出す。
     const level = id => id.startsWith("panel.") ? 2 : id.startsWith("workspace.") ? 1 : 0;
     const twice = a => level(a.id) && !commandLabel(a.id) &&

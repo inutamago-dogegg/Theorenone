@@ -38,8 +38,8 @@ const url = require("./app.cjs").url;
             await page.waitForSelector("#refManager:popover-open");
             await page.keyboard.press("Escape");
           }
-          await page.click('[data-ref="memory"]');
-          await page.waitForSelector("#addPref");
+          await page.waitForSelector("#refLane:not(.deskAway) #referenceDesk");
+          assert.equal(await page.locator(".refTabs").isVisible(),false);
           await page.keyboard.press("Escape");
           await page.waitForSelector("#refLane:not(.expanded)",{state:"attached"});
         }
@@ -210,7 +210,7 @@ const url = require("./app.cjs").url;
       Object.assign(state,{problem:"limit:"+at,found:true,hold:false});
       await query.fill("静かなピアノ");
       await first.waitFor();
-      const lines = ()=>page.locator(".nrRow .nrName span").allTextContents(), mine = await lines();
+      const lines = ()=>page.locator(".nrRow .nrName span").allTextContents(), mine = await fake.settled(page,lines);
       assert(mine.length>0);
       await query.press("Enter");
       await page.waitForSelector('.nrProgress [title="もう一度"]');
