@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download v0.50.0 -p '*windows-x64.zip' -O a.zip
-          mkdir -p x target/release && unzip -q a.zip -d x
+          mkdir -p x target/release && /c/Windows/System32/tar.exe -xf a.zip -C x
           find x -name theorenone.exe -exec cp {} target/release/ \;
           ls -l target/release
       - run: npm install --no-save playwright
