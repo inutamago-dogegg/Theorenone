@@ -98,10 +98,16 @@ const clipEdit = (() => {
     const why = reason("make",at,model.tracks[i]);
     return why || (room(model.tracks[i],at) ? "" : "ここにはもうクリップがあります");
   }
-  function make(i,at) {
+  // 選んだ小節の頭に、選んでいるパートのクリップがなければ用意する。
+  function cover(first,last) {
+    const at = model.grid.at(first), there = tr.places.findIndex(q=>q.start<=at && at<q.stop);
+    if (there<0) return make(ti,at,model.grid.at(last)-at);
+    if (there!==pi) select(ti,there,true);
+  }
+  function make(i,at,most=Infinity) {
     const why = makeReason(i,at);
     if (why) return msg(why+"");
-    const track = model.tracks[i], {first,length} = room(track,at), j = track.places.length;
+    const track = model.tracks[i], space = room(track,at), {first} = space, length = Math.min(space.length,most), j = track.places.length;
     const name = unique(track), bars = Math.ceil(length/model.bar);
     if (editPlacement(track,lines=>{
       const added = ["  clip "+name+" {","    bars "+bars];
@@ -109,7 +115,7 @@ const clipEdit = (() => {
       added.push("  }");
       if (track.places[0]?.implicit) added.unshift("  at bar 1 use "+track.places[0].clip.name);
       lines.splice(track.end,0,...added,"  at bar "+first+" use "+name);
-    })) select(i,j,playing);
+    },null,null,model,playing)) select(i,j,playing);
   }
   function open(x,y,at,empty=false,target=ti) {
     const list = [];
@@ -257,5 +263,5 @@ const clipEdit = (() => {
       box.title = "クリップが重なっています";
     }
   }
-  return {key,rangeKey,run,decorate,seek(){manual=true;}};
+  return {key,make,cover,rangeKey,run,decorate,seek(){manual=true;}};
 })();

@@ -85,6 +85,27 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await page.waitForFunction(()=>playing && tick>0);
     await page.click("#repeatBars");
     assert.deepEqual(await page.evaluate(()=>[playing,model.plan.end]),[true,46080]);
+    // 頭の前から始まる旋律は、二回目も三回目も弾き始めの音ごと繰り返す。
+    const sung = tail => page.evaluate(tail=>{
+      stopSong();
+      update("tempo 120\nmeter 4/4\ntrack Lead {\n  instrument \"Piano\"\n  mix 80 0 0 0\n  clip a {\n    bars 1\n    at 2880/3840 C4:1/8\n    at 3360/3840 D4:1/8\n  }\n  at bar 1 use a\n"+
+        "  clip b {\n    bars 2\n    at 0/1 E4:1/4\n    at 3840/3840 G4:"+tail+"\n  }\n  at bar 2 use b\n}");
+      select(0,1); repeatSelection.choose(2,4);
+      return src;
+    },tail);
+    const starts = () => page.evaluate(()=>model.plan.notes.map(n=>n.start).sort((a,b)=>a-b));
+    const song = await sung("1/2");
+    await page.click("#repeatRange");
+    assert.deepEqual(await starts(),[2880,3360,3840,7680,10560,11040,11520,15360]);
+    await page.click("#repeatRange");
+    assert.deepEqual((await starts()).slice(8),[18240,18720,19200,23040]);
+    await press("ControlOrMeta+z");
+    await press("ControlOrMeta+z");
+    assert.equal(await score(),song);
+    // 最後の音が鳴っている間へは重ねない。
+    await sung("1/1");
+    await page.click("#repeatRange");
+    assert.deepEqual(await starts(),[2880,3360,3840,7680,11520,15360]);
     console.log("repeat-bars OK");
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

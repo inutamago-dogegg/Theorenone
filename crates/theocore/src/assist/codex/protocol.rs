@@ -579,6 +579,8 @@ impl<'a> Session<'a> {
             self.write(json!({"id":3,"method":"turn/start","params":params}))?;
             #[cfg(test)]
             c.trace.lock().unwrap().push(json!({"submitted":true}));
+            // 返事を待つ間に消せば、返事のすぐ後に閉じても残りにくい。
+            c.sweep(self.server);
         }
         self.sent = true;
         loop {

@@ -89,5 +89,13 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.evaluate(()=>{ if (!update(blank+"\narrangement {\n  section A 4bars\n  section B 8bars\n}\n"+trackText("Top").replace("at bar 1 ","at bar 5 "))) throw Error("sections"); select(1,0); });
     await page.click("#newtrack");
     assert.deepEqual(await places(2),[[5,13]]);
+    // 同じ小節を繰り返した後に足したトラックは、繰り返しの初めから。違う音の所からは広げない。
+    const verse=(name,pitch,at)=>`  clip ${name} {\n    bars 4\n    at 0/1 ${pitch}:1/4\n    at 1/1 E4:1/4\n  }\n  at bar ${at} use ${name}\n`;
+    const three="tempo 120\nmeter 4/4\ntrack Lead {\n  instrument \"Piano\"\n  mix 80 0 0 0\n"+verse("a","C4",1)+verse("b","C4",5)+verse("c","G4",9)+"}";
+    for (const [at,place] of [[1,[1,9]],[2,[9,13]]]) {
+      await page.evaluate(([three,at])=>{ if (!update(three)) throw Error("verses"); select(0,at); },[three,at]);
+      await page.click("#newtrack");
+      assert.deepEqual(await places(1),[place]);
+    }
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -188,8 +188,8 @@ function input(kind,stamp,latency,output,tick=480,now=1) {
     soundPicker={blocked:()=>false},chosenVoice=()=>0,preview=async()=>{},hardware=null,
     pad={dataset:{pitch:60},setPointerCapture(){},setAttribute(){}},pads={querySelector:()=>pad,getClientRects:()=>[1]},
     document={querySelector:()=>null},playable=()=>true,shortcutTarget=()=>false,primaryModifier=e=>!!e.ctrlKey,
-    pitchRow=()=>0,drums=kind==="pad",drumRows=drums,releaseKey=()=>{},$=id=>id==="listening"?box:{contains:()=>false,querySelectorAll:()=>[]};
-  let watching=true,note;
+    pitchRow=()=>0,pickups=[],followClip=()=>{},origin=0,drums=kind==="pad",drumRows=drums,releaseKey=()=>{},$=id=>id==="listening"?box:{contains:()=>false,querySelectorAll:()=>[]};
+  let watching=true,note,firstIn=null;
   const pressedControl=null;
   const typedVel=96, PlayAlong={active:()=>false,clear(){}};
   const insert=n=>{note=n;return true};

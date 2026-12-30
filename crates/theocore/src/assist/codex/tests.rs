@@ -1610,6 +1610,21 @@ fn record_rpc(r: &Value) -> bool {
             };
             json!({"id":2,"result":{"thread":{"id":id}}})
         }
+        "turn_start" if Path::new("../thinking").exists() => {
+            // 本物と同じく、返事を考えている間もほかの頼みに答える。
+            thread::spawn(|| {
+                wait_for(|| Path::new("../release").exists());
+                println!(
+                    "{}",
+                    json!({"method":"item/completed","params":{"item":{"type":"agentMessage","text":"hi"}}})
+                );
+                println!(
+                    "{}",
+                    json!({"method":"turn/completed","params":{"turn":{"status":"completed"}}})
+                );
+            });
+            return true;
+        }
         "thread_delete" => {
             let id = r["params"]["threadId"].as_str().unwrap();
             if Path::new("../slow").exists() {

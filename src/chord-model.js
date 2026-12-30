@@ -520,5 +520,26 @@ const ChordModel = (() => {
     const s=open(source,song,{ti,pi,a,b});
     return rhythmEdit(s,indices,p.start);
   }
-  return {open,choice,names,held,preview,write,family,selection,existing,repitch,pitches,kinds,readNames};
+  // 後ろの小節のうち、同じ刻みだったか、伸ばしたままの和音。自分で直した刻みと旋律は選ばない。
+  function alike(source,song,ti,from,was) {
+    const out=[], {grid}=song;
+    song.tracks[ti].places.forEach((q,pi)=>{
+      for (let a=Math.max(from,q.start);a<q.stop;) {
+        const b=Math.min(q.stop,grid.at(grid.position(a).bar+1)), range={ti,pi,a,b};
+        a=b;
+        let s;
+        try { s=open(source,song,range); } catch { continue; }
+        const {local,start}=sessions.get(s), here=local.filter(n=>n.start+start<b && n.start+start+n.len>range.a);
+        if (!here.length || here.some(n=>here.every(m=>m===n || m.start!==n.start))) continue;
+        const current=existing(s)?.current;
+        if (current && (current===was || current==="hold")) out.push(range);
+      }
+    });
+    return out;
+  }
+  function spread(source,ranges,id) {
+    for (const range of ranges) source=existing(open(source,parse(source),range)).apply(id).source;
+    return source;
+  }
+  return {open,choice,alike,spread,names,held,preview,write,family,selection,existing,repitch,pitches,kinds,readNames};
 })();

@@ -953,6 +953,7 @@ fn html() -> &'static [u8] {
         embed!("commands", "commands.js");
         embed!("follow-notes", "follow-notes.js");
         embed!("play-along", "play-along.js");
+        embed!("pickup", "pickup.js");
         embed!("listening", "listening.js");
         embed!("repeat-notes", "repeat-notes.js");
         embed!("bar-names", "bar-names.js");

@@ -1115,7 +1115,11 @@ function stopSong() {
   stop(false, !!held);
   held?.();
 }
-click("play", () => (playing && !alternate ? stopSong() : start(null, false, null, true)));
+click("play", () => {
+  if (playing && !alternate) return stopSong();
+  if (!alternate) $("listening").openEnd();
+  start(null, false, null, true);
+});
 click("stop", () => {
   if (alternate) return stop();
   $("waveform")?.stopReference?.();

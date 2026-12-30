@@ -29,6 +29,29 @@ async function screen() {
       ChordModel.names(model,Array.from({length:count},(_,i)=>({ti,a:i*width,b:(i+1)*width})))
         .map(name=>name.split("/")[0]),[count,width]);
     await enter("C C F C C G7 C C");
+    // 一つの和音の刻みを変えたら、後ろの和音にも同じ刻みを付けられる。手で直した小節はそのまま残す。
+    const typedSong = await page.evaluate(()=>{
+      const n=gridNotes.find(n=>n.start>=11520);
+      const next=src.split("\n"); next[n.row]=next[n.row].replace(/:\d+\/3840/,":1000/3840");
+      if (!update(next.join("\n"))) throw Error("edit");
+      return src;
+    });
+    const hits = ()=>page.evaluate(()=>Array.from({length:8},(_,i)=>new Set(model.plan.notes
+      .filter(n=>n.start>=i*3840 && n.start<(i+1)*3840).map(n=>n.start)).size));
+    await start();
+    assert(await page.isHidden("#chordTapRest"));
+    await page.click('#chordFoot [data-rhythm="eighth"]');
+    assert.deepEqual(await hits(),[8,1,1,1,1,1,1,1]);
+    await page.click("#chordTapRest");
+    assert.deepEqual(await hits(),[8,8,8,1,8,8,8,8]);
+    assert(await page.isHidden("#chordTapRest"));
+    for (let i=0;i<2;i++) await page.click("#undo");
+    assert.equal(await page.evaluate(()=>src),typedSong);
+    await page.click("#undo");
+    await page.click("#undo");
+    assert.deepEqual(await state(),before);
+    await start();
+    await enter("C C F C C G7 C C");
     assert.deepEqual(await names(8),["C","C","F","C","C","G7","C","C"]);
     assert.equal((await state())[1],before[1]+1);
     assert.equal(await input.inputValue(),"");
@@ -156,6 +179,27 @@ async function screen() {
     assert(await page.isHidden("#followBass"));
     await groove([["B2","D3"],...heads.slice(1)],"G | Em | C | D");
     assert(await page.isHidden("#followBass"));
+    // 後ろの空いた小節へ打つと、そのクリップが下に出て、ベースも打った小節へ入る。前の小節は変えない。
+    await page.evaluate(()=>{
+      const four=name=>"  clip "+name+" {\n    bars 1\n    at 0/1 C4:1/1\n    at 0/1 E4:1/1\n    at 0/1 G4:1/1\n  }\n";
+      if (!update("tempo 120\nmeter 4/4\ntrack Pad {\n  instrument \"Piano\"\n  mix 80 0 0 0\n"+four("a")+"  at bar 1 use a\n"+four("b")+"  at bar 2 use b\n}\n"+
+        trackText("Low").replace("Piano","Finger Bass").replace("bars 4","bars 2\n    at 0/1 C2:2/1"))) throw Error($("status").innerText);
+      select(0,0); seek(7680); repeatSelection.choose(3,5);
+    });
+    if (await page.isHidden("#chordPanel")) await press(page,"chordButton");
+    await enter("F G");
+    const low=()=>page.evaluate(()=>model.plan.notes.filter(n=>n.track===1).map(n=>[n.start,n.pitch]));
+    assert(await page.evaluate(()=>p.start<=7680 && p.stop>=15360));
+    await page.click("#bassButton");
+    assert.match(await page.textContent("#bassBars"),/^3〜4小節.*ベースに入れる/);
+    await page.evaluate(()=>repeatSelection.choose(3,5));
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await page.evaluate(()=>[$("bassShortcut").matches(":popover-open"),repeatSelection.range()?.length]),[false,2]);
+    await page.click("#bassButton");
+    for (const id of ["drive","hold"]) await page.click('#bassShortcut [data-bass="'+id+'"]');
+    assert.match(await page.textContent("#bassBars"),/^3〜4小節/);
+    assert.deepEqual((await low()).filter(n=>n[0]<7680),[[0,36]]);
+    assert((await low()).some(n=>n[0]===7680 && n[1]%12===5));
   } finally { await browser.close(); }
 }
 screen().catch(e=>{console.error(e);process.exitCode=1;});

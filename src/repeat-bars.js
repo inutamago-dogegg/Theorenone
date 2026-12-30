@@ -80,7 +80,11 @@ const repeatSelection = (() => {
       const done = partBars(src,range.part,"copy",first,last,last);
       return {...done,message:partMoved(tr,first,last,done,"へ写しました")};
     },"part");
-    commit(()=>({source:repeatBars(src,first,last),first:last,last:last+last-first}),"repeat");
+    commit(()=>{
+      const done = Pickup.repeat(src,repeatBars(src,first,last),first,last,songIdentity);
+      return {source:done.source,first:last,last:last+last-first,
+        message:done.count ? "弾き始めの"+done.count+"音も、"+done.bar+"小節目の終わりへ複製しました" : ""};
+    },"repeat");
   }
   function commit(change,op) {
     if ($("pinReference")?.getAttribute("aria-pressed") === "true")
@@ -114,6 +118,7 @@ const repeatSelection = (() => {
     if (i >= 0) select(i, model.tracks[i].places.findIndex(copied), true);
     if (op==="cut") seek(at);
     if (op!=="delete") choose(first,Math.max(first+1,last));
+    if (next.message) msg(next.message);
     followUntil = performance.now() + 4500;
     $("timeline").scrollLeft = Math.max(0, x(first) - trackWidth - 10);
     position();

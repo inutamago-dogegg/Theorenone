@@ -1,5 +1,7 @@
 const ChordPanel = (() => {
-  let rhythm="hold", existing;
+  let rhythm="hold", existing, later;
+  // 一つの和音の刻みを変えた直後だけ、後ろの和音にも同じ刻みを付けられる。
+  const spread=()=>later?.source===src && !showA ? later.write : ChordTap.rest();
   function buttons(parent,current,press) {
     const row=document.createElement("div");
     row.className="chordRhythm";
@@ -54,11 +56,15 @@ const ChordPanel = (() => {
       return;
     }
     if (showA || saving || session?.source!==src || session.song!==model) return;
-    const from=anchorCell, to=cursor;
+    const from=anchorCell, to=cursor, was=existing.current, end=session.range.b;
     saving=true;
     try {
       const next=existing.apply(id);
-      if (next.source!==src && update(next.source,true,false)) choose(from,to);
+      if (next.source!==src && update(next.source,true,false)) {
+        const ranges=ChordModel.alike(src,model,ti,end,was);
+        later=ranges.length ? {source:src,write:()=>ChordModel.spread(src,ranges,id)} : null;
+        choose(from,to);
+      }
     } catch (e) { say(e.code?e.message:stale); }
     finally { saving=false; }
   }
@@ -372,10 +378,14 @@ const ChordPanel = (() => {
         lastScroll=$("timeline").scrollTop;
         revealTrack();
       }
+      typed={source,at:sequence.bars ? model.grid.at(model.grid.position(from).bar) : from,end:at};
+      $("bassShortcut").syncRange();
+      // 和音が入ったクリップを下に出す。
+      const landed=tr.places.findIndex(q=>q.start<=typed.at && typed.at<q.stop);
+      if (!beside && landed>=0 && landed!==pi) select(ti,landed,true);
       guide=ti;
       markers();
       input.value="";
-      typed={source,at:sequence.bars ? model.grid.at(model.grid.position(from).bar) : from};
       choose(cell(at),undefined,false);
       if (session && !beside && fixed) {
         chosenMode=true;
@@ -580,7 +590,7 @@ const ChordPanel = (() => {
     button.setAttribute("aria-pressed",String(!!status));
     $("followBass").hidden=follow?.source!==src;
     if (follow?.source===src) $("followBass").textContent=follow.name+"も合わせる";
-    $("chordTapRest").hidden=!!status || !ChordTap.rest();
+    $("chordTapRest").hidden=!!status || !spread();
     if (status) say(status === true ? "" : status);
   }
   // 打った直後は次の空いた小節を選んでいる。叩くのは、打った和音の頭から。
@@ -766,8 +776,12 @@ const ChordPanel = (() => {
     let lastSong,lastKey;
     function target() {
       const range=repeatSelection.range();
-      return range ? [range[0],range[1]-1] :
-        [model.grid.position(p.start).bar,model.grid.position(p.stop-1).bar];
+      if (range) return [range[0],range[1]-1];
+      // 和音を打った直後は、打った所へ。
+      if (justTyped()) return [model.grid.position(typed.at).bar,model.grid.position(typed.end-1).bar];
+      // 同じ和音を繰り返してある所なら、繰り返しの初めから終わりまで。
+      const {start,stop}=sameBars(tr,p);
+      return [model.grid.position(start).bar,model.grid.position(stop-1).bar];
     }
     row.syncRange=()=>{
       if (panel.hidden) return;
@@ -800,6 +814,8 @@ const ChordPanel = (() => {
           ChordTap.end();
           cancel();
           repeatSelection.keepRange(parsed);
+          // 続けて別の弾き方を試しても、同じ小節に入れる。
+          if (justTyped()) typed.source=next;
           if (!update(next,true,true,null,parsed)) return;
           if (anchorCell) choose(anchorCell,cursor,false);
           if (playing) start(null,true);
@@ -876,10 +892,10 @@ const ChordPanel = (() => {
     const rest=document.createElement("button");
     rest.id="chordTapRest";
     rest.textContent="残りも同じ刻み";
-    rest.title="叩いた小節の刻みを、後ろの和音にも付ける";
+    rest.title="この刻みを、後ろの和音にも付ける";
     rest.hidden=true;
     rest.onclick=()=>{
-      const from=anchorCell, to=cursor, next=ChordTap.rest()?.();
+      const from=anchorCell, to=cursor, next=spread()?.();
       if (next && update(next,true,true) && from) choose(from,to,false);
       else tapButton();
     };

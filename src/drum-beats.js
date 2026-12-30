@@ -65,11 +65,19 @@ const DrumBeats = (() => {
     return {first:0, bars:count};
   }
   function put(id) {
+    const chosen = repeatSelection.range(), before = src;
+    // クリップのない小節を選んでいれば、そこに作ってから入れる。一度のCtrl+Zで両方戻す。
+    if (chosen && !showA) {
+      clipEdit.cover(chosen[0],chosen[1]);
+      if (src!==before) repeatSelection.choose(chosen[0],chosen[1]);
+    }
+    const made = src!==before && src;
     const {first, bars} = target(), unit = 3840 / model.plan.denominator, count = model.bar / unit;
     const triple = model.plan.denominator >= 8 && count % 3 === 0, beats = triple ? count / 3 : count, beat = model.bar / beats;
     const from = first * model.bar, to = from + bars * model.bar;
     const range = repeatSelection.range();
     drumEdit(gridNotes.filter(n => n.start >= from && n.start < to), notes(id, {beats, beat, first, bars, triple}));
+    if (made && src!==made && past.at(-1)===made) past.pop();
     clearNoteSelection();
     // 同じ小節で、ほかの刻みと比べられるように選んだままにする。
     if (range) repeatSelection.choose(range[0], range[1]);

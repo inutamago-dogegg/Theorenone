@@ -1,3 +1,17 @@
+// 選んだクリップと、すぐ前後に続く同じ音の繰り返しをまとめた範囲。頭の前の弾き始めの音だけの違いは、同じとみなす。
+function sameBars(t,place) {
+  const key = q => new Set([...placedNotes(q,model.bar,()=>{})].map(n=>n.start-q.start+"/"+n.pitch));
+  const home = key(place), size = place.stop-place.start;
+  const same = q => {
+    if (q.stop-q.start!==size) return false;
+    const other = key(q), [few,many] = other.size<home.size ? [other,home] : [home,other];
+    return few.size>0 && many.size-few.size<=4 && many.size<few.size*2 && [...few].every(k=>many.has(k));
+  };
+  let {start,stop} = place, q;
+  while ((q = t.places.find(o=>o.stop===start && same(o)))) start = q.start;
+  while ((q = t.places.find(o=>o.start===stop && same(o)))) stop = q.stop;
+  return {start,stop};
+}
 // Slots stay in DOM order. Event handlers resolve their slot in the current score.
 function createSongLanes() {
   let rows = [], prefix = [], heading, active;
@@ -186,7 +200,8 @@ function createSongLanes() {
           let n = tracks.length + 1;
           while (tracks.some((x) => x.name === "Track_" + n)) n++;
           // 選んだ小節があればそこへ。なければ、選んでいたクリップと同じ所から、名前を付けた区間かクリップの終わりまで。
-          const near = tr?.places[pi], grid = model.grid, range = repeatSelection.range();
+          // 同じ小節を繰り返してある所なら、繰り返しの初めから終わりまで。
+          const grid = model.grid, range = repeatSelection.range(), near = !range && tr?.places[pi] ? sameBars(tr,tr.places[pi]) : null;
           const first = range ? range[0] : near ? Math.floor(grid.number(near.start)) : 1, begin = grid.at(first);
           const section = model.arrangement?.sections.find(s=>s.begin === begin);
           const stop = range ? grid.at(range[1]) : near?.start === begin ? Math.max(near.stop,section?.stop ?? 0) : begin;

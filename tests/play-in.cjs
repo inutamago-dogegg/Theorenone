@@ -166,11 +166,21 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       ["  clip next {\n    bars 1\n  }\n  at bar 5 use next",/後ろ/]]) {
       await p.evaluate(extra=>{
         if(!update(blank.slice(0,-1)+extra+"\n}")) throw Error(extra);
+        select(0,0);
         seek(4*model.bar);
       },extra);
+      // 再生位置にあるクリップへ入る。前のクリップは延ばさない。
+      await pad(4);
+      assert.deepEqual(await p.evaluate(()=>[pi,c.bars,gridNotes.map(n=>n.start)]),[1,extra.includes("next") ? 1 : 4,[0]]);
+      // 一音ずつ入れてきて次のクリップに届いたら、理由を出して止まる。
+      await p.keyboard.press("ControlOrMeta+z");
+      await p.evaluate(()=>{ select(0,0); seek(4*model.bar-inputLength()); });
+      await pad(4);
+      const before=await notes();
+      assert.equal(before.length,1);
       await pad(4);
       assert.match(await p.innerText("#listenStatus"),reason);
-      assert.deepEqual(await notes(),[]);
+      assert.deepEqual(await notes(),before);
     }
     await p.evaluate(()=>{
       update(blank);seek(0);
@@ -219,8 +229,9 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await p.click("#play");
     await p.waitForFunction(()=>anchor!=null && tick>0);
     await pad(0);
-    assert.deepEqual(await notes(),[]);
-    assert.match(await p.innerText("#listenStatus"),/手前/);
+    // クリップのない小節で弾いた音は、そこに新しいクリップを作って入れる。
+    await p.waitForFunction(()=>gridNotes.length===1);
+    assert.deepEqual(await p.evaluate(()=>[p.start,p.stop,tr.places.length,playing]),[0,3840,2,true]);
     await p.evaluate(()=>{
       stop();
       update(blank.replace("bars 4","bars 1"));
