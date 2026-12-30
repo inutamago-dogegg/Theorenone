@@ -38,7 +38,8 @@ const listing = async () => (await fetch(root+"/beside/list",{
     await page.goto(root);
     const add = () => require("./menu.cjs").press(page,"addBeside");
     await add();
-    await page.getByText("TheorendererやTheopuzzleで残した絵や動画が、ここに並びます",{exact:true}).waitFor();
+    await page.waitForSelector("#netRefsWide");
+    await page.waitForFunction(()=>document.querySelector(".nwBar select").value === "picture,video");
     await page.keyboard.press("Escape");
     const png = await page.evaluate(()=>["red","blue"].map(color=>{
       const c = document.createElement("canvas");
@@ -142,8 +143,8 @@ const listing = async () => (await fetch(root+"/beside/list",{
     const areas = ()=>Promise.all(["timeline","roll","grid"].map(bounds));
     const wide = await areas();
     await add();
-    await page.locator(".besideList button:disabled",{hasText:"欠落"}).waitFor();
-    await page.fill("#besidePicker input","朝");
+    await page.locator(".nwCard .nwView:disabled",{hasText:"欠落"}).waitFor();
+    await page.fill(".nwBar .nrQuery","朝");
     await page.getByRole("button",{name:"二色"}).click();
     await page.waitForFunction(()=>document.querySelector("#beside img")?.naturalWidth===8);
     assert.deepEqual(await areas(),wide);
@@ -159,9 +160,12 @@ const listing = async () => (await fetch(root+"/beside/list",{
     // 一覧の見本がまだ読み込み中でも、選んだ動画はそれを待たずに開く。
     await page.route(url=>url.pathname.endsWith(video) && url.search,()=>{});
     await page.click("#beside .besideTitle");
-    await page.waitForFunction(()=>document.querySelector(".besideList video[src]"));
+    // 前に絞った言葉は、開き直しても残る。
+    assert.equal(await page.inputValue(".nwBar .nrQuery"),"朝");
+    await page.fill(".nwBar .nrQuery","");
+    await page.waitForFunction(()=>document.querySelector(".nwCard video[src]"));
     const sample = page.waitForEvent("requestfailed",{predicate:r=>new URL(r.url()).pathname.endsWith(video)});
-    await page.locator(".besideList button",{hasText:"三色"}).click();
+    await page.locator(".nwCard .nwView",{hasText:"三色"}).click();
     await sample;
     await page.waitForFunction(()=>document.querySelector("#beside video")?.readyState>=1).catch(async e=>{
       // 開かない時に、どこで止まったかを残す。
@@ -181,7 +185,7 @@ const listing = async () => (await fetch(root+"/beside/list",{
     await page.keyboard.press("Space");
     await page.waitForFunction(()=>!playing);
     await page.click("#beside .besideTitle");
-    await page.locator(".besideList button",{hasText:"二色"}).click();
+    await page.locator(".nwCard .nwView",{hasText:"二色"}).click();
     const position = await bounds("beside");
     await page.evaluate(()=>saveSong(false));
     assert(score.includes("C4:1/4") && !score.includes(seq) && !score.includes("beside"));

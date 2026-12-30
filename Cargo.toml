@@ -1,18 +1,19 @@
 [package]
 name = "theorenone"
-version = "0.48.2"
+version = "0.49.0"
 edition = "2024"
 
 [dependencies]
 base64 = "0.23.1"
 hound = "3.5.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 libloading = "0.9"
 midly = "0.5.3"
 rustysynth = "1.3.8"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 sha2 = "0.11.3"
-theocore = { path = "crates/theocore", default-features = false, features = ["history", "works", "bridge", "assist", "keys", "shelf"] }
+theocore = { path = "crates/theocore", default-features = false, features = ["history", "works", "bridge", "assist", "keys", "shelf", "references"] }
 tiny_http = "0.12.2"
 uuid = { version = "1.30.0", features = ["v4"] }
 vst3 = "0.3"

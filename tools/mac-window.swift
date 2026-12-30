@@ -20,6 +20,6 @@ let missing = args.dropFirst(2).filter { !text.contains($0) }
 if missing.isEmpty {
     print("::notice::画面に出ていた文字: \(text)")
 } else {
-    print("::error::画面に「\(missing.joined(separator: "」「"))」がありません。読めた文字: \(text)")
+    print("画面に「\(missing.joined(separator: "」「"))」がありません。読めた文字: \(text)")
     exit(1)
 }

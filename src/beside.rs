@@ -14,6 +14,11 @@ fn mime(info: &Value) -> Option<&'static str> {
         "mp4" | "m4v" => "video/mp4",
         "mov" => "video/quicktime",
         "webm" => "video/webm",
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "ogg" => "audio/ogg",
+        "flac" => "audio/flac",
         _ => return None,
     })
 }
@@ -31,6 +36,7 @@ fn list() -> Result<Value, &'static str> {
             continue;
         };
         let Some(ty) = mime(&info) else { continue };
+        if ty.starts_with("audio/") { continue; }
         let Ok((count, missing)) = stream::frames(&dir, id, true) else {
             rows.push(json!({"title":title}));
             continue;
@@ -84,6 +90,57 @@ fn open(path: &str) -> Option<(std::fs::File, &'static str)> {
     Some((file, ty))
 }
 
+/// 一覧に並べる時の、小さくした絵。元が小さい物と読めない形は `None` で、元のまま返す。
+const EDGE: u32 = 480;
+const LIGHT: u64 = 200_000;
+fn shrink(file: &mut std::fs::File) -> Option<(Vec<u8>, &'static str)> {
+    use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, codecs::jpeg::JpegEncoder};
+    let mut reader = ImageReader::new(std::io::BufReader::new(file)).with_guessed_format().ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(30_000);
+    limits.max_image_height = Some(30_000);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().ok()?;
+    let turn = decoder.orientation().ok()?;
+    let mut picture = DynamicImage::from_decoder(decoder).ok()?;
+    if picture.width() > EDGE || picture.height() > EDGE {
+        picture = picture.thumbnail(EDGE, EDGE);
+    }
+    picture.apply_orientation(turn);
+    let mut out = std::io::Cursor::new(vec![]);
+    let clear = picture.color().has_alpha() && picture.to_rgba8().pixels().any(|p| p[3] < 255);
+    if clear {
+        picture.to_rgba8().write_to(&mut out, ImageFormat::Png).ok()?;
+    } else {
+        picture.to_rgb8().write_with_encoder(JpegEncoder::new_with_quality(&mut out, 82)).ok()?;
+    }
+    Some((out.into_inner(), if clear { "image/png" } else { "image/jpeg" }))
+}
+type Small = (std::sync::Arc<Vec<u8>>, &'static str);
+/// 新しく使った順に64MBまで覚え、並べ直すたびに作り直さない。
+fn small(id: &str, file: &mut std::fs::File) -> Option<Small> {
+    use std::sync::Mutex;
+    static KEPT: Mutex<Vec<(String, Small)>> = Mutex::new(vec![]);
+    static MAKING: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
+    let known = || {
+        let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+        let at = kept.iter().position(|(k, _)| k == id)?;
+        let row = kept.remove(at);
+        kept.push(row.clone());
+        Some(row.1)
+    };
+    if let Some(found) = known() { return Some(found) }
+    let turn = id.bytes().fold(0, |n, b| n ^ b) as usize % MAKING.len();
+    let _making = MAKING[turn].lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = known() { return Some(found) }
+    let (data, ty) = shrink(file)?;
+    let made = (std::sync::Arc::new(data), ty);
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    kept.push((id.to_owned(), made.clone()));
+    while kept.iter().map(|(_, (data, _))| data.len()).sum::<usize>() > 64 << 20 { kept.remove(0); }
+    Some(made)
+}
+
 fn header(name: &str, value: &str) -> Header {
     Header::from_bytes(name.as_bytes(), value.as_bytes()).unwrap()
 }
@@ -106,6 +163,19 @@ fn respond(req: Request) {
         let _ = req.respond(Response::empty(500));
         return;
     };
+    if size > LIGHT && ty.starts_with("image/") && req.url().ends_with("?small") {
+        if let Some((data, ty)) = small(path, &mut file) {
+            let _ = req.respond(Response::from_data(data.as_slice())
+                .with_header(header("Content-Type", ty)).with_header(header("Cache-Control", "no-store"))
+                .with_header(header("X-Content-Type-Options", "nosniff"))
+                .with_header(header("Cross-Origin-Resource-Policy", "same-origin")));
+            return;
+        }
+        if file.rewind().is_err() {
+            let _ = req.respond(Response::empty(500));
+            return;
+        }
+    }
     let mut headers = vec![header("Content-Type", ty), header("Accept-Ranges", "bytes"),
         header("X-Content-Type-Options", "nosniff"), header("Cache-Control", "no-store"),
         header("Cross-Origin-Resource-Policy", "same-origin")];
@@ -161,6 +231,13 @@ pub fn dispatch(req: Request) {
 }
 
 #[test]
+fn audio_types() {
+    for (ext, ty) in [("wav","wav"), ("MP3","mpeg"), ("m4a","mp4"), ("ogg","ogg"), ("flac","flac")] {
+        assert_eq!(mime(&json!({"ext":ext})).unwrap(), format!("audio/{ty}"));
+    }
+}
+
+#[test]
 fn byte_ranges() {
     let n = 3_u64 << 30;
     assert_eq!(range("bytes=-3", n), Some((n-3, n-1)));
@@ -170,4 +247,40 @@ fn byte_ranges() {
         assert_eq!(range(bad, 4), None);
     }
     assert_eq!(range("bytes=0-", 0), None);
+}
+
+#[test]
+fn list_pictures_are_small_and_upright() {
+    let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    let made = |bytes: &[u8]| {
+        std::fs::write(&path, bytes).unwrap();
+        shrink(&mut std::fs::File::open(&path).unwrap())
+    };
+    let encode = |picture: &image::DynamicImage, format| {
+        let mut out = std::io::Cursor::new(vec![]);
+        picture.write_to(&mut out, format).unwrap();
+        out.into_inner()
+    };
+    // 雑音の絵なので、元は数MBになる。
+    let mut n = 1u32;
+    let noise = image::RgbImage::from_fn(2400, 1200, |_, _| {
+        n = n.wrapping_mul(1664525).wrapping_add(1013904223);
+        image::Rgb([(n >> 24) as u8, (n >> 16) as u8, (n >> 8) as u8])
+    });
+    let whole = encode(&noise.into(), image::ImageFormat::Jpeg);
+    let (small, ty) = made(&whole).unwrap();
+    let seen = image::load_from_memory(&small).unwrap();
+    assert_eq!((seen.width(), seen.height(), ty), (480, 240, "image/jpeg"));
+    assert!(whole.len() as u64 > LIGHT && (small.len() as u64) < LIGHT);
+    // スマートフォンの縦の写真は、向きの印どおりに起こす。
+    let mut turned = whole[..2].to_vec();
+    turned.extend(b"\xff\xe1\0\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0");
+    turned.extend(&whole[2..]);
+    let seen = image::load_from_memory(&made(&turned).unwrap().0).unwrap();
+    assert_eq!((seen.width(), seen.height()), (240, 480));
+    // 透ける所は残す。
+    let clear = image::RgbaImage::from_pixel(900, 900, image::Rgba([1, 2, 3, 0]));
+    assert_eq!(made(&encode(&clear.into(), image::ImageFormat::Png)).unwrap().1, "image/png");
+    assert!(made(b"broken").is_none());
+    std::fs::remove_file(path).unwrap();
 }

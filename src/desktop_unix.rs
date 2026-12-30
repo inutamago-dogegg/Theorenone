@@ -98,6 +98,7 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
         .build(&events)?;
     let url = format!("http://{host}/");
     let allowed = url.clone();
+    let home = url.clone();
     let mut context = WebContext::new(Some(data));
     let builder = WebViewBuilder::new_with_web_context(&mut context)
         .with_url(&url)
@@ -105,15 +106,20 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
         .with_autoplay(true)
         .with_clipboard(true)
         .with_navigation_handler(move |uri| {
-            // 別窓のパネルはabout:blank、書き出しはblob:で始まる。
+            // 別窓のパネルはabout:blank、書き出しはblob:で始まる。埋め込みの中の移動もここへ来る。
             uri.starts_with(&allowed)
+                || crate::net_refs::player(&uri)
                 || uri == "about:blank"
                 || uri.starts_with(&format!("blob:{}", allowed.trim_end_matches('/')))
         })
-        .with_new_window_req_handler(|uri, _| {
+        .with_new_window_req_handler(move |uri, _| {
             if uri.is_empty() || uri == "about:blank" {
                 NewWindowResponse::Allow
             } else {
+                // 埋め込みの中の「サイトで見る」などは、本人のブラウザーで開く。
+                if let Some(url) = crate::net_refs::outside(&uri, &home) {
+                    let _ = crate::net_refs::launch(url.as_ref());
+                }
                 NewWindowResponse::Deny
             }
         })

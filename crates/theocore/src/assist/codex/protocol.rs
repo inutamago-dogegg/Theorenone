@@ -562,6 +562,9 @@ impl<'a> Session<'a> {
             if let Some(e) = &c.settings.effort {
                 params["effort"] = json!(e)
             }
+            if c.priority && self.server.plan.tier {
+                params["serviceTier"] = json!("priority")
+            }
             self.write(json!({"id":3,"method":"turn/start","params":params}))?;
             #[cfg(test)]
             c.trace.lock().unwrap().push(json!({"submitted":true}));

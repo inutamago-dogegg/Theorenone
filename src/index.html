@@ -1780,6 +1780,10 @@
     #referenceDesk:not(.loaded) .refManagerFoot {
       display: none;
     }
+    /* 何も開いていない時は、残した好みがある時だけ、その名前で一覧の下に出す。 */
+    #refLane.idle:not(.hasPrefs) .refTabs, #refLane.idle [data-ref=memory] span:first-child, #refLane:not(.idle) [data-ref=memory] span+span { display:none; }
+    #refLane.idle.deskAway .refTabs { border:0; }
+    #refLane.idle.deskAway #referenceDesk .refTabs button { color:var(--ink); box-shadow:none; font-weight:normal; }
     #refManager[popover] { position:fixed; margin:0; inset:auto; width:360px; padding:8px; border:1px solid var(--edge); border-radius:5px; background:var(--panel); color:var(--ink); box-shadow:0 6px 22px #0004; }
     #refManager:popover-open { display:flex; flex-direction:column; align-items:stretch; flex-wrap:nowrap; gap:6px; }
     #referenceDesk #searchRef { flex:none; height:30px; }
@@ -2146,7 +2150,7 @@
     #refLane:not(.expanded) .refReadout { overflow-x:auto; scrollbar-width:none; gap:4px; }
     #refLane:not(.expanded) #refClock { font-size:11px; }
     #refLane #refMoment { flex-shrink:0; color:#93ebd9; }
-    #refLane :is(#refSpeed,#keepRange,#cancelSpeed,.refMark,#refMarks) {
+    #refLane :is(#refSpeed,#refKey,#keepRange,#cancelSpeed,.refMark,#refMarks) {
       flex:none; font-size:11px; padding:1px 4px; white-space:nowrap;
     }
     #refLane .refMark { position:absolute; top:0; height:15px; line-height:11px;
@@ -2339,14 +2343,35 @@
     :root .tools #otherParts.on {background:var(--panel);color:var(--accent);border-color:var(--accent);}
     #count {display:none;}
     #addParts button {padding-inline:5px;font-size:12px;word-spacing:-3px;white-space:nowrap;}
-    #besidePicker {width:min(720px,92vw);max-height:85vh;background:var(--panel);color:var(--ink);}
     .besideBar {display:flex;align-items:center;gap:5px;min-width:0;}
     .besideBar :is(input,select,.besideTitle) {flex:1;min-width:0;}
     .besideBar input + input {flex:.55;}
-    .besideList {display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;overflow:auto;max-height:65vh;margin-top:10px;}
-    .besideList.message {display:block;}
-    .besideList button,.besideTitle {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-    .besideList :is(img,video) {display:block;width:100%;height:96px;object-fit:contain;margin-bottom:4px;}
+    .besideTitle {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    #netRefsWide:not([hidden]) {position:fixed;z-index:24;display:flex;flex-direction:column;background:var(--panel);color:var(--ink);font-size:13px;overflow:hidden;}
+    #netRefsWide [hidden] {display:none!important;}
+    #netRefsWide :is(button,input,select,span,small) {min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+    #netRefsWide button {background:transparent;color:var(--ink);border:1px solid transparent;padding:3px 5px;min-height:26px;}
+    #netRefsWide button:is(:hover,[aria-pressed=true]),#netRefsWide .nwCard.current {color:var(--accent);border-color:var(--accent);}
+    .nwBar,.nwActions {display:flex;gap:4px;align-items:center;flex-wrap:wrap;}
+    .nwBar {padding:6px;border-bottom:1px solid var(--edge);}
+    .nwBar input {width:105px;flex:1;}
+    .nwBar select {max-width:115px;}
+    #netRefsWide .nwBar > :is(select,button[aria-pressed]) {height:28px;box-sizing:border-box;border:1px solid var(--edge);}
+    #netRefsWide .nwBar > button[aria-pressed=true] {border-color:var(--accent);}
+    .nwMenu {position:absolute;right:6px;top:40px;z-index:2;padding:8px;background:var(--panel);border:1px solid var(--edge);line-height:2;}
+    .nwGrid {flex:1;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;overscroll-behavior:contain;outline:none;user-select:none;}
+    .nwSpace {position:relative;}
+    .nwCard {position:absolute;box-sizing:border-box;border-radius:4px;overflow:hidden;}
+    .nwCard.selected,.nwBox {background:color-mix(in srgb,var(--accent) 18%,transparent);}
+    .nwBox {position:absolute;pointer-events:none;border:1px solid var(--accent);box-sizing:border-box;z-index:1;}
+    .nwCard .nwView {display:block;width:100%;height:100%;text-align:left;}
+    #netRefsWide .nwCard.current {outline:1px solid var(--accent);}
+    #netRefsWide .nwView {padding:0;border:0;}
+    .nwView :is(img,video,.nwNone) {display:block;width:100%;height:calc(100% - 40px);background:var(--surface);}
+    .nwView .nwNone {display:grid;place-items:center;padding:4px;box-sizing:border-box;overflow:hidden;font-size:12px;text-align:center;color:var(--muted);}
+    .nwView :is(span,small) {display:block;padding-right:24px;line-height:20px;}
+    .nwView small {font-size:11px;color:var(--muted);}
+    .nwCard .nwMark {position:absolute;bottom:5px;right:3px;}
     :root body #aiRail.besideRow {padding-right:214px;}
     #aiRail.besideDocked::after {content:"";display:block;height:80px;}
     #beside:not([hidden]) {display:flex;flex-direction:column;position:fixed;z-index:18;box-sizing:border-box;background:var(--panel);overflow:hidden;padding:4px;}
@@ -2382,7 +2407,7 @@
     body.railReference:not(.refBoth) #aiRail:not(.reviewWide) { visibility:hidden; }
     body.sideRail #aiRail:not(.reviewWide) { padding-top:44px; }
     /* AI編集の見出しは、「参考」と並ぶタブになる。 */
-    body.sideRail #aiRail:not(.reviewWide) #control { position:fixed; top:var(--dockTop); right:calc(var(--assistantWidth) - 88px); width:88px; height:36px; margin:0; padding:0; z-index:20; visibility:visible; font-size:13px; font-weight:400; color:var(--muted); border-radius:0; }
+    body.sideRail #aiRail:not(.reviewWide) #control { position:fixed; top:var(--dockTop); right:calc(var(--assistantWidth) - 88px); width:88px; height:36px; margin:0; padding:0; z-index:20; visibility:visible; font-size:13px; font-weight:400; color:var(--muted); border-radius:0; background:var(--panel); }
     body.sideRail #aiRail:not(.reviewWide) #control[aria-pressed=true] { color:var(--accent); font-weight:700; box-shadow:inset 0 -3px var(--accent); }
     body.sideRail.railReference #aiRail:not(.reviewWide) { z-index:20; }
     body.sideRail:is(.pickerVisible,.withTakes) #aiRail:not(.reviewWide) #control { visibility:hidden; }
@@ -2404,6 +2429,7 @@
     #refLane.expanded :is(.refReadout,.refTransport) { flex-wrap:wrap; row-gap:5px; }
     /* 曲の名前は上の選び欄にあり、長さをそろえる相手はこの欄に無い。 */
     #refLane.expanded :is(#refTrack,#pinReference) { display:none; }
+    #referenceDesk.score #refKey { margin-right:auto; }
     #refLane .pair { display:inline-flex; gap:4px; white-space:nowrap; }
     #refLane.expanded .refLevel { flex:1; min-width:120px; }
     #refLane.expanded #refVolume { width:0; flex:1; min-width:40px; }
@@ -2413,6 +2439,69 @@
     .scoreRoll .zoom { position:absolute; top:0; right:0; display:flex; align-items:center; background:var(--panel); color:var(--muted); }
     #referenceDesk .scoreRoll .zoom button { min-width:26px; height:20px; padding:0; border:0; background:none; font-size:15px; line-height:1; }
     #refLane.deskAway #referenceDesk, #refLane:not(.expanded) #netRefs { display:none; }
+    #refLane.expanded.idle.deskAway:not(.besideWide,.nrSite) #referenceDesk { display:contents; }
+    #refLane.expanded.idle.deskAway #referenceDesk > :not(.refTabs,.refSource),
+    #refLane.expanded.idle.deskAway:not(.hasMoments) .refSource,
+    #refLane.expanded.idle.deskAway .refSource > :not(#refManage,#refManager) { display:none; }
+    #refLane.expanded.idle.deskAway :is(.refTabs,.refSource) { order:3; }
+    #netRefs [hidden] { display:none!important; }
+    /* 欄、開いている一つ、並びの順。手元の曲と譜面は、開いている一つの所に出す。 */
+    #refLane.expanded.withRefs { display:flex; flex-direction:column; }
+    #refLane.expanded.withRefs > * { flex:none; }
+    #refLane.expanded #netRefs { display:contents; font-size:13px; }
+    #refLane.expanded #referenceDesk { order:1; width:100%; }
+    #refLane.expanded :is(.nrFilters,.nrList,.nrProgress) { order:2; }
+    #refLane.expanded:not(.idle,.deskAway,.besideWide) #netRefs.nrFinding :is(.nrFilters,.nrList,.nrProgress) { order:0; }
+    #refLane.expanded:not(.idle,.deskAway,.besideWide) #netRefs.nrFinding .nrList { flex:none; min-height:0; max-height:45%; }
+    #refLane.expanded .refSource { position:static; }
+    #netRefs :is(button,input,span,small) { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+    #netRefs button { background:transparent; border:1px solid transparent; padding:3px 5px; color:var(--ink); min-height:26px; }
+    #netRefs button:hover, #netRefs button[aria-pressed=true] { color:var(--accent); border-color:var(--edge); }
+    #netRefs :is(.nrTools,.nrRow,.nrView) { display:flex; align-items:center; gap:3px; }
+    #netRefs .nrTools > button { flex:none; }
+    #netRefs .nrSearch svg { display:block; width:16px; height:14px; fill:none; stroke:currentColor; stroke-width:1.4; }
+    #netRefs :is(.nrQuery,.nrView,.nrNote,.nrProgress span) { flex:1; }
+    #netRefs .nrSearch { position:sticky; top:0; z-index:4; background:var(--panel); padding:6px 0; }
+    #netRefs .nrFilters { height:32px; justify-content:space-between; }
+    #netRefs :is(.nrHistory,.nrList,.nrMoments) { overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; }
+    #netRefs .nrHistory { max-height:120px; }
+    #netRefs .nrHistory button { display:block; width:100%; text-align:left; }
+    #netRefs .nrList { flex:none; margin-right:-10px; scrollbar-gutter:stable; overflow-anchor:none; }
+    #netRefs .nrList.long { flex:0 1 auto; min-height:min(196px,24vh); }
+    #netRefs .nrRow { position:relative; border-bottom:1px solid var(--edge); }
+    #netRefs .nrList h4 { margin:0; padding:8px 0 3px; font-size:11px; font-weight:normal; color:var(--muted); }
+    #netRefs .nrKeep { flex:none; width:28px; font-size:15px; }
+    #netRefs .nrRow .nrSimilar { position:absolute; right:31px; background:var(--panel); }
+    #netRefs .nrRow:not(:hover,:focus-within) .nrSimilar { opacity:0; }
+    #netRefs .nrView { text-align:left; gap:7px; padding:5px 0; }
+    #netRefs .nrView img { flex:none; width:36px; height:36px; object-fit:cover; border-radius:3px; background:var(--edge); }
+    #netRefs .nrName, #netRefs .nrName > * { display:block; }
+    #netRefs small { color:var(--muted); font-size:11px; }
+    #netRefs iframe { display:block; border:0; width:100%; min-width:200px; height:200px; }
+    #netRefs .nrCurrent:not(:empty) { padding-bottom:12px; }
+    #netRefs .nrHead { display:flex; align-items:center; gap:3px; margin-top:10px; }
+    #netRefs .nrHead .nrName { flex:1; }
+    #netRefs .nrHead button { flex:none; }
+    #netRefs .nrCurrent > .nrTools { margin-top:8px; }
+    #netRefs .nrCurrent > .nrTools button { padding-inline:2px; font-size:13px; border-color:var(--edge); }
+    @media (max-width:1100px) {
+      #netRefs .nrCurrent > .nrTools { gap:2px; }
+      #netRefs .nrCurrent > .nrTools button { padding-inline:1px; font-size:12px; letter-spacing:-.5px; }
+    }
+    #netRefs .nrMenu button { width:100%; text-align:left; }
+    #netRefs .nrPicture { max-width:100%; max-height:200px; }
+    /* 広い一覧と同じ物を、右の列にもう一度並べない。 */
+    #refLane.besideWide #netRefs > :not(.nrCurrent) { display:none!important; }
+    #refLane.besideWide.expanded:not(.deskRequested) #referenceDesk:not(.loaded) { display:none; }
+    #netRefsWide .nrHistory { overflow:auto; max-height:120px; }
+    #netRefsWide .nrHistory button { display:block; width:100%; text-align:left; }
+    #netRefsWide .nrProgress { display:flex; align-items:center; gap:4px; padding:0 6px; font-size:12px; color:var(--muted); }
+    #netRefsWide .nrProgress button { flex:none; }
+    #netRefs .nrMoments { max-height:64px; margin-top:6px; }
+    #netRefs .nrTime { width:100%; }
+    #netRefs .nrProgress { font-size:12px; color:var(--muted); }
+    /* 戻る時刻まで読めるように、長い時は二段にする。 */
+    :is(#netRefs,#netRefsWide) .nrProgress span { white-space:normal; overflow-wrap:anywhere; }
     body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
     #refScore[hidden], #refLane:not(.expanded) #refScore { display:none; }
     .scoreRoll { position:relative; height:clamp(170px,34vh,420px); overflow:hidden; border:1px solid var(--edge); border-radius:4px; }
@@ -2425,11 +2514,13 @@
     #refScore progress { width:100%; height:4px; display:block; }
     #refScore progress[hidden] { display:none; }
     .scoreParts { display:grid; grid-template-columns:10px minmax(0,1fr) 30px 30px; gap:4px 7px; align-items:center; }
+    /* パートが多くても、選ぶ間、再生と譜面が見えている。 */
+    body.sideRail .scoreParts { max-height:max(116px,calc(100vh - 666px)); overflow-y:auto; scrollbar-width:thin; padding-right:4px; }
     .scoreParts i { width:10px; height:10px; border-radius:2px; }
     .scoreParts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .scoreParts .quiet { color:var(--muted); }
     .scoreParts button { padding:3px 0; }
-    .scoreParts button[aria-pressed=true] { background:var(--accent); color:var(--on); }
+    #refScore .scoreParts button[aria-pressed=true] { background:var(--accent); color:var(--on); }
     #rollDesk {display:flex;flex-direction:column;min-height:0;min-width:0;container-type:inline-size;}
     #roll {flex:1;min-height:0;}
     .mixView #rollDesk,.mixView #explore {display:none;}
@@ -2841,6 +2932,8 @@
   <script src="/app.js"></script>
   <script src="/view-menu.js"></script>
   <script src="/beside.js"></script>
+  <script src="/net-refs.js"></script>
+  <script src="/net-refs-wide.js"></script>
   <script src="/feel-panel.js"></script>
   <script src="/chord-rhythm.js"></script>
   <script src="/chord-model.js"></script>

@@ -761,6 +761,8 @@ mod songs;
 mod records;
 mod moments;
 mod beside;
+#[path = "net-refs.rs"]
+mod net_refs;
 mod takes;
 fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if path == "/sounds" {
@@ -926,6 +928,8 @@ fn html() -> &'static [u8] {
         embed!("slow-reference", "slow-reference.js");
         embed!("melody", "melody.js");
         embed!("reference", "reference.js");
+        embed!("net-refs", "net-refs.js");
+        embed!("net-refs-wide", "net-refs-wide.js");
         embed!("recovery", "recovery.js");
         embed!("project", "project.js");
         embed!("recent-songs", "recent-songs.js");
@@ -1008,6 +1012,9 @@ mod save_door;
 mod startup;
 mod vst_bus;
 fn main() {
+    if net_refs::called() {
+        return;
+    }
     if let Some(code) = control::cli() {
         std::process::exit(code);
     }
@@ -1025,6 +1032,7 @@ fn main() {
     if headless {
         startup::watch_parent();
         serve(server, host);
+        net_refs::shutdown();
         codex::shutdown();
         takes::shutdown();
         return;
@@ -1034,6 +1042,7 @@ fn main() {
     let result = desktop::run(host);
     speech::WINDOW_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
     takes::shutdown();
+    net_refs::shutdown();
     codex::shutdown();
     if let Err(error) = result {
         let hint = if cfg!(windows) {
@@ -1063,6 +1072,10 @@ fn serve(server: Server, host: &str) {
                         continue;
                     }
                     let path = req.url().to_owned();
+                    if path.starts_with("/refs/") {
+                        net_refs::dispatch(req, host);
+                        continue;
+                    }
                     if path.starts_with("/beside/") {
                         beside::dispatch(req);
                         continue;

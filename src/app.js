@@ -2260,7 +2260,8 @@ document.onkeydown = (e) => {
   if (spacePlays(e)) {
     e.preventDefault();
     // 右の欄の参考曲を触っている間は、参考曲を鳴らして止める。
-    if (!e.repeat) $(e.target.closest("#refLane") && !$("listen").disabled ? "listen" : "play").click();
+    // 交互に鳴らしている間は、どこを触っていても止める。
+    if (!e.repeat) $(alternate ? "alternate" : e.target.closest?.("#refLane") && !$("listen").disabled ? "listen" : "play").click();
     return;
   }
   if (primaryModifier(e) && ["commands","save","save-as"].includes(id)) {
@@ -2286,7 +2287,7 @@ document.onkeydown = (e) => {
     e.preventDefault();
     return releaseKeys();
   }
-  const button=$(Object.keys(commandIds).find(key=>commandIds[key]===id) || id);
+  const button=$(id==="play" && alternate ? "alternate" : Object.keys(commandIds).find(key=>commandIds[key]===id) || id);
   if (button?.tagName==="BUTTON" && button.onclick) {
     e.preventDefault();
     return button.click();

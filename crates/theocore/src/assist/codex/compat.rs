@@ -19,6 +19,7 @@ pub(super) struct Plan {
     pub(super) output: bool,
     pub(super) model: bool,
     pub(super) resume_model: bool,
+    pub(super) tier: bool,
 }
 
 #[derive(PartialEq)]
@@ -213,6 +214,7 @@ fn schema(cwd: &Path, version: &str, plan: &mut Plan) -> Option<bool> {
     );
     plan.output = has(&turn, &["outputSchema"]);
     plan.model = has(&start, &["model"]);
+    plan.tier = has(&turn, &["serviceTier"]);
     plan.resume_model = has(&resume, &["model"]);
     Some(
         compatible(version, &client, &events)

@@ -335,6 +335,9 @@ fn stdio() {
             ),
             "turn/start" => {
                 let id = &r["params"]["threadId"];
+                // 指定できる版で、頼まれた時だけ速さが届く。
+                let tier = (case == "tier").then(|| json!("priority"));
+                assert_eq!(r["params"].get("serviceTier"), tier.as_ref());
                 println!(
                     "{}",
                     json!({"method":"turn/started","params":{"threadId":id,"turn":{"id":"test"}}})
@@ -959,6 +962,9 @@ fn fake() {
         ] {
             schema["properties"][k] = json!({})
         }
+        if case == "tier" {
+            schema["properties"]["serviceTier"] = json!({})
+        }
         if case == "no-output" {
             schema["properties"]
                 .as_object_mut()
@@ -1064,6 +1070,14 @@ fn request(prompt: &str) -> Request {
 }
 fn run(c: &Codex, r: Request) -> Vec<Event> {
     collect(&mut start(Arc::new(c.clone()), r))
+}
+#[test]
+fn priority_only_where_it_can_be_asked() {
+    for case in ["tier", "normal"] {
+        let c = provider(case).priority();
+        assert_eq!(play(&c, "hello").last(), Some(&Event::Finished), "{case}");
+        c.shutdown();
+    }
 }
 #[test]
 fn replies() {

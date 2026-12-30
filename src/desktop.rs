@@ -315,6 +315,26 @@ pub fn run(host: &str) -> std::result::Result<(), Box<dyn std::error::Error>> {
             })),
             &mut token,
         )?;
+        // 埋め込みの中の「サイトで見る」などは、本人のブラウザーで開く。
+        let home = format!("http://{host}/");
+        web.add_NewWindowRequested(
+            &NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args {
+                    let mut uri = PWSTR::null();
+                    args.Uri(&mut uri)?;
+                    if let Some(url) = crate::net_refs::outside(&take_pwstr(uri), &home) {
+                        args.SetHandled(true)?;
+                        let mut clicked = Default::default();
+                        args.IsUserInitiated(&mut clicked)?;
+                        if clicked.as_bool() {
+                            let _ = crate::net_refs::launch(url.as_ref());
+                        }
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
         // 書き出しに時間がかかると、二度目からの保存が「押していない保存」として止められる。
         web.add_PermissionRequested(
             &PermissionRequestedEventHandler::create(Box::new(|_, args| {

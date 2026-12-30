@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Theo 資料の棚",
+  "version": "1.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0ZFog99XZvfhBibE3OrhJcBhn3VGGhVHVAAcsLu0otGCEL+MCge/x+Q/bzE5L7GIt0FVHxMQT5zv5mA87XW3w+Jn98Cve7/uwDl7xd+vQCoYgcokXYERwwjKQTKTFFZOYrvGDMVPnp835LsddOPwMTUZ1YZxJ84A+7N4fbZrBF8gPxx+fnGsPh+joMhNsIH4M1kyEKqBS+JSWhUoXSPK8fQghCUMp8SkBg/Gfgbq6hyrbKgrSpDFdL+EhWz1tA8kZ//aXOXj6BXhDtHvD4I8+ZrrkmSWnn9dhHzg1Nir/tuVWmil8agUM3lz/4iVCZhN/xYHZVzalmp0i/oafpwmFQIDAQAB",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_title": "ページを残す",
+    "default_icon": {
+      "16": "16.png",
+      "32": "32.png"
+    }
+  },
+  "icons": {
+    "16": "16.png",
+    "32": "32.png",
+    "48": "48.png",
+    "128": "128.png"
+  }
+}

@@ -21,6 +21,8 @@ mod name;
 ))]
 #[cfg_attr(not(any(feature = "store", feature = "history")), allow(dead_code))]
 mod patient;
+#[cfg(feature = "references")]
+pub mod references;
 #[cfg(any(
     feature = "store",
     feature = "history",
