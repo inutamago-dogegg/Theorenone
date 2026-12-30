@@ -13,6 +13,27 @@ const ChordFollow = (() => {
     const from=name(song,track,a,b);
     return from && (from.root!==to.root || from.kind!==to.kind) ? {a,b,from,to:{root:to.root,kind:to.kind}} : null;
   }
+  // 参考曲などから先に入れたベースは、弾いている和音がどこにも書かれていない。小節の頭の音を根音とみなす。
+  function guess(song,track,placed) {
+    const low=parts(song,placed).find(i=>i!==track);
+    if (low==null) return [];
+    const notes=song.tracks[low].performance, found=[];
+    let clash=false, heads=0;
+    for (const {a,b,pick} of placed) {
+      const here=notes.filter(n=>n.start>=a && n.start<b).sort((x,y)=>x.start-y.start || x.pitch-y.pitch);
+      const head=here.find(n=>n.start<a+240);
+      if (!head || pick.bass!=null) continue;
+      heads++;
+      const root=head.pitch%12, has=d=>here.some(n=>(n.pitch-root)%12===d);
+      if (root===pick.root) continue;
+      clash||=!ChordModel.pitches(pick).some(x=>x%12===root);
+      const minor=has(3) && !has(4), seventh=has(10);
+      found.push({a,b,from:{root,kind:has(6) && !has(7) ? minor && seventh ? "m7b5" : "dim" : minor ? seventh ? "m7" : "m" : seventh ? "7" : has(11) ? "maj7" : ""},
+        to:{root:pick.root,kind:pick.kind}});
+    }
+    // 第三音や第五音から入るベースは残す。和音に無い音で入るか、半分以上が根音でない時だけ、別の和音とみなす。
+    return clash || found.length*2>=heads ? found : [];
+  }
   function parts(song,changes) {
     if (!changes.length) return [];
     const a=Math.min(...changes.map(c=>c.a)), b=Math.max(...changes.map(c=>c.b));
@@ -40,6 +61,6 @@ const ChordFollow = (() => {
     }
     return source;
   }
-  return {change,parts,write};
+  return {change,guess,parts,write};
 })();
 if (typeof module!=="undefined") module.exports=ChordFollow;

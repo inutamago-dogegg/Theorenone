@@ -59,6 +59,17 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     }
     await page.setViewportSize({width:1366,height:800});
     // 1小節目のベースを、空いている2小節目から曲の終わりまで続け、一度で戻す。
+    await page.evaluate(()=>{update(src.split("track ").map((t,i)=>i>1?t.replace(/(    at [2-7]\/1 .*\n?)+/,""):t).join("track "));select(0,0);});
+    const short=await score();
+    await drag(1.02,2.98);
+    assert.equal(await page.innerText("#continueBars"),"ほかも最後まで続ける");
+    await page.click("#continueBars");
+    assert.deepEqual((await velocities()).slice(1),Array(2).fill([60,60,60,60,61,61,61,61]));
+    await key("ControlOrMeta+z");
+    assert.equal(await score(),short);
+    await key("ControlOrMeta+z");
+    assert.equal(await score(),base);
+    await reset();
     const full=await score();
     await page.evaluate(()=>{update(src.split("track ").map((t,i)=>i===2?t.replace(/(    at [1-7]\/1 .*\n?)+/,""):t).join("track "));select(1,0);});
     const alone=await score();

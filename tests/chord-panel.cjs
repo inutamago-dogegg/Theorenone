@@ -43,6 +43,7 @@ async function modelOnly() {
     },get active(){return active;}};
     return {bind,paint,cancel,selectedRhythm};`)+"\nglobalThis.panel=ChordPanel",env);
   assert.deepEqual(Object.keys(env.panel),["bind","paint","cancel","selectedRhythm"]);
+  env.ChordFollow = {guess:()=>[],parts:()=>[],change:()=>null};
   env.ChordModel = {
     open:(source,song,range)=>({source,song,range,count:0}),
     preview(s,p){

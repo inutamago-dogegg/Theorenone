@@ -37,7 +37,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   extend.onclick = e=>{
     e.stopPropagation();
     const [first,last] = get();
-    commit(()=>({source:ContinueBars.write(src,model,ti,first,last).source,first,last}),"continue");
+    commit(()=>({source:extend.dataset.rest ? ContinueBars.writeOthers(src,model,ti,first,last) :
+      ContinueBars.write(src,model,ti,first,last).source,first,last}),"continue");
     extend.blur();
   };
   // 案のうち、合わなかった小節だけを案の前の音に戻す。
@@ -68,7 +69,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     del.title = commandHint(only ? trackLabel(tr)+"のこの小節だけを消す" : "全部のパートから選んだ小節を消して詰める","delete");
     handle.title = only ? "ドラッグで、このパートの小節だけを移動" : "ドラッグで全部のパートの小節を移動";
     const narrow = timeline.clientWidth-trackWidth<760;
-    extend.textContent = extend.dataset.plain || narrow ? "最後まで続ける" : "和音に合わせて最後まで";
+    extend.textContent = extend.dataset.rest ? "ほかも最後まで続ける" : extend.dataset.plain || narrow ? "最後まで続ける" : "和音に合わせて最後まで";
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-8;
     const [a,b] = get();
     group.style.bottom = "";
@@ -178,14 +179,18 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     undoBars.disabled = !!review && (showA || !canRevert(model,original,...range));
     const next = ContinueBars.plan(model,ti,...range);
     // 続けられない小節を選んだ時は出さない。押した後は隣のボタンが指の下へ来ないよう、場所を残す。
-    extend.disabled = !next;
+    // 旋律だけ先まで弾いてあれば、残りの伴奏をまとめて続ける。
+    const rest = next || range.part!=null ? [] : ContinueBars.others(model,ti,...range);
+    if (rest.length) extend.dataset.rest = "1";
+    else delete extend.dataset.rest;
+    extend.disabled = !next && !rest.length;
     const chosen = range.join();
-    if (next || extend.dataset.bars!==chosen) extend.hidden = !next;
+    if (next || rest.length || extend.dataset.bars!==chosen) extend.hidden = extend.disabled;
     extend.dataset.bars = chosen;
     const fits = drumPart(model,tr) || !model.tracks.some((t,i)=>i!==ti && !drumPart(model,t) && t.places.length);
     if (fits) extend.dataset.plain = "1";
     else delete extend.dataset.plain;
-    extend.title = next ? trackLabel(tr)+"のこの小節の形を、和音に合わせて"+(next.stop-1)+"小節目まで続ける" : "音があり、後ろが空いている小節を選んでください";
+    extend.title = next ? trackLabel(tr)+"のこの小節の形を、和音に合わせて"+(next.stop-1)+"小節目まで続ける" : rest.length ? rest.map(i=>trackLabel(model.tracks[i])).join("、")+"を、曲の最後まで繰り返す" : "音があり、後ろが空いている小節を選んでください";
     band.style.left = handle.style.left = x(range[0])+"px";
     band.style.width = handle.style.width = x(range[1])-x(range[0])+"px";
     if (handle.parentNode!==ruler) ruler.append(handle);
