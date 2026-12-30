@@ -257,5 +257,5 @@ const clipEdit = (() => {
       box.title = "クリップが重なっています";
     }
   }
-  return {key,rangeKey,run,decorate,seek(){manual=true;}};
+  return {key,make,rangeKey,run,decorate,seek(){manual=true;}};
 })();

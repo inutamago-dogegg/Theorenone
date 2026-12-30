@@ -78,6 +78,35 @@ assert.deepEqual(got.notes,[[0,67],[960,69]])
 got=await phrase("tempo 120\nmeter 4/4\n"+part("Lead",3)+drums,3,[[-1,62],[-.5,64]])
 assert.deepEqual(got.notes,[[6720,62],[7200,64],[7680,67],[8640,69]])
 assert.deepEqual(got.others,[0])
+// 弾いた音は、選んでいるクリップではなく、今鳴っている所へ入る。
+const playing2=(text,place,at,keys,wait=0)=>p.evaluate(async([text,place,at,keys,wait])=>{
+ stop();if(!update(text))throw Error("曲を開けない");select(0,place);seek(at==="end"?model.plan.end:model.grid.at(at))
+ $("play").click()
+ while(anchor==null) await new Promise(ok=>setTimeout(ok,5))
+ const first=anchor
+ for(const [n,pitch,len=.1] of keys) {
+  while(ctx.currentTime<first+n*.5) await new Promise(ok=>setTimeout(ok,2))
+  const up=$("listening").playIn(pitch,96,false,true,performance.now())
+  setTimeout(()=>up?.(),len*500)
+ }
+ await new Promise(ok=>setTimeout(ok,150+wait));$("play").click();await new Promise(ok=>setTimeout(ok,40))
+ return {notes:model.plan.notes.filter(n=>n.track===0).map(n=>[n.start,n.pitch]).sort((a,b)=>a[0]-b[0]),places:tr.places.map(q=>[q.start,q.stop]),pi,src}
+},[text,place,at,keys,wait])
+const verse=(name,bar)=>`  clip ${name} {\n    bars 1\n    at 0/1 C4:1/4\n  }\n  at bar ${bar} use ${name}\n`
+const two="tempo 120\nmeter 4/4\ntrack Lead {\n  instrument \"Piano\"\n  mix 80 0 0 0\n"+verse("a",1)+verse("b",2)+"}"
+// 曲の終わりから弾き始めたら、新しいクリップができる。前の音には重ならない。
+got=await playing2(two,0,"end",[[-1,62],[0,64],[1,65]])
+assert.deepEqual(got.notes,[[0,60],[3840,60],[6720,62],[7680,64],[8640,65]])
+assert.deepEqual(got.places,[[0,3840],[3840,7680],[7680,23040]])
+// 何も弾かなければ、曲は元のまま。
+got=await playing2(two,0,"end",[],300)
+assert.equal(got.src,two)
+// 選んでいない二つ目のクリップの所で弾いても、押したまま次のクリップへ移っても、その場所に入る。
+got=await playing2(two,0,2,[[1,64]])
+assert.deepEqual([got.notes,got.pi],[[[0,60],[3840,60],[4800,64]],1])
+got=await playing2(two,0,1,[[3,64,1.3],[4,65]],600)
+assert.deepEqual(got.notes.filter(n=>n[1]!==60),[[2880,64],[3840,65]])
+assert.deepEqual(got.places,[[0,3840],[3840,7680]])
 console.log("metronome OK")
 }finally{await browser.close()}
 })()

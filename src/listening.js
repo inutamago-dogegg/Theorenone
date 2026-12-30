@@ -301,7 +301,10 @@ function setupListening() {
   function writeNote(n) {
     const end=n.start+n.len, span=c.span??c.bars*model.bar;
     let bars=c.bars;
-    if(end>span) {
+    // 押したまま次のクリップへ入った音は、クリップを伸ばさずに鳴り終わりまで残す。
+    const ringing=n.start<span && tr.places.some(q=>q!==p && (q.name===p.name ||
+      q.start>=p.start && q.start<p.start+Math.ceil(end/model.bar)*model.bar*p.factor));
+    if(end>span && !ringing) {
       if(tr.places.some(q=>q!==p && q.name===p.name)) {
         status.textContent="連動コピーのため伸ばせません。「連動を解除」を押してください。";
         return false;
@@ -325,7 +328,7 @@ function setupListening() {
       detachClip(lines,local?p.clip.notes:[...c.notes,n],bars);
     else {
       if(!local) lines.splice(c.end,0,"    "+noteText(n));
-      if(end>span) {
+      if(end>span && !ringing) {
         if(c.span) patch(lines,c.spanRow,"");
         if(c.size==null) lines.splice(c.end,0,"    bars "+bars);
         else patch(lines,c.size,"bars "+bars);
@@ -362,8 +365,8 @@ function setupListening() {
     firstIn=null;
     if(!early.length || !first) return;
     queueMicrotask(()=>{
-      if(playing || showA || first.key!==[songIdentity,ti,pi].join("/") || p.start!==first.place) return;
-      const beat=3840/model.plan.denominator, head=p.start, size=step()*p.factor;
+      if(playing || showA || first.key!==[songIdentity,ti].join("/")) return;
+      const beat=3840/model.plan.denominator, head=first.place, size=step()*p.factor;
       const notes=Pickup.lead(early,first.at,Math.max(960,beat)).map(n=>{
         const start=Math.min(head-size,head+Math.round((n.at-head)/size)*size);
         const local=n.at+model.bar*2, played=FeelModel.record(local,start+model.bar*2,size,null);
@@ -377,6 +380,35 @@ function setupListening() {
       select(ti,Math.max(0,tr.places.findIndex(q=>q.start===head+made.shift)),true);
       seek(at+made.shift,false);
       if(made.shift) msg("頭より前に弾いた"+notes.length+"音のために、曲の前に1小節足しました");
+    });
+  }
+  // 曲の終わりに再生位置を置いて弾き始めたら、そこに新しいクリップを用意する。何も弾かずに止めたら片付ける。
+  // 選んでいるクリップではなく、今鳴っている所のクリップへ入れる。何もない前の小節なら、そこに作る。
+  function followClip(at) {
+    if(Retake.active()) return;
+    const slack=Math.max(step()*p.factor/2,.08/speed.seconds(1));
+    if(at>=p.start-slack && at<p.stop-slack) return;
+    const there=tr.places.findIndex(q=>at>=q.start-slack && at<q.stop && !(q.stop-at<=slack && tr.places.some(o=>o.start===q.stop)));
+    if(there>=0) return there!==pi && select(ti,there,true);
+    if(at<p.start-model.bar) clipEdit.make(ti,at);
+  }
+  let atEnd=null;
+  box.openEnd=()=>{
+    atEnd=null;
+    if(loop || !tick || tick<model.plan.end || !canEnter() || !model.plan.notes.length ||
+      repeatSelection.range() || tr.places.some(q=>q.stop>tick)) return;
+    const before=src, from=pi;
+    clipEdit.make(ti,tick);
+    if(src!==before) atEnd={before,made:src,from,song:songIdentity};
+  };
+  function closeEnd() {
+    if(!atEnd) return;
+    queueMicrotask(()=>{
+      if(playing || !atEnd) return;
+      const {before,made,from,song}=atEnd, at=tick;
+      atEnd=null;
+      if(song!==songIdentity || src!==made || past.at(-1)!==before) return;
+      if(update(past.pop(),false,true)) { select(ti,from,true); seek(at,false); }
     });
   }
   const speedTicks=ms=>timeline(model.plan).tick(ms/1000);
@@ -394,6 +426,7 @@ function setupListening() {
     if(playing) stepping=false;
     // 聴こえていた位置を目盛りに合わせる。画面の再生位置は、音の遅れの分だけ先にある。
     const heard=playing && anchor!=null ? heardTick(eventMs) : null;
+    if(!tap && heard!=null && ctx.currentTime>=anchor) followClip(heard);
     // 頭の音は少し早く弾きがち。半目盛りか0.08秒までの早さなら、最初の音として受け取る。
     const head=tap?.begin??p.start;
     const early=heard!=null && heard>=head-Math.max(step()*p.factor/2,.08/speed.seconds(1));
@@ -411,7 +444,7 @@ function setupListening() {
     const rounded=playing ? Math.max(head-p.start,snapped(heard??tick)) : position;
     if(playing && !tap) {
       lastPlayed=tick;
-      firstIn??={at:heard??tick,place:p.start,key:[songIdentity,ti,pi].join("/")};
+      firstIn??={at:heard??tick,place:p.start,key:[songIdentity,ti].join("/")};
     }
     const start=rounded>=limit?SongTools.inputHead(p,limit):rounded;
     const written=pitch-(p.transpose??0);
@@ -433,9 +466,15 @@ function setupListening() {
       };
       if(tap) return tap.press(n,duration,eventMs);
       return ()=>{
-        if(clip!==[songIdentity,ti,pi].join("/") || !canEnter(true)) return;
+        if(!canEnter(true)) return;
         n.len=duration();
+        if(clip===[songIdentity,ti,pi].join("/")) return insert(n);
+        // 押している間に次のクリップへ移っていたら、弾き始めたクリップへ入れて戻る。
+        const [song,track,place]=clip.split("/"), now=pi;
+        if(!playing || song!==String(songIdentity) || +track!==ti || !tr.places[place]) return;
+        select(ti,+place,true);
         insert(n);
+        select(ti,now,true);
       };
     }
     if(!insert(n) || playing) return;
@@ -805,7 +844,7 @@ function setupListening() {
   box.started=name=>{auditioning=true;status.textContent="試聴準備中　"+name;};
   box.ready=name=>{if(auditioning)status.textContent="試聴中　"+name+" ・ "+(name.startsWith("音色 ")? "全トラック":mix.selectedOptions[0].text);};
   box.stopped=()=>{
-    if(playing) keepPickup();
+    if(playing) { keepPickup(); closeEnd(); }
     lastPlayed=null;
     whilePlaying=false;
     if(typeof NoteTools!=="undefined") NoteTools.silence();
