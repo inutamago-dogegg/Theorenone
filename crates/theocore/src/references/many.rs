@@ -21,6 +21,8 @@ static REFUSED: Mutex<Option<Instant>> = Mutex::new(None);
 const REST: Duration = Duration::from_secs(3600);
 /// 混んでいると断られた後、尋ね直すまで。
 const PAUSE: Duration = Duration::from_millis(if cfg!(test) { 50 } else { 1500 });
+/// 尋ね直しを待つ一秒を、止められたかを見るために分ける数。試験では待つ時間を縮める。
+const STEPS: u32 = if cfg!(test) { 1 } else { 10 };
 
 /// 集め終わってから、どの言葉の上の方からも順に渡す。
 pub fn many(words: &Words, media: Vec<Medium>, count: usize) -> Job<Candidate> {
@@ -55,7 +57,7 @@ fn retry(net: impl Fn() -> Net + Send + 'static, words: Words) -> Job<Option<Can
             .collect();
         for wait in [0, 3, 7, 13] {
             // 止められたら、待つ途中でもすぐ終わる。
-            for _ in 0..wait * 10 {
+            for _ in 0..wait * STEPS {
                 if out.cancelled() {
                     return;
                 }
