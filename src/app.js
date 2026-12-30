@@ -1245,7 +1245,7 @@ function select(i, j, keepPosition = false) {
     ]?.();
   // ミキサーや届いた案から選んだパートが、並びの外に隠れていたら見せる。
   const list = $("timeline"), lane = $("arr").querySelector(".row.active")?.closest(".lane");
-  if (lane && (lane.offsetTop+lane.offsetHeight <= list.scrollTop+25 || lane.offsetTop >= list.scrollTop+list.clientHeight))
+  if (lane && (lane.offsetTop+lane.offsetHeight <= list.scrollTop+25 || lane.offsetTop >= $("addParts").offsetTop-10))
     lane.scrollIntoView({block:"center", inline:"nearest"});
   if (document.body.classList.contains("mixView"))
     $("rack").querySelector("[aria-current]")?.scrollIntoView({block:"nearest", inline:"nearest"});
@@ -1995,6 +1995,19 @@ new ResizeObserver(()=>{
   }
   paintParts();
 }).observe($("roll"));
+// 拍の線の間隔。6/8は付点4分音符ごと、7/8は8分音符ごとに引く。
+function beatTicks() {
+  const {denominator:den} = model.plan, note = 3840 / den;
+  return den < 8 ? 960 : model.bar % (note * 3) ? note : note * 3;
+}
+// 選んでいるパートの段が、小節の目盛りと下のボタンの間に全部見えるように送る。
+function showLane() {
+  const list = $("timeline"), lane = $("arr").querySelectorAll(".lane")[ti];
+  if (!lane) return;
+  const over = lane.offsetTop+lane.offsetHeight-($("addParts").offsetTop-5), under = list.scrollTop+25-lane.offsetTop;
+  if (under>0) list.scrollTop -= under;
+  else if (over>0) list.scrollTop += Math.min(over,-under);
+}
 function piano(ruler, explicit) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -2005,7 +2018,7 @@ function piano(ruler, explicit) {
     "px";
   for (let [k, v] of Object.entries({
     bar: model.bar * unit,
-    beat: zoom,
+    beat: beatTicks() * unit,
     step: step() * unit,
     color: trackPaint(ti),
   }))

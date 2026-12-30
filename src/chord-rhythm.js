@@ -5,23 +5,34 @@ const ChordRhythm = (() => {
     eighth: {name:"8分",step:480},
     off: {name:"裏拍",step:960,delay:480},
     push: {name:"シンコペ",hits:[[0,1440,0],[1440,1440,8],[2880,960,6]]},
-    chop: {name:"カッティング",hits:[[0,240,0],[720,240,14],[1440,240,8],[2400,240,12],[2880,240,6]]},
+    chop: {name:"カッティング",hits:[[0,240,0],[720,240,14],[1440,240,8],[2400,240,12],[2880,240,6]],
+      threes:[[0,240,0],[960,240,14],[1440,240,6],[2400,240,14]]},
     up: {name:"1音ずつ",step:480,single:true},
   };
 
   // 小節の頭を一番強く、三拍目、ほかの拍、拍の間の順に弱くする。裏拍は拍の代わりに数える。
-  function ease(at,origin,delay) {
+  // 6/8のように拍が三つずつまとまる拍子では、まとまりの頭を強くする。
+  function ease(at,origin,delay,threes) {
     const rel=at-origin-delay;
+    if (threes && !delay) return !rel ? 0 : rel%1440 ? 16 : 6;
     return !rel ? 0 : rel%960 ? 18 : rel%1920 ? 12 : 6;
   }
 
-  function notes(start,end,pitches,grid,id) {
-    const {step,delay=0,single,hits}=patterns[id];
+  // 八分音符を三つずつ数える小節か。3/4は同じ長さでも四分音符で数える。
+  function byThrees(grid,from,to) {
+    const beats=grid.beatsBetween ? [...grid.beatsBetween(from,to)] : [];
+    return beats.length>3 && beats.length%3===0 && beats[1][0]-beats[0][0]===480;
+  }
+
+  // even は、三つずつまとめずに強弱を付けていた前の曲を読む時だけ使う。
+  function notes(start,end,pitches,grid,id,even=false) {
+    const {step,delay=0,single,hits:plain,threes:grouped}=patterns[id];
     const order=single ? pitches.slice().sort((a,b)=>a-b) : pitches;
     const result=[];
     for (let bar=Math.floor(grid.number(start));grid.at(bar)<end;bar++) {
       const origin=grid.at(bar), left=Math.max(start,origin), stop=Math.min(end,grid.at(bar+1));
-      const slots=[];
+      const slots=[], threes=!even && byThrees(grid,origin,grid.at(bar+1));
+      const hits=threes && grouped || plain, round=threes && grouped ? 2880 : 3840;
       if (step) {
         const phase=(left-origin)%step;
         if (phase && phase!==delay)
@@ -30,7 +41,7 @@ const ChordRhythm = (() => {
           if (at>=left) slots.push({start:at,len:Math.min(step-delay,stop-at)});
       }
       if (hits) {
-        for (let turn=origin;turn<stop;turn+=3840) for (const [at,len,soft] of hits)
+        for (let turn=origin;turn<stop;turn+=round) for (const [at,len,soft] of hits)
           if (turn+at>=left && turn+at<stop) slots.push({start:turn+at,len:Math.min(len,stop-turn-at),soft});
         // 小節の途中で替わる和音も、替わり目で必ず鳴らす。
         if (slots[0]?.start!==left)
@@ -41,7 +52,7 @@ const ChordRhythm = (() => {
         for (const pitch of order) result.push({start:left,len:stop-left,pitch});
       } else for (const [i,slot] of slots.entries())
         for (const pitch of single?[order[i%order.length]]:order)
-          result.push({...slot,pitch,soft:slot.soft ?? ease(slot.start,origin,delay)});
+          result.push({...slot,pitch,soft:slot.soft ?? ease(slot.start,origin,delay,threes)});
     }
     return result;
   }
@@ -60,7 +71,7 @@ const ChordRhythm = (() => {
     const same=(a,b)=>alike(a,b) && a.vel===b.vel;
     for (let i=0;i<attacks.length;) {
       const {start,bar,group}=attacks[i], single=group.length===1;
-      const bases=new Map(), run=[], origin=grid.at(bar);
+      const bases=new Map(), run=[], origin=grid.at(bar), threes=byThrees(grid,origin,grid.at(bar+1));
       // 裏拍の休みを補えるのは、直前の拍が空いている時だけ。
       const delayed=(start-origin)%960===480 && start-480>=minimum &&
         (!i || attacks[i-1].group.every(n=>n.start+n.len<=start-480));
@@ -78,12 +89,13 @@ const ChordRhythm = (() => {
         if (j===i && !delayed) continue;
         const pitches=[...bases.keys()];
         const candidates=j===i?["off"]:single && pitches.length>1?["up"]:["quarter","eighth","off","push","chop"];
-        for (const id of candidates) {
+        for (const [id,even] of candidates.flatMap(id=>threes?[[id,false],[id,true]]:[[id,false]])) {
           const left=id==="off" && delayed?start-480:start;
           // 短く切る刻みは、最後の休みまでを和音の長さとして戻す。
-          const until=id==="chop" ? Math.max(end,Math.min(origin+Math.ceil((end-origin)/960)*960,
+          const unit=threes ? 1440 : 960;
+          const until=id==="chop" ? Math.max(end,Math.min(origin+Math.ceil((end-origin)/unit)*unit,
             grid.at(bar+1),attacks[j+1]?.start ?? Infinity)) : end;
-          const made=notes(left,until,pitches,grid,id);
+          const made=notes(left,until,pitches,grid,id,even);
           if (made.length!==run.length || !made.every((n,k)=>n.start===run[k].start &&
               n.len===run[k].len && alike(bases.get(n.pitch),run[k]))) continue;
           // 強弱を付ける前の強さに戻して持つ。同じ強さで並べた前の曲も、同じ刻みとして読む。

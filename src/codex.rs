@@ -100,15 +100,18 @@ impl Backend for Codex {
     }
 }
 
+pub fn faked() -> bool {
+    fake::enabled()
+}
 fn backend() -> Result<Arc<dyn Backend>, String> {
     if fake::enabled() {
         return Ok(Arc::new(fake::Fake));
     }
     let dir = std::path::absolute(env::temp_dir()).map_err(|_| "storage")?;
-    Ok(Arc::new(Codex::new(Settings::new(
-        "theorenone".into(),
-        dir,
-    ))))
+    // 編集の依頼は会話を残さない。参考の検索が残した会話を、ここから消しに行かない。
+    let mut settings = Settings::new("theorenone".into(), dir);
+    settings.talks = None;
+    Ok(Arc::new(Codex::new(settings)))
 }
 
 // One owner serializes preparation, turns and both idle deadlines.

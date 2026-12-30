@@ -160,10 +160,18 @@
         var(--panel, #d7d4cc) 53px 54px
       );
       background-position: 0 25px;
+      scroll-padding: 25px 0 40px;
     }
+    /* パートが多くても下の端に残す。小節を選んだ時のボタンもこの段に出るので、クリップに重ならない。 */
     #addParts {
       position: sticky;
       left: 6px;
+      bottom: 5px;
+      z-index: 4;
+      align-items: flex-start;
+      background: var(--surface, #ece9e2);
+      box-shadow: 0 0 0 100vmax var(--surface, #ece9e2);
+      clip-path: inset(-5px -100vmax);
       width: max-content;
       margin: 10px 0;
       display: flex;
@@ -2479,6 +2487,7 @@
     #netRefs .nrHistory { max-height:120px; }
     #netRefs .nrHistory button { display:block; width:100%; text-align:left; }
     #netRefs .nrList { position:relative; flex:none; margin-right:-10px; scrollbar-gutter:stable; overflow-anchor:none; }
+    #netRefs .nrList:focus { outline:none; }
     #netRefs .nrList.long { flex:0 1 auto; min-height:min(196px,24vh); }
     #netRefs .nrRow { position:relative; border-bottom:1px solid var(--edge); }
     #netRefs .nrList h4 { margin:0; padding:8px 0 3px; font-size:11px; font-weight:normal; color:var(--muted); }
@@ -2503,7 +2512,9 @@
       #netRefs .nrCurrent > .nrTools { gap:2px; }
       #netRefs .nrCurrent > .nrTools button { padding-inline:1px; font-size:12px; letter-spacing:-.5px; }
     }
-    #netRefs .nrMenu button { width:100%; text-align:left; }
+    #netRefs .nrCurrent { position:relative; }
+    #netRefs .nrMenu { position:absolute; right:0; z-index:5; margin-top:2px; padding:4px; background:var(--panel); border:1px solid var(--edge); border-radius:4px; }
+    #netRefs .nrMenu button { width:100%; text-align:left; border-color:transparent; }
     #netRefs .nrPicture { max-width:100%; max-height:200px; }
     /* 広い一覧と同じ物を、右の列にもう一度並べない。 */
     #refLane.besideWide #netRefs > :not(.nrCurrent) { display:none!important; }
@@ -2513,7 +2524,7 @@
     #netRefsWide .nrProgress { display:flex; align-items:center; gap:4px; padding:0 6px; font-size:12px; color:var(--muted); }
     #netRefsWide .nrProgress button { flex:none; }
     #netRefs .nrMoments { max-height:64px; margin-top:6px; }
-    #netRefs .nrTime { width:100%; }
+    #netRefs .nrTime { width:64px; }
     #netRefs .nrProgress { flex:1; min-width:0; font-size:12px; color:var(--muted); }
     /* 戻る時刻まで読めるように、長い時は二段にする。 */
     :is(#netRefs,#netRefsWide) .nrProgress:not(.brief) span { white-space:normal; overflow-wrap:anywhere; }

@@ -39,5 +39,18 @@ vm.runInContext("("+function check(){
   // 続ける音がない、もう続いている時は出さない。
   assert.equal(ContinueBars.plan(parse(kit.text),1,1,2),null);
   assert.equal(ContinueBars.plan(parse(header+chords+"\n"+part("Bass",[])),1,1,2),null);
+  // 4小節の伴奏の上で8小節の旋律を弾いた後は、残りのパートをまとめて繰り返す。旋律の高さで和音を読み替えない。
+  const tune=part("Tune",[0,1,2,3,4,5,6,7].map(i=>[i*3840,["E5","D5","F5","G5"][i%4],1900]),8);
+  const four=header+tune+"\n"+chords+"\n"+part("Bass",line,4,"Finger Bass")+"\n"+part("Kit",[[0,"C2",240,110]],4,"Drums");
+  const list=(text,t,from=0)=>parse(text).plan.notes.filter(n=>n.track===t && n.start>=from).map(n=>[n.start-from,n.pitch,n.len,n.vel].join()).sort();
+  const song4=parse(four), all=ContinueBars.writeOthers(four,song4,0,1,5);
+  assert.deepEqual(ContinueBars.others(song4,0,1,5),[1,2,3]);
+  assert.deepEqual(list(all,0),list(four,0));
+  for (const t of [1,2,3]) assert.deepEqual(list(all,t,4*3840),list(four,t));
+  assert.deepEqual(ContinueBars.others(parse(all),0,1,5),[]);
+  // 和音だけ先まで続いていれば、ベースはその和音に合わせる。
+  const wide=header+tune+"\n"+part("Chords",[[0,"C4 E4 G4"],[3840,"F4 A4 C5"]],2)+"\n"+part("Bass",line,1,"Finger Bass");
+  const fitted=ContinueBars.writeOthers(wide,parse(wide),1,1,2);
+  assert.equal(list(fitted,2,3840)[0].split(",")[1],"41");
 }+")()",ctx);
 console.log("continue bars OK");

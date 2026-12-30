@@ -290,6 +290,7 @@ pub(super) struct Session<'a> {
     pub(super) sent: bool,
     pub(super) fallback: bool,
     pub(super) blocked: Option<Event>,
+    pub(super) talk: Option<String>,
     last: Option<State>,
     writing: bool,
     part: String,
@@ -306,6 +307,7 @@ impl<'a> Session<'a> {
             sent: false,
             fallback: false,
             blocked: None,
+            talk: None,
             last: None,
             writing: false,
             part: String::new(),
@@ -337,6 +339,9 @@ impl<'a> Session<'a> {
             let Ok(v) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
+            if self.server.deleted(&v) {
+                continue;
+            }
             let p = if exec { &v } else { &v["params"] };
             let k = v[if exec { "type" } else { "method" }]
                 .as_str()
@@ -407,7 +412,8 @@ impl<'a> Session<'a> {
             }
         }
     }
-    fn begin(&mut self, s: &Settings, r: &Request, prepare: bool) -> Result<()> {
+    fn begin(&mut self, c: &Codex, r: &Request, prepare: bool) -> Result<()> {
+        let s = &c.settings;
         let resume = matches!(r.conversation, Conversation::Resume(_));
         let plan = &self.server.plan;
         if resume && !plan.resume
@@ -465,7 +471,7 @@ impl<'a> Session<'a> {
             return Err(Failure::Settings);
         }
         if matches!(r.conversation, Conversation::Resume(_)) {
-            self.conversation(r)?;
+            self.conversation(c, r)?;
         }
         let status = self.rpc(
             5,
@@ -488,21 +494,26 @@ impl<'a> Session<'a> {
             });
             return Err(Failure::Isolation { sent: false });
         }
-        self.conversation(r)
+        self.conversation(c, r)
     }
-    fn conversation(&self, r: &Request) -> Result<()> {
-        match &r.conversation {
-            Conversation::Resume(id) if self.thread.as_str() != Some(id.as_str()) => {
-                return Err(Failure::Settings);
-            }
-            Conversation::New => self.emit(Event::Conversation(
-                self.thread
-                    .as_str()
-                    .filter(|id| uuid(id))
-                    .ok_or(Failure::Settings)?
-                    .into(),
-            )),
-            _ => {}
+    fn conversation(&mut self, c: &Codex, r: &Request) -> Result<()> {
+        let id = self.thread.as_str();
+        let new = match &r.conversation {
+            Conversation::Once => return Ok(()),
+            Conversation::New => true,
+            Conversation::Resume(old) if id == Some(old) => false,
+            Conversation::Resume(_) => return Err(Failure::Settings),
+        };
+        let id = id
+            .filter(|id| uuid(id))
+            .ok_or(Failure::Settings)?
+            .to_owned();
+        if self.talk.is_none() {
+            c.talk_started(&id, new);
+            self.talk = Some(id.clone());
+        }
+        if new {
+            self.emit(Event::Conversation(id))
         }
         Ok(())
     }
@@ -541,7 +552,7 @@ impl<'a> Session<'a> {
     fn submit(&mut self, c: &Codex, r: &Request, prepare: bool) -> Result<()> {
         let exec = !self.server.plan.server;
         if !exec {
-            self.begin(&c.settings, r, prepare)?
+            self.begin(c, r, prepare)?
         }
         if self.link.is_none() {
             return Ok(());
@@ -591,7 +602,7 @@ impl<'a> Session<'a> {
             match k {
                 "thread.started" if exec => {
                     self.thread = p["thread_id"].clone();
-                    self.conversation(r)?
+                    self.conversation(c, r)?
                 }
                 "turn/started" => self.state(State::Accepted),
                 "item/started" | "item.started" if kind == "reasoning" => {

@@ -5,26 +5,26 @@ const DrumBeats = (() => {
   const back = beats => Array.from({length:beats}, (_,b) => b).filter(b => b % 2 === 1 || (beats % 2 && b === beats-1 && beats > 1 && b % 2 === 0 && b > 1));
   const each = (beats, parts, fn) => Array.from({length:beats * parts}, (_,i) => fn(i / parts, i % parts, Math.floor(i / parts))).filter(Boolean);
   const patterns = {
-    eight: {name:"8ビート", hits:beats => [
+    eight: {name:"8ビート", hits:(beats, part) => [
       [0,kick,104], ...(beats > 2 ? [[2,kick,92],[2.5,kick,100]] : []),
       ...back(beats).map(b => [b,snare,102]),
-      ...each(beats, 2, (at,i) => [at,hat,i ? 58 : 84]),
+      ...each(beats, part, (at,i) => [at,hat,i ? 58 : 84,true]),
     ]},
-    sixteen: {name:"16ビート", hits:beats => [
+    sixteen: {name:"16ビート", hits:(beats, part) => [
       [0,kick,104], ...(beats > 2 ? [[1.75,kick,82],[2.5,kick,100]] : []),
       ...back(beats).map(b => [b,snare,104]),
       ...(beats > 3 ? [[2.25,snare,34],[3.75,snare,40]] : []),
-      ...each(beats, 4, (at,i) => [at,hat,[88,44,68,48][i]]),
+      ...each(beats, part * 2, (at,i) => [at,hat,i ? i === 1 ? 44 : i % 2 ? 48 : 68 : 88,true]),
     ]},
     four: {name:"四つ打ち", hits:beats => [
       ...each(beats, 1, at => [at,kick,106]),
       ...back(beats).map(b => [b,clap,92]),
       ...each(beats, 4, (at,i) => i === 2 ? [at,open,82] : [at,hat,[62,40,0,46][i]]),
     ]},
-    half: {name:"ハーフタイム", hits:beats => [
+    half: {name:"ハーフタイム", hits:(beats, part) => [
       [0,kick,108], ...(beats > 3 ? [[.75,kick,84],[2.5,kick,94]] : []),
       [Math.floor(beats / 2),snare,110],
-      ...each(beats, 2, (at,i) => [at,hat,i ? 56 : 80]),
+      ...each(beats, part, (at,i) => [at,hat,i ? 56 : 80,true]),
     ]},
     shuffle: {name:"シャッフル", hits:beats => [
       [0,kick,104], ...(beats > 2 ? [[5/3,kick,78],[2,kick,96]] : []),
@@ -43,11 +43,11 @@ const DrumBeats = (() => {
   function notes(id, {beats, beat, first, bars, triple}) {
     const list = [];
     for (let bar = 0; bar < bars; bar++) {
-      const base = patterns[id].hits(beats);
+      const base = patterns[id].hits(beats, triple ? 3 : 2);
       const hits = bars >= 4 && bar % 4 === 3 ? fill(id, base, beats) : base, used = new Set();
-      for (const [spot,pitch,vel] of hits) {
-        // 6/8のように一拍が三つに割れる拍子では、三つ割りの近い所へ寄せる。
-        const at = triple ? Math.round(spot * 3) / 3 : spot, key = pitch + "/" + at;
+      for (const [spot,pitch,vel,exact] of hits) {
+        // 6/8のように一拍が三つに割れる拍子では、三つ割りの近い所へ寄せる。ハイハットは初めから割り切れる。
+        const at = triple && !exact ? Math.round(spot * 3) / 3 : spot, key = pitch + "/" + at;
         if (at >= beats || used.has(key)) continue;
         used.add(key);
         list.push({start:(first + bar) * beats * beat + Math.round(at * beat), pitch, vel, len:240});

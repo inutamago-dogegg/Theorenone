@@ -1,7 +1,7 @@
 // 右の列。検索が進んでも、開いた物と既に並んだ行には触れない。
 globalThis.netRefs = (() => {
   const lane = $("refLane"), listeners = new Set();
-  const messages = {offline:"つながりません",missing:"見つかりません",login:"Codexに入っていません",
+  const messages = {offline:"つながりません",missing:"見つかりません",login:"Codexに入っていません",busy:"混んでいて届かない絵があります",
     other:"開けません"};
   function said(problem) {
     return /^limit/.test(problem) ? codexFailure(problem) : messages[problem] || messages.other;
@@ -47,7 +47,7 @@ globalThis.netRefs = (() => {
   let root, input, back, filters, list, foot, progress, current, historyBox, file, wide;
   let opened, frame, clock, pauseWithSong = true, wasPlaying = playing, visible = false;
   let search, ticket = 0, previous = [], rows = [], mine, medium = "", undo, selection = 0;
-  let fit, grid, afterFind;
+  let fit, grid, afterFind, closeMenu = ()=>{};
   const same = (a,b)=>a && (a.url && a.url === b.url || a.id && a.id === b.id);
   function touch() {
     if (search) search.touched = true;
@@ -59,7 +59,7 @@ globalThis.netRefs = (() => {
   }
   // 広い一覧のキー操作は window で受け取られる。
   window.addEventListener("keydown",e=>{
-    if (e.target.closest?.(".nrList,.nwGrid")) touch();
+    if (e.code !== "Space" && e.target.closest?.(".nrList,.nwGrid")) touch();
   },true);
   function showFit(batch) {
     fit.hidden = !batch?.length;
@@ -69,6 +69,9 @@ globalThis.netRefs = (() => {
   function raise(pressed) {
     const batch = search.fit.map(row=>rows.find(r=>same(r,row)) || row), before = search.raised || [];
     search.raised = pressed ? [...batch,...before] : [...before,...batch];
+    // 同じく合う曲なら、中で鳴らして時刻まで残せる所の物を先に置く。
+    const later = row=>row.medium === "song" && !players[https(row.embed)?.hostname];
+    if (!pressed) search.raised = [...search.raised.filter(r=>!later(r)),...search.raised.filter(later)];
     search.fit = null;
     showFit();
     display([...search.raised,...rows],0,true);
@@ -375,6 +378,8 @@ globalThis.netRefs = (() => {
   // サイトの時刻を秒にそろえる。送り先は入口が返した埋め込みの origin に限る。
   const youtube = {
     init:()=>[{event:"listening",id:1,channel:"widget"}],
+    auto:"autoplay=1",
+    on:m=>({0:false,1:true,2:false,5:false})[m.event === "onStateChange" ? m.info : m.info?.playerState],
     time:m=>m.info?.currentTime,
     pause:()=>[{event:"command",func:"pauseVideo",args:[]}],
     play:t=>[{event:"command",func:"seekTo",args:[t,true]},{event:"command",func:"playVideo",args:[]}]
@@ -382,17 +387,22 @@ globalThis.netRefs = (() => {
   const players = {
     "www.youtube.com":youtube,"www.youtube-nocookie.com":youtube,
     "player.vimeo.com":{
-      init:()=>[{method:"addEventListener",value:"timeupdate"}],
+      init:()=>["timeupdate","play","pause","ended"].map(value=>({method:"addEventListener",value})),
+      auto:"autoplay=1", on:m=>({play:true,pause:false,ended:false})[m.event],
       time:m=>m.data?.seconds,
       pause:()=>[{method:"pause"}], play:t=>[{method:"setCurrentTime",value:t},{method:"play"}]
     },
     "w.soundcloud.com":{
-      init:()=>[{method:"addEventListener",value:"playProgress"}],
+      init:()=>["playProgress","play","pause","finish"].map(value=>({method:"addEventListener",value})),
+      first:t=>[{method:"seekTo",value:t*1000}],
+      auto:"auto_play=true", on:m=>({play:true,pause:false,finish:false})[m.method],
       time:m=>m.value?.currentPosition/1000,
       pause:()=>[{method:"pause"}], play:t=>[{method:"seekTo",value:t*1000},{method:"play"}]
     },
     "embed.nicovideo.jp":{
       init:()=>[], object:true,
+      begin:()=>[{sourceConnectorType:1,playerId:"1",eventName:"play"}],
+      on:m=>m.eventName === "playerStatusChange" ? m.data?.playerStatus === 2 : undefined,
       // 時刻の単位は公開されていない。同じ知らせの長さを、秒と分かっている長さと比べて決める。
       time:(m,f)=>{
         if (m.eventName === "loadComplete") f.seconds = m.data?.videoInfo?.lengthInSeconds;
@@ -406,8 +416,12 @@ globalThis.netRefs = (() => {
     },
     "open.spotify.com":{
       init:()=>[{command:"load_complete"}], object:true,
+      begin:()=>[{command:"play"}], seek:t=>[{command:"seek",timestamp:t}],
+      on:m=>typeof m.payload?.isPaused === "boolean" ? !m.payload.isPaused : undefined,
       time:m=>m.payload?.position/1000,
-      pause:()=>[{command:"pause"}], play:t=>[{command:"seek",timestamp:t},{command:"play"}]
+      // playは頭から鳴らし直すので、飛んだ後はresumeを送る。試聴が終わった後は、鳴り出してからしか飛べない。
+      late:true,
+      pause:()=>[{command:"pause"}], play:t=>[{command:"seek",timestamp:t},{command:"resume"}]
     }
   };
   function send(action,t) {
@@ -424,9 +438,50 @@ globalThis.netRefs = (() => {
     if (!msg) return;
     if (msg.event === "onError" || msg.event === "error") return refused();
     if (msg.method === "ready" || msg.event === "ready" || msg.type === "ready") send("init");
+    // 押して開いた物は、その一押しで鳴らす。
+    if (!frame.begun && frame.api.begin && (msg.type === "ready" || msg.eventName === "loadComplete")) {
+      frame.begun = true;
+      send("begin");
+    }
+    // 参考が鳴り始めた時だけ、自分の曲を止める。鳴っている間の知らせでは止めない。
+    const on = frame.api.on(msg);
+    if (on && !frame.on && pauseWithSong && playing) stopSong();
+    if (on != null) frame.on = on;
+    // 番地で始まりを渡せない所は、鳴り始めた時に一度だけ前の所へ飛ぶ。
+    if (on && frame.from && frame.api.first) {
+      send("first",frame.from);
+      frame.from = 0;
+    }
     const t = frame.api.time(msg,frame);
     if (Number.isFinite(t) && t >= 0) clock = t;
   });
+  function jumpTo(at) {
+    const f = frame;
+    // Spotifyは試聴が終わっても止まったと知らせないので、知らせを待たずに曲を止める。
+    if (pauseWithSong && playing) stopSong();
+    // まだ鳴り始めていなければ、鳴り始めた時に飛ぶ。
+    f.from = f.on == null ? at : 0;
+    send("play",at);
+    if (!f.api.late) return;
+    // 飛べたかを一秒ごとに確かめ、違う所なら送り直す。鳴った後に止まったら、本人が止めたので何もしない。
+    f.aim = at;
+    let heard = !!f.on;
+    const token = f.turn = {}, begun = performance.now();
+    const check = ()=>{
+      const passed = (performance.now()-begun)/1000;
+      if (frame !== f || f.turn !== token || f.aim == null || passed>6) return;
+      if (!f.on) {
+        if (heard) return;
+        send("begin");
+      } else {
+        heard = true;
+        if (clock>=at-1 && clock<=at+passed+1) return;
+        send("seek",at);
+      }
+      setTimeout(check,1000);
+    };
+    setTimeout(check,1000);
+  }
   function remember() {
     const saved = opened && link(opened);
     if (saved && clock != null && saved.at !== clock) {
@@ -436,6 +491,7 @@ globalThis.netRefs = (() => {
   }
   function pause() {
     if (!frame) return;
+    frame.aim = null;
     remember();
     if (frame.api && clock != null) send("pause");
     else {
@@ -475,7 +531,7 @@ globalThis.netRefs = (() => {
       };
       note.onchange = ()=>saveMoment(row,item).catch(e=>warn(e.message,note));
       const jump = button(stamp(item.at),stamp(item.at),()=>{
-        if (frame?.api) send("play",item.at);
+        if (frame?.api) jumpTo(item.at);
         else if (!frame) return open(row);
       });
       line.append(jump,note);
@@ -487,6 +543,7 @@ globalThis.netRefs = (() => {
     const {moments=[],seen} = await request("item",{id:row.id});
     const next = moments.filter(m=>m.at !== item.at);
     next.push(item);
+    next.sort((a,b)=>a.at-b.at);
     const result = await request("change",{id:row.id,seen,moments:next});
     if (result.row || result.moments) throw Error("other");
     return next;
@@ -510,22 +567,34 @@ globalThis.netRefs = (() => {
     f.onload = ()=>{ if (frame === f) send("init"); };
     f.onerror = ()=>{ if (frame === f) refused(); };
     // 前に止めた所、リンクに付いた時刻から始める。
-    const from = Math.floor(link(row)?.at || row.at || 0);
+    const from = f.from = Math.floor(link(row)?.at || row.at || 0);
+    if (from && url.hostname === "open.spotify.com") url.searchParams.set("t",from);
     if (from && f.api === youtube) url.searchParams.set("start",from);
     if (from && url.hostname === "player.vimeo.com") url.hash = "t="+from+"s";
     if (url.hostname === "embed.nicovideo.jp") {
       url.searchParams.set("jsapi",1);
       url.searchParams.set("playerId",1);
     }
-    f.src = url.href;
+    const auto = f.api?.auto?.split("=");
+    if (auto) url.searchParams.set(...auto);
+    // 一段で収まる形。大きな絵の形では、再生のボタンが枠の下に隠れる。
+    if (url.hostname === "bandcamp.com" && !url.pathname.includes("artwork="))
+      url.pathname = url.pathname.replace("/size=large/","/size=large/artwork=small/"+(url.pathname.includes("/track=") ? "tracklist=false/" : ""));
+    // ニコニコは、番地が数字のページの中では開けない。同じアプリをlocalhostの名で挟む。
+    if (url.hostname === "embed.nicovideo.jp") {
+      if (from) url.searchParams.set("from",from);
+      f.origin = "http://localhost:"+location.port;
+      f.src = f.origin+"/refs/nico"+url.pathname.replace("/watch","")+url.search;
+    } else f.src = url.href;
     const box = el("div","nrMoments"), menu = el("div","nrMenu");
-    const toggle = button("自分の曲を鳴らしたら止める","自分の曲を鳴らしたら止める",()=>{
+    const toggle = button("自分の曲と一緒に鳴らす","自分の曲と一緒に鳴らす",()=>{
       pauseWithSong = !pauseWithSong;
       check();
+      closeMenu();
     });
     const check = ()=>{
-      toggle.textContent = (pauseWithSong ? "✓ " : "　 ")+toggle.title;
-      toggle.setAttribute("aria-pressed",pauseWithSong);
+      toggle.textContent = (pauseWithSong ? "　 " : "✓ ")+toggle.title;
+      toggle.setAttribute("aria-pressed",!pauseWithSong);
     };
     check();
     menu.hidden = true;
@@ -534,19 +603,32 @@ globalThis.netRefs = (() => {
       menu.hidden = !menu.hidden;
       more.setAttribute("aria-expanded",!menu.hidden);
     });
+    closeMenu = ()=>{
+      menu.hidden = true;
+      more.setAttribute("aria-expanded",false);
+    };
+    more.onkeydown = toggle.onkeydown = e=>{
+      if (e.key !== "Escape" || menu.hidden) return;
+      e.stopPropagation();
+      closeMenu();
+      more.focus();
+    };
     more.setAttribute("aria-expanded",false);
     const add = button("今の所を残す","今の所を残す",()=>{
-      if (clock != null) return markMoment(row,box,clock);
-      const time = el("input","nrTime");
+      // 位置を教えるサイトでは、まだ鳴っていなくても始まりの所を残す。時刻を打つ欄は、教えないサイトだけ。
+      if (f.api) return markMoment(row,box,clock ?? from);
+      const line = el("label","nrTools nrTimeLine","時刻"), time = el("input","nrTime");
       time.setAttribute("aria-label","時刻");
+      time.placeholder = "1:23";
       time.onkeydown = e=>{
-        if (e.key === "Escape") time.remove();
+        if (e.key === "Escape") line.remove();
         if (e.key !== "Enter" || !/^(?:\d+:)?\d+(?:\.\d+)?$/.test(time.value)) return;
         const at = time.value.split(":").reduce((a,b)=>60*a+Number(b),0);
         if (Number.isFinite(at)) markMoment(row,box,at).catch(err=>warn(err.message,add));
       };
-      box.querySelector(".nrTime")?.remove();
-      box.prepend(time);
+      box.querySelector(".nrTimeLine")?.remove();
+      line.append(time);
+      box.prepend(line);
       time.focus();
     });
     current.append(f,...about(row,[add],[more]),menu,box);
@@ -556,8 +638,8 @@ globalThis.netRefs = (() => {
   }
   async function open(row,anchor=input) {
     touch();
-    const url = https(row.embed);
-    const embedded = url && url.origin !== location.origin;
+    let url = https(row.embed);
+    let embedded = url && url.origin !== location.origin;
     const picture = row.medium === "picture";
     if (!row.open && !embedded && !picture && !https(row.url) &&
         !(row.kept && ["picture","video","audio"].includes(row.medium))) {
@@ -587,6 +669,13 @@ globalThis.netRefs = (() => {
     }
     lane.classList.add("nrSite");
     ReferenceDesk.show(false);
+    // Bandcampは、残した番地だけでは鳴らす画面の番号が分からないので、開く時にページで確かめる。
+    if (!embedded && https(row.url)?.hostname.endsWith(".bandcamp.com")) {
+      const found = await request("look",{url:row.url}).catch(()=>{});
+      if (token !== selection) return;
+      row.embed = found?.row?.embed || "";
+      embedded = !!(url = https(row.embed));
+    }
     if (row.medium === "audio" && row.kept) {
       const res = await fetch("/beside/"+encodeURIComponent(row.id));
       if (!res.ok) throw Error("missing");
@@ -662,6 +751,7 @@ globalThis.netRefs = (() => {
       }
     } catch (e) { warn(e.message,input); }
   }
+  const wideGrid = ()=>document.querySelector("#netRefsWide:not([hidden]) .nwGrid");
   function finding() {
     if (lane.classList.contains("besideWide")) return;
     const on = document.activeElement === input || !!input.value;
@@ -696,12 +786,15 @@ globalThis.netRefs = (() => {
       if (e.isComposing) return;
       if (e.key === "Enter") {
         e.preventDefault();
+        if (!input.value.trim()) return;
         find().catch(err=>warn(err.message,input));
+        // 探し始めたら、Spaceは曲へ、矢印は並びへ効くようにする。
+        (wideGrid() || list).focus({preventScroll:true});
       }
       if (e.key === "Escape") historyBox.replaceChildren();
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        (historyBox.firstChild || document.querySelector("#netRefsWide:not([hidden]) .nwGrid") ||
+        (historyBox.firstChild || wideGrid() ||
           list.querySelector(".nrRow:not([hidden]) button:enabled"))?.focus();
       }
     };
@@ -731,6 +824,7 @@ globalThis.netRefs = (() => {
       filters.append(b);
     }
     list = el("div","nrList");
+    list.tabIndex = -1;
     watch(list);
     fit = el("button","nrFit");
     fit.hidden = true;
@@ -740,6 +834,11 @@ globalThis.netRefs = (() => {
       e.preventDefault();
       const down = e.key === "ArrowDown";
       let line = e.target.closest(".nrRow");
+      if (!line) {
+        if (down) list.querySelector(".nrRow:not([hidden]) button:enabled")?.focus();
+        else input.focus();
+        return;
+      }
       do { line = down ? line.nextElementSibling : line.previousElementSibling; } while (line && (line.hidden || !line.matches(".nrRow")));
       if (line) line.querySelector("button:enabled").focus();
       else if (!down) input.focus();
@@ -783,6 +882,7 @@ globalThis.netRefs = (() => {
   window.addEventListener("pagehide",pause);
   window.addEventListener("pointerdown",e=>{
     if (!e.target.closest("#callout")) undo = null;
+    if (!e.target.closest('.nrMenu,.nrCurrent [title="その他"]')) closeMenu();
     if (root && e.target !== input && !historyBox.contains(e.target)) {
       // 履歴を押下時に畳むと、その下の行がクリックの前に動く。
       if (root.classList.contains("nrFinding") && e.target.closest(".nrList,.nrFilters,.nrFoot")) return;
@@ -792,11 +892,12 @@ globalThis.netRefs = (() => {
   lane.addEventListener("click",e=>{
     if (e.target.closest(".nrList,.nrFilters,.nrFoot")) historyBox.replaceChildren();
   },true);
+  window.addEventListener("blur",()=>closeMenu());
   window.addEventListener("blur",()=>setTimeout(()=>{
     if (frame && document.activeElement === frame) frame.blur();
   },0));
   window.addEventListener("keydown",e=>{
-    if (e.code === "Space" && e.target.closest?.("#netRefs button") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (e.code === "Space" && e.target.closest?.("#netRefs :is(button,.nrList)") && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat) $("play").click();

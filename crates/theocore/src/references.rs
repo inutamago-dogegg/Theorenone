@@ -23,7 +23,7 @@ pub mod web;
 pub mod wide;
 pub mod words;
 pub use keep::{Body, Kept, keep, keep_with};
-pub use net::picture;
+pub use net::{introduce, picture};
 pub use own::{Hit, Own};
 #[cfg(test)]
 mod tests;

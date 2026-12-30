@@ -39,6 +39,13 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       }
       assert(seen.size>=3,meter);
     }
+    // 6/8の8ビートは、八分音符を六つとも均等に刻む。拍の線も二つに分かれる。
+    await load("6/8");
+    await press("eight");
+    assert.deepEqual((await notes()).filter(n=>n[0]<2880 && n[1]===42).map(n=>n[0]),[0,480,960,1440,1920,2400]);
+    const lines=()=>page.evaluate(()=>{const s=getComputedStyle($("grid"));return parseFloat(s.getPropertyValue("--bar"))/parseFloat(s.getPropertyValue("--beat"))});
+    assert.equal(await lines(),2);
+    for (const [meter,count] of [["3/4",3],["7/8",7],["12/8",4],["4/4",4]]) { await load(meter); assert(Math.abs(await lines()-count)<1e-6,meter); }
     // 小節を選んで押すと、その小節だけ入れ替わる。
     await load("4/4");
     await press("eight");

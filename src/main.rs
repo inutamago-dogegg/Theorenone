@@ -1064,6 +1064,16 @@ fn serve(server: Server, host: &str) {
             let server = server.clone();
             scope.spawn(move || {
                 for mut req in server.incoming_requests() {
+                    let named = host.replacen("127.0.0.1", "localhost", 1);
+                    if req.method() == &tiny_http::Method::Get
+                        && req.headers().iter().any(|h| h.field.equiv("Host") && h.value.as_str() == named)
+                        && let Some(page) = net_refs::nico(req.url(), host)
+                    {
+                        let _ = req.respond(Response::from_string(page).with_header(
+                            Header::from_bytes("Content-Type", "text/html; charset=utf-8").unwrap(),
+                        ));
+                        continue;
+                    }
                     if !req.headers().iter().any(|h| h.field.equiv("Host")) || req.headers().iter().any(|h| {
                         (h.field.equiv("Host") && h.value.as_str() != host)
                             || (h.field.equiv("Origin")

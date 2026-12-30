@@ -122,6 +122,40 @@ async function screen() {
     await page.locator('#chordStrip button[data-at="0"]').click();
     await enter("F");
     assert.deepEqual(bar((await music())[1],0),[[0,900,100,41],[1440,400,60,45],[1920,900,90,48]]);
+    // 参考曲から入れたベース(G Em C D)に自分の和音を打つと、刻みのまま自分の和音へ移せる。
+    const groove=async(heads,chords)=>{
+      await page.keyboard.press("Escape");
+      await page.evaluate(heads=>{
+        if (!update(["tempo 120","meter 4/4",trackText("Keys"),trackText("Low","Finger Bass").replace("bars 4","bars 4\n"+
+          heads.flatMap(([root,third],i)=>["    at "+i+"/1 "+root+":1/8(vel=100)","    at "+(i*8+5)+"/8 "+third+":1/8(vel=70)"]).join("\n"))].join("\n"))) throw Error("song");
+        select(0,0); $("roll").scrollLeft=0; $("roll").scrollTop=$("roll").scrollHeight;
+      },heads);
+      await page.locator('#chordStrip button[data-at="0"]').click();
+      await enter(chords);
+    };
+    const heads=[["G2","B2"],["E2","G2"],["C2","E2"],["D2","F#2"]];
+    await groove(heads,"C | Am | F | G");
+    const raw=(await music())[1];
+    // 低い音を開いていても、打った和音がマス目に見える。
+    assert(await page.evaluate(()=>{
+      const roll=$("roll").getBoundingClientRect(), keys=54;
+      return [...document.querySelectorAll("#grid .note:not(.ghost),#roll .note:not(.ghost)")].some(el=>{
+        const r=el.getBoundingClientRect();
+        return r.top>=roll.top+25 && r.bottom<=roll.bottom && r.right>roll.left+keys && r.left<roll.right;
+      });
+    }));
+    assert.match(await page.textContent("#followBass"),/Lowも合わせる/);
+    await page.click("#followBass");
+    const fitted=(await music())[1];
+    assert.deepEqual(shape(fitted),shape(raw));
+    assert.deepEqual(fitted.map(n=>n[3]%12),[0,4,9,0,5,9,7,11]);
+    await page.keyboard.press("Escape"); await page.keyboard.press("Control+z");
+    assert.deepEqual((await music())[1],raw);
+    // もともと合っているベースと、一か所だけ第三音から入るベースには出ない。
+    await groove(heads,"G | Em | C | D");
+    assert(await page.isHidden("#followBass"));
+    await groove([["B2","D3"],...heads.slice(1)],"G | Em | C | D");
+    assert(await page.isHidden("#followBass"));
   } finally { await browser.close(); }
 }
 screen().catch(e=>{console.error(e);process.exitCode=1;});

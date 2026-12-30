@@ -37,11 +37,9 @@ fn string(v: &Value) -> &str {
 fn headless() -> bool {
     cfg!(test) || env::args().any(|s| s == "--headless")
 }
+/// 試験の置き場で動く時は、窓を開いていても、外のサイトと本物のCodexへつながない。
 fn offline() -> bool {
-    cfg!(test)
-        || headless()
-            && (env::var("THEORENONE_TEST_CODEX").as_deref() == Ok("1")
-                || env::var_os("THEORENONE_TEST_DIR").is_some())
+    cfg!(test) || env::var_os("THEORENONE_TEST_DIR").is_some() || crate::codex::faked()
 }
 fn shelf() -> Result<Shelf, &'static str> {
     let (_, dir) = crate::moments::locations().map_err(|_| BAD)?;
@@ -59,7 +57,7 @@ pub fn called() -> bool {
         let dir = dir.join("browser-extension");
         let mut input = std::io::stdin().lock();
         let output = std::io::stdout().lock();
-        if cfg!(test) || env::var_os("THEORENONE_TEST_DIR").is_some() || offline() {
+        if offline() {
             // Native messaging does not receive --headless. Never let a test image trigger a download.
             let mut len = [0; 4];
             if input.read_exact(&mut len).is_ok() && u32::from_ne_bytes(len) <= 64 * 1024 * 1024 {
@@ -140,6 +138,30 @@ pub fn player(uri: &str) -> bool {
     ]
     .iter()
     .any(|host| uri.starts_with(&format!("https://{host}/")))
+        || uri
+            .strip_prefix("http://localhost:")
+            .and_then(|s| s.split_once('/'))
+            .is_some_and(|(_, path)| path.starts_with("refs/nico/"))
+}
+/// ニコニコの公式の画面は、番地が数字だけのページの中では開けない。
+/// localhostの名で、公式の画面と知らせの受け渡しだけを持つページを返す。
+pub fn nico(url: &str, host: &str) -> Option<String> {
+    let (id, query) = url.strip_prefix("/refs/nico/")?.split_once('?')?;
+    let plain = |s: &str, more: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || more.contains(c))
+    };
+    (plain(id, "") && plain(query, "=&")).then(|| {
+        format!(
+            r#"<!doctype html><meta charset="utf-8"><title>ニコニコ動画</title><style>html,body,iframe{{margin:0;border:0;width:100%;height:100%;display:block;overflow:hidden}}</style><iframe src="https://embed.nicovideo.jp/watch/{id}?{query}" allow="autoplay; encrypted-media"></iframe><script>
+const inner=document.querySelector("iframe").contentWindow,site="https://embed.nicovideo.jp",app="http://{host}";
+addEventListener("message",e=>{{
+  if(e.source===inner&&e.origin===site)parent.postMessage(e.data,app);
+  if(e.source===parent&&e.origin===app)inner.postMessage(e.data,site);
+}});</script>"#
+        )
+    })
 }
 fn registration(action: &str) -> Answer {
     let dir = root()?.join("browser-extension");

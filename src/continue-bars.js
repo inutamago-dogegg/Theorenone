@@ -22,7 +22,7 @@ const ContinueBars = (() => {
     for (const n of notes) if (n.start>=b) stop=Math.min(stop,grid.position(n.start).bar);
     return stop>last ? {source,stop} : null;
   }
-  function notesFor(song,track,first,last,{source,stop}) {
+  function notesFor(song,track,first,last,{source,stop},plain) {
     const {grid}=song, out=[];
     const {chords}=bassInput(song,[first,stop-1]);
     const chord=at=>chords.find(c=>c.start<=at && c.end>at);
@@ -33,19 +33,19 @@ const ContinueBars = (() => {
         if (n.start<from || n.start>=grid.at(model+1)) continue;
         const start=to+n.start-from;
         if (start>=end) continue;
-        const pitch=drums ? n.pitch : move(n.pitch,chord(n.start),chord(start));
+        const pitch=drums || plain ? n.pitch : move(n.pitch,chord(n.start),chord(start));
         // 曲の最後を越えて伸ばさない。
         out.push({...n,start,len:Math.min(n.len,grid.at(stop)-start),pitch:pitch<0 ? pitch+12 : pitch>127 ? pitch-12 : pitch});
       }
     }
     return out;
   }
-  function write(source,song,track,first,last) {
+  function write(source,song,track,first,last,plain=false) {
     const found=plan(song,track,first,last);
     if (!found) throw Error("選んでいるパートの、音がある小節を選んでください");
     const t=song.tracks[track], {grid}=song, b=grid.at(last), end=grid.at(found.stop);
     if (t.vst?.freeze && t.vst.freeze!=="-") throw Error("フリーズを解除してください");
-    const notes=notesFor(song,track,first,last,found);
+    const notes=notesFor(song,track,first,last,found,plain);
     const lines=song.lines.slice(), cr=source.includes("\r\n") ? "\r" : "";
     const own=q=>!q.implicit && !q.overrides && !q.section && !q.feelMap && !q.reverse && !q.transpose && q.invert==null && q.factor===1 &&
       !q.clip.generated && !q.clip.span && q.clip.size!=null && q.clip.row>t.row && q.clip.end<t.end &&
@@ -67,6 +67,22 @@ const ContinueBars = (() => {
     }
     return {source:lines.join("\n"),stop:found.stop};
   }
-  return {move,plan,write};
+  // 旋律だけ先まで弾いた時に、選んだ小節で終わっているほかのパート。
+  const others=(song,track,first,last)=>song.tracks.flatMap((_,i)=>i!==track && plan(song,i,first,last) ? [i] : []);
+  function writeOthers(source,song,track,first,last) {
+    const from=song.grid.at(last), heads=new Set();
+    // 先の小節に和音があれば、それに合わせる。旋律しか無ければ、選んだ小節をそのまま繰り返す。
+    const chords=song.plan.notes.some(n=>{
+      if (n.start<from || drumPart(song,song.tracks[n.track])) return false;
+      const key=n.track+":"+n.start;
+      return heads.has(key) || !heads.add(key);
+    });
+    for (const i of others(song,track,first,last)) {
+      source=write(source,song,i,first,last,!chords).source;
+      song=parse(source);
+    }
+    return source;
+  }
+  return {move,plan,write,others,writeOthers};
 })();
 if (typeof module!=="undefined") module.exports=ContinueBars;

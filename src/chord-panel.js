@@ -210,7 +210,8 @@ const ChordPanel = (() => {
       const next = beside ? besideMelody(s,pick) : ChordModel.write(s,pick,src);
       if (a && !valid(a)) throw Error();
       cancel();
-      const changes = pick.swap ? [ChordFollow.change(model,ti,s.range.a,s.range.b,pick)] : [];
+      const changes = pick.swap ? [ChordFollow.change(model,ti,s.range.a,s.range.b,pick)] :
+        ChordFollow.guess(model,ti,[{a:s.range.a,b:s.range.b,pick}]);
       const kept = follow?.source === src ? follow.changes : [];
       if (next !== src && !update(next,true,false)) throw Error();
       remember(kept.concat(changes));
@@ -322,7 +323,7 @@ const ChordPanel = (() => {
     const top=active?.pick.top ?? null, sequence={};
     const pattern=(!active && existing?.current) || rhythm;
     let at=selection.a, source=src, song=model;
-    const changes=[];
+    const changes=[], placed=[];
     if (bars) at=song.grid.at(song.grid.position(at).bar);
     const next=x=>bars ? song.grid.at(song.grid.position(x).bar+1) : cell(x).b;
     let stop=at;
@@ -341,13 +342,14 @@ const ChordPanel = (() => {
           // 前の和音がある小節では、その刻みのまま和音だけを替える。
           const swap=mode==="swap" || !beside && !chosenMode && mode==="add" && !!ChordModel.existing(s);
           if (swap) changes.push(ChordFollow.change(song,track,range.a,range.b,pick));
+          else placed.push({a:range.a,b:range.b,pick});
           source=ChordModel.write(s,{...pick,rhythm:pattern,top,...modes(swap ? "swap" : mode)},source,sequence);
           song=parse(source);
         }
       }
       at=end;
     }
-    return {source,song,at,beside,mode,pattern,changes};
+    return {source,song,at,beside,mode,pattern,changes,fits:placed.length ? ChordFollow.guess(song,track,placed) : []};
   }
   function typeNames(input) {
     if (saving || !input.value.trim()) return;
@@ -358,12 +360,12 @@ const ChordPanel = (() => {
       if (session.source!==src || session.song!==model) return say(stale);
       saving=true;
       const from=selection.a, fixed=chosenMode;
-      const {source,song,at,beside,mode,pattern,changes}=writeSequence(sequence);
+      const {source,song,at,beside,mode,pattern,changes,fits}=writeSequence(sequence);
       const kept=follow?.source===src ? follow.changes : [];
       cancel();
       if (!update(source,true,false,null,song)) return;
       rhythm=pattern;
-      remember(kept.concat(changes));
+      remember(kept.concat(changes,fits));
       if (beside) {
         select(ti+1,0);
         lastHeight=null;
@@ -385,6 +387,8 @@ const ChordPanel = (() => {
         $("roll").scrollLeft=(typed.at-view.origin)*view.unit;
         drawStrip(false);
       }
+      // 打った音が上や下に隠れたままなら、見える高さへ。
+      followPageNotes();
       panel.scrollTop=$("feelPanel").offsetHeight;
       input.focus();
     } catch (e) {
@@ -659,10 +663,11 @@ const ChordPanel = (() => {
     if (!row) return;
     const box = row.getBoundingClientRect();
     const top = timeline.getBoundingClientRect().top + timeline.clientTop;
+    const bottom = $("addParts").getBoundingClientRect().top-5;
     const start = top + ($("arr").querySelector(".ruler")?.offsetHeight ?? 0);
     // 一段が入りきらない高さでは、名前が読める上端を優先する。
-    timeline.scrollTop += box.top < start || box.height > top+height-start
-      ? box.top-start : Math.max(0,box.bottom-top-height);
+    timeline.scrollTop += box.top < start || box.height > bottom-start
+      ? box.top-start : Math.max(0,box.bottom-bottom);
     lastScroll = timeline.scrollTop;
   }
   function toggle(open) {
@@ -825,7 +830,7 @@ const ChordPanel = (() => {
           <label id="chordGuideRow">目印 <select id="chordGuide"></select></label>
           <input id="chordType" aria-label="和音を打つ" placeholder="C  F  G7  C" autocomplete="off" spellcheck="false">
           <span id="chordStatus" role="status"></span><span id="chordFocus"></span>
-          <button id="followBass" hidden title="和音を替えた小節の低いパートを、刻みを残して新しい和音の音へ動かす"></button><button id="bassButton" popovertarget="bassShortcut" aria-haspopup="menu">ベース ▾</button></div>
+          <button id="followBass" hidden title="低いパートを、刻みを残してこの和音の音へ動かす"></button><button id="bassButton" popovertarget="bassShortcut" aria-haspopup="menu">ベース ▾</button></div>
         <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
       </div>
       <div id="chordSheet" hidden>

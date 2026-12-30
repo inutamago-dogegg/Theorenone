@@ -58,7 +58,43 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       await undo();
     }
     await page.setViewportSize({width:1366,height:800});
+    // 小節のボタンは、パートが3つでも、全部は見えないほど多くても、どのクリップの上にも出ない。
+    for (const more of [0,9]) {
+      if (more) assert(await page.evaluate(n=>update(src.trimEnd()+"\n"+Array.from({length:n},(_,i)=>trackText("More_"+i)).join("\n")),more));
+      for (const [width,height] of [[1366,768],[980,700]]) {
+        await page.setViewportSize({width,height});
+        for (const t of [0,2]) {
+          await reset();
+          await page.evaluate(t=>select(t,0),t);
+          await drag(1.02,2.98);
+          const spot=await page.evaluate(()=>{
+            const box=e=>e.getBoundingClientRect(), group=box($("continueBars").parentNode), dock=box($("addParts")).top-5;
+            const list=box($("timeline")), lane=box($("arr").querySelectorAll(".lane")[ti]);
+            return {dock,top:group.top,bottom:group.bottom,left:group.left,right:group.right,add:box($("addBeside")).right,
+              list:[list.left+$("timeline").clientWidth,list.top+$("timeline").clientHeight],lane:[lane.top,lane.bottom],ruler:box($("arr").querySelector(".ruler")).bottom};
+          });
+          const at=JSON.stringify([more,width,t,spot]);
+          assert(spot.top>=spot.dock && spot.bottom<=spot.list[1]+1,at);
+          assert(spot.left>=spot.add && spot.right<=spot.list[0]+1,at);
+          assert(spot.lane[0]>=spot.ruler-1 && spot.lane[1]<=spot.dock+1,at);
+        }
+      }
+      await reset();
+      if (more) { await key("ControlOrMeta+z"); assert.equal(await score(),base); }
+    }
+    await page.setViewportSize({width:1366,height:800});
     // 1小節目のベースを、空いている2小節目から曲の終わりまで続け、一度で戻す。
+    await page.evaluate(()=>{update(src.split("track ").map((t,i)=>i>1?t.replace(/(    at [2-7]\/1 .*\n?)+/,""):t).join("track "));select(0,0);});
+    const short=await score();
+    await drag(1.02,2.98);
+    assert.equal(await page.innerText("#continueBars"),"ほか2パートを8小節まで続ける");
+    await page.click("#continueBars");
+    assert.deepEqual((await velocities()).slice(1),Array(2).fill([60,60,60,60,61,61,61,61]));
+    await key("ControlOrMeta+z");
+    assert.equal(await score(),short);
+    await key("ControlOrMeta+z");
+    assert.equal(await score(),base);
+    await reset();
     const full=await score();
     await page.evaluate(()=>{update(src.split("track ").map((t,i)=>i===2?t.replace(/(    at [1-7]\/1 .*\n?)+/,""):t).join("track "));select(1,0);});
     const alone=await score();

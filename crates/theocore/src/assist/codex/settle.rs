@@ -93,6 +93,7 @@ impl Codex {
                 return;
             };
             server.cancelled_turns.insert(turn);
+            c.sweep(&mut server);
             let state = c.connections.lock().unwrap();
             if state.generation == generation {
                 let mut idle = c.idle.lock().unwrap();

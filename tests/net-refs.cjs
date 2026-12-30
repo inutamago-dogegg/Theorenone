@@ -162,7 +162,7 @@ const url = require("./app.cjs").url;
       await page.keyboard.press("Space");
       await page.waitForFunction(()=>!playing);
       await page.click('.nrCurrent [title="その他"]');
-      await page.click('[title="自分の曲を鳴らしたら止める"]');
+      await page.click('[title="自分の曲と一緒に鳴らす"]');
       await play.click();
       await page.click("#play");
       await page.waitForFunction(()=>playing);
@@ -321,6 +321,122 @@ const url = require("./app.cjs").url;
         await page.locator(".nrView",{hasText:"小径の音"}).first().click();
         await page.waitForFunction(()=>$("refTrack").textContent.includes("小径の音"));
         assert(await normal());
+      }
+      if (width===1366) {
+        // 探し始めた直後のSpaceは曲へ効き、検索は続く。参考を鳴らすと自分の曲は止まる。
+        await page.evaluate(()=>{ if (!loop) $("loop").click(); });
+        state.hold = true;
+        await query.fill("波の音");
+        await query.press("Enter");
+        await page.keyboard.press("Space");
+        await page.waitForFunction(()=>playing);
+        assert.equal(await query.inputValue(),"波の音");
+        await page.getByTitle("止める",{exact:true}).waitFor();
+        await page.locator(".nrRow[data-kind=music] .nrView").first().waitFor();
+        state.hold = false;
+        await page.locator(".nrRow[data-kind=music] .nrView").first().click();
+        await frame.getByText("Ⅱ").waitFor();
+        assert(await page.evaluate(()=>playing));
+        await page.click('.nrCurrent [title="その他"]');
+        await page.click('[title="自分の曲と一緒に鳴らす"]');
+        await frame.locator("button").evaluate(()=>{ play(false); play(true); });
+        await page.waitForFunction(()=>!playing);
+        // 残した所は、メモを直しても時刻の順のまま。
+        for (const at of [40,3]) {
+          await page.evaluate(at=>document.querySelector("#netRefs iframe").contentWindow.postMessage(JSON.stringify({method:"setCurrentTime",value:at}),"*"),at);
+          await page.waitForTimeout(150);
+          await page.click('[title="今の所を残す"]');
+          await page.waitForFunction(n=>[...document.querySelectorAll(".nrMoments button")].some(b=>b.textContent===n),"0:"+String(at).padStart(2,"0"));
+        }
+        assert.deepEqual(await page.locator(".nrMoments button").allTextContents(),["0:03","0:40"]);
+        // ニコニコはlocalhostの名のページを挟み、一押しで鳴り、時刻が取れ、自分の曲と重ならない。
+        const made = "sm0"; // 無い番号
+        state.library.set("960",{id:"960",medium:"video",title:"砂の時計",kept:true,url:"https://example.com/960",embed:`https://embed.nicovideo.jp/watch/${made}`});
+        await query.fill("砂の時計");
+        await page.locator(".nrView",{hasText:"砂の時計"}).first().click();
+        const nico = frame.frameLocator("iframe");
+        await nico.getByText("Ⅱ").waitFor();
+        await page.click('[title="今の所を残す"]');
+        await page.waitForFunction(()=>document.querySelector(".nrMoments button")?.textContent==="0:07");
+        await page.click("#play");
+        await nico.getByText("▶").waitFor();
+        await nico.locator("button").evaluate(()=>onmessage({data:{eventName:"play"}}));
+        await page.waitForFunction(()=>!playing);
+        // 混んでいて届かない絵がある時は、並びを残したまま、訳と「もう一度」を下に出す。
+        Object.assign(state,{problem:"busy",found:true});
+        await query.fill("鳥の影");
+        await query.press("Enter");
+        await page.getByText("混んでいて届かない絵があります",{exact:true}).waitFor();
+        const again = page.getByRole("button",{name:"もう一度",exact:true});
+        await again.waitFor();
+        if (process.env.THEORENONE_SHOTS) await page.screenshot({path:process.env.THEORENONE_SHOTS+"/busy.png"});
+        const held = await page.locator(".nrView").count();
+        assert(held>0);
+        Object.assign(state,{problem:null,found:false});
+        await again.click();
+        await again.waitFor({state:"hidden"});
+        assert(await page.locator(".nrView").count()>=held);
+        // 始まりを番地で渡せないサイトでも、前の所から鳴る。
+        state.library.set("962",{id:"962",medium:"song",title:"霧の笛",kept:true,at:21,url:"https://example.com/962",embed:"https://w.soundcloud.com/?url=962"});
+        await query.fill("霧の笛");
+        await page.locator(".nrView",{hasText:"霧の笛"}).first().click();
+        await frame.getByText("21000").waitFor();
+        // 鳴り始める前に残した所を押しても、そこから鳴る。
+        const kept = (id,title,embed,at)=>{
+          state.library.set(id,{id,medium:"song",title,kept:true,url:"https://example.com/"+id,embed});
+          state.details.set(id,{seen:0,moments:[{at,text:""}]});
+        };
+        kept("963","霜の笛","https://w.soundcloud.com/?slow",33);
+        await query.fill("霜の笛");
+        await page.locator(".nrView",{hasText:"霜の笛"}).first().click();
+        await page.locator(".nrMoments button",{hasText:"0:33"}).click();
+        await frame.getByText("33000").waitFor();
+        // 試聴が終わった後でも、残した所から鳴る。
+        kept("964","露の笛","https://open.spotify.com/",12);
+        await query.fill("露の笛");
+        await page.locator(".nrView",{hasText:"露の笛"}).first().click();
+        await frame.getByText("止まる 30").waitFor();
+        await page.click("#play");
+        await page.waitForFunction(()=>playing);
+        await page.waitForTimeout(400);
+        await page.locator(".nrMoments button",{hasText:"0:12"}).click();
+        await page.waitForFunction(()=>!playing);
+        await frame.getByText(/鳴る 1[2-5]/).waitFor();
+        // 後から届いた物でも、中で鳴らせる曲は、鳴らせない曲より上に入る。
+        await page.mouse.move(400,700);
+        Object.assign(state,{batch:20,hold:false,fit:null,offset:0});
+        await page.route("**/refs/more",async route=>{
+          const data = route.request().postDataJSON(), song = (id,embed)=>({title:id,author:"空井 岳",site:"音箱",medium:"song",cover:"",url:"https://example.com/"+id,embed});
+          const plain = song("先の曲",""), whole = song("後の曲","https://player.vimeo.com/video/1");
+          const list = [plain,whole].slice(0,Math.min(data.fit+1,2));
+          await route.fulfill({json:{rows:data.seen ? [] : [plain],fit:list.slice(data.fit),words:[],changed:[],seconds:1,doing:{},done:data.fit>=2}});
+        });
+        await query.fill("順の確かめ");
+        await query.press("Enter");
+        await page.waitForFunction(()=>[...document.querySelectorAll(".nrView")].slice(0,2).map(b=>b.title).join()==="後の曲,先の曲");
+        await page.unroute("**/refs/more");
+        // 時刻を教えないサイトは、打ち込む形が欄に見える。
+        state.library.set("961",{id:"961",medium:"song",title:"貝の歌",kept:true,url:"https://fiction.bandcamp.com/",embed:""});
+        state.embed = "https://bandcamp.com/EmbeddedPlayer/track=1/size=large/transparent=true/";
+        await query.fill("貝の歌");
+        await page.locator(".nrView",{hasText:"貝の歌"}).first().click();
+        await page.waitForSelector("#netRefs iframe");
+        assert(await page.locator("#netRefs iframe").evaluate(f=>f.src.includes("/artwork=small/tracklist=false/")));
+        await page.click('[title="今の所を残す"]');
+        assert.equal(await page.getAttribute(".nrTime","placeholder"),"1:23");
+        assert.equal(await page.textContent(".nrTimeLine"),"時刻");
+        // 「…」は上に重なり、下の物を動かさない。外を押すと閉じる。
+        const under = ()=>page.evaluate(()=>[".nrMoments",".nrFilters"].map(s=>document.querySelector(s).getBoundingClientRect().top));
+        const places = await under();
+        await page.click('.nrCurrent [title="その他"]');
+        const menu = page.locator(".nrMenu button");
+        await menu.waitFor();
+        assert.deepEqual(await under(),places);
+        assert.equal((await menu.textContent()).trim(),"自分の曲と一緒に鳴らす");
+        assert.equal(await menu.getAttribute("aria-pressed"),"false");
+        assert(await menu.evaluate(b=>{ const r=b.getBoundingClientRect(); return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b && r.right<=innerWidth; }));
+        await page.click(".nrHead .nrName");
+        await menu.waitFor({state:"hidden"});
       }
       assert.deepEqual(errors,[]);
       await page.close();

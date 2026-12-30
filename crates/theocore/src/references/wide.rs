@@ -7,10 +7,10 @@ use super::{
 };
 use serde_json::Value;
 use std::{
-    collections::{HashMap, HashSet},
-    sync::Mutex,
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use url::Url;
 #[cfg(test)]
@@ -222,6 +222,23 @@ fn broad(net: Net, terms: Terms, each: usize) -> Job<Candidate> {
         }
     })
 }
+/// 同じ言葉をもう一度尋ねて回数を使わないよう、読めた返事を一時間覚える。メモリーの中だけで、16MBまで。
+type Reply = (String, Instant, Arc<Vec<u8>>);
+static REPLIES: Mutex<VecDeque<Reply>> = Mutex::new(VecDeque::new());
+fn known(key: &str) -> Option<Arc<Vec<u8>>> {
+    let mut kept = REPLIES.lock().unwrap();
+    kept.retain(|r| r.1.elapsed() < Duration::from_secs(3600));
+    kept.iter().find(|r| r.0 == key).map(|r| r.2.clone())
+}
+fn remember(key: String, bytes: Vec<u8>) {
+    let mut kept = REPLIES.lock().unwrap();
+    kept.retain(|r| r.0 != key);
+    kept.push_back((key, Instant::now(), Arc::new(bytes)));
+    while kept.iter().map(|r| r.2.len()).sum::<usize>() > 16 << 20 {
+        kept.pop_front();
+    }
+}
+
 /// 断られた時と、返事が読めない時は `None`。
 pub(super) fn fetch(
     net: Net,
@@ -231,16 +248,25 @@ pub(super) fn fetch(
     cancelled: &(dyn Fn() -> bool + Sync),
     found: &(dyn Fn(usize, Candidate) + Sync),
 ) -> Option<()> {
-    let read = |url| {
+    let read = |url: Url| {
+        #[cfg(not(test))]
+        let key = url.to_string();
+        #[cfg(test)]
+        let key = format!("{:?} {url}", net.local);
+        if let Some(bytes) = known(&key) {
+            return serde_json::from_slice::<Value>(&bytes).ok();
+        }
         let reply = net
             .read(url, None, None, 2 * 1024 * 1024, &|| cancelled())
             .ok()?;
-        serde_json::from_slice::<Value>(&reply.bytes).ok()
+        let value = serde_json::from_slice::<Value>(&reply.bytes).ok()?;
+        if value["error"].is_object() {
+            return None;
+        }
+        remember(key, reply.bytes);
+        Some(value)
     };
     let value = read(url)?;
-    if value["error"].is_object() {
-        return None;
-    }
     let rows = match source {
         Source::Metropolitan => &value["objectIDs"],
         Source::Commons => &value["query"]["pages"],

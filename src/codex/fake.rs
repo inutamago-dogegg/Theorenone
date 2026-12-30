@@ -9,8 +9,9 @@ use std::{
 use theocore::assist::{Conversation, Event, Failure, Link, Provider, Request, State};
 
 pub(super) fn enabled() -> bool {
-    env::var("THEORENONE_TEST_CODEX").as_deref() == Ok("1")
-        && env::args().any(|s| s == "--headless")
+    env::var_os("THEORENONE_TEST_DIR").is_some()
+        || env::var("THEORENONE_TEST_CODEX").as_deref() == Ok("1")
+            && env::args().any(|s| s == "--headless")
 }
 
 #[cfg(test)]
