@@ -59,6 +59,22 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const second=await notes(), outside=list=>list.filter(n=>n[0]<3840 || n[0]>=11520);
     assert.deepEqual(outside(second),outside(first));
     assert.notDeepEqual(second,first);
+    // クリップのない小節を選んで押すと、そこに作って入れる。前の小節は変えず、一度で戻る。
+    await page.click("#newtrack");
+    const longer=await page.evaluate(()=>{
+      update(src.replace(/(track Track_2 \{[\s\S]*?)bars 4/,"$1bars 8\n    at 0/1 C4:1/4")); select(0,0);
+      repeatSelection.choose(5,8);
+      return src;
+    });
+    const verse=await notes();
+    await press("eight");
+    assert.deepEqual(await page.evaluate(()=>tr.places.map(q=>[q.start,q.stop])),[[0,15360],[15360,26880]]);
+    assert((await notes()).every(n=>n[0]<11520) && (await notes()).length>20);
+    await press("four");
+    await page.evaluate(()=>select(0,0));
+    assert.deepEqual(await notes(),verse);
+    for (let i=0;i<2;i++) await page.keyboard.press("ControlOrMeta+z");
+    assert.equal(await page.evaluate(()=>src),longer);
     // 欄の高さが変わっても、上の段からキックまで全部見える。
     for (const height of [768,900,700]) {
       await page.setViewportSize({width:1366,height});

@@ -378,10 +378,13 @@ const ChordPanel = (() => {
         lastScroll=$("timeline").scrollTop;
         revealTrack();
       }
+      typed={source,at:sequence.bars ? model.grid.at(model.grid.position(from).bar) : from,end:at};
+      // 和音が入ったクリップを下に出す。
+      const landed=tr.places.findIndex(q=>q.start<=typed.at && typed.at<q.stop);
+      if (!beside && landed>=0 && landed!==pi) select(ti,landed,true);
       guide=ti;
       markers();
       input.value="";
-      typed={source,at:sequence.bars ? model.grid.at(model.grid.position(from).bar) : from};
       choose(cell(at),undefined,false);
       if (session && !beside && fixed) {
         chosenMode=true;
@@ -773,6 +776,8 @@ const ChordPanel = (() => {
     function target() {
       const range=repeatSelection.range();
       if (range) return [range[0],range[1]-1];
+      // 和音を打った直後は、打った所へ。
+      if (justTyped()) return [model.grid.position(typed.at).bar,model.grid.position(typed.end-1).bar];
       // 同じ和音を繰り返してある所なら、繰り返しの初めから終わりまで。
       const {start,stop}=sameBars(tr,p);
       return [model.grid.position(start).bar,model.grid.position(stop-1).bar];
@@ -808,6 +813,8 @@ const ChordPanel = (() => {
           ChordTap.end();
           cancel();
           repeatSelection.keepRange(parsed);
+          // 続けて別の弾き方を試しても、同じ小節に入れる。
+          if (justTyped()) typed.source=next;
           if (!update(next,true,true,null,parsed)) return;
           if (anchorCell) choose(anchorCell,cursor,false);
           if (playing) start(null,true);
