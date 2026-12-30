@@ -1,3 +1,10 @@
+// 返事を待って画面を止める保存は、音や絵の読み込みと接続を分け合わない入口へ送る。
+function saveRequest(path) {
+  const req = new XMLHttpRequest(), door = globalThis.document?.querySelector('meta[name="save-door"]')?.content || "";
+  req.open("POST", door + path, false);
+  if (!door) req.setRequestHeader("X-Theorenone", "1");
+  return req;
+}
 // Keep the existing synchronous list API. Only the first use and commits
 // cross the loopback connection. Large archived scores use async requests.
 const personalRecords = (() => {
@@ -14,9 +21,7 @@ const personalRecords = (() => {
     return doc;
   }
   function send(kind, body = {}) {
-    const req = new XMLHttpRequest();
-    req.open("POST", "/records/" + kind, false);
-    req.setRequestHeader("X-Theorenone", "1");
+    const req = saveRequest("/records/" + kind);
     req.send(JSON.stringify(body));
     if (req.status !== 200) throw Error(failure);
     return receive(JSON.parse(req.responseText));
