@@ -131,15 +131,15 @@ fn links_that_leave_the_window() {
     for uri in ["https://mock.invalid/a?b=c", "http://localhost:10/a"] {
         assert_eq!(outside(uri, home), Some(uri));
     }
-    for uri in [
-        "https://youtu.be/abcdefghijk",
-        "https://vimeo.com/1",
-        "https://www.nicovideo.jp/watch/sm1",
-        "https://soundcloud.com/a/b",
-        "https://open.spotify.com/track/0123456789012345678901",
-        "https://music.apple.com/jp/album/a/1",
+    for host in [
+        "www.youtube-nocookie.com",
+        "player.vimeo.com",
+        "embed.nicovideo.jp",
+        "w.soundcloud.com",
+        "open.spotify.com",
+        "embed.music.apple.com",
     ] {
-        assert!(player(&link::read(uri).unwrap().embed.unwrap()), "{uri}");
+        assert!(player(&format!("https://{host}/")), "{host}");
     }
     assert!(!player("https://mock.invalid/") && !player("http://open.spotify.com/"));
 }

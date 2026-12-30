@@ -144,7 +144,7 @@ const listing = async () => (await fetch(root+"/beside/list",{
     const wide = await areas();
     await add();
     await page.locator(".nwCard .nwView:disabled",{hasText:"欠落"}).waitFor();
-    await page.fill(".nwBar input[type=search]:first-child","朝");
+    await page.fill(".nwBar .nrQuery","朝");
     await page.getByRole("button",{name:"二色"}).click();
     await page.waitForFunction(()=>document.querySelector("#beside img")?.naturalWidth===8);
     assert.deepEqual(await areas(),wide);
@@ -160,6 +160,9 @@ const listing = async () => (await fetch(root+"/beside/list",{
     // 一覧の見本がまだ読み込み中でも、選んだ動画はそれを待たずに開く。
     await page.route(url=>url.pathname.endsWith(video) && url.search,()=>{});
     await page.click("#beside .besideTitle");
+    // 前に絞った言葉は、開き直しても残る。
+    assert.equal(await page.inputValue(".nwBar .nrQuery"),"朝");
+    await page.fill(".nwBar .nrQuery","");
     await page.waitForFunction(()=>document.querySelector(".nwCard video[src]"));
     const sample = page.waitForEvent("requestfailed",{predicate:r=>new URL(r.url()).pathname.endsWith(video)});
     await page.locator(".nwCard .nwView",{hasText:"三色"}).click();
