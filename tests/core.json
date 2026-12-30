@@ -26,6 +26,7 @@
   "control-live",
   "approval",
   "save-server",
+  "save-while-loading",
   "model",
   "globals",
   "screen-words"

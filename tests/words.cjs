@@ -14,7 +14,7 @@ const document = {querySelectorAll:s=>s.includes("data-view") ? [] : buttons,cre
   setAttribute(name,value){this[name]=value},
   append(go,bind){if(bind) Object.assign(this,{go,bind}); else this.detail=go}
 })};
-vm.runInNewContext(read("src/song-tools.js")+"\n"+read("src/finish-tools.js")+"\n"+read("src/commands.js")+"\ncommandPalette()", {XMLHttpRequest:class {open(){} setRequestHeader(){} send(){this.responseText='{"all":[],"skipped":[]}'}},model:{tracks:[{}],lines:[]},ti:0,$:id=>fields[id],document,localStorage:{},boardCommands:[],releaseKeys(){clicked="allOff"}});
+vm.runInNewContext(read("src/song-tools.js")+"\n"+read("src/finish-tools.js")+"\n"+read("src/commands.js")+"\ncommandPalette()", {saveRequest:()=>({send(){this.responseText='{"all":[],"skipped":[]}'}}),model:{tracks:[{}],lines:[]},ti:0,$:id=>fields[id],document,localStorage:{},boardCommands:[],releaseKeys(){clicked="allOff"}});
 for (const [term,id,label] of [
   ["共有コピー","link","連動コピー"],
   ["共有を解除","unlink","連動を解除"],

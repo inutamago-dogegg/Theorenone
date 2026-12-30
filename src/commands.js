@@ -99,9 +99,7 @@ function shortcutLabel(text) {
 function keyRequest(op, fields={}) {
   const notice=$("keyNotice");
   try {
-    const request=new XMLHttpRequest();
-    request.open("POST","/keys/"+op,false);
-    request.setRequestHeader("X-Theorenone","1");
+    const request=saveRequest("/keys/"+op);
     request.send(JSON.stringify({table:{actions:commandTable},...fields}));
     const {all,error,health,skipped}=JSON.parse(request.responseText);
     if (!Array.isArray(all)) throw Error();

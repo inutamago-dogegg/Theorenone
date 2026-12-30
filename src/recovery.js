@@ -1,9 +1,7 @@
 let rescueInPlace = false, restoredDiskSong = false, newerDiskSong = false;
 let diskVersion = 0, draftVersion = Number(localStorage.draftVersion) || 0;
 function diskDraft(data = "", path = "/songs/draft") {
-  const req = new XMLHttpRequest();
-  req.open("POST", path, false);
-  req.setRequestHeader("X-Theorenone", "1");
+  const req = saveRequest(path);
   req.overrideMimeType("text/plain;charset=utf-8");
   req.send(data);
   if (req.status !== 200) throw Error(req.responseText);

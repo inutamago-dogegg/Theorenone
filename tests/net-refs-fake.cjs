@@ -39,6 +39,8 @@ module.exports = async function fake(page,options={}) {
         report();
       };
       </script>`});
+    // 保存だけの入口は番地が違う。
+    if (url.hostname === "127.0.0.1" && path.match(/^\/(songs\/draft|records|keys|control)/)) return route.continue();
     if (url.origin !== require("./app.cjs").url) return route.abort();
     if (path === "/beside/list") return json([...library.values()].map(r=>({...r,kind:r.medium==="picture" ? "image" : r.medium})));
     if (path==="/beside/900" && state.audio) return route.fulfill({contentType:"audio/wav",body:state.audio});

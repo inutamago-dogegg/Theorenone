@@ -899,7 +899,7 @@ const TAKE_WORKER: &str = concat!(
 
 fn html() -> &'static [u8] {
     static PAGE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let mut text = include_str!("index.html").to_owned();
+        let mut text = include_str!("index.html").replace("{save-door}", save_door::address());
         macro_rules! embed {
             ($name:literal,$file:literal) => {
                 text = text.replace(
@@ -1008,6 +1008,7 @@ fn html() -> &'static [u8] {
     });
     PAGE.as_bytes()
 }
+mod save_door;
 mod startup;
 mod vst_bus;
 fn main() {
@@ -1027,6 +1028,7 @@ fn main() {
     let Some((server, address)) = startup::open(headless) else { return };
     std::thread::spawn(recorded::bank);
     let host = address.as_str();
+    save_door::open(host);
     if headless {
         startup::watch_parent();
         serve(server, host);
