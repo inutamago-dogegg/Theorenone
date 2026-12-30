@@ -112,7 +112,7 @@ pub fn run(host: &str) -> Result<(), Box<dyn std::error::Error>> {
                 || uri == "about:blank"
                 || uri.starts_with(&format!("blob:{}", allowed.trim_end_matches('/')))
         })
-        .with_new_window_req_handler(|uri, _| {
+        .with_new_window_req_handler(move |uri, _| {
             if uri.is_empty() || uri == "about:blank" {
                 NewWindowResponse::Allow
             } else {
