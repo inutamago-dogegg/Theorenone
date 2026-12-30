@@ -506,6 +506,7 @@ impl Codex {
                         cancelled_turns: Default::default(),
                         deletions: 0,
                         deleting: Default::default(),
+                        refused: Default::default(),
                     }
                 }
             };
@@ -565,4 +566,5 @@ struct Server {
     cancelled_turns: std::collections::HashSet<String>,
     deletions: u64,
     deleting: std::collections::HashMap<u64, PathBuf>,
+    refused: std::collections::HashSet<PathBuf>,
 }

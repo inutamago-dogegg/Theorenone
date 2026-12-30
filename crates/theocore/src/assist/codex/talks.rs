@@ -156,7 +156,10 @@ impl Codex {
             let Some(path) = self.settings.note(&id) else {
                 continue;
             };
-            if talks.running.contains(&id) || server.deleting.values().any(|v| *v == path) {
+            if talks.running.contains(&id)
+                || server.refused.contains(&path)
+                || server.deleting.values().any(|v| *v == path)
+            {
                 continue;
             }
             server.deletions += 1;
@@ -185,12 +188,13 @@ impl Server {
             || v["error"]["message"]
                 .as_str()
                 .is_some_and(|s| s.contains("no rollout found"));
-        let _ = if gone {
-            fs::remove_file(path)
+        if gone {
+            let _ = fs::remove_file(path);
         } else {
-            // ほかで開いているなどで消せない物は、一日おいてまた試す。
-            fs::write(path, OPEN)
-        };
+            // Codex は、ほかの接続が開いている会話を消さない。控えはそのまま残し、
+            // 会話を開いた接続か、次につないだ接続に任せる。
+            self.refused.insert(path);
+        }
         true
     }
     /// 消している途中で閉じないよう、返事を少しだけ待つ。

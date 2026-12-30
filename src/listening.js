@@ -355,7 +355,31 @@ function setupListening() {
       return true;
     } finally { writing=false; }
   }
-  let lastPlayed=null;
+  let lastPlayed=null, pickups=[], firstIn=null;
+  function keepPickup() {
+    const early=pickups, first=firstIn;
+    pickups=[];
+    firstIn=null;
+    if(!early.length || !first) return;
+    queueMicrotask(()=>{
+      if(playing || showA || first.key!==[songIdentity,ti,pi].join("/") || p.start!==first.place) return;
+      const beat=3840/model.plan.denominator, head=p.start, size=step()*p.factor;
+      const notes=Pickup.lead(early,first.at,Math.max(960,beat)).map(n=>{
+        const start=Math.min(head-size,head+Math.round((n.at-head)/size)*size);
+        const local=n.at+model.bar*2, played=FeelModel.record(local,start+model.bar*2,size,null);
+        return {start,pitch:n.pitch,vel:n.vel,len:Math.max(1,Math.round(speedTicks(n.ms))),...(played?{played}:{})};
+      });
+      if(!notes.length) return;
+      const made=Pickup.write(src,model,ti,head,notes,songIdentity);
+      if(!made) return msg("前のクリップに重なるため、頭より前に弾いた"+notes.length+"音は入れていません");
+      const at=tick;
+      if(!update(made.source,true,true)) return;
+      select(ti,Math.max(0,tr.places.findIndex(q=>q.start===head+made.shift)),true);
+      seek(at+made.shift,false);
+      if(made.shift) msg("頭より前に弾いた"+notes.length+"音のために、曲の前に1小節足しました");
+    });
+  }
+  const speedTicks=ms=>timeline(model.plan).tick(ms/1000);
   // 押したままか、終わりまでの二小節に弾いた音があれば、まだ弾いている途中とみなす。
   box.stillPlaying=end=>canEnter() && (down.size>0 || lastPlayed!=null && lastPlayed>=end-2*model.bar);
   box.playIn=(pitch,vel,midi=false,typing=false,eventMs)=>{
@@ -374,12 +398,21 @@ function setupListening() {
     const head=tap?.begin??p.start;
     const early=heard!=null && heard>=head-Math.max(step()*p.factor/2,.08/speed.seconds(1));
     if(playing && (anchor==null || (tick<head || ctx.currentTime<anchor) && !early)) {
+      // 頭の前から始まる旋律なら、止めた時に前の小節へ入れる。
+      if(!tap && heard!=null && !firstIn) {
+        const note={at:heard,pitch,vel,down:performance.now(),ms:120};
+        pickups.push(note);
+        return ()=>{ note.ms=performance.now()-note.down; };
+      }
       if(!tap) status.textContent=anchor!=null && ctx.currentTime>=anchor ? "まだクリップの手前です。" : "再生が始まると、弾いた音が入ります。";
       return;
     }
     const limit=playing && loop && !tap ? SongTools.inputLimit(p,c) : Infinity;
     const rounded=playing ? Math.max(head-p.start,snapped(heard??tick)) : position;
-    if(playing && !tap) lastPlayed=tick;
+    if(playing && !tap) {
+      lastPlayed=tick;
+      firstIn??={at:heard??tick,place:p.start,key:[songIdentity,ti,pi].join("/")};
+    }
     const start=rounded>=limit?SongTools.inputHead(p,limit):rounded;
     const written=pitch-(p.transpose??0);
     const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
@@ -772,6 +805,7 @@ function setupListening() {
   box.started=name=>{auditioning=true;status.textContent="試聴準備中　"+name;};
   box.ready=name=>{if(auditioning)status.textContent="試聴中　"+name+" ・ "+(name.startsWith("音色 ")? "全トラック":mix.selectedOptions[0].text);};
   box.stopped=()=>{
+    if(playing) keepPickup();
     lastPlayed=null;
     whilePlaying=false;
     if(typeof NoteTools!=="undefined") NoteTools.silence();
