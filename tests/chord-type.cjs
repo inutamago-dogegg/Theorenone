@@ -29,6 +29,29 @@ async function screen() {
       ChordModel.names(model,Array.from({length:count},(_,i)=>({ti,a:i*width,b:(i+1)*width})))
         .map(name=>name.split("/")[0]),[count,width]);
     await enter("C C F C C G7 C C");
+    // 一つの和音の刻みを変えたら、後ろの和音にも同じ刻みを付けられる。手で直した小節はそのまま残す。
+    const typedSong = await page.evaluate(()=>{
+      const n=gridNotes.find(n=>n.start>=11520);
+      const next=src.split("\n"); next[n.row]=next[n.row].replace(/:\d+\/3840/,":1000/3840");
+      if (!update(next.join("\n"))) throw Error("edit");
+      return src;
+    });
+    const hits = ()=>page.evaluate(()=>Array.from({length:8},(_,i)=>new Set(model.plan.notes
+      .filter(n=>n.start>=i*3840 && n.start<(i+1)*3840).map(n=>n.start)).size));
+    await start();
+    assert(await page.isHidden("#chordTapRest"));
+    await page.click('#chordFoot [data-rhythm="eighth"]');
+    assert.deepEqual(await hits(),[8,1,1,1,1,1,1,1]);
+    await page.click("#chordTapRest");
+    assert.deepEqual(await hits(),[8,8,8,1,8,8,8,8]);
+    assert(await page.isHidden("#chordTapRest"));
+    for (let i=0;i<2;i++) await page.click("#undo");
+    assert.equal(await page.evaluate(()=>src),typedSong);
+    await page.click("#undo");
+    await page.click("#undo");
+    assert.deepEqual(await state(),before);
+    await start();
+    await enter("C C F C C G7 C C");
     assert.deepEqual(await names(8),["C","C","F","C","C","G7","C","C"]);
     assert.equal((await state())[1],before[1]+1);
     assert.equal(await input.inputValue(),"");
