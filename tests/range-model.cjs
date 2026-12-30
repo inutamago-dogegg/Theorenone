@@ -16,6 +16,21 @@ const chords = "chords song { C | G | Am | F | }\n";
 const full = tempo+chords+withTrack(audio+"\n  "+level)+structure;
 const notes = s=>parse(s).plan.notes.map(n=>[n.start,n.pitch,n.len]).sort((a,b)=>a[0]-b[0]);
 function change(s,op,a,b,at) { return rangeEditor()(s,op,a,b,at).source; }
+// コピーした後に消したパートは除いて貼り、除いた名前を伝える。一つも残っていなければ貼らない。
+{
+  const part = name=>trackText(name).replace("bars 4","bars 4\n    at 0/1 C4:1/4"), head = "tempo 120\nmeter 4/4\n";
+  const two = head+part("A")+"\n"+part("B"), run = rangeEditor();
+  run(two,"copy",1,2,1,0);
+  const done = run(head+part("B"),"paste",1,2,5,0);
+  assert.deepEqual(notes(done.source).map(n=>n[0]),[0,4*bar]);
+  assert.match(done.message,/A/);
+  const both = rangeEditor();
+  both(two,"copy",2,3,1,0);
+  assert.equal(both(head+part("B"),"paste",2,3,5,0).message,undefined);
+  const none = rangeEditor();
+  none(two,"copy",1,2,1,0);
+  assert.throws(()=>none(head+part("C").replace("Piano","Drums"),"paste",1,2,5,0),/がありません/);
+}
 const removed = change(melody,"delete",2,3);
 assert.deepEqual(notes(removed),[[0,60,bar],[bar,64,960],[2*bar,65,960]]);
 assert.match(removed,/clip part2/);
@@ -153,7 +168,7 @@ assert.deepEqual(band.tracks.map(t=>t.performance.find(n=>n.start===0)?.pitch),[
 assert.equal(band.tracks[1].performance[0].start,bar);
 const retry=rangeEditor();
 retry(duo,"copy",2,3);
-assert.throws(()=>retry(melody,"paste",1,2,1),/Bass/);
+assert.match(retry(melody,"paste",1,2,1).message,/Bass/);
 // Another instrument renames the part, so an unmatched name falls back to its place.
 const low=parse(retry(duo.replace("Bass","Low"),"paste",1,2,1).source);
 assert.deepEqual(low.tracks.map(t=>t.performance.find(n=>n.start===0)?.pitch),[62,45]);
@@ -186,7 +201,7 @@ const removedAll=emptyCopy(melody,"cut",1,5).source;
 assert.equal(emptyCopy(removedAll,"paste",1,2,1).source,melody);
 const pasteRetry=rangeEditor();
 const cutDuo=pasteRetry(duo,"cut",2,3).source;
-assert.throws(()=>pasteRetry(cutDuo.slice(0,cutDuo.indexOf("track Bass")),"paste",1,2,1),/Bass/);
+assert.match(pasteRetry(cutDuo.slice(0,cutDuo.indexOf("track Bass")),"paste",1,2,1).message,/Bass/);
 assert.equal(parse(pasteRetry(cutDuo.replace("F4:","A4:"),"paste",1,2,1).source)
   .tracks[1].performance[0].pitch,45);
 console.log("range-model OK");

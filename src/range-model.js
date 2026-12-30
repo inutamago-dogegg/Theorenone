@@ -58,7 +58,8 @@ function rangeEditor(restoreTake) {
     if (op==="cut") clipboard = saved;
     parts = merged;
     current = result;
-    return {source:result,first:at,last:at+size};
+    return {source:result,first:at,last:at+size,
+      ...(op==="paste" && merged.left?.length ? {message:"消したパートの「"+merged.left.join("」「")+"」を除いて貼りました"} : {})};
   }
   return edit;
 }
@@ -68,9 +69,24 @@ function rangeSources(song,parts,stop) {
   return parts.map(part=>{
     if (!part.snapshot) return {...part,owner:song};
     if (!parsed.has(part.snapshot)) {
-      const copy = part.restore?.before ?? parse(part.snapshot);
-      const targets = part.restore ? part.restore.match(song,stop) : matchParts(copy,song);
-      const missing = copy.tracks.filter((t,i)=>!targets[i]);
+      let copy = part.restore?.before ?? parse(part.snapshot);
+      let targets = part.restore ? part.restore.match(song,stop) : matchParts(copy,song);
+      let missing = copy.tracks.filter((t,i)=>!targets[i]);
+      // コピーした後に消したパートは除いて、残っているパートへ貼る。名前の違うパートがあれば、消したのか変えたのか分からないので止める。
+      if (missing.length && !part.restore && song.tracks.every(t=>targets.includes(t))) {
+        const lines = copy.lines.slice(), {plan,tracks,grid} = copy, a = grid.at(part.from), b = grid.at(part.from+part.size);
+        const sounds = missing.filter(t=>[...plan.notes,...plan.regions].some(n=>n.track===tracks.indexOf(t) && n.start>=a && n.start<b));
+        for (const t of missing.toReversed()) lines.splice(t.row,t.end-t.row+1);
+        try {
+          const rest = parse(lines.join("\n")), found = matchParts(rest,song);
+          if (found.every(Boolean)) {
+            copy = rest;
+            targets = found;
+            missing = [];
+            parts.left = sounds.map(t=>t.meta?.display_name || t.name);
+          }
+        } catch {}
+      }
       if (missing.length) stop("貼り付け先に「"+missing.map(t=>t.meta?.display_name || t.name).join("」「")+
         "」がありません。パートの名前を戻すか、同じ名前のパートを追加してください");
       copy.tracks.forEach((t,i)=>{ t.name = targets[i].name; });
