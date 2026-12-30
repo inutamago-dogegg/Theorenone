@@ -6,33 +6,34 @@ on:
     paths: [".github/workflows/hunt2.yml"]
 permissions:
   contents: read
+  actions: read
 jobs:
-  reset:
-    runs-on: windows-latest
-    timeout-minutes: 12
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
-      - shell: bash
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.50.0 -p '*windows-x64.zip' -O a.zip
-          mkdir -p x target/release && /c/Windows/System32/tar.exe -xf a.zip -C x
-          find x -name theorenone.exe -exec cp {} target/release/ \;
-          cat > r.cjs <<'J'
-          const net=require("net"),runner=require("./tests/app.cjs"),fs=require("fs"),os=require("os"),path=require("path");
-          (async()=>{
-            const dir=fs.mkdtempSync(path.join(os.tmpdir(),"theo-test-"));
-            const app=runner.launch({...process.env,LOCALAPPDATA:dir,HOME:dir,THEORENONE_TEST_DIR:dir,THEORENONE_PORT:"17946"});
-            const ok=()=>fetch(runner.url+"/health",{headers:{connection:"close"},signal:AbortSignal.timeout(5000)}).then(r=>r.status,e=>e.name+" "+(e.cause?.code??""));
-            for(let i=0;i<60&&await ok()!==200;i++)await new Promise(r=>setTimeout(r,100));
-            console.log("start",await ok());
-            let n=0;const end=Date.now()+240000;
-            while(Date.now()<end){
-              await Promise.all(Array.from({length:60},(_,k)=>new Promise(done=>{const s=net.connect(17946,"127.0.0.1",()=>{if(k%3)s.write("GET / HTTP/1.1\r\n");s.resetAndDestroy();});s.on("error",()=>{});s.on("close",done);})));
-              n+=60; if(n%600===0){const a=await ok(); if(a!==200){console.log("STOPPED after",n,a,await ok(),"exit",app.exitCode);break;}}
-            }
-            console.log("RESETS",n,await ok()); app.kill(); process.exit(0);
-          })();
+          gh run download 52711965954 -R "$GITHUB_REPOSITORY" -D logs || true
+          cat > nl.py <<'J'
+          import json,sys
+          t=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+          try:d=json.loads(t)
+          except Exception:
+              d=json.loads(t.rstrip().rstrip(',')+']}')
+          c=d['constants'];ev={v:k for k,v in c['logEventTypes'].items()};st={v:k for k,v in c['logSourceType'].items()}
+          E=d['events'];src=None
+          for e in E:
+              if ev[e['type']]=='URL_REQUEST_START_JOB' and '17946/' in json.dumps(e.get('params',{})): src=e['source']['id'];break
+          t0=int(E[0]['time']);last=0
+          for e in E:
+              if e['source']['id']==src: print(int(e['time'])-t0,ev[e['type']],e['phase'],json.dumps(e.get('params',''))[:160])
+          print('---gaps')
+          p=t0
+          for e in E:
+              n=int(e['time'])
+              if n-p>700: print(p-t0,'->',n-t0,'next',ev[e['type']],st[e['source']['type']],json.dumps(e.get('params',''))[:160])
+              p=n
           J
-          node r.cjs
+          for f in $(find logs -name 'net.*.json'); do echo "== $f"; python3 nl.py "$f" | cut -c1-260 | head -60; done
