@@ -16,7 +16,7 @@ const PlayAlong = (() => {
     // 次の一周の頭は少し早く弾きがち。終わりぎわに弾いた音は、次の周の頭として受け取る。
     const early=(at.b-seconds)/at.rate;
     if (at.loop && early<.08) { seconds=at.a-(at.b-seconds); pass++; }
-    const note={pitch,vel,at:seconds-at.a,len:.1,pass,bpm:at.bpm,rate:at.rate,down:eventMs};
+    const note={pitch,vel,at:seconds-at.a,len:.1,pass,bpm:at.bpm,meter:at.meter,rate:at.rate,down:eventMs};
     let last=passes.at(-1);
     if (last?.pass!==pass) passes.push(last={pass,notes:[]});
     last.notes.push(note);
@@ -33,7 +33,7 @@ const PlayAlong = (() => {
     const pass=best();
     if (!pass) return;
     if (showA || review) return msg("聴き比べを終えてから置いてください");
-    const began=[src,ti,pi], kept=CarryBars.firstTempo(src,pass.notes[0].bpm);
+    const began=[src,ti,pi], kept=CarryBars.firstTempo(src,pass.notes[0].bpm,pass.notes[0].meter);
     if (kept!==src && !update(kept,true,true)) return;
     $("listening").toPlayhead();
     const local=$("listening").inputPosition(), begin=Math.round(local/step())*step();

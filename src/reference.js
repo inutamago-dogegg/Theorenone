@@ -530,7 +530,7 @@ function referencePanel(expanded = true) {
     if (!live || alternate) return null;
     const elapsed=Math.max(0,FeelModel.contextTime(ctx,eventMs)-started), beat=grid();
     const pass=live.loop ? Math.floor((cursor-live.a+elapsed*live.rate)/(live.b-live.a)) : 0;
-    return {...live,seconds:referencePosition(live,cursor,elapsed),pass,run:runs,bpm:beat ? 44100*60/beat.step : null};
+    return {...live,seconds:referencePosition(live,cursor,elapsed),pass,run:runs,bpm:beat ? 44100*60/beat.step : null,meter:score.active ? score.meter(live.a) : null};
   };
   // MIDIの帯は曲全体を見せたまま、選んだ小節を囲む。音声の帯は選んだ範囲を広げて見せる。
   const shown = () => score.active ? [0,buffer.length] : range();

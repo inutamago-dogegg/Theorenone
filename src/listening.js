@@ -394,6 +394,14 @@ function setupListening() {
   }
   // 止めている時に入れる所を、再生位置に合わせる。続けて入れている途中なら、弾いた続きのまま。
   box.toPlayhead=()=>{ if(!playing && !stepping && position===snapped(tick)) followClip(tick); };
+  // 1音ずつ入れて次のクリップに届いたら、その中へ続ける。
+  function stepOver() {
+    const at=p.start+position*p.factor;
+    const j=at<p.stop ? -1 : tr.places.findIndex(q=>q.name!==p.name && at>=q.start && at<q.stop);
+    if(j<0) return;
+    select(ti,j,true);
+    advance(Math.round((at-p.start)/p.factor));
+  }
   let atEnd=null;
   box.openEnd=()=>{
     atEnd=null;
@@ -440,6 +448,7 @@ function setupListening() {
     const heard=playing && anchor!=null ? heardTick(eventMs) : null;
     if(!tap && heard!=null && ctx.currentTime>=anchor) followClip(Math.max(origin,heard));
     box.toPlayhead();
+    if(!playing && stepping && !chord) stepOver();
     // 頭の音は少し早く弾きがち。半目盛りか0.08秒までの早さなら、最初の音として受け取る。
     const head=tap?.begin??p.start;
     const early=heard!=null && heard>=head-Math.max(step()*p.factor/2,.08/speed.seconds(1));
