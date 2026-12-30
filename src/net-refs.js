@@ -893,6 +893,10 @@ globalThis.netRefs = (() => {
     if (e.target.closest(".nrList,.nrFilters,.nrFoot")) historyBox.replaceChildren();
   },true);
   window.addEventListener("blur",()=>closeMenu());
+  // ブラウザーで残して戻った時に、見ている所を動かさず足す。
+  window.addEventListener("focus",()=>{
+    if (root && visible && !search && !$("refLane").classList.contains("besideWide")) own(JSON.stringify(rows));
+  });
   window.addEventListener("blur",()=>setTimeout(()=>{
     if (frame && document.activeElement === frame) frame.blur();
   },0));

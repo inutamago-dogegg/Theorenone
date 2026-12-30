@@ -195,6 +195,24 @@ if (require("./app.cjs").standalone(module)) return;
       await layer.locator(".clip").first().click({button:"right",position:{x:4,y:8}});
       await menu.getByRole("menuitem",{name:/貼り付け/}).click();
       assert.deepEqual(await page.evaluate(()=>[tr.name,p.start]),["Layer",0]);
+      // 写した音は、選んでいるクリップではなく再生位置へ入る。クリップをまたげば分け、空いた所には作る。
+      const verse=(name,at)=>"  clip "+name+" {\n    bars 1\n    at 0/1 C4:1/4\n  }\n  at bar "+at+" use "+name+"\n";
+      const spread=await page.evaluate(text=>{ if (!update(text)) throw Error("spread"); select(0,0); return src; },
+        "tempo 120\nmeter 4/4\ntrack Lead {\n  instrument \"Piano\"\n  mix 80 0 0 0\n  clip a {\n    bars 1\n    at 0/1 E4:1/4\n    at 3/4 G4:1/2\n  }\n  at bar 1 use a\n"+verse("b",2)+verse("c",3)+verse("d",8)+"}");
+      const heard=()=>page.evaluate(()=>model.plan.notes.filter(n=>n.pitch!==60).map(n=>[n.start,n.pitch]).sort((a,b)=>a[0]-b[0]).slice(2));
+      const places=()=>page.evaluate(()=>tr.places.map(q=>[q.start,q.stop]).sort((a,b)=>a[0]-b[0]));
+      const was=await places();
+      for (const [at,want,added] of [[bar,[[bar,64],[bar*1.75,67]],[]],[bar*1.5,[[bar*1.5,64],[bar*2.25,67]],[]],
+        [bar*5,[[bar*5,64],[bar*5.75,67]],[[bar*5,bar*7]]],[bar*6.5,[[bar*6.5,64],[bar*7.25,67]],[[bar*6,bar*7]]]]) {
+        await page.evaluate(()=>{ select(0,0); clearNoteSelection(); for (const n of gridNotes) noteGroup.add(noteKey(n)); selected=[...noteGroup].at(-1); draw(true); });
+        await press("ControlOrMeta+c");
+        await page.evaluate(at=>seek(at),at);
+        await press("ControlOrMeta+v");
+        assert.deepEqual(await heard(),want,String(at));
+        assert.deepEqual(await places(),was.concat(added).sort((a,b)=>a[0]-b[0]),String(at));
+        await press("ControlOrMeta+z");
+        assert.equal(await page.evaluate(()=>src),spread);
+      }
       await page.close();
     }
   } finally { await browser.close(); }

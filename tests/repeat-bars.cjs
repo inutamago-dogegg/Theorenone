@@ -106,6 +106,34 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await sung("1/1");
     await page.click("#repeatRange");
     assert.deepEqual(await starts(),[2880,3360,3840,7680,11520,15360]);
+    // 終わりに残った空の小節へ複製すると、曲の後ろに無音が残らない。空の小節の後ろに音があれば、間へ入る。
+    const spare = later => page.evaluate(later=>{
+      const clip = (name,bars,at,note) => "  clip "+name+" {\n    bars "+bars+"\n"+note+"  }\n  at bar "+at+" use "+name+"\n", hit = "    at 0/1 C4:1/4\n";
+      const part = (name,rows) => "track "+name+" {\n  instrument \"Piano\"\n  mix 80 0 0 0\n"+rows+"}\n";
+      update("tempo 120\nmeter 4/4\n"+part("Lead",clip("a",4,1,hit)+(later ? clip("b",1,5,hit) : ""))+part("Low",clip("c",2,1,hit)));
+      select(1,0);
+      return src;
+    },later);
+    const lead = () => page.evaluate(()=>[model.plan.end/3840,model.plan.notes.filter(n=>n.track===0).map(n=>n.start/3840).sort((a,b)=>a-b)]);
+    let left = await spare(false);
+    await page.click("#repeatBars");
+    assert.deepEqual(await lead(),[4,[0,2]]);
+    // 複製した所に付いた色では、書き出す範囲は狭まらない。自分で選んだ小節なら、そこだけになる。
+    const where = async () => {
+      await page.click("#render");
+      const text = await page.evaluate(()=>$("exportWhere").selectedOptions[0].text);
+      await press("Escape");
+      return text;
+    };
+    assert.equal(await where(),"曲全体");
+    await page.evaluate(()=>repeatSelection.choose(1,3));
+    assert.equal(await where(),"小節で指定");
+    await page.evaluate(()=>repeatSelection.clear());
+    await press("ControlOrMeta+z");
+    assert.equal(await score(),left);
+    left = await spare(true);
+    await page.click("#repeatBars");
+    assert.deepEqual(await lead(),[7,[0,2,6]]);
     console.log("repeat-bars OK");
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

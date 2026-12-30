@@ -74,8 +74,9 @@ function midi() {
       for (let i=0;i<data.length;i+=4) if (data[i] === 0x15 && data[i+1] === 0x65 && data[i+2] === 0xa0) n++;
       return n > 100;
     },null,{timeout:3000}).catch(() => assert.fail("音符が見えません"));
-    // 鳴らしながら、自分の曲を弾いて直す。参考曲は止まらない。
-    await page.click("#listen");
+    // 開いてすぐSpaceで聴ける。鳴らしながら、自分の曲を弾いて直す。参考曲は止まらない。
+    await page.waitForFunction(() => document.activeElement === $("listen"));
+    await page.keyboard.press("Space");
     await page.waitForFunction(() => audition && $("waveform").heardReference(performance.now())?.seconds > .3);
     assert(await page.evaluate(() => {
       const data = audition.buffer.getChannelData(0);

@@ -19,6 +19,34 @@ function message(tab, info, page = {}) {
   return result;
 }
 
+function said(info, data, reply) {
+  if (!reply?.ok) return "残せませんでした";
+  if ("image" in data) return reply.picture ? "絵を残しました" : "絵は取れず、ページだけ残しました";
+  if (info.menuItemId === "moment") {
+    if (!("at" in data)) return "時刻は取れず、ページだけ残しました";
+    const s = Math.floor(data.at), two = n => String(n).padStart(2, "0");
+    const clock = s < 3600 ? Math.floor(s / 60) : Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60);
+    return clock + ":" + two(s % 60) + " を残しました";
+  }
+  return reply.already ? "もう残してあります" : "残しました";
+}
+
+// これもページに写す。ページの見た目とは混ざらない。
+function tell(words) {
+  document.getElementById("theo-said")?.remove();
+  const box = document.createElement("div");
+  box.id = "theo-said";
+  box.style.cssText = "all:initial;position:fixed;top:16px;right:16px;z-index:2147483647;pointer-events:none";
+  const line = document.createElement("div");
+  line.setAttribute("role", "status");
+  line.style.cssText = "font:14px/1.5 system-ui,sans-serif;color:#fff;background:#222;" +
+    "border:1px solid #666;border-radius:6px;padding:8px 14px;box-shadow:0 2px 10px #0006";
+  line.textContent = words;
+  box.attachShadow({ mode: "closed" }).append(line);
+  document.documentElement.append(box);
+  setTimeout(() => box.remove(), 3000);
+}
+
 // executeScript が関数だけをページに写す。
 function inspectPage(moment) {
   const meta = key => document.querySelector(
@@ -79,4 +107,4 @@ async function picture(url) {
   });
 }
 
-if (typeof module !== "undefined") module.exports = { message, inspectPage, picture, imageLimit };
+if (typeof module !== "undefined") module.exports = { message, said, tell, inspectPage, picture, imageLimit };

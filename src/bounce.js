@@ -82,6 +82,19 @@ function exportAudio(song, options, screen) {
   job.total = stems.length * unique.length * (intro ? 2 : 1);
   if (master) job.total += 2;
   lastBounce = job;
+  // 画面から書き出すファイルには、画面に出ている名前と小節を付ける。全体なら曲名だけ。
+  const whole = a === 0 && b === full, at = f => Math.floor(tm.seconds(f)*rate+1e-6);
+  function span() {
+    const first = Math.round(song.grid.number(tm.tick(a/rate))), last = Math.round(song.grid.number(tm.tick(b/rate)));
+    if (at(song.grid.at(first)) !== a || b !== full && at(song.grid.at(last)) !== b) return "-"+a+"-"+b;
+    const end = b === full ? Math.ceil(song.grid.number(song.plan.end)) : last;
+    return "-"+(end-first > 1 ? first+"〜"+(end-1) : first)+"小節";
+  }
+  function label(i) {
+    const names = song.tracks.slice(0,i+1).map(t => trackLabel(t).replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_"));
+    const same = names.filter(name => name === names[i]).length;
+    return names[i]+(same > 1 ? "_"+same : "");
+  }
   const finishProgress = screen && exportProgress(job);
   async function render() {
     if (master || unique.some(f => f !== "wav")) {
@@ -229,7 +242,7 @@ function exportAudio(song, options, screen) {
           if (!response.ok) throw Error(await response.text());
           cut = await response.arrayBuffer();
         }
-        const name =
+        const name = screen && !game ? (i === -1 ? "mix" : i < -2 ? "bus" + (-2 - i) : label(i)) + (whole ? "" : span()) + "." + format :
           (game && i >= 0 ? "layer-" + (i + 1) + "-" : "") +
           (i === -1 ? "mix" : i < -2 ? "bus" + (-2 - i) : song.tracks[i].name) +
           "-" +
@@ -319,7 +332,7 @@ function exportAudio(song, options, screen) {
       if (master) job.files.push("master.wav", "preview.mp3");
       job.files.push(...intros, "full-song.mid", "loop.json");
     }
-    const suffix = screen === "wav" ? ".wav" : job.total === 1 ? "-" + job.files[0] : "-stems.zip";
+    const suffix = screen === "wav" ? ".wav" : job.total === 1 ? ("-" + job.files[0]).replace(screen && id === -1 ? /^-mix/ : /^$/,"") : "-stems.zip";
     if (job.total === 1) download(zip[job.files[0]], suffix, title);
     else
       download(

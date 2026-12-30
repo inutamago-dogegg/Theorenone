@@ -392,6 +392,7 @@ const ReferenceScore = (() => {
       },
       close() { score = null; ticket++; root.hidden = key.hidden = true; progress.hidden = true; },
       get active() { return !!score; }, pick,
+      meter:s => CarryBars.meterAt(score.song.plan,score.time.tick(s)),
       get ready() { return !!score?.ready; },
       paint,overview,snap,go,
       // 帯の上で、選んだ小節の場所。

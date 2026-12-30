@@ -104,6 +104,21 @@ const clipEdit = (() => {
     if (there<0) return make(ti,at,model.grid.at(last)-at);
     if (there!==pi) select(ti,there,true);
   }
+  // 曲のこの位置へ音を入れるクリップを選ぶ。すぐ前のクリップは延ばせるので、それを使う。離れていれば新しく作る。
+  function toward(at,most=model.bar) {
+    if (at>=p.start && at<p.stop) return true;
+    const alone = q=>tr.places.filter(o=>o.name===q.name).length===1 && q.fill!=="loop";
+    let j = tr.places.findIndex(q=>q.start<=at && at<q.stop);
+    if (j<0) j = tr.places.findIndex(q=>q.stop<=at && at<q.stop+model.bar && alone(q) && !tr.places.some(o=>o.start>=q.stop && o.start<=at));
+    if (j>=0) {
+      if (j!==pi) select(ti,j,true);
+      return true;
+    }
+    const before = src, spot = tick;
+    make(ti,at,most);
+    if (!playing) seek(spot,false);
+    return src!==before;
+  }
   function make(i,at,most=Infinity) {
     const why = makeReason(i,at);
     if (why) return msg(why+"");
@@ -263,5 +278,5 @@ const clipEdit = (() => {
       box.title = "クリップが重なっています";
     }
   }
-  return {key,make,cover,rangeKey,run,decorate,seek(){manual=true;}};
+  return {key,make,cover,toward,rangeKey,run,decorate,seek(){manual=true;}};
 })();

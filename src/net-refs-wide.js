@@ -379,6 +379,11 @@ globalThis.netRefsWide = (() => {
       draw();
     } else paint();
   }
+  window.addEventListener("focus",()=>{
+    if (root.hidden || busy || matches || !query) return;
+    first = -1;
+    draw();
+  });
   type.onchange = site.onchange = tool.onchange = reset;
   netRefs.subscribe(()=>{
     if (root.hidden) return;

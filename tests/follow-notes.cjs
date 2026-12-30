@@ -62,7 +62,7 @@ const box={}, past=[], rest={}, line={style:{}};
 const keyboardPlayIn={};
 Object.assign(env,{tick:0,step:()=>240,Retake:{active:()=>true},PlayAlong:{active:()=>false,clear(){}},box,past,localStorage:{},alternate:null,expanded:false,original:null,showA:false,
   review:false,listeningRange:null,repeatSelection:{clear(){}},p:{},c:{bars:4,end:0},
-  model:{bar:3840,lines:[]},tr:{voice:"Keys"},chosenVoice:()=>"Keys",onlyHere:false,
+  model:{bar:3840,lines:[]},tr:{voice:"Keys",places:[]},chosenVoice:()=>"Keys",onlyHere:false,
   inputLength:()=>120,noteText:()=>"note",src:"initial",selected:-1,
   update(){past.push(env.src);env.src+=".";return true;},
   $:id=>({placePlayed:{},roll,playIn:enabled,keyboardPlayIn,rest,stepHead:line,editor:{open:false},
