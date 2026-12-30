@@ -61,6 +61,7 @@ const actionNames = {
   deviceSettings: "音声・MIDI機器",
   library: "参考曲の詳細",
   refManage: "残した参考曲を選ぶ",
+  addPref: "好みを残す",
   songMeter: "全体の音の大きさ",
 };
 function macShortcuts() {
@@ -218,7 +219,7 @@ function commandActions() {
   }});
   const unique=new Map(actions.map(a=>[a.id,a]));
   for (const id of ["library","refManage","addPref"]) {
-    unique.set(id,{id,title:actionNames[id] || $(id).textContent,run:()=>{
+    unique.set(id,{id,title:actionNames[id],run:()=>{
       ReferenceDesk.details();
       if (id==="addPref") {
         $("refLane").querySelector('[data-ref="memory"]').click();
