@@ -24,11 +24,11 @@ const ChordFollow = (() => {
       const head=here.find(n=>n.start<a+240);
       if (!head || pick.bass!=null) continue;
       heads++;
-      const root=head.pitch%12, has=d=>here.some(n=>(n.pitch-root)%12===d);
+      const root=head.pitch%12, heard=d=>here.some(n=>(n.pitch-root)%12===d);
       if (root===pick.root) continue;
       clash||=!ChordModel.pitches(pick).some(x=>x%12===root);
-      const minor=has(3) && !has(4), seventh=has(10);
-      found.push({a,b,from:{root,kind:has(6) && !has(7) ? minor && seventh ? "m7b5" : "dim" : minor ? seventh ? "m7" : "m" : seventh ? "7" : has(11) ? "maj7" : ""},
+      const minor=heard(3) && !heard(4), seventh=heard(10);
+      found.push({a,b,from:{root,kind:heard(6) && !heard(7) ? minor && seventh ? "m7b5" : "dim" : minor ? seventh ? "m7" : "m" : seventh ? "7" : heard(11) ? "maj7" : ""},
         to:{root:pick.root,kind:pick.kind}});
     }
     // 第三音や第五音から入るベースは残す。和音に無い音で入るか、半分以上が根音でない時だけ、別の和音とみなす。
