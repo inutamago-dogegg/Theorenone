@@ -163,7 +163,7 @@ const fake = require("./net-refs-fake.cjs"), url = require("./app.cjs").url;
         state.browsers = ["Edge"];
         await page.waitForSelector(".nwMenu span:text('✓')");
         await page.click('.nwMenu [title="外す"]');
-        await page.waitForSelector(".nwMenu span:text('○')");
+        await page.waitForSelector(".nwMenu span:empty",{state:"attached"});
         await action("その他").click();
         const next = page.waitForResponse(r=>r.url().endsWith("/refs/browser"));
         await action("その他").click();

@@ -63,13 +63,15 @@ globalThis.netRefs = (() => {
   },true);
   function showFit(batch) {
     fit.hidden = !batch?.length;
-    fit.textContent = fit.hidden ? "" : "合う物 "+batch.length+"件";
+    fit.textContent = fit.hidden ? "" : "合う物"+batch.length+"件を上へ";
   }
-  function raise() {
-    const batch = search.fit.map(row=>rows.find(r=>same(r,row)) || row);
+  // 後から届いた分は、前の合う物の後へ足す。ボタンで上げた時は、押した分が見えるように先へ出す。
+  function raise(pressed) {
+    const batch = search.fit.map(row=>rows.find(r=>same(r,row)) || row), before = search.raised || [];
+    search.raised = pressed ? [...batch,...before] : [...before,...batch];
     search.fit = null;
     showFit();
-    display([...batch,...rows],0,true);
+    display([...search.raised,...rows],0,true);
   }
   const link = row => links.find(x=>x.id === row.id);
   const write = () => personalRecords.write("codex","netRefs",links,key);
@@ -242,6 +244,8 @@ globalThis.netRefs = (() => {
   function notice(detail="") {
     const problem = search?.problem;
     const message = problem ? said(problem) : "";
+    // 進みは一行に収め、止まった訳は最後まで見せる。
+    progress.classList.toggle("brief",!message);
     if (search?.busy) {
       if (progress.lastChild?.title !== "止める")
         progress.replaceChildren(el("span",""),button("■","止める",cancel));
@@ -332,7 +336,7 @@ globalThis.netRefs = (() => {
       let seen = 0, expanded = false;
       const received = [];
       while (token === ticket && search.busy) {
-        const part = await request("more",{find,seen,fit:search.gotFit});
+        const part = await request("more",{find,seen,fit:search.gotFit || 0});
         if (token !== ticket) return;
         if (!Array.isArray(part.rows) || typeof part.done !== "boolean") throw Error(part.problem || "other");
         for (const {at,near} of part.changed || []) {
@@ -342,16 +346,16 @@ globalThis.netRefs = (() => {
           shown.querySelector(".nrView").lastElementChild.replaceWith(description(row));
         }
         append(part.rows,received);
-        if (part.fit?.length && !search.gotFit) {
-          search.gotFit = true;
-          search.fit = part.fit.filter(row=>!same(like,row));
+        if (part.fit?.length) {
+          search.gotFit = (search.gotFit || 0)+part.fit.length;
+          search.fit = [...(search.fit || []),...part.fit.filter(row=>!same(like,row))];
           if (search.touched || list.scrollTop>0 || grid?.scrollTop>0 ||
               document.querySelector(".nrRow:hover,.nwCard:hover")) showFit(search.fit);
           else raise();
         }
         seen += part.rows.length;
         if (part.problem) search.problem = part.problem;
-        if (!part.done) notice((part.doing?.host ? part.doing.host+"　" : "")+Math.floor(part.seconds || 0)+"秒");
+        if (!part.done) notice(Math.floor(part.seconds || 0)+"秒"+(part.doing?.host ? "　"+part.doing.host : ""));
         if (!expanded && part.words?.length) {
           expanded = true;
           const extra = await Promise.all(part.words.map(saved));
@@ -730,7 +734,7 @@ globalThis.netRefs = (() => {
     watch(list);
     fit = el("button","nrFit");
     fit.hidden = true;
-    fit.onclick = raise;
+    fit.onclick = ()=>raise(true);
     list.onkeydown = e=>{
       if (!["ArrowDown","ArrowUp"].includes(e.key)) return;
       e.preventDefault();

@@ -119,7 +119,7 @@ const folder = process.env.THEORENONE_SHOTS;
         state.fit = [4,35,0];
         if (action!=="auto") {
           await fit.waitFor();
-          assert.equal(await fit.textContent(),"合う物 3件");
+          assert.equal(await fit.textContent(),"合う物3件を上へ");
           assert(old.length>2);
           assert.deepEqual(await position(),old);
           await check();
@@ -141,16 +141,32 @@ const folder = process.env.THEORENONE_SHOTS;
         if (action==="select") await item(2).locator(".nwMark[aria-pressed=true]").waitFor();
         if (action==="keep") await item(0).locator(".nrKeep[aria-pressed=true]").waitFor();
         if (action==="open") assert.match(await page.textContent(".nrCurrent .nrName"),/午後の窓/);
+        if (action==="scroll") {
+          // 見始めた後なら、増えた分もボタンで知らせ、押すと先頭に出す。
+          state.fit = [4,35,0,6];
+          await fit.waitFor();
+          assert.equal(await fit.textContent(),"合う物1件を上へ");
+          assert.equal(await view(0).getAttribute("title"),"夕方の渡し船");
+          await fit.click();
+          await page.waitForFunction(()=>document.querySelector(".nrView").title==="小さな坂");
+          assert.equal(await view(1).getAttribute("title"),"夕方の渡し船");
+        }
         if (action==="hover") {
           await enter("続き");
           assert.equal(find().after,1);
         }
         if (action==="auto") {
           await shot("fit-raised");
+          // 後から見つけた物は、前の合う物のすぐ後へ足す。
+          state.fit = [4,35,0,6,37];
+          await page.waitForFunction(()=>document.querySelectorAll(".nrView")[3]?.title==="小さな坂");
+          assert.equal(await view(4).getAttribute("title"),"雪の駅　遠い岬");
+          assert.equal(await view(0).getAttribute("title"),"夕方の渡し船");
+          assert(await fit.isHidden());
           state.changed = [{at:4,near:"夕暮れ"}];
           state.hold = false;
           await page.waitForFunction(()=>document.querySelectorAll(".nrRow").length===40);
-          assert(state.calls.some(c=>c.name==="more" && c.fit===true));
+          assert(state.calls.some(c=>c.name==="more" && c.fit===3));
           assert.match(await page.textContent(".nrRow:first-child"),/夕暮れ/);
           assert.equal(await page.locator(".nrView").last().getAttribute("title"),"風の通り道　遠い岬");
         }
