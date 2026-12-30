@@ -277,7 +277,9 @@ function assistantUI() {
     clear.textContent = "×";
     clear.setAttribute("aria-label","小節の選択を外す");
     clear.onclick = e => { e.stopPropagation(); repeatSelection.clear(); };
-    selection.replaceChildren((section ? section.name+"("+bars+")" : bars)+"だけ ",clear);
+    const where = section ? section.name+"("+bars+")" : bars;
+    // 一つのパートに絞った小節では、ほかのパートは変わらない。
+    selection.replaceChildren((range.part!=null ? trackLabel(model.tracks[range.part])+"の" : "")+where+"だけ ",clear);
   };
   $("requestTrack").innerHTML = '<span>範囲</span><div id="scopeCell"></div><span>残すもの</span><strong></strong>';
   // 小節番号を引いて選べることを知らなくても、頼む小節をここから選べる。

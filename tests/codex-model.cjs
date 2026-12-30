@@ -60,6 +60,18 @@ vm.runInContext("("+async function check(){
   const withFx=src.replace("  mix","  fx 22000 0 0 0 0 0\n  mix");
   checkCodexBars(parse(withFx),parse("\n"+withFx),limited.where);
   assert.throws(()=>checkCodexBars(parse(withFx),parse(withFx.replace("22000","12000")),limited.where),/範囲外/);
+  {
+    // 一つのパートに絞った頼みでは、同じ小節でも、ほかのパート、新しいパート、曲全体の音量は変わらない。
+    const part=(name,clip)=>"track "+name+' {\n  instrument "Piano"\n  mix 80 0 0 0\n  clip '+clip+" {\n    bars 4\n    at 0/1 C4:1/4\n  }\n  at bar 1 use "+clip+"\n}";
+    const two=["tempo 120","meter 4/4",part("A","a1"),part("B","b1")].join("\n"), check=(text,track="A")=>
+      checkCodexBars(parse(two),parse(text),{bars:[1,4],track});
+    const louder=text=>text.replace("mix 80","mix 60"), at=two.indexOf("track B");
+    check(two);
+    check(louder(two));
+    check(two.slice(0,at)+louder(two.slice(at)),"B");
+    for (const text of [two.slice(0,at)+louder(two.slice(at)),two+"\n"+part("C","c1"),two.slice(0,at),two.replace("track B","track C")])
+      assert.throws(()=>check(text),/where\.partのパートだけ/);
+  }
   const fixed=JSON.parse(pitch).ideas[0];
   fixed.changes[0].before[0]+="  ";
   fixed.changes[0].after.push("","  ");
@@ -196,7 +208,7 @@ vm.runInContext("("+async function check(){
   model = parse(src);
   automatic = true;
   editScope=protection=null;
-  range=[2,4];
+  range=Object.assign([2,4],{part:0});
   src=job.base+'\nbars_name 2 2 "サビ"';
   model=parse(src);
   const sent=[];
@@ -208,7 +220,7 @@ vm.runInContext("("+async function check(){
   await askCodex("説明だけ","suggest");
   assert.equal(sent.length,2);
   for (const input of sent) {
-    assert.deepEqual(input.where,{bars:[2,3],names:["サビ"]});
+    assert.deepEqual(input.where,{bars:[2,3],names:["サビ"],part:model.tracks[0].name});
     assert(!("selection" in input || "openPart" in input));
   }
   assert.match(sent[1].correction,/行目.*960/);

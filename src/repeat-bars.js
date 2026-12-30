@@ -37,10 +37,16 @@ const repeatSelection = (() => {
     if (range && !only) delete range.part;
     band.style.inset = only ? only.offsetTop+"px auto auto" : "0 auto";
     band.style.height = only ? only.offsetHeight+"px" : "";
-    if (only) action.title=commandHint(trackLabel(tr)+"のこの小節を、すぐ後ろへ写す","duplicate");
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節を複製";
+    // 一つのパートだけを後ろへずらすと、ほかのパートと合わなくなる。後ろに音があれば、入れ替えることをボタンに書く。
+    action.hidden = !!only && !partHasNotes(model,range.part,first,last);
+    if (only) {
+      const next = barSpan(last,last+last-first), over = partHasNotes(model,range.part,last,last+last-first);
+      if (over) action.textContent = next+"を置き換える";
+      action.title = commandHint(trackLabel(tr)+"の"+next+"を、この小節と同じ音に"+(over ? "置き換える" : "する"),"duplicate");
+    }
     button.hidden = !!range || !model.plan.notes.length;
     if (!range) {
       band.remove();
@@ -69,8 +75,10 @@ const repeatSelection = (() => {
   }
   function run() {
     const [first,last] = bars();
-    if (range?.part!=null) return commit(()=>({...partBars(src,range.part,"copy",first,last,last),
-      message:trackLabel(tr)+"の"+barSpan(first,last)+"を、"+barSpan(last,last+last-first)+"へ写しました"}),"part");
+    if (range?.part!=null) return commit(()=>{
+      const done = partBars(src,range.part,"copy",first,last,last);
+      return {...done,message:partMoved(tr,first,last,done,"へ写しました")};
+    },"part");
     commit(()=>({source:repeatBars(src,first,last),first:last,last:last+last-first}),"repeat");
   }
   function commit(change,op) {

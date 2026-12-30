@@ -86,8 +86,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
       const name = trackLabel(tr);
       return commit(()=>{
         const done = partBars(src,part,op==="move" ? op : "clear",first,last,at);
-        return {...done,message:name+"の"+(op==="move" ? barSpan(first,last)+"を、"+barSpan(done.first,done.last)+"へ移しました" :
-          barSpan(first,last)+"を消しました")};
+        return {...done,message:op==="move" ? partMoved(tr,first,last,done,"へ移しました") :
+          name+"の"+barSpan(first,last)+"を消しました"};
       },"part");
     }
     PartBars.forget();

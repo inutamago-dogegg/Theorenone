@@ -48,10 +48,35 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.keyboard.press("Delete");
     assert.deepEqual(await bars(),[line(10),line(30,[3,4]),line(50)]);
     await said("を消しました");
+    // 消した後も、下のマス目は同じ小節を開いたまま。続けてそこへ打ち直せる。
+    const open=()=>page.evaluate(()=>[ti,model.grid.number(p.start),model.grid.number(p.stop),repeatSelection.range().slice()]);
+    assert.deepEqual(await open(),[1,3,5,[3,5]]);
+    const cleared=await score();
+    await page.keyboard.press("Delete");
+    assert.equal(await score(),cleared);
+    // 空になった小節で、後ろの音を消してしまわない。
+    assert(await page.locator("#repeatRange").isHidden());
+    await page.keyboard.press("ControlOrMeta+d");
+    await said("このパートの音がありません");
+    assert.equal(await score(),cleared);
+    // 音のない所へ写す時は、複製と書く。
+    await choose(1,2); await name(1).click();
+    assert.equal(await page.innerText("#repeatRange"),"この2小節を複製");
+    await page.click("#repeatRange");
+    await said("3〜4小節へ写しました");
+    for (let i=0;i<2;i++) await page.keyboard.press("ControlOrMeta+z");
+    assert.equal(await score(),base);
+    // 端の小節を消した時も同じ。
+    await choose(7,8); await name(1).click(); await page.click("#deleteRange");
+    assert.deepEqual(await open(),[1,7,9,[7,9]]);
+    assert.equal(await page.evaluate(()=>tr.places.length),2);
     await undo();
 
     // 写す。前の音は入れ替わり、曲の長さは変わらない。
-    await choose(1,2); await name(1).click(); await page.click("#repeatRange");
+    await choose(1,2); await name(1).click();
+    assert.equal(await page.innerText("#repeatRange"),"3〜4小節を置き換える");
+    await page.click("#repeatRange");
+    await said("1〜2小節で、3〜4小節を置き換えました");
     assert.deepEqual(await bars(),[line(10),[[1,30],[2,31],[3,30],[4,31],...line(30).slice(4)],line(50)]);
     assert.equal(await page.evaluate(()=>model.grid.number(model.plan.end)),9);
     // 続けて押すと、その後ろへ続く。
@@ -84,6 +109,12 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.deepEqual(await bars(),[[[3,12],[4,13],[5,10],[6,11],[7,16],[8,17]],line(30),line(50)]);
     await undo();
 
+    // 頼む範囲にも、絞ったパートの名前が出る。
+    await choose(3,4); await name(1).click();
+    await page.evaluate(()=>{ workspace("Arrange"); $("engine").selectedIndex=1; $("engine").onchange?.(); });
+    assert.match(await page.locator("#requestSelection").textContent(),/^Bassの3〜4小節だけ/);
+    await name(1).click();
+    assert.match(await page.locator("#requestSelection").textContent(),/^3〜4小節だけ/);
     // 強さはそのパートだけ。もう一度名前を押すと、全部のパートに戻る。
     await choose(1,2); await name(1).click(); await page.click("#louder");
     assert.deepEqual([(await bars())[0],(await bars())[2]],[line(10),line(50)]);
