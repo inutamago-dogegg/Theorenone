@@ -1612,6 +1612,16 @@ fn record_rpc(r: &Value) -> bool {
         }
         "thread_delete" => {
             let id = r["params"]["threadId"].as_str().unwrap();
+            if Path::new("../slow").exists() {
+                // 本物と同じく、消している間もほかの頼みに答える。
+                let (number, id) = (r["id"].clone(), id.to_owned());
+                thread::spawn(move || {
+                    wait_for(|| Path::new("../release").exists());
+                    fs::write(Path::new("..").join(format!("deleted_{id}")), []).unwrap();
+                    println!("{}", json!({"id":number,"result":{}}));
+                });
+                return true;
+            }
             if Path::new("../locked").exists() {
                 json!({"id":r["id"],"error":{"code":-32603,"message":"busy"}})
             } else if Path::new("../missing").exists() {

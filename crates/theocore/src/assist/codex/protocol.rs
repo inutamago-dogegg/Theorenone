@@ -339,6 +339,9 @@ impl<'a> Session<'a> {
             let Ok(v) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
+            if self.server.deleted(&v) {
+                continue;
+            }
             let p = if exec { &v } else { &v["params"] };
             let k = v[if exec { "type" } else { "method" }]
                 .as_str()

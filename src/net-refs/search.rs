@@ -46,7 +46,7 @@ impl Connection {
         settings.effort = Some("low".into());
         let pair = Arc::new(Pair([
             Codex::new(settings.clone()),
-            // 続けて絞るのは最後の会話だけ。前の会話は、次を始めた時と閉じた時に消す。
+            // 続けて絞るのは最後の会話だけ。前の会話は、次を始めた時と、開き直してつないだ時に消す。
             Codex::new(settings).priority().latest_only(),
         ]));
         for i in 0..2 {

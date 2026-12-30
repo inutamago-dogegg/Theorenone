@@ -317,7 +317,7 @@ impl Codex {
         self
     }
     /// 待機中と取り消し後の片付け中のプロセスを終了する。
-    /// 使い終わった会話は先に消し、消せなかった分は次の起動で消す。
+    /// 消していない会話は、次の起動でつないだ時に消す。
     pub fn shutdown(&self) {
         let (idle, jobs) = {
             let mut state = self.connections.lock().unwrap();
@@ -330,7 +330,7 @@ impl Codex {
         };
         self.talks_closed();
         if let Some(mut server) = idle {
-            self.sweep(&mut server);
+            server.finish_deleting();
         }
         for (_, job) in jobs {
             let _ = job.join();
@@ -504,6 +504,8 @@ impl Codex {
                         research: r.research,
                         initialized: false,
                         cancelled_turns: Default::default(),
+                        deletions: 0,
+                        deleting: Default::default(),
                     }
                 }
             };
@@ -535,7 +537,8 @@ impl Codex {
                 if prepare {
                     w.tick()?;
                 }
-                if self.sweep(&mut server) && !(w.cancelled)() {
+                self.sweep(&mut server);
+                if !(w.cancelled)() {
                     let state = self.connections.lock().unwrap();
                     if state.generation == generation {
                         let previous = self.idle.lock().unwrap().replace(server);
@@ -560,4 +563,6 @@ struct Server {
     research: bool,
     initialized: bool,
     cancelled_turns: std::collections::HashSet<String>,
+    deletions: u64,
+    deleting: std::collections::HashMap<u64, PathBuf>,
 }

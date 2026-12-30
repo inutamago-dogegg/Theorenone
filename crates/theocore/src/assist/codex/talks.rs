@@ -5,8 +5,11 @@ use std::time::SystemTime;
 
 /// 最後に使ってから、続きを頼めるまま残しておく時間。
 const REST: Duration = Duration::from_secs(24 * 60 * 60);
-/// 一度に消す数と、消し終わるのを待つ時間。次の依頼や終了を待たせない。
+/// 一つの接続に同時に頼む数。
 const ONCE: usize = 8;
+/// 消す頼みの番号。ほかの頼みの番号と重ねない。
+const FIRST: u64 = 100;
+/// 終わる時に、消している途中の返事を待つ時間。
 const PATIENCE: Duration = Duration::from_secs(1);
 const OPEN: &str = "open";
 const DONE: &str = "done";
@@ -74,7 +77,8 @@ fn rested(path: &Path) -> bool {
 }
 
 impl Codex {
-    /// 続きを頼むのは最後の会話だけ、と決める。新しい会話を始めるか shutdown すると、前の会話を消す。
+    /// 続きを頼むのは最後の会話だけ、と決める。新しい会話を始めると、前の会話を消す。
+    /// shutdown した時の会話は、次の起動でつないだ時に消す。
     /// 指定しなければ、最後に使ってから24時間残す。
     pub fn latest_only(mut self) -> Self {
         self.latest_only = true;
@@ -138,59 +142,70 @@ impl Codex {
             }
         }
     }
-    /// 使い終わった会話を消す。接続をそのまま次に使えるなら true。
-    pub(super) fn sweep(&self, server: &mut Server) -> bool {
+    /// 使い終わった会話を消すよう頼む。返事は待たず、次にこの接続を読む時に受け取る。
+    /// 記録が多いと、一件に数秒かかることがある。
+    pub(super) fn sweep(&self, server: &mut Server) {
         if !server.plan.delete {
-            return true;
+            return;
         }
-        let ids: Vec<_> = {
-            let talks = self.talks.lock().unwrap();
-            let due = self.settings.due().into_iter();
-            due.filter(|id| !talks.running.contains(id))
-                .take(ONCE)
-                .collect()
+        let talks = self.talks.lock().unwrap();
+        for id in self.settings.due() {
+            if server.deleting.len() >= ONCE {
+                break;
+            }
+            let Some(path) = self.settings.note(&id) else {
+                continue;
+            };
+            if talks.running.contains(&id) || server.deleting.values().any(|v| *v == path) {
+                continue;
+            }
+            server.deletions += 1;
+            let number = FIRST + server.deletions;
+            if server
+                .process
+                .send(json!({"id":number,"method":"thread/delete","params":{"threadId":id}}))
+                .is_err()
+            {
+                break;
+            }
+            server.deleting.insert(number, path);
+        }
+    }
+}
+impl Server {
+    /// 会話を消す頼みへの返事なら受け取り、控えを片付けて true を返す。
+    pub(super) fn deleted(&mut self, v: &Value) -> bool {
+        if !v["method"].is_null() {
+            return false;
+        }
+        let Some(path) = v["id"].as_u64().and_then(|id| self.deleting.remove(&id)) else {
+            return false;
         };
+        let gone = v["error"].is_null()
+            || v["error"]["message"]
+                .as_str()
+                .is_some_and(|s| s.contains("no rollout found"));
+        let _ = if gone {
+            fs::remove_file(path)
+        } else {
+            // ほかで開いているなどで消せない物は、一日おいてまた試す。
+            fs::write(path, OPEN)
+        };
+        true
+    }
+    /// 消している途中で閉じないよう、返事を少しだけ待つ。
+    pub(super) fn finish_deleting(&mut self) {
         let w = Wait {
             cancelled: &|| false,
             start: Instant::now(),
             limit: PATIENCE,
         };
-        ids.iter()
-            .enumerate()
-            .all(|(i, id)| match server.delete(100 + i as u64, id, &w) {
-                Some(true) => {
-                    if let Some(path) = self.settings.note(id) {
-                        let _ = fs::remove_file(path);
-                    }
-                    true
-                }
-                // ほかで開いているなどで消せない物は、一日おいてまた試す。
-                Some(false) => {
-                    self.settings.mark(id, OPEN);
-                    true
-                }
-                None => false,
-            })
-    }
-}
-impl Server {
-    /// 消えたか、もう無ければ Some(true)。返事が来なければ None。
-    fn delete(&mut self, id: u64, talk: &str, w: &Wait) -> Option<bool> {
-        self.process
-            .send(json!({"id":id,"method":"thread/delete","params":{"threadId":talk}}))
-            .ok()?;
-        loop {
-            let line = self.process.line(w).ok()??;
-            let Ok(v) = serde_json::from_str::<Value>(&line) else {
-                continue;
+        while !self.deleting.is_empty() {
+            let Ok(Some(line)) = self.process.line(&w) else {
+                return;
             };
-            if v["id"] == id && v["method"].is_null() {
-                return Some(
-                    v["error"].is_null()
-                        || v["error"]["message"]
-                            .as_str()
-                            .is_some_and(|s| s.contains("no rollout found")),
-                );
+            if let Ok(v) = serde_json::from_str(&line) {
+                self.deleted(&v);
             }
         }
     }
