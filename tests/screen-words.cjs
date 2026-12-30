@@ -26,6 +26,11 @@ const states = {
     await page.click('.nwMenu [title="ブラウザーから残せるようにする"]');
     await page.waitForSelector(".nwMenu div:not([hidden])");
   },
+  // クリップボードへ写せない時は、フォルダを選んでもらう。
+  netRefsBrowserChoose: async page=>{
+    await page.evaluate(()=>{ navigator.clipboard.writeText = ()=>Promise.reject(Error()); });
+    await states.netRefsBrowser(page);
+  },
   netRefsPlaying: async page=>{
     await states.netRefs(page);
     await page.fill(".nrQuery","静かなピアノ");

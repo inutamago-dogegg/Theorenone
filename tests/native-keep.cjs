@@ -23,7 +23,8 @@ const ask=async(name,data)=>{
       // 入っている人にだけ見える絵。
       const member=(q.headers.cookie??"").includes("in=1");
       s.writeHead(member?200:403,{"Content-Type":"image/png"});
-      return s.end(member?png:"");
+      // 同じ中身の絵は一つにまとまるので、ブラウザーごとに変える。
+      return s.end(member?Buffer.concat([png,Buffer.from(q.url)]):"");
     }
     s.writeHead(200,{"Content-Type":"text/html;charset=utf-8","Set-Cookie":"in=1"});
     s.end(`<title>霧の岬${q.url}</title><meta property="og:site_name" content="水辺文庫"><meta name="author" content="淡野 澄"><img src="/member.png" width="300"><video style="width:300px;height:200px"></video>`);
@@ -79,7 +80,7 @@ const ask=async(name,data)=>{
       assert.equal(await badge(),"✓",channel+" ページ");
       const first=Date.now()-clock;
       assert(await page.evaluate(()=>!!document.getElementById("theo-said")));
-      assert.equal(await menu({menuItemId:"picture",srcUrl:at+"/member.png"}),"✓",channel+" 絵");
+      assert.equal(await menu({menuItemId:"picture",srcUrl:at+"/"+channel+".png"}),"✓",channel+" 絵");
       await stop(app);
       await idle();
       await page.goto(at+"/"+channel+"-closed");

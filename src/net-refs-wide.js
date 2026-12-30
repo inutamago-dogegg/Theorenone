@@ -478,6 +478,10 @@ globalThis.netRefsWide = (() => {
     const token = poll;
     const result = await request("browser",{do:action});
     if (token !== poll) return;
+    // 隠しフォルダの奥を選ぶ所で止まらないよう、場所を貼り付けられるようにする。
+    if (action === "install") steps.lastChild.textContent = await navigator.clipboard.writeText(result.folder)
+      .then(()=>"拡張機能の読み込みで、フォルダの欄に貼り付ける",()=>choose);
+    if (token !== poll) return;
     const connected = !!result.browsers?.length;
     status.textContent = connected ? "✓" : "";
     detach.hidden = !connected && !result.folder;
@@ -487,7 +491,8 @@ globalThis.netRefsWide = (() => {
   const status = el("span"), install = button("ブラウザーから残せるようにする","ブラウザーから残せるようにする",()=>browser("install"));
   const detach = button("外す","外す",()=>browser("remove"));
   detach.hidden = true;
-  for (const line of ["拡張機能の管理画面を開く","開発者モードをオンにする","拡張機能の読み込みで、さっき開いたフォルダを選ぶ"])
+  const choose = "拡張機能の読み込みで、さっき開いたフォルダを選ぶ";
+  for (const line of ["拡張機能の管理画面を開く","開発者モードをオンにする",choose])
     steps.append(el("div","",line));
   // Openverseの利用規約(第4条)で求められている表示。
   menu.append(status,install,detach,steps,el("div","nwCredit","絵の検索にOpenverseを使用。Openverseによる推奨や保証はない"));
