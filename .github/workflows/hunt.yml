@@ -14,9 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1,2,3,4,5,6]
+        n: [1,2,3,4,5,6,7,8]
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - shell: bash
@@ -27,28 +27,37 @@ jobs:
           mkdir -p x target/release && /c/Windows/System32/tar.exe -xf a.zip -C x
           find x -name theorenone.exe -exec cp {} target/release/ \;
           ls -l target/release
+      - if: matrix.n > 4
+        run: choco install ffmpeg -y --no-progress
       - run: npm install --no-save playwright
       - shell: bash
         run: |
           python - <<'P'
           p='tests/keep-played.cjs';s=open(p,encoding='utf-8').read()
-          s=s.replace('"--no-first-run"]','"--no-first-run","--log-net-log="+process.env.NETLOG]')
-          s=s.replace('      throw e;\n','''      const {execSync}=require("node:child_process");
+          a='    const seen = [];\n'
+          assert a in s
+          s=s.replace(a,a+'''    const marks=[Date.now()-began]; let on=true, worst=0, polls=0;
+              const poll=(async()=>{while(on){const t=Date.now();await fetch(runner.url,{signal:AbortSignal.timeout(20000),headers:{connection:"close"}}).then(r=>r.text()).catch(e=>console.log("node",e.name));worst=Math.max(worst,Date.now()-t);polls++;await wait(150);}})();
+          ''')
+          s=s.replace('    return page;\n','''    marks.push(Date.now()-began); on=false; await poll;
+              console.log("TIME",new Date().toISOString(),"goto",marks[1]-marks[0],"before",marks[0],"app-worst",worst,"polls",polls);
+              return page;
+          ''')
+          s=s.replace('    app = runner.launch(process.env);\n','    const began=Date.now();\n    app = runner.launch(process.env);\n')
+          s=s.replace('      throw e;\n','''      console.log("TIME-FAIL worst",worst,"polls",polls); on=false;
+                const {execSync}=require("node:child_process");
                 console.log(execSync("netstat -ano | findstr 17946 & exit 0",{encoding:"utf8"}));
-                console.log(execSync("tasklist /v /fi \\"imagename eq msedge.exe\\" & exit 0",{encoding:"utf8"}));
-                const t=Date.now();
-                console.log("もう一度",await page.goto(runner.url,{waitUntil:"domcontentloaded",timeout:20000}).then(()=>"開けた",e=>e.name),Date.now()-t);
+                console.log(execSync('powershell -c "Get-Process | sort CPU -desc | select -first 25 Name,Id,CPU,StartTime | ft -auto"',{encoding:"utf8"}));
                 throw e;\n''')
           open(p,'w',encoding='utf-8').write(s)
           P
           node --check tests/keep-played.cjs
-          export NETLOG="$(cygpath -w "$PWD")\\net.json"
-          end=$((SECONDS+960)); n=0; bad=0
+          end=$((SECONDS+900)); n=0; bad=0; mkdir -p out
           while [ $SECONDS -lt $end ]; do
-            n=$((n+1)); rm -f net.json
-            if ! node tests/keep-played.cjs kill 5000 > one.log 2>&1; then
-              bad=$((bad+1)); mkdir -p out; cp one.log out/$n.log; cp net.json out/$n.json || true; echo "== $n"; cat one.log
-            fi
+            n=$((n+1))
+            if [ ${{ matrix.n }} -gt 4 ]; then node tests/run.cjs --part 3/4 > one.log 2>&1 || bad=$((bad+1))
+            else node tests/run.cjs keep-played > one.log 2>&1 || bad=$((bad+1)); fi
+            cat one.log >> out/all.log; grep -a "^TIME\|FAIL\|^PASS keep" one.log || true
           done
           echo "RUNS $n BAD $bad"
       - if: always()
