@@ -62,15 +62,18 @@ fn load(rows: &[Value], stopped: &(dyn Fn() -> bool + Sync)) -> Vec<(usize, Dyna
                     if row["medium"] != "picture" || !cover.starts_with("https://") || stopped() {
                         continue;
                     }
-                    if let Some(small) = references::picture(
-                        cover,
-                        Some(string(&row["url"])),
-                        4 * 1024 * 1024,
-                        stopped,
-                    )
-                    .ok()
-                    .and_then(|(_, bytes)| small(&bytes, SIDE))
-                    {
+                    let read = || {
+                        let from = Some(string(&row["url"]));
+                        references::picture(cover, from, 4 * 1024 * 1024, stopped)
+                            .ok()
+                            .and_then(|(_, bytes)| small(&bytes, SIDE))
+                    };
+                    // 見えない絵は選ばれにくいので、一度だけ読み直す。
+                    let again = || {
+                        thread::sleep(Duration::from_millis(500));
+                        (!stopped()).then(read).flatten()
+                    };
+                    if let Some(small) = read().or_else(again) {
                         done.lock().unwrap().push((i, small))
                     }
                 }

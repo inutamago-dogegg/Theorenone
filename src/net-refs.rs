@@ -140,6 +140,30 @@ pub fn player(uri: &str) -> bool {
     ]
     .iter()
     .any(|host| uri.starts_with(&format!("https://{host}/")))
+        || uri
+            .strip_prefix("http://localhost:")
+            .and_then(|s| s.split_once('/'))
+            .is_some_and(|(_, path)| path.starts_with("refs/nico/"))
+}
+/// ニコニコの公式の画面は、番地が数字だけのページの中では開けない。
+/// localhostの名で、公式の画面と知らせの受け渡しだけを持つページを返す。
+pub fn nico(url: &str, host: &str) -> Option<String> {
+    let (id, query) = url.strip_prefix("/refs/nico/")?.split_once('?')?;
+    let plain = |s: &str, more: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || more.contains(c))
+    };
+    (plain(id, "") && plain(query, "=&")).then(|| {
+        format!(
+            r#"<!doctype html><meta charset="utf-8"><title>ニコニコ動画</title><style>html,body,iframe{{margin:0;border:0;width:100%;height:100%;display:block;overflow:hidden}}</style><iframe src="https://embed.nicovideo.jp/watch/{id}?{query}" allow="autoplay; encrypted-media"></iframe><script>
+const inner=document.querySelector("iframe").contentWindow,site="https://embed.nicovideo.jp",app="http://{host}";
+addEventListener("message",e=>{{
+  if(e.source===inner&&e.origin===site)parent.postMessage(e.data,app);
+  if(e.source===parent&&e.origin===app)inner.postMessage(e.data,site);
+}});</script>"#
+        )
+    })
 }
 fn registration(action: &str) -> Answer {
     let dir = root()?.join("browser-extension");

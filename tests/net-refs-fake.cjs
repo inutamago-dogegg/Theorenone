@@ -30,13 +30,48 @@ module.exports = async function fake(page,options={}) {
       let at=12.5;
       const b=document.querySelector("button");
       function report(){parent.postMessage({event:"timeupdate",data:{seconds:at}},"*")}
-      b.onclick=()=>{b.textContent="Ⅱ";report()};
+      function play(on){b.textContent=on ? "Ⅱ" : "▶";parent.postMessage({event:on ? "play" : "pause"},"*");report()}
+      b.onclick=()=>play(true);
+      if (location.search.includes("autoplay=1")) play(true);
       onmessage=e=>{
         const m=JSON.parse(e.data);
-        if(m.method==="pause") b.textContent="▶";
+        if(m.method==="pause") play(false);
         if(m.method==="setCurrentTime") at=m.value;
-        if(m.method==="play") b.textContent="Ⅱ";
+        if(m.method==="play") play(true);
         report();
+      };
+      </script>`});
+    if (url.hostname === "localhost") return route.continue();
+    if (url.origin === "https://embed.nicovideo.jp") return route.fulfill({contentType:"text/html;charset=utf-8",body:`<button>▶</button><script>
+      const b=document.querySelector("button"), tell=(eventName,data)=>parent.postMessage({eventName,data},"*");
+      onmessage=e=>{
+        if(!["play","pause"].includes(e.data.eventName)) return;
+        const on=e.data.eventName==="play";
+        b.textContent=on ? "Ⅱ" : "▶";
+        tell("playerStatusChange",{playerStatus:on ? 2 : 3});
+        tell("playerMetadataChange",{currentTime:7000,duration:60000});
+      };
+      setTimeout(()=>tell("loadComplete",{videoInfo:{lengthInSeconds:60}}),50);
+      </script>`});
+    if (url.origin === "https://w.soundcloud.com") return route.fulfill({contentType:"text/html;charset=utf-8",body:`<button>頭</button><script>
+      const tell=method=>parent.postMessage(JSON.stringify({method}),"*");
+      onmessage=e=>{
+        const m=JSON.parse(e.data);
+        if(m.method==="seekTo") document.querySelector("button").textContent=m.value;
+        if(m.value==="play") setTimeout(()=>tell("play"),50);
+      };
+      setTimeout(()=>tell("ready"),location.search.includes("slow") ? 600 : 0);
+      </script>`});
+    // 試聴が終わった所。鳴り出すまで飛べず、resumeは頭から鳴らす。
+    if (url.origin === "https://open.spotify.com") return route.fulfill({contentType:"text/html;charset=utf-8",body:`<button>終わり</button><script>
+      let at=30, on=false;
+      const tell=()=>parent.postMessage({type:"playback_update",payload:{position:at*1000,isPaused:!on}},"*");
+      setInterval(()=>{ if(on) at+=.1; tell(); document.querySelector("button").textContent=(on ? "鳴る " : "止まる ")+Math.floor(at); },100);
+      onmessage=e=>{
+        const {command,timestamp}=e.data;
+        if(command==="seek" && on) at=timestamp;
+        if(command==="resume" || command==="play") { at=0; setTimeout(()=>on=true,200); }
+        if(command==="pause") on=false;
       };
       </script>`});
     // 保存だけの入口は番地が違う。
@@ -106,7 +141,7 @@ module.exports = async function fake(page,options={}) {
       case "stop": job.stop = true; return json({});
       case "past": return json(jobs.slice(0,50).map(({fit,rows,...job})=>({...job,
         rows:fit ? [...fit,...rows.filter(r=>!fit.some(f=>f.url===r.url))] : rows})));
-      case "look": return json({row:{...row(90),url:data.url,embed:state.deny ? "" : row(90).embed}});
+      case "look": return json({row:{...row(90),url:data.url,embed:state.deny ? "" : state.embed || row(90).embed}});
       case "file":
       case "keep": {
         if (name==="file") state.audio = req.postDataBuffer();
