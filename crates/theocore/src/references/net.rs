@@ -3,7 +3,7 @@ use super::page::Failure;
 use std::{
     io::{ErrorKind, Read},
     net::{IpAddr, Ipv4Addr},
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::{Duration, Instant},
 };
 use ureq::{
@@ -17,6 +17,25 @@ use ureq::{
     },
 };
 use url::Url;
+
+static NAME: OnceLock<String> = OnceLock::new();
+/// Wikimediaへ名乗るツールの名前と連絡先。`名前/版 (URL)` の形で、起動の時に一度だけ渡す。
+/// ほかの所へは送らない。渡さなければ、名乗らずに少ない回数で探す。
+pub fn introduce(name: &str) {
+    let _ = NAME.set(name.to_owned());
+}
+#[cfg(feature = "assist")]
+pub(super) fn introduced() -> bool {
+    NAME.get().is_some()
+}
+fn agent<'a>(url: &Url, name: Option<&'a str>) -> &'a str {
+    let wikimedia = url.scheme() == "https"
+        && url
+            .host_str()
+            .is_some_and(|h| h == "wikimedia.org" || h.ends_with(".wikimedia.org"));
+    name.filter(|_| wikimedia)
+        .unwrap_or("Mozilla/5.0 (compatible; LinkPreview/1.0)")
+}
 
 pub(super) fn public(ip: IpAddr) -> bool {
     let v4 = match ip {
@@ -180,14 +199,13 @@ impl Net {
             {
                 return Err(Failure::Invalid);
             }
-            const USER_AGENT: &str = "Mozilla/5.0 (compatible; LinkPreview/1.0)";
             let config = Agent::config_builder()
                 .proxy(None)
                 .max_redirects(0)
                 .http_status_as_error(false)
                 .timeout_global(Some(self.remaining(cancelled)?))
                 .tls_config(tls.clone())
-                .user_agent(USER_AGENT)
+                .user_agent(agent(&url, NAME.get().map(String::as_str)))
                 .build();
             let agent = Agent::with_parts(
                 config,
@@ -337,4 +355,22 @@ pub fn picture(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(&'static str, Vec<u8>), Failure> {
     Net::new(Duration::from_secs(6)).image(url, referer, limit, cancelled)
+}
+
+#[test]
+fn only_wikimedia_is_told_the_name() {
+    let name = "Tool/1.0 (https://example.com/tool)";
+    let told = |url: &str| agent(&Url::parse(url).unwrap(), Some(name)) == name;
+    assert!(told("https://commons.wikimedia.org/w/api.php"));
+    assert!(told("https://upload.wikimedia.org/a.jpg"));
+    for other in [
+        "http://commons.wikimedia.org/",
+        "https://commons.wikimedia.org.example.com/",
+        "https://notwikimedia.org/",
+        "https://api.openverse.org/v1/images/",
+    ] {
+        assert!(!told(other));
+    }
+    let url = Url::parse("https://commons.wikimedia.org/").unwrap();
+    assert!(agent(&url, None).starts_with("Mozilla/"));
 }

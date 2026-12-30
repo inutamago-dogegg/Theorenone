@@ -1013,6 +1013,11 @@ mod save_door;
 mod startup;
 mod vst_bus;
 fn main() {
+    theocore::references::introduce(concat!(
+        "Theorenone/",
+        env!("CARGO_PKG_VERSION"),
+        " (https://github.com/inutamago-dogegg/Theorenone)"
+    ));
     if net_refs::called() {
         return;
     }
