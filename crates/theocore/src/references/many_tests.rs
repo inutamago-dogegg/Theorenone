@@ -127,3 +127,22 @@ fn busy_commons_is_asked_once_more() {
     let items = collect(gather(net, words, vec![Medium::Picture], 75, &REFUSED));
     assert_eq!((items.len(), *count.lock().unwrap()), (2, 3));
 }
+#[test]
+fn the_same_words_are_not_asked_again() {
+    static REFUSED: Mutex<Option<Instant>> = Mutex::new(None);
+    let count = Arc::new(Mutex::new(0));
+    let asked = count.clone();
+    let net = server(move |r| {
+        if !r.starts_with("GET /w/api.php") {
+            return response(404, "", b"");
+        }
+        *asked.lock().unwrap() += 1;
+        let body = json!({"query":{"pages":[{"index":1,"title":"File:遠い岬.jpg","imageinfo":[{"descriptionurl":"https://commons.wikimedia.org/wiki/File:1.jpg","thumburl":"https://img.test/c","extmetadata":{}}]}]}});
+        response(200, "", body.to_string().as_bytes())
+    });
+    for _ in 0..2 {
+        let items = collect(gather(net, words(), vec![Medium::Picture], 75, &REFUSED));
+        assert_eq!(items.len(), 1);
+    }
+    assert_eq!(*count.lock().unwrap(), 2);
+}
