@@ -12,7 +12,8 @@ use theocore::{
     references::{
         self, Body, Candidate, Found, Medium, Own, Reference, Step, ask, browser, link,
         own::{Query, Text},
-        page, web,
+        page, web, wide,
+        words::Terms,
     },
     shelf::{Error, Shelf, stream},
 };

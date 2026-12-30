@@ -38,8 +38,24 @@ const url = require("./app.cjs").url;
     assert.equal(sound.row.medium,"audio");
     assert.equal(sound.back,sound.size);
     assert.equal(sound.type,"audio/wav");
-    // 消して戻す。
+    // 残した絵は元のまま。並べる時だけ小さい。
+    const photo = await page.evaluate(async()=>{
+      const canvas = document.createElement("canvas"), at = canvas.getContext("2d");
+      [canvas.width,canvas.height] = [2400,1200];
+      const noise = at.createImageData(2400,1200);
+      for (let i=0;i<noise.data.length;i+=65536) crypto.getRandomValues(noise.data.subarray(i,i+65536));
+      for (let i=3;i<noise.data.length;i+=4) noise.data[i] = 255;
+      at.putImageData(noise,0,0);
+      const file = await new Promise(ok=>canvas.toBlob(ok,"image/jpeg"));
+      const {row} = await netRefs.request("file",new File([file],"砂.jpg",{type:"image/jpeg"}));
+      const read = async address=>(await (await fetch(address)).blob()).size;
+      return {size:file.size,whole:await read(row.cover),small:await read(netRefs.thumb(row))};
+    });
+    assert.equal(photo.whole,photo.size);
+    assert(photo.whole>1e6 && photo.small<2e5);
     await query.fill("");
+    await page.waitForFunction(()=>[...document.querySelectorAll(".nrRow img")].some(i=>i.naturalWidth===480));
+    // 消して戻す。
     const line = rows.filter({hasText:"霧の岬"});
     await line.locator(".nrView").click({button:"right"});
     await page.click("#callout button");

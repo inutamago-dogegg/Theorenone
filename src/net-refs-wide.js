@@ -144,7 +144,7 @@ globalThis.netRefsWide = (() => {
     } else {
       image.alt = "";
       image.referrerPolicy = "no-referrer";
-      if (/^\/beside\/[\w-]+$/.test(row.cover) || /^https:\/\//i.test(row.cover)) image.src = row.cover;
+      if (netRefs.thumb(row)) image.src = netRefs.thumb(row);
     }
     open.append(image.getAttribute("src") ? image : none(),el("span","",row.title),el("small","",[row.author,row.site].filter(Boolean).join(" · ")));
     if (!row.id) fresh.add(row);

@@ -3,6 +3,8 @@ use ask::{Event, Past, Seeker};
 use std::collections::HashMap;
 use theocore::assist::{self, Codex, Failure, Provider, Settings, State};
 
+/// AIを使わない検索で並べる、一回の頼みの件数の上限。
+const PUBLIC: usize = 60;
 // Keep both handles so closing the window can interrupt preparation as well as a turn.
 struct Pair([Codex; 2]);
 impl Provider for Pair {
@@ -168,17 +170,25 @@ impl Search {
         }
     }
     fn web(&mut self, ja: Option<String>, en: Option<String>) {
-        if !offline() && self.public < 8 {
-            self.web.push(web::web(
-                web::Words {
-                    original: self.record.text.clone(),
-                    ja,
-                    en,
-                    media: vec![],
-                },
-                8 - self.public,
-            ));
+        if offline() || self.public >= PUBLIC {
+            return;
         }
+        // 「もっと静かなの」のような続きは、前の頼みとつなげて読む。
+        let own = Terms::read(&self.record.words.join("。"));
+        let terms = match (&ja, &en) {
+            (Some(ja), Some(en)) => Terms::split(ja, en, own.media.clone()),
+            _ => own.clone(),
+        };
+        self.web.push(wide::wide(terms, 12));
+        self.web.push(web::web(
+            web::Words {
+                original: self.record.text.clone(),
+                ja,
+                en,
+                media: own.media,
+            },
+            8,
+        ));
     }
     fn add(&mut self, c: Candidate, ai: bool) {
         let key = &c.link.ref_key;
@@ -191,7 +201,7 @@ impl Search {
             }
             return;
         }
-        if self.record.shown.contains_key(key) || (!ai && self.public >= 8) {
+        if self.record.shown.contains_key(key) || (!ai && self.public >= PUBLIC) {
             return;
         }
         if !ai {
@@ -285,7 +295,7 @@ impl Search {
                     true
                 }
             });
-            if self.public < 8 {
+            if self.public < PUBLIC {
                 self.web = jobs
             }
             if !received {
@@ -484,26 +494,26 @@ mod checks {
     fn merged_rows_continue_and_expire() {
         let now = Instant::now();
         let mut s = Search::new(1, "波".into(), "localhost", Past::default(), now);
-        for i in 0..12 {
+        for i in 0..PUBLIC + 4 {
             s.add(hit(i, ""), false)
         }
-        assert_eq!(s.record.rows.len(), 8);
+        assert_eq!(s.record.rows.len(), PUBLIC);
         s.event(Event::Found(hit(2, "小さな波")));
-        s.event(Event::Found(hit(12, "浜")));
+        s.event(Event::Found(hit(PUBLIC, "浜")));
         s.event(Event::Problem(Failure::Login));
-        assert_eq!(s.more(8, now).unwrap()["words"], json!([]));
+        assert_eq!(s.more(PUBLIC, now).unwrap()["words"], json!([]));
         s.event(Event::Words {
             ja: "さざ波".into(),
             en: "ripple".into(),
         });
-        let part = s.more(8, now).unwrap();
+        let part = s.more(PUBLIC, now).unwrap();
         assert_eq!(part["rows"].as_array().unwrap().len(), 1);
         assert_eq!(part["changed"], json!([{"at":2,"near":"小さな波"}]));
         assert_eq!(part["problem"], "login");
         assert_eq!(part["words"], json!(["さざ波", "ripple"]));
         let past = s.record.past();
         assert_eq!(past.words, ["波"]);
-        assert_eq!(past.shown.len(), 9);
+        assert_eq!(past.shown.len(), PUBLIC + 1);
         let (tx, rx) = mpsc::channel();
         s.ai = Some(references::Job::start(move |out| {
             let _ = rx.recv_timeout(Duration::from_millis(300));

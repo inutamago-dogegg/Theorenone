@@ -334,7 +334,7 @@ function referencePanel(expanded = true) {
 </div>
 <div id="refScore" hidden></div>
 <div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">曲全体</button><button id="analyze">調べ直す</button><button id="abortAnalysis" hidden>中止</button></div>
-<div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory">メモ</button></div>
+<div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory"><span>メモ</span><span>残した好み</span></button></div>
 <div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><span class="pair"><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></span><button id="bringTempo">自分の曲をこの速さにする</button></div>
 <div class="refLine"><button id="refGuess">和音を調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony" title="再生位置から">選んだパートに入れる</button></div>
 <div id="guessInfo"></div><details id="refBand"><summary>調べた和音を楽器で鳴らす</summary>
@@ -1340,6 +1340,10 @@ function referencePanel(expanded = true) {
         "使用可能な明言と設定の組み合わせがありません。";
   });
   function prefs() {
+    drawPrefs();
+    lane.classList.toggle("hasPrefs",$("prefs").childElementCount>0);
+  }
+  function drawPrefs() {
     searchTicket++;
     $("recommendations").replaceChildren();
     $("prefs").replaceChildren();

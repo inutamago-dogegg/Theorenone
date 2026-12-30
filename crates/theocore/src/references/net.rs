@@ -132,6 +132,11 @@ impl Net {
             local: None,
         }
     }
+    /// 同じ終わりの時刻の中で、もっと早く諦める。
+    pub fn within(mut self, time: Duration) -> Self {
+        self.end = self.end.min(Instant::now() + time);
+        self
+    }
     fn remaining(&self, cancelled: &dyn Fn() -> bool) -> Result<Duration, Failure> {
         if cancelled() {
             return Err(Failure::Cancelled);

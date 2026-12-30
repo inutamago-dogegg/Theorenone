@@ -38,8 +38,8 @@ const url = require("./app.cjs").url;
             await page.waitForSelector("#refManager:popover-open");
             await page.keyboard.press("Escape");
           }
-          await page.click('[data-ref="memory"]');
-          await page.waitForSelector("#addPref");
+          await page.waitForSelector("#refLane:not(.deskAway) #referenceDesk");
+          assert.equal(await page.locator(".refTabs").isVisible(),false);
           await page.keyboard.press("Escape");
           await page.waitForSelector("#refLane:not(.expanded)",{state:"attached"});
         }

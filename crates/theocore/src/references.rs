@@ -18,6 +18,8 @@ mod net;
 pub mod own;
 pub mod page;
 pub mod web;
+pub mod wide;
+pub mod words;
 pub use keep::{Body, Kept, keep, keep_with};
 pub use net::picture;
 pub use own::{Hit, Own};
