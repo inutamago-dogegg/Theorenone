@@ -12,6 +12,28 @@ pub struct Terms {
     pub en: Vec<Vec<String>>,
     /// 欲しい種類。空なら絵と動画の両方。
     pub media: Vec<Medium>,
+    /// 作者の名前で探す。題だけでなく作者にも当てる。
+    pub author: bool,
+}
+/// 「もっと静かなの」のように、それだけでは探せない、前の頼みへの注文か。
+pub fn follows(text: &str) -> bool {
+    let text = text.trim();
+    [
+        "もっと",
+        "ほかに",
+        "他に",
+        "もう少し",
+        "もうちょっと",
+        "もうすこし",
+        "さらに",
+        "それより",
+        "これより",
+    ]
+    .iter()
+    .any(|s| text.starts_with(s))
+        || ["じゃなくて", "じゃなく", "ではなくて", "ではなく"]
+            .iter()
+            .any(|s| text.contains(s))
 }
 impl Terms {
     /// AIが直した、空白で区切った言葉から作る。
@@ -20,6 +42,7 @@ impl Terms {
             ja: ja.split_whitespace().map(String::from).collect(),
             en: tokens(en).into_iter().map(|w| vec![w]).collect(),
             media,
+            author: false,
         }
     }
     pub(super) fn count(&self) -> usize {

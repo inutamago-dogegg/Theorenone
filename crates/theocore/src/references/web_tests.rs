@@ -102,3 +102,39 @@ fn selected() {
     assert_eq!(items[0].link.medium, Medium::Comic);
     assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
 }
+#[test]
+fn tags_that_overlap_come_first() {
+    let net = server(|req| {
+        assert!(
+            req.starts_with("POST ")
+                && req.contains(r#""tags":["Food","Work","Inn"]"#)
+                && req.contains("MANGA")
+        );
+        let row = |n: &str, tags: &[(&str, u64)]| {
+            let tags: Vec<_> = tags
+                .iter()
+                .map(|t| json!({"name":t.0,"rank":t.1}))
+                .collect();
+            json!({"type":"MANGA","title":{"native":n},"siteUrl":format!("https://fiction.test/{n}"),"tags":tags})
+        };
+        let media = [
+            row("a", &[("Food", 90)]),
+            row("b", &[("Food", 60), ("Work", 60)]),
+            row("c", &[("Food", 90), ("Work", 80), ("Inn", 20)]),
+        ];
+        response(
+            200,
+            "",
+            json!({"data":{"Page":{"media":media}}})
+                .to_string()
+                .as_bytes(),
+        )
+    });
+    let tags = ["Food", "Work", "Inn"].map(String::from).to_vec();
+    let items = collect(by_tags(net, tags, Medium::Comic, 9));
+    let titles: Vec<_> = items
+        .iter()
+        .map(|c| c.reference.title.as_deref().unwrap())
+        .collect();
+    assert_eq!(titles, ["c", "b", "a"]);
+}

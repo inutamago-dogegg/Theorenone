@@ -44,9 +44,33 @@ globalThis.netRefs = (() => {
   }
   const read = key => personalRecords.value("codex","netRefs",key) || [];
   let key = draftKey, identity = songIdentity, links = read(key);
-  let root, input, back, filters, list, progress, current, historyBox, file, wide;
+  let root, input, back, filters, list, foot, progress, current, historyBox, file, wide;
   let opened, frame, clock, pauseWithSong = true, wasPlaying = playing, visible = false;
   let search, ticket = 0, previous = [], rows = [], mine, medium = "", undo, selection = 0;
+  let fit, grid, afterFind;
+  const same = (a,b)=>a && (a.url && a.url === b.url || a.id && a.id === b.id);
+  function touch() {
+    if (search) search.touched = true;
+  }
+  function watch(box) {
+    box.addEventListener("scroll",()=>{ if (box.scrollTop>0) touch(); });
+    for (const name of ["pointerover","focusin","click"])
+      box.addEventListener(name,e=>{ if (e.target.closest(".nrRow,.nwCard")) touch(); },true);
+  }
+  // 広い一覧のキー操作は window で受け取られる。
+  window.addEventListener("keydown",e=>{
+    if (e.target.closest?.(".nrList,.nwGrid")) touch();
+  },true);
+  function showFit(batch) {
+    fit.hidden = !batch?.length;
+    fit.textContent = fit.hidden ? "" : "合う物 "+batch.length+"件";
+  }
+  function raise() {
+    const batch = search.fit.map(row=>rows.find(r=>same(r,row)) || row);
+    search.fit = null;
+    showFit();
+    display([...batch,...rows],0,true);
+  }
   const link = row => links.find(x=>x.id === row.id);
   const write = () => personalRecords.write("codex","netRefs",links,key);
   function changed() {
@@ -61,6 +85,7 @@ globalThis.netRefs = (() => {
     return row;
   }
   async function setHere(row,on=true) {
+    touch();
     const song = songIdentity;
     if (on) await keep(row);
     if (song !== songIdentity) return;
@@ -88,9 +113,9 @@ globalThis.netRefs = (() => {
   }
   function similar(row) {
     const b = button("似た物","似た物を探す",()=>{
-      input.value = [row.title,row.author].filter(Boolean).join(" ");
+      input.value = "「"+row.title+"」に似た物";
       finding();
-      return find(false);
+      return find(false,false,row);
     });
     b.className = "nrSimilar";
     return b;
@@ -133,6 +158,14 @@ globalThis.netRefs = (() => {
   }
   const kinds = [["","すべて"],["music","曲"],["video","動画"],["picture","絵"],["comic","漫画"],["page","ほか"]];
   // 残した絵は、元の大きさのまま並べると重いので、小さくした物を受け取る。
+  const marks = {
+    song:"M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0M19 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0",
+    video:"M3 5h18v14H3zM10 9v6l5-3z",
+    picture:"M3 5h18v14H3zM3 17l5-5l4 4l3-3l6 5M16.5 9h.01",
+    comic:"M4 3h16v18H4zM4 11h16M13 3v8M10 11v10",
+    page:"M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"
+  };
+  marks.audio = marks.song;
   const thumb = row=>https(row.cover) ? row.cover : /^\/beside\/[\w-]+$/.test(row.cover) ? row.cover+"?small" : "";
   const line = i=>list.querySelectorAll(".nrRow")[i];
   const kind = row => ["audio","midi","song"].includes(row.medium) ? "music" : row.medium;
@@ -149,9 +182,26 @@ globalThis.netRefs = (() => {
       if (head && !item.hidden) head.hidden = false;
     }
   }
-  function append(batch,received) {
+  function image(row,src,cls="") {
+    // 一覧の小さな枠には種類の印、大きな枠にはサイトの名前。
+    const none = ()=>{
+      const box = el("div",cls+" nrNone",cls ? row.site || row.title : "");
+      if (!cls) box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+(marks[row.medium] || marks.page)+'"/></svg>';
+      return box;
+    };
+    if (!src) return none();
+    const pic = el("img",cls);
+    pic.alt = "";
+    if (!cls) pic.loading = "lazy";
+    pic.referrerPolicy = "no-referrer";
+    pic.onerror = ()=>pic.replaceWith(none());
+    pic.src = src;
+    return pic;
+  }
+  function append(batch,received,raised) {
     for (const row of batch) {
-      const prior = rows.find(r=>r.id === row.id && row.id || r.url && r.url === row.url);
+      if (same(search?.like,row)) { received?.push(row); continue; }
+      const prior = rows.find(r=>same(r,row));
       received?.push(prior || row);
       if (prior) continue;
       const last = rows.at(-1);
@@ -163,14 +213,7 @@ globalThis.netRefs = (() => {
       const view = button("",row.title,b=>open(row,b));
       view.className = "nrView";
       view.disabled = !!row.missing;
-      if (!row.missing) {
-        const pic = el("img","");
-        pic.alt = "";
-        pic.loading = "lazy";
-        pic.referrerPolicy = "no-referrer";
-        if (thumb(row)) pic.src = thumb(row);
-        view.append(pic);
-      }
+      if (!row.missing) view.append(image(row,thumb(row)));
       view.append(description(row));
       line.append(view,...(row.missing ? [] : [similar(row)]),...(row.missing && !link(row) ? [] : [mark(row)]));
       line.oncontextmenu = e=>{
@@ -181,13 +224,13 @@ globalThis.netRefs = (() => {
       list.append(line);
     }
     filter();
-    if (search) globalThis.netRefsWide?.results(rows);
+    if (search) globalThis.netRefsWide?.results(rows,raised);
   }
-  function display(batch,top=0) {
+  function display(batch,top=0,raised=false) {
     rows = [];
     list.replaceChildren();
     for (const box of [filters,list]) box.classList.toggle("kept",!!mine);
-    append(batch);
+    append(batch,null,raised);
     list.scrollTop = top;
   }
   function cancel() {
@@ -238,6 +281,8 @@ globalThis.netRefs = (() => {
     cancel();
     last = null;
     search = item;
+    afterFind = item.find;
+    showFit(item.fit);
     input.value = item.text;
     finding();
     medium = item.medium || "";
@@ -247,7 +292,7 @@ globalThis.netRefs = (() => {
     back.hidden = !previous.length;
     historyBox.replaceChildren();
   }
-  async function find(follow=true,retry=false) {
+  async function find(follow=true,retry=false,like=search?.like) {
     const text = retry ? search.text : input.value.trim();
     if (!text) return;
     historyBox.replaceChildren();
@@ -255,8 +300,12 @@ globalThis.netRefs = (() => {
     if (prior) previous.push(prior);
     last = null;
     cancel();
-    const token = ticket, after = retry ? search.after : follow ? prior?.find : undefined;
-    search = {text,after,busy:true};
+    const token = ticket, after = retry ? search.after : follow ? afterFind : undefined;
+    if (like && text !== "「"+like.title+"」に似た物") like = undefined;
+    showFit();
+    search = {text,after,like,busy:true};
+    list.scrollTop = 0;
+    if (grid) grid.scrollTop = 0;
     back.hidden = !previous.length;
     mine = null;
     if (!retry) {
@@ -274,16 +323,16 @@ globalThis.netRefs = (() => {
       }
       const saved = text=>request("own",{text,media:[],ids:[],from:0,count:8})
         .then(r=>Array.isArray(r.rows) ? r.rows : []).catch(()=>[]);
-      const initial = await saved(text);
+      const initial = like ? like.author ? await saved(like.author) : [] : await saved(text);
       if (token !== ticket) return;
       append(initial);
-      const {find} = await request("find",{text,after});
+      const {find} = await request("find",{text,after,like});
       if (token !== ticket) return request("stop",{find});
-      search.find = find;
+      afterFind = search.find = find;
       let seen = 0, expanded = false;
       const received = [];
       while (token === ticket && search.busy) {
-        const part = await request("more",{find,seen});
+        const part = await request("more",{find,seen,fit:search.gotFit});
         if (token !== ticket) return;
         if (!Array.isArray(part.rows) || typeof part.done !== "boolean") throw Error(part.problem || "other");
         for (const {at,near} of part.changed || []) {
@@ -293,6 +342,13 @@ globalThis.netRefs = (() => {
           shown.querySelector(".nrView").lastElementChild.replaceWith(description(row));
         }
         append(part.rows,received);
+        if (part.fit?.length && !search.gotFit) {
+          search.gotFit = true;
+          search.fit = part.fit.filter(row=>!same(like,row));
+          if (search.touched || list.scrollTop>0 || grid?.scrollTop>0 ||
+              document.querySelector(".nrRow:hover,.nwCard:hover")) showFit(search.fit);
+          else raise();
+        }
         seen += part.rows.length;
         if (part.problem) search.problem = part.problem;
         if (!part.done) notice((part.doing?.host ? part.doing.host+"　" : "")+Math.floor(part.seconds || 0)+"秒");
@@ -495,16 +551,27 @@ globalThis.netRefs = (() => {
     }).catch(e=>warn(e.message,add));
   }
   async function open(row,anchor=input) {
+    touch();
     const url = https(row.embed);
     const embedded = url && url.origin !== location.origin;
-    const picture = row.medium === "picture" && (https(row.cover) || /^\/beside\/[\w-]+$/.test(row.cover));
+    const picture = row.medium === "picture";
     if (!row.open && !embedded && !picture && !https(row.url) &&
         !(row.kept && ["picture","video","audio"].includes(row.medium))) {
       callout.show("開けるリンクがありません",anchor);
       return;
     }
     root.classList.remove("nrFinding");
-    if (row.kept && (row.medium === "picture" || row.medium === "video" && !row.embed && !row.url))
+    // 手元の絵は読み取れた時だけ専用の欄へ渡す。
+    if (row.kept && picture && thumb(row)) {
+      const token = ++selection, pic = image(row,row.cover,"nrPicture");
+      await pic.decode().catch(()=>{});
+      if (token !== selection) return;
+      if (pic.naturalWidth) {
+        if (grid) globalThis.netRefsWide.close();
+        return beside.pick(row);
+      }
+    }
+    if (row.kept && row.medium === "video" && !row.embed && !row.url)
       return beside.pick(row);
     ViewMenu.showReference();
     close();
@@ -525,10 +592,7 @@ globalThis.netRefs = (() => {
     }
     if (embedded) player(row,url);
     else if (picture) {
-      const img = el("img","nrPicture");
-      img.src = row.cover;
-      img.alt = row.title;
-      current.append(img,...about(row));
+      current.append(image(row,thumb(row) && row.cover,"nrPicture"),...about(row));
     } else if (row.url && ["page","comic"].includes(row.medium)) {
       current.append(...about(row));
     } else if (row.url) refused();
@@ -539,6 +603,7 @@ globalThis.netRefs = (() => {
   function reset() {
     cancel();
     search = last = null;
+    showFit();
     notice();
     previous = [];
     back.hidden = true;
@@ -614,6 +679,7 @@ globalThis.netRefs = (() => {
     input.oninput = ()=>{
       finding();
       if (search) last = snapshot();
+      showFit();
       cancel();
       search = null;
       historyBox.replaceChildren();
@@ -661,6 +727,10 @@ globalThis.netRefs = (() => {
       filters.append(b);
     }
     list = el("div","nrList");
+    watch(list);
+    fit = el("button","nrFit");
+    fit.hidden = true;
+    fit.onclick = raise;
     list.onkeydown = e=>{
       if (!["ArrowDown","ArrowUp"].includes(e.key)) return;
       e.preventDefault();
@@ -671,7 +741,10 @@ globalThis.netRefs = (() => {
       else if (!down) input.focus();
     };
     progress = el("div","nrTools nrProgress");
-    root.append(bar,historyBox,current,filters,list,progress);
+    // 一覧の下に出すので、出ても上の行は動かず、隠れない。
+    foot = el("div","nrFoot");
+    foot.append(fit,progress);
+    root.append(bar,historyBox,current,filters,list,foot);
     lane.classList.add("withRefs");
     filter();
   }
@@ -708,12 +781,12 @@ globalThis.netRefs = (() => {
     if (!e.target.closest("#callout")) undo = null;
     if (root && e.target !== input && !historyBox.contains(e.target)) {
       // 履歴を押下時に畳むと、その下の行がクリックの前に動く。
-      if (root.classList.contains("nrFinding") && e.target.closest(".nrList,.nrFilters,.nrProgress")) return;
+      if (root.classList.contains("nrFinding") && e.target.closest(".nrList,.nrFilters,.nrFoot")) return;
       historyBox.replaceChildren();
     }
   },true);
   lane.addEventListener("click",e=>{
-    if (e.target.closest(".nrList,.nrFilters,.nrProgress")) historyBox.replaceChildren();
+    if (e.target.closest(".nrList,.nrFilters,.nrFoot")) historyBox.replaceChildren();
   },true);
   window.addEventListener("blur",()=>setTimeout(()=>{
     if (frame && document.activeElement === frame) frame.blur();
@@ -761,12 +834,13 @@ globalThis.netRefs = (() => {
     }
     return part;
   }
-  function controls(bar,grid) {
+  function controls(bar,box) {
+    grid = box;
     if (bar) {
       if (!$("netRefs")) referencePanel(false);
       if (!root) sync();
       input.placeholder = "参考を探す";
-      bar.prepend(back,input);
+      bar.prepend(back,input,fit);
       bar.append(wide);
       grid.before(historyBox);
       grid.after(progress);
@@ -777,10 +851,10 @@ globalThis.netRefs = (() => {
     tools.prepend(back,input);
     tools.append(wide);
     tools.after(historyBox);
-    root.append(progress);
+    foot.append(fit,progress);
     if (!search) own();
   }
-  return {request:listRequest,open,thumb,setHere,addHere,refresh,controls,mark,paint,ids:()=>links.map(l=>l.id),here:row=>!!link(row),subscribe(run) {
+  return {request:listRequest,open,thumb,setHere,addHere,refresh,controls,watch,mark,paint,ids:()=>links.map(l=>l.id),here:row=>!!link(row),subscribe(run) {
     listeners.add(run);
     return ()=>listeners.delete(run);
   }};

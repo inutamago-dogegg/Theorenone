@@ -7,6 +7,10 @@ use theocore::assist::{self, Codex, Failure, Provider, Settings, State};
 const PUBLIC: usize = 60;
 /// そのうち、AIが直した言葉を待つ間に出す分。残りは、直した言葉で見つけた物を先に入れる。
 const FIRST: usize = 30;
+/// AIに見せて選んでもらう候補の数。絵は5×5の一覧で三枚分。
+const POOL: usize = 75;
+/// 選び終わるのを待つのをやめるまで。
+const CHOOSING: Duration = Duration::from_secs(60);
 /// 直した言葉が届かない時に、待つのをやめるまで。
 const PATIENCE: Duration = Duration::from_secs(20);
 // Keep both handles so closing the window can interrupt preparation as well as a turn.
@@ -77,6 +81,9 @@ struct Record {
     words: Vec<String>,
     #[serde(default)]
     shown: HashMap<String, String>,
+    /// AIが選んだ、頼みに合う物。
+    #[serde(default)]
+    fit: Vec<Value>,
 }
 impl Record {
     fn past(&self) -> Past {
@@ -87,7 +94,14 @@ impl Record {
         }
     }
     fn visible(&self, host: &str) -> Value {
-        let mut rows = self.rows.clone();
+        // 合う物を先に出す。
+        let mut rows = self.fit.clone();
+        rows.extend(
+            self.rows
+                .iter()
+                .filter(|r| !self.fit.iter().any(|f| f["url"] == r["url"]))
+                .cloned(),
+        );
         for r in &mut rows {
             if let Ok(l) = link::read(string(&r["url"]))
                 && l.site == "youtube"
@@ -152,6 +166,47 @@ fn corrected(ja: &str, en: &str, media: Vec<Medium>) -> Terms {
     }
     terms
 }
+/// 「似た物」を押した行から、探す元の一件を作る。
+fn like(row: &Value) -> ask::Like {
+    let field = |key: &str| string(&row[key]).to_owned();
+    let id = field("id");
+    let memo = (!id.is_empty())
+        .then(|| shelf().ok()?.inspect(&id).ok())
+        .flatten()
+        .map(|(v, _)| string(&v["memo"]).to_owned());
+    let (cover, url) = (field("cover"), field("url"));
+    // 手元だけにある絵は送らない。
+    let picture = (row["medium"] == "picture" && !url.is_empty() && !offline()).then(|| {
+        Arc::new(move || {
+            if cover.starts_with("https://") {
+                let (_, bytes) =
+                    references::picture(&cover, Some(&url), 8 * 1024 * 1024, &|| false).ok()?;
+                return choose::sample(&bytes);
+            }
+            let mut bytes = Vec::new();
+            shelf()
+                .ok()?
+                .source(&id)
+                .ok()?
+                .take(45 * 1024 * 1024)
+                .read_to_end(&mut bytes)
+                .ok()?;
+            choose::sample(&bytes)
+        }) as Arc<dyn Fn() -> Option<assist::Image> + Send + Sync>
+    });
+    ask::Like {
+        medium: string(&row["medium"]).parse().ok(),
+        title: field("title"),
+        author: field("author"),
+        site: field("site"),
+        memo: [memo.unwrap_or_default(), field("near")]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("。"),
+        picture,
+    }
+}
 struct Search {
     record: Record,
     host: String,
@@ -163,6 +218,15 @@ struct Search {
     public: usize,
     /// 入れたままの言葉で見つけ、直した言葉の結果を待っている物。
     held: Vec<Candidate>,
+    /// 言い換えが届くまで、続きか別の頼みか分からない時の、前の頼み。
+    before: Option<Past>,
+    /// 似た物を探す時の、元の一件の番地と作者と種類。
+    like: Option<(String, String, Option<Medium>)>,
+    made: Option<ask::Words>,
+    /// 選ぶためだけに集めている物。選ばれるまで並べない。
+    many: Option<references::Job<Candidate>>,
+    pool: Vec<Candidate>,
+    choosing: Option<(references::Job<Vec<usize>>, Vec<Value>, Instant)>,
     positions: HashMap<String, usize>,
     changed: Vec<Value>,
     /// AIが直した言葉。自分の資料を探し直すのに使う。
@@ -172,6 +236,11 @@ struct Search {
 }
 impl Search {
     fn new(find: u64, text: String, host: &str, mut past: Past, now: Instant) -> Self {
+        // 続きと分かる言葉の時だけ前の頼みとつなげる。ほかはAIが決めるまで、新しい頼みとして探す。
+        let before = (!past.words.is_empty()).then(|| past.clone());
+        if !words::follows(&text) {
+            past = Past::default()
+        }
         past.words.push(text.clone());
         Self {
             record: Record {
@@ -181,6 +250,7 @@ impl Search {
                 conversation: past.conversation,
                 words: past.words,
                 shown: past.shown,
+                fit: vec![],
             },
             host: host.into(),
             start: now,
@@ -189,6 +259,12 @@ impl Search {
             web: Default::default(),
             public: 0,
             held: vec![],
+            before,
+            like: None,
+            made: None,
+            many: None,
+            pool: vec![],
+            choosing: None,
             positions: HashMap::new(),
             changed: vec![],
             spoken: vec![],
@@ -200,13 +276,42 @@ impl Search {
         if offline() || self.public >= PUBLIC {
             return;
         }
+        if let (None, Some((_, author, medium))) = (&ja, &self.like) {
+            // 似た物は、AIの言葉が届くまで、作者と種類で探す。
+            let mut terms = Terms::split(author, author, medium.iter().copied().collect());
+            terms.author = true;
+            let words = web::Words {
+                original: author.clone(),
+                ja: None,
+                en: None,
+                media: terms.media.clone(),
+            };
+            if !author.is_empty() {
+                self.web[0].push(wide::wide(terms, 12));
+                self.web[0].push(web::web(words, 8));
+            }
+            return;
+        }
         // 「もっと静かなの」のような続きは、前の頼みとつなげて読む。
-        let own = Terms::read(&self.record.words.join("。"));
+        let mut own = Terms::read(&self.record.words.join("。"));
+        if let Some(made) = &self.made
+            && !made.media.is_empty()
+        {
+            own.media.clone_from(&made.media)
+        }
         let terms = match (&ja, &en) {
             (Some(ja), Some(en)) => corrected(ja, en, own.media.clone()),
             _ => own.clone(),
         };
         let jobs = &mut self.web[usize::from(ja.is_some())];
+        if let Some(made) = &self.made {
+            // 題の検索だけでは漫画に届きにくいので、題材の札でも探す。
+            for medium in [Medium::Comic, Medium::Video] {
+                if own.media.contains(&medium) {
+                    jobs.push(web::tagged(made.tags.clone(), medium, 12));
+                }
+            }
+        }
         jobs.push(wide::wide(terms, 12));
         jobs.push(web::web(
             web::Words {
@@ -218,10 +323,28 @@ impl Search {
             8,
         ));
     }
+    fn view(&self, c: &Candidate) -> Value {
+        let mut v = candidate(c, &self.host);
+        v["words"] = json!(self.record.text);
+        if let Some(saved) = CACHE
+            .lock()
+            .unwrap()
+            .rows
+            .iter()
+            .find(|r| r["url"] == v["url"])
+        {
+            for k in ["id", "kept", "cover", "tool"] {
+                v[k] = saved[k].clone()
+            }
+        }
+        v
+    }
     fn add(&mut self, c: Candidate, ai: bool) {
         let key = &c.link.ref_key;
-        let mut v = candidate(&c, &self.host);
-        v["words"] = json!(self.record.text);
+        if self.like.as_ref().is_some_and(|l| l.0 == c.link.url) {
+            return;
+        }
+        let v = self.view(&c);
         if let Some(&at) = self.positions.get(key) {
             if ai && !string(&v["near"]).is_empty() && self.record.rows[at]["near"] != v["near"] {
                 self.record.rows[at]["near"] = v["near"].clone();
@@ -239,29 +362,90 @@ impl Search {
         self.record
             .shown
             .insert(key.clone(), string(&v["title"]).into());
-        if let Some(saved) = CACHE
-            .lock()
-            .unwrap()
-            .rows
-            .iter()
-            .find(|r| r["url"] == v["url"])
-        {
-            for k in ["id", "kept", "cover", "tool"] {
-                v[k] = saved[k].clone()
+        self.record.rows.push(v);
+    }
+    /// AIの言葉が届いた。続きか別の頼みかを決め、直した言葉で探し足し、選ぶ候補を集め始める。
+    fn words(&mut self, made: ask::Words) {
+        if let Some(before) = self.before.take() {
+            let sure = words::follows(&self.record.text);
+            if made.follow && !sure {
+                self.record.words.splice(0..0, before.words);
+                self.record.shown.extend(before.shown);
             }
         }
-        self.record.rows.push(v);
+        if self.like.is_some() {
+            // 次の「もっと静かなの」が、何に似た物だったかを受け継ぐ。
+            self.record.words = vec![made.ja.clone()]
+        }
+        self.spoken = vec![made.ja.clone(), made.en.clone()];
+        let (ja, en) = (made.ja.clone(), made.en.clone());
+        self.made = Some(made);
+        self.web(Some(ja), Some(en));
+        let made = self.made.as_ref().unwrap();
+        if !offline() && !made.many_en.is_empty() {
+            let media = if made.media.is_empty() {
+                Terms::read(&self.record.words.join("。")).media
+            } else {
+                made.media.clone()
+            };
+            self.many = Some(many::many(made, media, POOL));
+        }
+    }
+    /// 集め終わったら、並んでいる物と合わせて選んでもらう。
+    fn choose(&mut self, seeker: &Seeker, now: Instant) {
+        let Some(made) = &self.made else { return };
+        let mut rows: Vec<Value> = vec![];
+        let mut add = |v: Value| {
+            if rows.len() < POOL + PUBLIC && !rows.iter().any(|r| r["url"] == v["url"]) {
+                rows.push(v)
+            }
+        };
+        // AIが調べた物、広く集めた物、公開の検索の物の順。
+        for v in self.record.rows.iter().filter(|r| r["near"] != "") {
+            add(v.clone())
+        }
+        for c in &self.pool {
+            let shown = self.record.shown.contains_key(&c.link.ref_key)
+                && !self.positions.contains_key(&c.link.ref_key);
+            if !shown && self.like.as_ref().is_none_or(|l| l.0 != c.link.url) {
+                add(self.view(c))
+            }
+        }
+        let media: Vec<_> = made.media.iter().map(|m| m.as_str()).collect();
+        for v in self.record.rows.iter().filter(|r| r["near"] == "") {
+            if media.is_empty() || media.contains(&string(&v["medium"])) {
+                add(v.clone())
+            }
+        }
+        if rows.is_empty() {
+            return;
+        }
+        let words = if self.like.is_some() {
+            made.ja.clone()
+        } else {
+            format!("{}({})", self.record.words.join("。"), made.ja)
+        };
+        let job = choose::choose(seeker.clone(), words, rows.clone());
+        self.choosing = Some((job, rows, now));
+    }
+    fn chosen(&mut self, order: Vec<usize>, rows: &[Value]) {
+        for v in order.into_iter().filter_map(|i| rows.get(i)) {
+            let key = link::read(string(&v["url"])).map(|l| l.ref_key);
+            if let Ok(key) = key {
+                self.record.shown.insert(key, string(&v["title"]).into());
+            }
+            self.record.fit.push(v.clone())
+        }
     }
     fn event(&mut self, e: Event) {
         match e {
-            Event::Words { ja, en } => {
-                self.spoken = vec![ja.clone(), en.clone()];
-                self.web(Some(ja), Some(en))
-            }
+            Event::Words(made) => self.words(made),
             Event::Found(c) => self.add(c, true),
             Event::Past(p) => {
                 self.record.conversation = p.conversation;
-                self.record.words = p.words;
+                if self.like.is_none() {
+                    self.record.words = p.words
+                }
                 self.record.shown.extend(p.shown);
             }
             Event::Doing { state, host } => {
@@ -290,12 +474,18 @@ impl Search {
         }
     }
     fn done(&self) -> bool {
-        self.ai.is_none() && self.web.iter().all(Vec::is_empty) && self.held.is_empty()
+        self.ai.is_none()
+            && self.web.iter().all(Vec::is_empty)
+            && self.held.is_empty()
+            && self.many.is_none()
+            && self.choosing.is_none()
     }
     fn stop(&mut self) {
         self.ai = None;
         self.web = Default::default();
         self.held.clear();
+        self.many = None;
+        self.choosing = None;
     }
     /// 直した言葉の結果が、まだ届くかもしれないか。
     fn expecting(&self, now: Instant) -> bool {
@@ -304,7 +494,7 @@ impl Search {
                 && self.spoken.is_empty()
                 && now.duration_since(self.start) < PATIENCE
     }
-    fn poll(&mut self, now: Instant) {
+    fn poll(&mut self, seeker: Option<&Seeker>, now: Instant) {
         if now.duration_since(self.last) >= Duration::from_secs(30) {
             self.stop();
             return;
@@ -340,6 +530,32 @@ impl Search {
                     self.web[usize::from(late)] = jobs
                 }
             }
+            if let Some(mut many) = self.many.take() {
+                match many.poll() {
+                    Step::Item(c) => {
+                        self.pool.push(c);
+                        self.many = Some(many);
+                        received = true
+                    }
+                    Step::Waiting => self.many = Some(many),
+                    // 並べる方の検索も待ち、そろった中から選んでもらう。
+                    Step::Done if !self.web.iter().all(Vec::is_empty) => self.many = Some(many),
+                    Step::Done => {
+                        if let Some(seeker) = seeker {
+                            self.choose(seeker, now)
+                        }
+                    }
+                }
+            }
+            if let Some((mut job, rows, since)) = self.choosing.take() {
+                match job.poll() {
+                    Step::Item(order) => self.chosen(order, &rows),
+                    Step::Waiting if now.duration_since(since) < CHOOSING => {
+                        self.choosing = Some((job, rows, since))
+                    }
+                    _ => (),
+                }
+            }
             if !self.expecting(now) {
                 for c in std::mem::take(&mut self.held) {
                     self.add(c, false)
@@ -350,7 +566,8 @@ impl Search {
             }
         }
     }
-    fn more(&mut self, seen: usize, now: Instant) -> Answer {
+    /// `fit` は、合う物をもう受け取ったか。
+    fn more(&mut self, seen: usize, fit: bool, now: Instant) -> Answer {
         self.last = now;
         let rows = self.record.rows.get(seen..).ok_or(BAD)?;
         let changed: Vec<_> = self
@@ -358,9 +575,11 @@ impl Search {
             .iter()
             .filter(|v| v["at"].as_u64().unwrap() < seen as u64)
             .collect();
-        Ok(
-            json!({"rows":rows,"changed":changed,"words":self.spoken,"seconds":now.duration_since(self.start).as_secs(),"doing":self.doing,"done":self.done(),"problem":self.problem}),
-        )
+        let mut part = json!({"rows":rows,"changed":changed,"words":self.spoken,"seconds":now.duration_since(self.start).as_secs(),"doing":self.doing,"done":self.done(),"problem":self.problem});
+        if !fit && !self.record.fit.is_empty() {
+            part["fit"] = json!(self.record.fit)
+        }
+        Ok(part)
     }
 }
 
@@ -386,7 +605,7 @@ impl Service {
         if let Some(s) = &mut self.active
             && !s.done()
         {
-            s.poll(now);
+            s.poll(self.connection.as_ref().map(|c| &c.seeker), now);
             self.used = now;
             if s.done() {
                 self.dirty = true
@@ -411,10 +630,19 @@ impl Service {
             .map(Record::past)
             .unwrap_or_default();
         let id = self.history.first().map_or(1, |r| r.find.saturating_add(1));
+        let row = q.get("like").filter(|v| v.is_object());
+        let past = if row.is_some() { Past::default() } else { past };
         let mut s = Search::new(id, text.into(), host, past.clone(), now);
-        s.web(None, None);
         let connection = self.connection.get_or_insert_with(Connection::new);
-        s.ai = Some(connection.seeker.seek(text, Some(&past), &[]));
+        s.ai = Some(match row {
+            Some(row) => {
+                let like = like(row);
+                s.like = Some((string(&row["url"]).into(), like.author.clone(), like.medium));
+                connection.seeker.seek_like(text, like)
+            }
+            None => connection.seeker.seek(text, Some(&past), &[]),
+        });
+        s.web(None, None);
         self.active = Some(s);
         self.used = now;
         self.dirty = true;
@@ -502,7 +730,8 @@ pub(super) fn handle(action: &str, q: &Value, host: &str) -> Answer {
                 state.dirty = true;
                 Ok(json!({}))
             } else {
-                s.more(q["seen"].as_u64().unwrap_or(0) as usize, now)
+                let seen = q["seen"].as_u64().unwrap_or(0) as usize;
+                s.more(seen, q["fit"] == true, now)
             }
         }
     }
@@ -548,12 +777,13 @@ mod checks {
         s.event(Event::Found(hit(2, "小さな波")));
         s.event(Event::Found(hit(PUBLIC, "浜")));
         s.event(Event::Problem(Failure::Login));
-        assert_eq!(s.more(PUBLIC, now).unwrap()["words"], json!([]));
-        s.event(Event::Words {
+        assert_eq!(s.more(PUBLIC, false, now).unwrap()["words"], json!([]));
+        s.event(Event::Words(ask::Words {
             ja: "さざ波".into(),
             en: "ripple".into(),
-        });
-        let part = s.more(PUBLIC, now).unwrap();
+            ..Default::default()
+        }));
+        let part = s.more(PUBLIC, false, now).unwrap();
         assert_eq!(part["rows"].as_array().unwrap().len(), 1);
         assert_eq!(part["changed"], json!([{"at":2,"near":"小さな波"}]));
         assert_eq!(part["problem"], "login");
@@ -566,7 +796,7 @@ mod checks {
             let _ = rx.recv_timeout(Duration::from_millis(300));
             assert!(out.cancelled())
         }));
-        s.poll(now + Duration::from_secs(30));
+        s.poll(None, now + Duration::from_secs(30));
         assert!(s.done());
         let _ = tx.send(());
     }
@@ -583,7 +813,7 @@ mod checks {
         let settle = |s: &mut Search, now: Instant| {
             for _ in 0..40 {
                 s.last = now;
-                s.poll(now);
+                s.poll(None, now);
                 thread::sleep(Duration::from_millis(5));
             }
         };
@@ -635,6 +865,80 @@ mod checks {
         assert_eq!(corrected("機械 花", "", vec![]).ja, ["機械", "花"]);
         assert_eq!(corrected("ぬ", "", vec![]).ja, ["ぬ"]);
     }
+    struct Chooser;
+    impl Provider for Chooser {
+        fn run(&self, r: &assist::Request, link: &assist::Link) -> Result<(), Failure> {
+            assert!(r.prompt.contains("波(さざ波)"));
+            // 集めた物が先、並んでいる物が後。別の種類の物は渡さない。
+            assert!(r.prompt.contains("\n2 ") && !r.prompt.contains("\n3 "));
+            link.send(assist::Event::Reply(json!({"order":[1,2]}).to_string()));
+            Ok(())
+        }
+    }
+    #[test]
+    fn fitting_rows_are_told_once_and_kept_first() {
+        let now = Instant::now();
+        let mut s = Search::new(1, "波".into(), "localhost", Past::default(), now);
+        for i in 0..3 {
+            let mut c = hit(i, "");
+            c.reference.medium = Some(if i == 2 { Medium::Video } else { Medium::Song });
+            s.add(c, false)
+        }
+        s.words(ask::Words {
+            ja: "さざ波".into(),
+            en: "ripple".into(),
+            media: vec![Medium::Video],
+            ..Default::default()
+        });
+        s.many = Some(references::Job::start(|out| {
+            // 並んでいる物と重なる一件は、増やさない。
+            for i in [2, 7, 8] {
+                out.send(hit(i, ""));
+            }
+        }));
+        let seeker = Seeker::new(Arc::new(Chooser), vec![]);
+        let begun = Instant::now();
+        while !s.done() && begun.elapsed() < Duration::from_secs(10) {
+            s.poll(Some(&seeker), Instant::now());
+            thread::sleep(Duration::from_millis(5));
+        }
+        let urls = |v: &Value| -> Vec<String> {
+            let rows = v.as_array().unwrap().iter();
+            rows.map(|r| string(&r["url"]).rsplit('/').next().unwrap().into())
+                .collect()
+        };
+        let part = s.more(0, false, now).unwrap();
+        assert_eq!(urls(&part["fit"]), ["7", "8"]);
+        assert_eq!(urls(&part["rows"]), ["0", "1", "2"]);
+        assert!(s.more(3, true, now).unwrap().get("fit").is_none());
+        // 開き直した時は、合う物が先。次の頼みでは、どれも出した物とみなす。
+        let kept: Record = serde_json::from_value(json!(s.record)).unwrap();
+        let shown = kept.visible("localhost");
+        assert_eq!(urls(&shown["rows"]), ["7", "8", "0", "1", "2"]);
+        assert_eq!(kept.shown.len(), 5);
+    }
+    #[test]
+    fn continuing_is_decided_by_the_words_or_the_answer() {
+        let past = || Past {
+            words: vec!["雨".into()],
+            shown: HashMap::from([("前".into(), "前の題".into())]),
+            ..Default::default()
+        };
+        let new = |text: &str| Search::new(2, text.into(), "localhost", past(), Instant::now());
+        assert_eq!(new("もっと静かなの").record.words, ["雨", "もっと静かなの"]);
+        for follow in [true, false] {
+            let mut s = new("夜の駅");
+            assert_eq!(s.record.words, ["夜の駅"]);
+            assert!(s.record.shown.is_empty());
+            s.words(ask::Words {
+                ja: "夜".into(),
+                follow,
+                ..Default::default()
+            });
+            assert_eq!(s.record.words.len(), if follow { 2 } else { 1 });
+            assert_eq!(s.record.shown.contains_key("前"), follow);
+        }
+    }
     struct Spent;
     impl Provider for Spent {
         fn run(&self, _: &assist::Request, _: &assist::Link) -> Result<(), Failure> {
@@ -654,18 +958,18 @@ mod checks {
         }));
         let begun = Instant::now();
         while s.ai.is_some() && begun.elapsed() < Duration::from_secs(10) {
-            s.poll(Instant::now());
+            s.poll(None, Instant::now());
             thread::sleep(Duration::from_millis(5));
         }
-        let part = s.more(0, Instant::now()).unwrap();
+        let part = s.more(0, false, Instant::now()).unwrap();
         assert_eq!(part["problem"], "limit:1800000000");
         assert_eq!(part["done"], false);
         let _ = tx.send(());
         while !s.done() && begun.elapsed() < Duration::from_secs(20) {
-            s.poll(Instant::now());
+            s.poll(None, Instant::now());
             thread::sleep(Duration::from_millis(5));
         }
-        let part = s.more(0, Instant::now()).unwrap();
+        let part = s.more(0, false, Instant::now()).unwrap();
         assert_eq!(part["rows"].as_array().unwrap().len(), 2);
         assert_eq!(part["problem"], "limit:1800000000");
         assert_eq!(part["done"], true);
@@ -686,12 +990,12 @@ mod checks {
             1
         );
         state
-            .find(&json!({"text":"夜","after":1}), "localhost", now)
+            .find(&json!({"text":"もっと夜","after":1}), "localhost", now)
             .unwrap();
         let s = state.active.as_mut().unwrap();
-        assert_eq!(s.record.words, ["雨", "夜"]);
+        assert_eq!(s.record.words, ["雨", "もっと夜"]);
         while !s.done() && now.elapsed() < Duration::from_secs(1) {
-            s.poll(Instant::now());
+            s.poll(None, Instant::now());
             thread::sleep(Duration::from_millis(5))
         }
         assert_eq!(s.problem.as_deref(), Some("offline"));

@@ -77,3 +77,17 @@ fn titles() {
     let t = Terms::split("雨 駅", "rain in the station", vec![]);
     assert_eq!(t.hits("Station"), Some((1, 1)));
 }
+#[test]
+fn orders_about_the_last_request() {
+    for s in ["もっと静かなの", "ほかに", "もう少し暗く", "猫じゃなくて犬"] {
+        assert!(follows(s), "{s}")
+    }
+    for s in [
+        "雨の夜に合う静かなピアノ",
+        "鯨と街の絵",
+        "静かなの",
+        "ほかほかのごはん",
+    ] {
+        assert!(!follows(s), "{s}")
+    }
+}
