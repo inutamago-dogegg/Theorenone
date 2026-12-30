@@ -89,8 +89,10 @@ async function screen() {
     assert.deepEqual([0,3].map(i=>bar(swapped[0],i)),[0,3].map(i=>bar(old[0],i)));
     assert.deepEqual(swapped.slice(1),old.slice(1));
     // 替えた所は、続きを選んでいても頭から見える。
-    const from=await page.locator('#chordStrip button[data-at="3840"]').boundingBox(), roll=await page.locator("#roll").boundingBox();
-    assert(from && from.x>=roll.x && from.x+20<roll.x+roll.width);
+    // 和音の並びは描き直すたびにボタンが入れ替わるので、一度に測る。
+    const [from,roll]=await page.evaluate(()=>[document.querySelector('#chordStrip button[data-at="3840"]'),$("roll")]
+      .map(el=>el?.getBoundingClientRect().toJSON()));
+    assert(from?.width && from.x>=roll.x && from.x+20<roll.x+roll.width);
     assert.match(await page.textContent("#followBass"),/Bass/);
     // 続きを選んで打っても、先に替えた小節のベースも一緒に合わせる。
     await enter("G");
