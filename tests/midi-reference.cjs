@@ -223,6 +223,22 @@ function midi() {
     await page.evaluate(() => ReferenceDesk.rows().find(r => /上がり方/.test(r.title)).open());
     await page.waitForFunction(from => document.querySelector(".scoreCopy").textContent.startsWith(from) &&
       document.querySelector('.scoreKept button[aria-pressed=true]')?.dataset.from === from,marked);
+    // 鳴らしながら押そうとしている間は、書いてある小節が先へ進まない。離すと、また曲に付いていく。
+    while (await page.isVisible("#refBack")) await page.click("#refBack");
+    const heading = () => page.evaluate(() => [document.querySelector(".scoreCopy").textContent.split("を")[0],$("waveform").heardReference(performance.now())?.seconds ?? 0]);
+    await page.locator(".scoreRoll canvas").focus();
+    await page.keyboard.press("ArrowRight");
+    await page.click("#listen");
+    const box = await page.locator(".scoreCopy").boundingBox();
+    for (let i=0, now=[]; !(now[1] > 4.3); i++) {
+      assert(i < 600,"曲が進みません");
+      await page.mouse.move(box.x+30+i%2,box.y+10);
+      now = await heading();
+      if (now[1]) assert.equal(now[0],"1〜2小節");
+    }
+    await page.mouse.move(5,5);
+    await page.waitForFunction(() => document.querySelector(".scoreCopy").textContent.startsWith("3〜4小節"));
+    await page.click("#stopRef");
     // 残した小節を押しても、範囲を外しても、再生のボタンと音符と一覧は動かない。
     const tops = () => page.evaluate(() => ["#listen",".scoreRoll",".scoreCopy",".scoreParts"].map(q => Math.round(document.querySelector(q).getBoundingClientRect().top)));
     await page.evaluate(() => ReferenceDesk.rows()[0].open());
@@ -246,6 +262,23 @@ function midi() {
     await star.click();
     assert.equal(await chips.count(),0);
     assert.equal(await page.evaluate(() => src),song);
+    // 小節を入れた後のSpaceは、もう一度入れるのではなく、入れた自分の曲を鳴らす。パートのソロの後は参考曲を鳴らす。
+    await page.click(".scoreCopy");
+    const total = await page.evaluate(() => model.tracks.length);
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => playing && !audition);
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => !playing);
+    assert.equal(await page.evaluate(() => model.tracks.length),total);
+    await page.click("#undo");
+    assert.equal(await page.evaluate(() => src),song);
+    const solo = page.locator(".scoreParts button").nth(1), on = await solo.getAttribute("aria-pressed");
+    await solo.click();
+    await page.keyboard.press("Space");
+    await page.waitForFunction(() => audition && !playing);
+    assert.notEqual(await solo.getAttribute("aria-pressed"),on);
+    await page.click("#stopRef");
+    await solo.click();
     // 半音ずつ高さを変えると、見える音符も入る音も変わる。ドラムは変わらず、次に開いた時も同じ高さ。
     await page.evaluate(() => ReferenceDesk.rows()[0].open());
     await page.selectOption("#refKey","3");

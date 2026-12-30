@@ -782,7 +782,8 @@ function referencePanel(expanded = true) {
     }
   };
   desk.addEventListener("keydown", (e) => {
-    if (e.code === "Space" && e.target.tagName === "BUTTON")
+    // マウスで押したボタンの上に残ったSpaceは、もう一度押すのではなく、鳴らして止める。
+    if (e.code === "Space" && e.target.tagName === "BUTTON" && !spacePlays(e))
       e.stopPropagation();
   });
   const stopSample = () => {

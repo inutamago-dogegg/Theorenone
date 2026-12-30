@@ -72,13 +72,22 @@ const ReferenceScore = (() => {
       const from = barAt(a/rate+.002), to = Math.max(from+1,barAt(b/rate-.002)+1);
       return [from,to];
     }
+    // 押そうとしている間は譜面をめくらない。書いてある小節と、押して入る小節を同じにする。
+    // 押した後や、載せたまま聴いている時は、また曲に付いていく。
+    let aimed = 0;
+    const aiming = () => host.live() && performance.now() < aimed;
+    for (const b of [copy,star]) {
+      b.onpointermove = b.onpointerdown = () => { aimed = performance.now()+2000; };
+      b.onpointerleave = () => { aimed = 0; };
+      b.addEventListener("click",() => { aimed = 0; });
+    }
     const target = () => chosen() ?? [first,Math.min(score.bars+1,first+bars)];
 
     function view() {
       const pick = chosen();
       const at = barAt(host.position());
       if (pick && pick[1]-pick[0] === bars) return pick;
-      if (at < first || at >= first+bars) first = at-(at-1)%bars;
+      if (!aiming() && (at < first || at >= first+bars)) first = at-(at-1)%bars;
       return [first,first+bars];
     }
     function paint(force) {
