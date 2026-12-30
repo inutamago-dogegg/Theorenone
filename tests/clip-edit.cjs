@@ -195,6 +195,19 @@ if (require("./app.cjs").standalone(module)) return;
       await layer.locator(".clip").first().click({button:"right",position:{x:4,y:8}});
       await menu.getByRole("menuitem",{name:/貼り付け/}).click();
       assert.deepEqual(await page.evaluate(()=>[tr.name,p.start]),["Layer",0]);
+      // 長いクリップの途中を押すと、その小節から直せる。並びは動かない。空のクリップなら頭から入れる。
+      for (const [notes,want] of [["    at 0/1 C4:1/4\n    at 7/1 E4:1/4\n",7],["",0]]) {
+        await page.evaluate(notes=>{ if (!update("tempo 120\nmeter 4/4\ntrack Lead {\n  instrument \"Piano\"\n  mix 80 0 0 0\n  clip a {\n    bars 12\n"+notes+"  }\n  at bar 1 use a\n}")) throw Error(); select(0,0); },notes);
+        const [box,left,w]=await page.evaluate(()=>[$("arr").getBoundingClientRect().toJSON(),trackWidth,barWidth]);
+        const clip=await page.locator("#arr .clip").first().boundingBox();
+        const was=await page.evaluate(()=>$("timeline").scrollLeft);
+        await page.mouse.click(box.x+left+7.5*w,clip.y+clip.height/2);
+        assert.deepEqual(await page.evaluate(()=>[tick/model.bar,$("timeline").scrollLeft]),[want,was]);
+        if (want) assert(await page.evaluate(()=>{
+          const r=$("roll").getBoundingClientRect(), n=[...$("noteLayer").children].map(x=>x.getBoundingClientRect()).find(x=>x.left>=r.left+53);
+          return n && n.right<r.right;
+        }),"押した小節の音が見えません");
+      }
       // 写した音は、選んでいるクリップではなく再生位置へ入る。クリップをまたげば分け、空いた所には作る。
       const verse=(name,at)=>"  clip "+name+" {\n    bars 1\n    at 0/1 C4:1/4\n  }\n  at bar "+at+" use "+name+"\n";
       const spread=await page.evaluate(text=>{ if (!update(text)) throw Error("spread"); select(0,0); return src; },

@@ -1257,6 +1257,12 @@ function select(i, j, keepPosition = false) {
   seek(p.start, false);
   showSpan(p.start,p.stop);
 }
+// マス目を、選んでいるクリップのこの位置が見える所まで送る。
+function showBar(at) {
+  const roll = $("roll"), size = model.bar/p.factor/960*zoom;
+  const left = ((at-p.start)/p.factor%(c.span ?? c.bars*model.bar))/960*zoom;
+  if (left < roll.scrollLeft || left+Math.min(size,roll.clientWidth-54) > roll.scrollLeft+roll.clientWidth-54) roll.scrollLeft = left;
+}
 function showSpan(from, to) {
   const view = $("timeline"), left = from/model.bar*barWidth, right = to/model.bar*barWidth;
   const room = view.clientWidth-trackWidth;
