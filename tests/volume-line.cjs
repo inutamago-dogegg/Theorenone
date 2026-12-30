@@ -258,6 +258,18 @@ const {chromium}=require("playwright");
       }),selector);
     }
     await page.evaluate(()=>{barWidth=90;draw();});
+    // 鍵盤で音を入れた後につまみをつかんでも、Spaceは曲を鳴らす。同じ音がもう一つ入らない。
+    {
+      await page.locator("#soundPads button").first().click();
+      const entered=await page.evaluate(()=>src);
+      assert.notEqual(entered,original);
+      await lane.locator(".fadeIn").click();
+      await page.keyboard.press("Space"); await page.waitForFunction(()=>playing);
+      await page.keyboard.press("Space"); await page.waitForFunction(()=>!playing);
+      assert.equal(await page.evaluate(()=>src),entered);
+      await undo();
+      assert.equal(await score(),original);
+    }
     await drag(lane.locator(".fadeIn"),35);
     assert.match(await score(),/level 0 0 0/);
     await undo();

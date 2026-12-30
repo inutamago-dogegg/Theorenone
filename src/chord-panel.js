@@ -726,7 +726,14 @@ const ChordPanel = (() => {
     if (e.isComposing || primaryModifier(e) || e.altKey || e.metaKey || e.target.closest("select,input,textarea")) return;
     const onStrip = strip.contains(e.target);
     if (e.key === "Escape") back();
-    else if (e.key === " " && !active && !e.target.closest(".chordRhythm") && spacePlays(e)) return;
+    else if (e.key === " " && spacePlays(e)) {
+      // 試している和音や叩いている刻みがある間は、曲を鳴らす前にそれを止める。
+      if (!active && !ChordTap.state()) return;
+      if (!e.repeat) {
+        if (ChordTap.state()) ChordTap.end();
+        else { cancel(); drawStrip(true); }
+      }
+    }
     else if (onStrip && ["ArrowLeft","ArrowRight"].includes(e.key)) {
       const here = cell(+e.target.dataset.at);
       const next = cell(e.key === "ArrowLeft" ? here.a-1 : here.b);
@@ -853,6 +860,7 @@ const ChordPanel = (() => {
       basses.style.left = Math.max(4,Math.min(at.right-box.width,innerWidth-box.width-4))+"px";
       basses.style.top = Math.max(4,Math.min(at.bottom+2,innerHeight-box.height-4))+"px";
       basses.querySelector("button:not(:disabled)")?.focus({focusVisible:false});
+      menuOpened(basses,()=>basses.hidePopover());
     });
     bindBass();
     buttons($("chordFoot"),rhythm,changeRhythm);

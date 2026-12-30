@@ -198,6 +198,7 @@ const clipEdit = (() => {
       e.preventDefault();
     };
     menu.firstChild.focus({preventScroll:true});
+    menuOpened(menu,close);
   }
   document.addEventListener("pointerdown",e=>{
     if (menu && !menu.contains(e.target)) close();

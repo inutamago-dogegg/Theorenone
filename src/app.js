@@ -2190,12 +2190,16 @@ function piano(ruler, explicit) {
 click("commands", commandPalette);
 // マウスで押したボタンや欄は、選ばれたまま残る。そこでのSpaceは、もう一度押すのではなく再生に使う。
 // Tabで選んだ時は、ふつうのボタンと同じに扱う。
-let pressedControl = null;
+// つまみやクリップのように、押しても焦点を取らない物を触った時は、前の焦点(stayedFocus)が残る。そこも同じに扱う。
+let pressedControl = null, stayedFocus = null, pointed = false;
 addEventListener("pointerdown", e => {
-  pressedControl = e.target.closest?.("button,select,input,[role=tab]") ?? null;
+  pointed = true;
+  stayedFocus = document.activeElement;
+  pressedControl = e.target.closest?.("button,select,input,summary,[role=tab]") ?? null;
 }, true);
 addEventListener("keydown", e => {
-  if (e.key === "Tab" || (e.target.type === "range" && /^(Arrow|Page|Home|End)/.test(e.key))) pressedControl = null;
+  pointed = false;
+  if (e.key === "Tab" || (e.target.type === "range" && /^(Arrow|Page|Home|End)/.test(e.key))) pressedControl = stayedFocus = null;
   // 数を決めたら、そのまま弾けるように欄から離れる。
   if (e.key === "Enter" && !e.isComposing && e.target.matches?.("input[type=number]") && !e.target.closest("dialog"))
     setTimeout(() => { if (document.activeElement === e.target) e.target.blur(); });
@@ -2204,6 +2208,22 @@ addEventListener("keydown", e => {
 function followPressed(el) {
   if (pressedControl) pressedControl = el;
   el.focus({preventScroll:true});
+}
+// マウスで開いたメニューは、まだどの項目も選んでいない。最初のキーがSpaceなら、閉じて再生する。
+function menuOpened(menu, close) {
+  menu.spaceCloses = pointed;
+  menu.menuClose = close;
+  if (menu.watchesSpace) return;
+  menu.watchesSpace = true;
+  menu.addEventListener("keydown", e => {
+    const first = menu.spaceCloses;
+    menu.spaceCloses = false;
+    if (!first || e.code !== "Space" || shortcutTarget(e,"open") !== "play") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    menu.menuClose();
+    $("play").click();
+  }, true);
 }
 // 矢印キーで値を変えると、画面が描き直されてつまみが入れ替わる。同じつまみに焦点を戻し、押し続けられるようにする。
 let heldSlider = null;
@@ -2237,7 +2257,7 @@ function spacePlays(e) {
   if (e.target.matches?.("input[type=number],input[type=range]")) return true;
   // 窓の中のボタンで閉じると、焦点は開いたボタンへ戻る。押したボタンが見えなくなっていたら、その続きとみなす。
   const closed = pressedControl && !pressedControl.getClientRects().length;
-  return (closed || e.target === pressedControl) && !e.target.matches?.("input:not([type=checkbox]),textarea,[contenteditable]");
+  return (closed || e.target === pressedControl || e.target === stayedFocus) && !e.target.matches?.("input:not([type=checkbox]),textarea,[contenteditable]");
 }
 if (macShortcuts()) {
   for (const id of ["rowMinus", "rowPlus"]) $(id).title = shortcutLabel($(id).title);

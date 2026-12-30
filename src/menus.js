@@ -14,6 +14,7 @@ for (const menu of document.querySelectorAll(".menu[popover]")) {
     menu.style.left = Math.max(4,Math.min(at.left,innerWidth-box.width-4))+"px";
     menu.style.top = Math.max(4,Math.min(at.bottom+2,innerHeight-box.height-4))+"px";
     menu.querySelector("button:not(:disabled)")?.focus({focusVisible:false});
+    menuOpened(menu,()=>menu.hidePopover());
   });
   menu.addEventListener("click", e => { if (e.target.closest("button")) menu.hidePopover(); },true);
   menu.addEventListener("keydown", e => {
