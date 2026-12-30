@@ -6,11 +6,11 @@ const folder = process.env.THEORENONE_SHOTS;
 (async()=>{
   const browser = await chromium.launch({channel:"msedge",args:["--mute-audio"]});
   try {
-    // 写真を撮る時は一つずつ。同時に開くと、下書きの注意が写る。
+    // 写真を撮る時は、写真のある場面だけを一つずつ。同時に開くと、下書きの注意が写る。
     for (const kinds of folder ? [[false],[true]] : [[false,true]])
     await Promise.all(kinds.map(async wide=>{
     for (const width of [1366,980])
-    for (const action of ["auto","hover","none",...(width===980 ? [] : ["scroll","open","keep",...(wide ? ["select"] : [])])]) {
+    for (const action of ["auto","hover","none",...(width===980 || folder ? [] : ["scroll","open","keep",...(wide ? ["select"] : [])])]) {
       const page = await browser.newPage({viewport:{width,height:768},deviceScaleFactor:folder ? 2 : 1});
       page.setDefaultTimeout(10000);
       const errors = [];
