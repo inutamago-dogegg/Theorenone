@@ -36,6 +36,24 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.click("#newtrack");
     await page.waitForFunction(()=>model.tracks.length===2);
     await page.mouse.click(...await spot(0,6),{button:"right"});
+    // マウスで開いただけのメニューでは、Spaceは項目を実行せず、閉じて再生する。矢印で選べば実行する。
+    const unmade=await page.evaluate(()=>src);
+    const playsFromMenu=async()=>{
+      await page.keyboard.press("Space"); await page.waitForFunction(()=>playing);
+      assert.equal(await page.locator("#clipMenu,.menu:popover-open").count(),0);
+      await page.keyboard.press("Space"); await page.waitForFunction(()=>!playing);
+      assert.equal(await page.evaluate(()=>src),unmade);
+    };
+    await playsFromMenu();
+    for(const id of ["songMenuButton","viewMenuButton"]) {
+      await page.click("#"+id);
+      await page.waitForFunction(()=>document.activeElement.closest(".menu"));
+      await playsFromMenu();
+    }
+    await page.focus("#songMenuButton"); await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>document.activeElement.closest(".menu"));
+    await page.keyboard.press("ArrowDown"); await page.keyboard.press("Escape");
+    await page.mouse.click(...await spot(0,6),{button:"right"});
     await page.locator("#clipMenu button",{hasText:"ここにクリップを作る"}).click();
     assert.deepEqual((await places(0)).at(-1),[6,7]);
     assert.equal(await page.evaluate(()=>ti),0);

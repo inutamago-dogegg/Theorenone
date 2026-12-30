@@ -252,6 +252,27 @@ async function screen() {
       await page.keyboard.press("Space"); await page.waitForFunction(()=>playing);
       await page.keyboard.press("Space"); await page.waitForFunction(()=>!playing);
     }
+    // 候補や刻みを試している間のSpaceは、試聴を止める。次のSpaceで曲を再生する。
+    {
+      const placed=await source();
+      for (const pick of [()=>choices.first(),()=>page.locator("#chordFoot .chordRhythm button").nth(1)]) {
+        await page.click("#chordButton"); await cell(0).click(); await choices.first().click(); await ready();
+        await pick().click(); await ready();
+        await page.keyboard.press("Space"); await empty();
+        assert.equal(await page.evaluate(()=>!!playing),false);
+        assert.equal(await page.textContent("#chordStatus"),"");
+        await page.keyboard.press("Space"); await page.waitForFunction(()=>playing);
+        await page.keyboard.press("Space"); await page.waitForFunction(()=>!playing);
+        assert.deepEqual(await source(),placed);
+        await page.click("#chordButton");
+      }
+      // 選んだ刻みは次にも残るので、後の試験のために戻す。
+      await page.click("#chordButton"); await cell(0).click(); await choices.first().click(); await ready();
+      await page.locator("#chordFoot .chordRhythm button").first().click(); await ready();
+      await page.keyboard.press("Space"); await empty();
+      await page.click("#chordButton");
+      assert.deepEqual(await source(),placed);
+    }
     // Tabで来た時は、Spaceで今のボタンを押す。
     await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(()=>document.activeElement.id),"chordButton");
