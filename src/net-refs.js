@@ -47,7 +47,7 @@ globalThis.netRefs = (() => {
   let root, input, back, filters, list, foot, progress, current, historyBox, file, wide;
   let opened, frame, clock, pauseWithSong = true, wasPlaying = playing, visible = false;
   let search, ticket = 0, previous = [], rows = [], mine, medium = "", undo, selection = 0;
-  let fit, grid, afterFind;
+  let fit, grid, afterFind, closeMenu = ()=>{};
   const same = (a,b)=>a && (a.url && a.url === b.url || a.id && a.id === b.id);
   function touch() {
     if (search) search.touched = true;
@@ -585,13 +585,14 @@ globalThis.netRefs = (() => {
       f.src = f.origin+"/refs/nico"+url.pathname.replace("/watch","")+url.search;
     } else f.src = url.href;
     const box = el("div","nrMoments"), menu = el("div","nrMenu");
-    const toggle = button("自分の曲と一緒に鳴らさない","自分の曲と一緒に鳴らさない",()=>{
+    const toggle = button("自分の曲と一緒に鳴らす","自分の曲と一緒に鳴らす",()=>{
       pauseWithSong = !pauseWithSong;
       check();
+      closeMenu();
     });
     const check = ()=>{
-      toggle.textContent = (pauseWithSong ? "✓ " : "　 ")+toggle.title;
-      toggle.setAttribute("aria-pressed",pauseWithSong);
+      toggle.textContent = (pauseWithSong ? "　 " : "✓ ")+toggle.title;
+      toggle.setAttribute("aria-pressed",!pauseWithSong);
     };
     check();
     menu.hidden = true;
@@ -600,20 +601,32 @@ globalThis.netRefs = (() => {
       menu.hidden = !menu.hidden;
       more.setAttribute("aria-expanded",!menu.hidden);
     });
+    closeMenu = ()=>{
+      menu.hidden = true;
+      more.setAttribute("aria-expanded",false);
+    };
+    more.onkeydown = toggle.onkeydown = e=>{
+      if (e.key !== "Escape" || menu.hidden) return;
+      e.stopPropagation();
+      closeMenu();
+      more.focus();
+    };
     more.setAttribute("aria-expanded",false);
     const add = button("今の所を残す","今の所を残す",()=>{
-      if (clock != null) return markMoment(row,box,clock);
-      const time = el("input","nrTime");
+      // 位置を教えるサイトでは、まだ鳴っていなくても始まりの所を残す。時刻を打つ欄は、教えないサイトだけ。
+      if (f.api) return markMoment(row,box,clock ?? from);
+      const line = el("label","nrTools nrTimeLine","時刻"), time = el("input","nrTime");
       time.setAttribute("aria-label","時刻");
       time.placeholder = "1:23";
       time.onkeydown = e=>{
-        if (e.key === "Escape") time.remove();
+        if (e.key === "Escape") line.remove();
         if (e.key !== "Enter" || !/^(?:\d+:)?\d+(?:\.\d+)?$/.test(time.value)) return;
         const at = time.value.split(":").reduce((a,b)=>60*a+Number(b),0);
         if (Number.isFinite(at)) markMoment(row,box,at).catch(err=>warn(err.message,add));
       };
-      box.querySelector(".nrTime")?.remove();
-      box.prepend(time);
+      box.querySelector(".nrTimeLine")?.remove();
+      line.append(time);
+      box.prepend(line);
       time.focus();
     });
     current.append(f,...about(row,[add],[more]),menu,box);
@@ -867,6 +880,7 @@ globalThis.netRefs = (() => {
   window.addEventListener("pagehide",pause);
   window.addEventListener("pointerdown",e=>{
     if (!e.target.closest("#callout")) undo = null;
+    if (!e.target.closest('.nrMenu,.nrCurrent [title="その他"]')) closeMenu();
     if (root && e.target !== input && !historyBox.contains(e.target)) {
       // 履歴を押下時に畳むと、その下の行がクリックの前に動く。
       if (root.classList.contains("nrFinding") && e.target.closest(".nrList,.nrFilters,.nrFoot")) return;
@@ -876,6 +890,7 @@ globalThis.netRefs = (() => {
   lane.addEventListener("click",e=>{
     if (e.target.closest(".nrList,.nrFilters,.nrFoot")) historyBox.replaceChildren();
   },true);
+  window.addEventListener("blur",()=>closeMenu());
   window.addEventListener("blur",()=>setTimeout(()=>{
     if (frame && document.activeElement === frame) frame.blur();
   },0));
