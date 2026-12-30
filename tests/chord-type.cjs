@@ -192,6 +192,10 @@ async function screen() {
     assert(await page.evaluate(()=>p.start<=7680 && p.stop>=15360));
     await page.click("#bassButton");
     assert.match(await page.textContent("#bassBars"),/^3〜4小節.*ベースに入れる/);
+    await page.evaluate(()=>repeatSelection.choose(3,5));
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await page.evaluate(()=>[$("bassShortcut").matches(":popover-open"),repeatSelection.range()?.length]),[false,2]);
+    await page.click("#bassButton");
     for (const id of ["drive","hold"]) await page.click('#bassShortcut [data-bass="'+id+'"]');
     assert.match(await page.textContent("#bassBars"),/^3〜4小節/);
     assert.deepEqual((await low()).filter(n=>n[0]<7680),[[0,36]]);

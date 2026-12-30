@@ -379,6 +379,7 @@ const ChordPanel = (() => {
         revealTrack();
       }
       typed={source,at:sequence.bars ? model.grid.at(model.grid.position(from).bar) : from,end:at};
+      $("bassShortcut").syncRange();
       // 和音が入ったクリップを下に出す。
       const landed=tr.places.findIndex(q=>q.start<=typed.at && typed.at<q.stop);
       if (!beside && landed>=0 && landed!==pi) select(ti,landed,true);

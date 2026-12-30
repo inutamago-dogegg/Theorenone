@@ -392,7 +392,7 @@ function setupListening() {
     if(there>=0) return there!==pi && select(ti,there,true);
     // 後ろに別のクリップがあると、今のクリップは延ばせない。
     if(at<p.start-(playing ? model.bar : 0) || at>=p.stop && tr.places.some(q=>q.start>=p.stop && q.start<=at)) {
-      clipEdit.make(ti,at);
+      clipEdit.make(ti,at,playing ? Infinity : model.bar);
       if(!playing) seek(at,false);
     }
   }
@@ -403,14 +403,24 @@ function setupListening() {
       repeatSelection.range() || tr.places.some(q=>q.stop>tick)) return;
     const before=src, from=pi;
     clipEdit.make(ti,tick);
-    if(src!==before) atEnd={before,made:src,from,song:songIdentity};
+    if(src!==before) atEnd={before,made:src,from,song:songIdentity,track:ti,start:p.start};
   };
   function closeEnd() {
     if(!atEnd) return;
     queueMicrotask(()=>{
       if(playing || !atEnd) return;
-      const {before,made,from,song}=atEnd, at=tick;
+      const {before,made,from,song,track,start}=atEnd, at=tick;
       atEnd=null;
+      if(song===songIdentity && src!==made && !showA) {
+        // 弾いた所より後ろの空いた小節は残さない。書き出した曲の終わりに無音が付かないように。
+        const q=model.tracks[track]?.places.find(q=>q.start===start), k=q?.clip;
+        const used=k && Math.max(0,...k.notes.map(n=>n.start+n.len)), bars=Math.ceil((used-120)/model.bar);
+        if(!k || k.span || k.size==null || !used || bars<1 || bars>=k.bars) return;
+        const lines=model.lines.slice();
+        patch(lines,k.size,"bars "+bars);
+        if(update(lines.join("\n"),false,true)) seek(at,false);
+        return;
+      }
       if(song!==songIdentity || src!==made || past.at(-1)!==before) return;
       if(update(past.pop(),false,true)) { select(ti,from,true); seek(at,false); }
     });

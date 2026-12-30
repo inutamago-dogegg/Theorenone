@@ -97,7 +97,7 @@ const two="tempo 120\nmeter 4/4\ntrack Lead {\n  instrument \"Piano\"\n  mix 80 
 // 曲の終わりから弾き始めたら、新しいクリップができる。前の音には重ならない。
 got=await playing2(two,0,"end",[[-1,62],[0,64],[1,65]])
 assert.deepEqual(got.notes,[[0,60],[3840,60],[6720,62],[7680,64],[8640,65]])
-assert.deepEqual(got.places,[[0,3840],[3840,7680],[7680,23040]])
+assert.deepEqual(got.places,[[0,3840],[3840,7680],[7680,11520]])
 // 何も弾かなければ、曲は元のまま。
 got=await playing2(two,0,"end",[],300)
 assert.equal(got.src,two)

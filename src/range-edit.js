@@ -319,6 +319,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     },"part");
   }
   function key(e,op) {
+    // 開いているメニューを先に閉じ、小節は選んだままにする。
+    if (e.code==="Escape" && !drag && !menu.isConnected && document.querySelector("#bassShortcut:popover-open")) return false;
     if (e.code==="Escape" && (drag || get() || menu.isConnected)) {
       if (menu.isConnected) closeMenu();
       else if (drag) cancel();
