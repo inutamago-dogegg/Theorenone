@@ -6,6 +6,24 @@ const port = "17946";
 exports.url = "http://127.0.0.1:" + port;
 exports.desktop = "http://127.0.0.1:" + 17846;
 
+// page.route で通信を差し替えている間、前の頁の通信が残ったまま読み直すと、Playwrightが次の頁を出さなくなることがある。
+// 通信が0.2秒途切れてから読み直すための待ち。開く前に作っておく。
+exports.quiet = page => {
+  const open = new Set();
+  let last = Date.now();
+  page.on("request", r => { open.add(r); last = Date.now(); });
+  for (const end of ["requestfinished","requestfailed"]) page.on(end, r => { open.delete(r); last = Date.now(); });
+  // 前の頁の通信は、頁が替わると終わりが届かないことがある。
+  page.on("framenavigated", f => { if (f === page.mainFrame()) open.clear(); });
+  return async () => {
+    const limit = Date.now()+10000;
+    while (open.size || Date.now()-last < 200) {
+      if (Date.now() > limit) throw Error("通信が終わりません: "+[...open].map(r => r.method()+" "+r.url()).join(", "));
+      await wait(50);
+    }
+  };
+};
+
 exports.standalone = mod => {
   if (process.send && process.env.THEORENONE_TEST_DIR) {
     const dir = process.env.THEORENONE_TEST_DIR;

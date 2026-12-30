@@ -19,14 +19,15 @@ const root = require("./app.cjs").url;
     const drafts = rows.filter({hasText:"下書き"});
     const writes = [];
     let failure = false, files = [], body;
+    const settled = require("./app.cjs").quiet(page);
     // Install before navigation. Unknown song requests must never reach native dialogs.
     // The files below are made up, so their earlier takes cannot be recorded for real.
     let takesFail = false;
-    await page.route("**/takes/**", route => {
+    const takes = route => {
       if (takesFail) return route.fulfill({status:400,body:"前の形を残せませんでした"});
       return route.fulfill({status:200,body:route.request().url().endsWith("/list") ? "[]" : ""});
-    });
-    await page.route("**/songs/**", async route => {
+    };
+    const songs = async route => {
       const request = route.request(), action = new URL(request.url()).pathname;
       if (action === "/songs/draft") return route.continue();
       const bytes = request.postDataBuffer(), split = bytes.indexOf(10);
@@ -41,7 +42,11 @@ const root = require("./app.cjs").url;
       body = bytes.subarray(split+1).toString();
       const warning = writes.length===1 ? "「最近の曲」を更新できませんでした" : "";
       return route.fulfill({body:JSON.stringify({...file,version:String(writes.length),warning})+"\n"});
-    });
+    };
+    const mock = async () => { await page.route("**/takes/**",takes); await page.route("**/songs/**",songs); };
+    // 差し替えたまま読み直すと、Playwrightが次の頁を出さなくなることがある。読み直す間は外す。頁を開く時は一覧を読むだけで、保存の窓は開かない。
+    const reload = async () => { await settled(); await page.unrouteAll({behavior:"wait"}); await page.reload(); await settled(); await mock(); };
+    await mock();
     await page.goto(root);
     await page.setViewportSize({width:980,height:760});
     await page.setInputFiles("#refFile",require("node:path").join(__dirname,"../src/tick.wav"));
@@ -236,7 +241,7 @@ const root = require("./app.cjs").url;
     assert.equal(await score(),melody);
     await page.unroute("**/records/songDrafts");
     await page.evaluate(()=>{localStorage.clear()});
-    await page.reload();
+    await reload();
     await click("fresh");
     await page.evaluate(text=>{
       songDrafts();
@@ -311,7 +316,7 @@ const root = require("./app.cjs").url;
     await page.click(".examples summary");
     await page.locator(".examples button").first().click();
     assert.equal(await page.inputValue("#prompt"),"途中\n");
-    await page.reload();
+    await reload();
     assert.equal(await page.evaluate(()=>$("engine").selectedIndex),1);
     assert.deepEqual(await page.locator("#requestTrack span").allTextContents(),["範囲","残すもの"]);
     assert(await page.isVisible("#editScope"));

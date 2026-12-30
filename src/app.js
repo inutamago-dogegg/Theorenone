@@ -2260,8 +2260,9 @@ document.onkeydown = (e) => {
   if (spacePlays(e)) {
     e.preventDefault();
     // 右の欄の参考曲を触っている間は、参考曲を鳴らして止める。
-    // 交互に鳴らしている間は、どこを触っていても止める。
-    if (!e.repeat) $(alternate ? "alternate" : e.target.closest?.("#refLane") && !$("listen").disabled ? "listen" : "play").click();
+    // 自分の曲へ入れた直後は、入れた音を聴く。交互に鳴らしている間は、どこを触っていても止める。
+    const reference = e.target.closest?.("#refLane") && !e.target.closest(".scoreCopy") && !$("listen").disabled;
+    if (!e.repeat) $(alternate ? "alternate" : reference ? "listen" : "play").click();
     return;
   }
   if (primaryModifier(e) && ["commands","save","save-as"].includes(id)) {
