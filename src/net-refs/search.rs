@@ -5,6 +5,10 @@ use theocore::assist::{self, Codex, Failure, Provider, Settings, State};
 
 /// AIを使わない検索で並べる、一回の頼みの件数の上限。
 const PUBLIC: usize = 60;
+/// そのうち、AIが直した言葉を待つ間に出す分。残りは、直した言葉で見つけた物を先に入れる。
+const FIRST: usize = 30;
+/// 直した言葉が届かない時に、待つのをやめるまで。
+const PATIENCE: Duration = Duration::from_secs(20);
 // Keep both handles so closing the window can interrupt preparation as well as a turn.
 struct Pair([Codex; 2]);
 impl Provider for Pair {
@@ -129,14 +133,36 @@ fn save(path: &Path, records: &[Record]) {
         let _ = theocore::history::replace_file(path, old.as_deref(), &bytes);
     }
 }
+/// AIが直した言葉を、公開の検索に入れる語に分ける。
+/// 日本語は空白で区切られていないことが多いので、手元の表で分ける。
+/// 「stop-motion」は一つの語として探す。「stop」だけで探すと、関係のない物が並ぶ。
+fn corrected(ja: &str, en: &str, media: Vec<Medium>) -> Terms {
+    let mut terms = Terms::split(ja, "", media);
+    if terms.ja.len() == 1 {
+        let words = Terms::read(ja).ja;
+        if !words.is_empty() {
+            terms.ja = words
+        }
+    }
+    for word in en.split_whitespace() {
+        let parts = Terms::split("", word, vec![]).en.concat();
+        if !parts.is_empty() {
+            terms.en.push(vec![parts.join(" ")])
+        }
+    }
+    terms
+}
 struct Search {
     record: Record,
     host: String,
     start: Instant,
     last: Instant,
     ai: Option<ask::Seeking>,
-    web: Vec<references::Job<Candidate>>,
+    /// 入れたままの言葉での検索と、AIが直した言葉での検索。
+    web: [Vec<references::Job<Candidate>>; 2],
     public: usize,
+    /// 入れたままの言葉で見つけ、直した言葉の結果を待っている物。
+    held: Vec<Candidate>,
     positions: HashMap<String, usize>,
     changed: Vec<Value>,
     /// AIが直した言葉。自分の資料を探し直すのに使う。
@@ -160,8 +186,9 @@ impl Search {
             start: now,
             last: now,
             ai: None,
-            web: vec![],
+            web: Default::default(),
             public: 0,
+            held: vec![],
             positions: HashMap::new(),
             changed: vec![],
             spoken: vec![],
@@ -176,11 +203,12 @@ impl Search {
         // 「もっと静かなの」のような続きは、前の頼みとつなげて読む。
         let own = Terms::read(&self.record.words.join("。"));
         let terms = match (&ja, &en) {
-            (Some(ja), Some(en)) => Terms::split(ja, en, own.media.clone()),
+            (Some(ja), Some(en)) => corrected(ja, en, own.media.clone()),
             _ => own.clone(),
         };
-        self.web.push(wide::wide(terms, 12));
-        self.web.push(web::web(
+        let jobs = &mut self.web[usize::from(ja.is_some())];
+        jobs.push(wide::wide(terms, 12));
+        jobs.push(web::web(
             web::Words {
                 original: self.record.text.clone(),
                 ja,
@@ -262,11 +290,19 @@ impl Search {
         }
     }
     fn done(&self) -> bool {
-        self.ai.is_none() && self.web.is_empty()
+        self.ai.is_none() && self.web.iter().all(Vec::is_empty) && self.held.is_empty()
     }
     fn stop(&mut self) {
         self.ai = None;
-        self.web.clear();
+        self.web = Default::default();
+        self.held.clear();
+    }
+    /// 直した言葉の結果が、まだ届くかもしれないか。
+    fn expecting(&self, now: Instant) -> bool {
+        !self.web[1].is_empty()
+            || self.ai.is_some()
+                && self.spoken.is_empty()
+                && now.duration_since(self.start) < PATIENCE
     }
     fn poll(&mut self, now: Instant) {
         if now.duration_since(self.last) >= Duration::from_secs(30) {
@@ -285,18 +321,29 @@ impl Search {
                     Step::Waiting => (),
                 }
             }
-            let mut jobs = std::mem::take(&mut self.web);
-            jobs.retain_mut(|job| match job.poll() {
-                Step::Done => false,
-                Step::Waiting => true,
-                Step::Item(c) => {
-                    self.add(c, false);
-                    received = true;
-                    true
+            for late in [true, false] {
+                let mut jobs = std::mem::take(&mut self.web[usize::from(late)]);
+                jobs.retain_mut(|job| match job.poll() {
+                    Step::Done => false,
+                    Step::Waiting => true,
+                    Step::Item(c) => {
+                        if !late && self.public >= FIRST && self.expecting(now) {
+                            self.held.push(c)
+                        } else {
+                            self.add(c, false)
+                        }
+                        received = true;
+                        true
+                    }
+                });
+                if self.public < PUBLIC {
+                    self.web[usize::from(late)] = jobs
                 }
-            });
-            if self.public < PUBLIC {
-                self.web = jobs
+            }
+            if !self.expecting(now) {
+                for c in std::mem::take(&mut self.held) {
+                    self.add(c, false)
+                }
             }
             if !received {
                 break;
@@ -523,6 +570,71 @@ mod checks {
         assert!(s.done());
         let _ = tx.send(());
     }
+    #[test]
+    fn corrected_words_keep_their_place() {
+        let start = Instant::now();
+        let many = |from: usize, to: usize| {
+            references::Job::start(move |out| {
+                for i in from..to {
+                    out.send(hit(i, ""));
+                }
+            })
+        };
+        let settle = |s: &mut Search, now: Instant| {
+            for _ in 0..40 {
+                s.last = now;
+                s.poll(now);
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let waiting = || {
+            references::Job::start(|out| {
+                while !out.cancelled() {
+                    thread::sleep(Duration::from_millis(5))
+                }
+            })
+        };
+        // 直した言葉を待つ間は一部だけを出し、届いた物を先に入れてから残りで埋める。
+        let mut s = Search::new(1, "波".into(), "localhost", Past::default(), start);
+        s.ai = Some(waiting());
+        s.web[0].push(many(0, 50));
+        settle(&mut s, start);
+        assert_eq!((s.record.rows.len(), s.held.len()), (FIRST, 50 - FIRST));
+        s.spoken = vec!["さざ波".into(), "ripple".into()];
+        s.web[1].push(many(100, 120));
+        settle(&mut s, start);
+        let at = |i: usize| s.record.rows[i]["url"].as_str().unwrap().to_owned();
+        assert_eq!(s.record.rows.len(), PUBLIC);
+        assert!(at(FIRST).ends_with("/100") && at(FIRST + 20).ends_with("/30"));
+        s.ai = None;
+        assert!(s.done());
+        // 直した言葉が来ない時も、AIが止まった時も、残りを出す。
+        for gone in [false, true] {
+            let mut s = Search::new(1, "波".into(), "localhost", Past::default(), start);
+            s.ai = Some(waiting());
+            s.web[0].push(many(0, 50));
+            settle(&mut s, start);
+            assert_eq!(s.record.rows.len(), FIRST);
+            if gone {
+                s.ai = None
+            }
+            settle(&mut s, if gone { start } else { start + PATIENCE });
+            assert_eq!(s.record.rows.len(), 50);
+        }
+    }
+    #[test]
+    fn corrected_words_are_taken_apart() {
+        let t = corrected(
+            "粘土の動物のコマ撮り",
+            "Clay animals, the stop-motion",
+            vec![Medium::Video],
+        );
+        assert_eq!(t.ja, ["粘土", "動物", "コマ撮り"]);
+        assert_eq!(t.en, [["clay"], ["animals"], ["stop motion"]]);
+        assert_eq!(t.media, [Medium::Video]);
+        assert_eq!(corrected("機械 花", "", vec![]).ja, ["機械", "花"]);
+        assert_eq!(corrected("ぬ", "", vec![]).ja, ["ぬ"]);
+    }
     struct Spent;
     impl Provider for Spent {
         fn run(&self, _: &assist::Request, _: &assist::Link) -> Result<(), Failure> {
@@ -534,7 +646,7 @@ mod checks {
         let mut s = Search::new(1, "波".into(), "localhost", Past::default(), Instant::now());
         s.ai = Some(Seeker::new(Arc::new(Spent), vec![]).seek("波", None, &[]));
         let (tx, rx) = mpsc::channel::<()>();
-        s.web.push(references::Job::start(move |out| {
+        s.web[0].push(references::Job::start(move |out| {
             out.send(hit(0, ""));
             // 知らせが先に届いても、残りの結果を待つ。
             let _ = rx.recv_timeout(Duration::from_secs(10));
