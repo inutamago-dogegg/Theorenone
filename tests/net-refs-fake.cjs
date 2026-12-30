@@ -10,7 +10,7 @@ function row(i,saved=false) {
     embed:i%5<2 ? "https://player.vimeo.com/video/"+id : ""};
 }
 module.exports = async function fake(page,options={}) {
-  const state = {count:20,own:0,batch:4,hold:false,problem:null,deny:false,delay:0,calls:[],...options};
+  const state = {count:20,own:0,batch:4,hold:false,problem:null,found:false,deny:false,delay:0,calls:[],...options};
   const library = new Map(), jobs = [], hidden = new Set(), details = new Map();
   for (let i=0;i<state.own;i++) {
     const r = row(i,true);
@@ -79,7 +79,8 @@ module.exports = async function fake(page,options={}) {
         return json({find:jobs[0].find});
       case "more": {
         if (state.delay) await new Promise(resolve=>setTimeout(resolve,state.delay));
-        const count = state.problem || job.stop ? 0 : Math.min(state.count-data.seen,state.hold && data.seen ? 0 : state.batch);
+        const failed = state.problem && !state.found;
+        const count = failed || job.stop ? 0 : Math.min(state.count-data.seen,state.hold && data.seen ? 0 : state.batch);
         const rows = Array.from({length:count},(_,i)=>{
           const r = row(job.offset+data.seen+i);
           if (state.deny) r.embed = "";
@@ -87,7 +88,7 @@ module.exports = async function fake(page,options={}) {
         });
         job.rows.push(...rows);
         return json({rows,words:state.words || [],changed:state.changed || [],seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
-          problem:state.problem,done:!!state.problem || !!job.stop || job.rows.length>=state.count});
+          problem:state.problem,done:!!failed || !!job.stop || job.rows.length>=state.count});
       }
       case "stop": job.stop = true; return json({});
       case "past": return json(jobs.slice(0,50));

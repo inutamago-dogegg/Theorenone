@@ -2,9 +2,12 @@
 globalThis.netRefs = (() => {
   const lane = $("refLane"), listeners = new Set();
   const messages = {offline:"つながりません",missing:"見つかりません",login:"Codexに入っていません",
-    limit:"上限に達しました",other:"開けません"};
+    other:"開けません"};
+  function said(problem) {
+    return /^limit/.test(problem) ? codexFailure(problem) : messages[problem] || messages.other;
+  }
   function warn(problem,anchor) {
-    callout.show(messages[problem] || messages.other,anchor);
+    callout.show(said(problem),anchor);
   }
   async function request(name,data={}) {
     const file = data instanceof File;
@@ -193,7 +196,7 @@ globalThis.netRefs = (() => {
   }
   function notice(detail="") {
     const problem = search?.problem;
-    const message = problem ? messages[problem] || messages.other : "";
+    const message = problem ? said(problem) : "";
     if (search?.busy) {
       if (progress.lastChild?.title !== "止める")
         progress.replaceChildren(el("span",""),button("■","止める",cancel));

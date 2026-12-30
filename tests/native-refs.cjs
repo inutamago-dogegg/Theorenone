@@ -38,9 +38,14 @@ async function start(dir) {
     for (let i=0; i<75; i++) { if (await run(expression)) return; await wait(200); }
     throw Error(label+"　"+await run(`$("netRefs")?.innerText+" / "+$("callout")?.innerText`));
   };
+  const spot = (selector,dy)=>run(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return [r.x+r.width/2,r.y+(${dy ?? "r.height/2"})]})()`);
+  const over = async (selector,dy)=>{
+    const [x,y] = await spot(selector,dy);
+    await send("Input.dispatchMouseEvent",{type:"mouseMoved",x,y});
+  };
   const click = async (selector,dy)=>{
-    const [x,y] = await run(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-      return [r.x+r.width/2,r.y+(${dy ?? "r.height/2"})]})()`);
+    const [x,y] = await spot(selector,dy);
     for (const type of ["mousePressed","mouseReleased"])
       await send("Input.dispatchMouseEvent",{type,x,y,button:"left",buttons:type === "mousePressed" ? 1 : 0,clickCount:1});
   };
@@ -52,7 +57,7 @@ async function start(dir) {
     assert.notEqual(app.exitCode,null,"窓が閉じない");
     socket.close();
   };
-  return {app,send,run,until,click,close,heard};
+  return {app,send,run,until,over,click,close,heard};
 }
 
 (async()=>{
@@ -72,7 +77,7 @@ async function start(dir) {
     app.heard.set("Fetch.requestPaused",async e=>{
       if (e.request.url.startsWith(player)) {
         const html = `<body style="margin:0"><a href="${link}" target="_blank" style="display:block;height:100vh">サイトで見る</a>
-          <script>parent.postMessage("埋め込み "+location.href,"*")</script>`;
+          <script>parent.postMessage("埋め込み "+location.href,"*");onmousemove=()=>parent.postMessage("届いた","*")</script>`;
         return app.send("Fetch.fulfillRequest",{requestId:e.requestId,responseCode:200,
           responseHeaders:[{name:"Content-Type",value:"text/html;charset=utf-8"}],body:Buffer.from(html).toString("base64")});
       }
@@ -96,6 +101,12 @@ async function start(dir) {
 
     // 中のリンクは窓を増やさず、本人のブラウザーで開く。
     assert.equal((await pages()).length,1);
+    // 描かれる前の埋め込みを押すと、外側の画面に当たる。中へ届くまで待つ。
+    for (let i=0; i<75 && !await app.run(`fromFrame.includes("届いた")`); i++) {
+      await app.over("#netRefs iframe",20+i%2);
+      await wait(200);
+    }
+    assert(await app.run(`fromFrame.includes("届いた")`),"埋め込みの中へ届かない");
     await app.click("#netRefs iframe",20);
     for (let i=0; i<150 && !outside.includes("/seen"); i++) await wait(200);
     assert(outside.includes("/seen"),"本人のブラウザーで開かない");

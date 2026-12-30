@@ -140,7 +140,7 @@ struct Search {
     /// AIが直した言葉。自分の資料を探し直すのに使う。
     spoken: Vec<String>,
     doing: Value,
-    problem: Option<&'static str>,
+    problem: Option<String>,
 }
 impl Search {
     fn new(find: u64, text: String, host: &str, mut past: Past, now: Instant) -> Self {
@@ -240,11 +240,13 @@ impl Search {
             }
             Event::Problem(e) => {
                 self.problem = Some(match e {
-                    Failure::Missing => "missing",
-                    Failure::Login => "login",
-                    Failure::Limit(_) => "limit",
-                    Failure::Offline | Failure::Timeout => "offline",
-                    _ => BAD,
+                    Failure::Missing => "missing".into(),
+                    Failure::Login => "login".into(),
+                    // AI編集と同じ形で、戻る時刻も渡す。
+                    Failure::Limit(Some(at)) => format!("limit:{at}"),
+                    Failure::Limit(None) => "limit".into(),
+                    Failure::Offline | Failure::Timeout => "offline".into(),
+                    _ => BAD.into(),
                 })
             }
         }
@@ -511,6 +513,41 @@ mod checks {
         assert!(s.done());
         let _ = tx.send(());
     }
+    struct Spent;
+    impl Provider for Spent {
+        fn run(&self, _: &assist::Request, _: &assist::Link) -> Result<(), Failure> {
+            Err(Failure::Limit(Some(1_800_000_000)))
+        }
+    }
+    #[test]
+    fn public_rows_stay_when_the_allowance_is_spent() {
+        let mut s = Search::new(1, "波".into(), "localhost", Past::default(), Instant::now());
+        s.ai = Some(Seeker::new(Arc::new(Spent), vec![]).seek("波", None, &[]));
+        let (tx, rx) = mpsc::channel::<()>();
+        s.web.push(references::Job::start(move |out| {
+            out.send(hit(0, ""));
+            // 知らせが先に届いても、残りの結果を待つ。
+            let _ = rx.recv_timeout(Duration::from_secs(10));
+            out.send(hit(1, ""));
+        }));
+        let begun = Instant::now();
+        while s.ai.is_some() && begun.elapsed() < Duration::from_secs(10) {
+            s.poll(Instant::now());
+            thread::sleep(Duration::from_millis(5));
+        }
+        let part = s.more(0, Instant::now()).unwrap();
+        assert_eq!(part["problem"], "limit:1800000000");
+        assert_eq!(part["done"], false);
+        let _ = tx.send(());
+        while !s.done() && begun.elapsed() < Duration::from_secs(20) {
+            s.poll(Instant::now());
+            thread::sleep(Duration::from_millis(5));
+        }
+        let part = s.more(0, Instant::now()).unwrap();
+        assert_eq!(part["rows"].as_array().unwrap().len(), 2);
+        assert_eq!(part["problem"], "limit:1800000000");
+        assert_eq!(part["done"], true);
+    }
     #[test]
     fn follow_while_running_and_offline() {
         let now = Instant::now();
@@ -535,7 +572,7 @@ mod checks {
             s.poll(Instant::now());
             thread::sleep(Duration::from_millis(5))
         }
-        assert_eq!(s.problem, Some("offline"));
+        assert_eq!(s.problem.as_deref(), Some("offline"));
         assert!(s.done());
     }
     #[test]

@@ -127,7 +127,7 @@
 |`/refs/site`|`{url}`|本人のブラウザーで開く。http/httpsだけ|
 |`/refs/browser`|`{do:"state"｜"install"｜"remove"}`|`{browsers:[], folder}`。つながっているブラウザー名と拡張機能のフォルダ。`install` で本体がフォルダを開く|
 
-絵と音の中身は今の `GET /beside/<番号>` で返し、音の型を足す。`problem` は `offline` `missing` `login` `limit` `other`。文は画面が決める。
+絵と音の中身は今の `GET /beside/<番号>` で返し、音の型を足す。`problem` は `offline` `missing` `login` `limit` `other`。上限は戻る時刻が分かれば `limit:<秒>`。文は画面が決める。
 
 試験では、本体を使わず、この入口を真似る `tests/net-refs-fake.cjs` でも画面を動かせるようにする。題もサイトも架空。
 

@@ -205,6 +205,28 @@ const url = require("./app.cjs").url;
       assert(await first.evaluate((el,old)=>el===old,kept));
       await page.click('.nrSearch [title="戻る"]');
       assert(await page.locator(".nrRow").count()>1);
+      // AIの枠が切れていても、手元の物とAIを使わない検索の結果は並び、戻る時刻は下に出る。
+      const at = Math.floor(Date.now()/1000)+6*86400;
+      Object.assign(state,{problem:"limit:"+at,found:true,hold:false});
+      await query.fill("静かなピアノ");
+      await first.waitFor();
+      const lines = ()=>page.locator(".nrRow .nrName span").allTextContents(), mine = await lines();
+      assert(mine.length>0);
+      await query.press("Enter");
+      await page.waitForSelector('.nrProgress [title="もう一度"]');
+      assert.equal(await page.innerText(".nrProgress span"),await page.evaluate(at=>codexFailure("limit:"+at),at));
+      assert.match(await page.innerText(".nrProgress span"),/^利用上限に達しました。再開予定　\d+月\d+日 \d\d:\d\d$/);
+      const shown = await lines();
+      assert(shown.length>mine.length);
+      assert.deepEqual(shown.slice(0,mine.length),mine);
+      const [bar,rowsBox,lastRow] = await page.evaluate(()=>{
+        const list = document.querySelector(".nrList");
+        list.scrollTop = list.scrollHeight;
+        return [document.querySelector(".nrProgress"),list,[...document.querySelectorAll(".nrRow")].at(-1)].map(n=>n.getBoundingClientRect().toJSON());
+      });
+      assert(bar.top>=rowsBox.bottom && lastRow.bottom<=bar.top+1);
+      assert.equal(await page.locator("#callout:popover-open").count(),0);
+      Object.assign(state,{problem:null,found:false,hold:true});
       await query.fill("ピアノ");
       await first.waitFor();
       await page.evaluate(id=>loadSong(id),file.id);
