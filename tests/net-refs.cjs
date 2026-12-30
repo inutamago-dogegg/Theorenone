@@ -183,7 +183,7 @@ const url = require("./app.cjs").url;
       await first.focus();
       await page.locator(".nrRow .nrSimilar").first().click();
       await first.waitFor();
-      assert.equal(state.calls.filter(c=>c.name==="find").at(-1).text,"静かなピアノ 淡野 澄");
+      assert.equal(state.calls.filter(c=>c.name==="find").at(-1).text,"「静かなピアノ」に似た物");
       await page.click('.nrSearch [title="戻る"]');
       await first.click({button:"right"});
       await page.click("#callout button");

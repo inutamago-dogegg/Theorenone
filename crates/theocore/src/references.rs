@@ -14,6 +14,8 @@ pub mod ask;
 pub mod browser;
 pub mod keep;
 pub mod link;
+#[cfg(feature = "assist")]
+pub mod many;
 mod net;
 pub mod own;
 pub mod page;

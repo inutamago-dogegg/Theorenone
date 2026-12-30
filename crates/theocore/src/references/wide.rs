@@ -15,7 +15,7 @@ use std::{
 use url::Url;
 #[cfg(test)]
 #[path = "wide_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 /// 探す口。ここから一行外せば、その口へは尋ねない。
 /// ニコニコ動画の検索は、営利の利用ができない。売る形にする時は外す。
@@ -28,7 +28,9 @@ const SOURCES: [Source; 5] = [
 ];
 #[allow(dead_code)] // SOURCESから外しても組み立てられるようにする。
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Source {
+pub(super) enum Source {
+    /// 登録なしの検索は一日に10回まで。`many` から一度だけ使う。
+    Openverse,
     Cleveland,
     Metropolitan,
     Commons,
@@ -43,9 +45,15 @@ impl Source {
         }
     }
     /// 日本語で探せない所には英語だけを使い、無ければ尋ねない。
-    fn address(self, ja: &str, en: Option<&str>, limit: &str) -> Option<Url> {
+    pub(super) fn address(self, ja: &str, en: Option<&str>, limit: &str) -> Option<Url> {
         let pictures;
         let (key, text, address, pairs) = match self {
+            Self::Openverse => (
+                "q",
+                en?,
+                "https://api.openverse.org/v1/images/",
+                vec![("page_size", limit)],
+            ),
             Self::Cleveland => (
                 "q",
                 en?,
@@ -171,8 +179,11 @@ fn broad(net: Net, terms: Terms, each: usize) -> Job<Candidate> {
                                     if !seen.lock().unwrap().insert(item.link.ref_key.clone()) {
                                         return;
                                     }
-                                    let hits = terms
-                                        .hits(item.reference.title.as_deref().unwrap_or_default());
+                                    let title = item.reference.title.clone().unwrap_or_default();
+                                    let author =
+                                        item.reference.author.as_deref().filter(|_| terms.author);
+                                    let hits =
+                                        terms.hits(&(title + " " + author.unwrap_or_default()));
                                     if hits.is_some_and(|h| h.0 == all) {
                                         send(source, item)
                                     } else if hits.is_none_or(|h| h.0 > 0) {
@@ -212,7 +223,7 @@ fn broad(net: Net, terms: Terms, each: usize) -> Job<Candidate> {
     })
 }
 /// 断られた時と、返事が読めない時は `None`。
-fn fetch(
+pub(super) fn fetch(
     net: Net,
     source: Source,
     url: Url,
@@ -227,9 +238,13 @@ fn fetch(
         serde_json::from_slice::<Value>(&reply.bytes).ok()
     };
     let value = read(url)?;
+    if value["error"].is_object() {
+        return None;
+    }
     let rows = match source {
         Source::Metropolitan => &value["objectIDs"],
         Source::Commons => &value["query"]["pages"],
+        Source::Openverse => &value["results"],
         _ => &value["data"],
     };
     let mut rows: Vec<_> = rows.as_array().into_iter().flatten().collect();
@@ -295,6 +310,19 @@ fn convert(source: Source, v: &Value) -> Option<Candidate> {
     let made;
     let picture;
     let (url, medium, title, author, cover, length, site) = match source {
+        Source::Openverse => {
+            let url = v["foreign_landing_url"].as_str()?;
+            made = format!("{} (Openverse)", link::read(url).ok()?.name);
+            (
+                url,
+                Medium::Picture,
+                v["title"].as_str()?,
+                v["creator"].as_str().filter(|s| !s.is_empty()),
+                Some(v["thumbnail"].as_str()?),
+                None,
+                Some(made.as_str()),
+            )
+        }
         Source::Cleveland => (
             v["url"].as_str()?,
             Medium::Picture,

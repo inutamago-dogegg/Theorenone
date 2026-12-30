@@ -10,7 +10,7 @@ function row(i,saved=false) {
     embed:i%5<2 ? "https://player.vimeo.com/video/"+id : ""};
 }
 module.exports = async function fake(page,options={}) {
-  const state = {count:20,own:0,batch:4,hold:false,problem:null,found:false,deny:false,delay:0,calls:[],...options};
+  const state = {count:20,own:0,batch:4,hold:false,fit:null,broken:[],empty:[],problem:null,found:false,deny:false,delay:0,calls:[],...options};
   const library = new Map(), jobs = [], hidden = new Set(), details = new Map();
   for (let i=0;i<state.own;i++) {
     const r = row(i,true);
@@ -46,6 +46,7 @@ module.exports = async function fake(page,options={}) {
     if (path==="/beside/900" && state.audio) return route.fulfill({contentType:"audio/wav",body:state.audio});
     if (/^\/beside\/\d+$/.test(path)) {
       const n = Number(path.slice(8));
+      if (state.broken.includes(n-1)) return route.fulfill({status:404,body:""});
       return route.fulfill({contentType:"image/svg+xml",body:`<svg xmlns="http://www.w3.org/2000/svg" width="${80*ratio(n)}" height="80">
         <rect width="100%" height="80" fill="hsl(${n*37%360},24%,42%)"/><circle cx="${20+n%40}" cy="32" r="17" fill="#efdfbb"/>
         <path d="M0 60L45 43L80 55V80H0" fill="#355060"/></svg>`});
@@ -77,29 +78,37 @@ module.exports = async function fake(page,options={}) {
         if (data.do==="remove") { state.folder = ""; state.browsers = []; }
         return json({folder:state.folder || "",browsers:state.browsers});
       case "find":
-        jobs.unshift({find:jobs.length+1,text:data.text,rows:[],start:Date.now(),offset:(state.offset || 0)+jobs.length*20});
+        jobs.unshift({find:jobs.length+1,...data,rows:[],start:Date.now(),offset:(state.offset || 0)+jobs.length*20});
         return json({find:jobs[0].find});
       case "more": {
         if (state.delay) await new Promise(resolve=>setTimeout(resolve,state.delay));
         const failed = state.problem && !state.found;
         const count = failed || job.stop ? 0 : Math.min(state.count-data.seen,state.hold && data.seen ? 0 : state.batch);
-        const rows = Array.from({length:count},(_,i)=>{
-          const r = row(job.offset+data.seen+i);
+        const result = i=>{
+          const r = row(job.offset+i);
+          if (state.empty.includes(job.offset+i)) r.cover = "";
           if (state.deny) r.embed = "";
           return library.get(r.id) || {...r,id:undefined};
-        });
+        };
+        const rows = Array.from({length:count},(_,i)=>result(data.seen+i));
         job.rows.push(...rows);
-        return json({rows,words:state.words || [],changed:state.changed || [],seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
+        let fit;
+        if (!job.fit && !data.fit && !failed && !job.stop) {
+          const indices = typeof state.fit==="function" ? state.fit(data,job) : state.fit;
+          if (indices?.length) job.fit = fit = indices.map(result);
+        }
+        return json({rows,fit,words:state.words || [],changed:state.changed || [],seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
           problem:state.problem,done:!!failed || !!job.stop || job.rows.length>=state.count});
       }
       case "stop": job.stop = true; return json({});
-      case "past": return json(jobs.slice(0,50));
+      case "past": return json(jobs.slice(0,50).map(({fit,rows,...job})=>({...job,
+        rows:fit ? [...fit,...rows.filter(r=>!fit.some(f=>f.url===r.url))] : rows})));
       case "look": return json({row:{...row(90),url:data.url,embed:state.deny ? "" : row(90).embed}});
       case "file":
       case "keep": {
         if (name==="file") state.audio = req.postDataBuffer();
         const r = name==="file" ? {id:"900",medium:"audio",title:decodeURIComponent(path.slice("/refs/file/".length)),kept:true} : {...data.row,kept:true};
-        if (!r.id) r.id = r.cover.split("/").pop();
+        if (!r.id) r.id = (r.cover || r.url).split("/").pop();
         const already = library.has(r.id);
         library.set(r.id,r);
         hidden.delete(r.id);

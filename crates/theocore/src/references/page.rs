@@ -163,9 +163,45 @@ fn site_names(link: &Link, site: Option<&str>) -> Vec<String> {
         .collect()
 }
 #[cfg(feature = "assist")]
-pub(super) fn is_site(link: &Link, site: Option<&str>, words: &str) -> bool {
-    let words = plain(words);
-    site_names(link, site).contains(&words)
+/// 作品の名前か。サイトの名前、それで始まる紹介、「作品一覧」のようなページの名前は違う。
+pub(super) fn is_work(link: &Link, site: Option<&str>, title: &str) -> bool {
+    const PAGES: [&str; 20] = [
+        "home",
+        "top",
+        "works",
+        "work",
+        "gallery",
+        "portfolio",
+        "archive",
+        "archives",
+        "videos",
+        "video",
+        "projects",
+        "more art",
+        "作品",
+        "作品一覧",
+        "映像作品",
+        "動画",
+        "ギャラリー",
+        "ホーム",
+        "トップページ",
+        "ポートフォリオ",
+    ];
+    let words = plain(title);
+    let first = BREAKS.iter().filter_map(|b| title.find(b)).min();
+    let first = plain(&title[..first.unwrap_or(title.len())]);
+    let names = site_names(link, site);
+    !words.is_empty()
+        && !names.contains(&words)
+        // 作者の番地に置かれた作品は、作者の名前で始まることがある。
+        && !(link.site == "page" && site.map(plain).is_some_and(|s| s == first))
+        && !PAGES.iter().any(|p| plain(p) == words)
+}
+/// サイトの入口。一つの作品のページではない。
+#[cfg(feature = "assist")]
+pub(super) fn is_front(link: &Link) -> bool {
+    link.site == "page"
+        && Url::parse(&link.url).is_ok_and(|u| u.path() == "/" && u.query().is_none())
 }
 /// 題の後ろに付くサイトの名前と番号、作者の欄に入ったサイトの名前を落とす。
 fn tidy(link: &Link, info: &mut Reference) {

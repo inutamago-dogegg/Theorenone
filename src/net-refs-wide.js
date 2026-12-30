@@ -51,6 +51,7 @@ globalThis.netRefsWide = (() => {
   menu.hidden = steps.hidden = actions.hidden = root.hidden = retry.hidden = box.hidden = true;
   type.setAttribute("aria-label","種類");
   grid.tabIndex = 0;
+  netRefs.watch(grid);
   grid.append(space);
   space.append(box);
   root.append(bar,grid,menu);
@@ -108,7 +109,7 @@ globalThis.netRefsWide = (() => {
     paint();
   }
   async function view(row,anchor) {
-    if (row.kept && (row.medium === "picture" || row.medium === "video" && !row.url && !row.embed)) {
+    if (row.kept && row.medium === "video" && !row.url && !row.embed) {
       close();
       await beside.pick(row);
     } else await netRefs.open(row,anchor);
@@ -332,6 +333,7 @@ globalThis.netRefsWide = (() => {
   grid.onscroll = draw;
   function reset() {
     finish(true);
+    grid.style.removeProperty("--nrExtra");
     clear();
     chosen.clear();
     cursor = anchor = total = grid.scrollTop = 0;
@@ -346,8 +348,19 @@ globalThis.netRefsWide = (() => {
     if (source) results(source);
     else draw();
   }
-  function results(rows) {
+  function results(rows,raised=false) {
     if (root.hidden) return;
+    if (raised) {
+      // 選んだ行を新しい位置で引き直す。
+      const selected = [...chosen].map(i=>matches[i]), current = matches[cursor], start = matches[anchor];
+      source = rows;
+      reset();
+      chosen = new Set(selected.map(row=>matches.indexOf(row)).filter(i=>i>=0));
+      cursor = Math.max(0,matches.indexOf(current));
+      anchor = Math.max(0,matches.indexOf(start));
+      paint();
+      return;
+    }
     if (source !== rows || !rows) {
       if (source && source !== rows) undo = null;
       source = rows;
@@ -470,7 +483,8 @@ globalThis.netRefsWide = (() => {
   detach.hidden = true;
   for (const line of ["拡張機能の管理画面を開く","開発者モードをオンにする","拡張機能の読み込みで、開いたフォルダを選ぶ"])
     steps.append(el("div","",line));
-  menu.append(status,install,detach,steps);
+  // Openverseの利用規約(第4条)で求められている表示。
+  menu.append(status,install,detach,steps,el("div","nwCredit","絵の検索にOpenverseを使用。Openverseによる推奨や保証はない"));
   const more = button("…","その他",()=>{
     menu.hidden = !menu.hidden;
     stopPolling();

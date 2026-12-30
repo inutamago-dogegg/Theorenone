@@ -126,6 +126,93 @@ fn search(net: Net, words: Words, count: usize) -> Job<Candidate> {
     })
 }
 
+/// 曲を一つの言葉で探す。関係のない物も混じるので、選んでから見せる。
+pub(super) fn songs(
+    net: Net,
+    country: &str,
+    term: &str,
+    count: usize,
+    cancelled: &dyn Fn() -> bool,
+) -> Vec<Candidate> {
+    let mut url = Url::parse("https://itunes.apple.com/search").unwrap();
+    url.query_pairs_mut()
+        .append_pair("country", country)
+        .append_pair("term", term)
+        .append_pair("entity", "song")
+        .append_pair("limit", &count.to_string());
+    let value = net
+        .read(url, None, None, 2 * 1024 * 1024, cancelled)
+        .ok()
+        .and_then(|r| serde_json::from_slice::<Value>(&r.bytes).ok())
+        .unwrap_or_default();
+    let rows = value["results"].as_array();
+    rows.into_iter()
+        .flatten()
+        .filter_map(|v| convert(Source::Music, v))
+        .collect()
+}
+
+/// 漫画かアニメを、題でなくAniListのタグで探す。多くのタグに強く当たる物から渡す。
+pub fn tagged(tags: Vec<String>, medium: Medium, count: usize) -> Job<Candidate> {
+    by_tags(Net::new(Duration::from_secs(4)), tags, medium, count)
+}
+fn by_tags(net: Net, tags: Vec<String>, medium: Medium, count: usize) -> Job<Candidate> {
+    Job::start(move |out| {
+        if tags.is_empty() {
+            return;
+        }
+        let body = json!({
+            "query":"query($tags:[String],$kind:MediaType){Page(page:1,perPage:50){media(tag_in:$tags,type:$kind,isAdult:false,minimumTagRank:50,sort:[POPULARITY_DESC]){type siteUrl title{native romaji english} coverImage{medium} duration staff(perPage:1){nodes{name{native full}}} tags{name rank}}}}",
+            "variables":{"tags":tags,"kind":if medium == Medium::Comic {"MANGA"} else {"ANIME"}}
+        });
+        let Some(value) = net
+            .read(
+                Url::parse("https://graphql.anilist.co").unwrap(),
+                Some(&body.to_string()),
+                None,
+                2 * 1024 * 1024,
+                &|| out.cancelled(),
+            )
+            .ok()
+            .and_then(|r| serde_json::from_slice::<Value>(&r.bytes).ok())
+        else {
+            return;
+        };
+        let mut rows: Vec<_> = value["data"]["Page"]["media"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|row| {
+                let ranks = row["tags"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|t| {
+                        let name = t["name"].as_str()?;
+                        let rank = t["rank"].as_u64().filter(|r| *r >= 50)?;
+                        tags.iter()
+                            .any(|tag| tag.eq_ignore_ascii_case(name))
+                            .then_some(rank)
+                    });
+                (ranks.fold((0, 0), |(n, sum), r| (n + 1, sum + r)), row)
+            })
+            .collect();
+        // 並べ替えても、同じ強さなら知られた順のまま。
+        rows.sort_by_key(|(strength, _)| std::cmp::Reverse(*strength));
+        let best = rows.first().map_or(0, |r| r.0.0);
+        for item in rows
+            .into_iter()
+            .filter(|(s, _)| s.0 > 0 && s.0 + 1 >= best)
+            .filter_map(|(_, row)| convert(Source::Media, row))
+            .take(count)
+        {
+            if !out.send(item) {
+                break;
+            }
+        }
+    })
+}
+
 /// 曲の検索は、雰囲気の言葉にも関係のない人気の曲を返す。題か作者を言い当てた物だけを通す。
 fn named(asked: &[&str], found: &Reference) -> bool {
     let plain = |s: &str| {
