@@ -56,6 +56,23 @@ for (const rhythm of Object.keys(R.patterns)) {
   assert.deepEqual(sound(parse(reopened.apply("hold").source).plan),sound(parse(held).plan));
   assert.deepEqual(sound(parse(reopened.apply("quarter").source).plan),sound(parse(base.apply("quarter").source).plan));
 }
+// 6/8は、三つずつのまとまりの頭が強い。3/4は同じ長さでも四分音符で数える。前の版の強弱も同じ刻みと読む。
+{
+  const six=meterGrid(6,8,[]), three=meterGrid(3,4,[]);
+  const soft=(g,id)=>R.notes(0,2880,[60],g,id).map(n=>[n.start,n.soft]);
+  assert.deepEqual(soft(six,"eighth"),[[0,0],[480,16],[960,16],[1440,6],[1920,16],[2400,16]]);
+  assert.deepEqual(soft(three,"eighth").map(n=>n[1]),[0,18,12,18,6,18]);
+  assert.deepEqual(starts(R.notes(0,2880,triad,six,"chop")),[0,960,1440,2400]);
+  for (const id of ["eighth","chop","push","up"]) for (const even of [false,true]) for (const end of [1440,2880]) {
+    // 三音を一度ずつしか鳴らさない長さは、元の強さの差と刻みの強弱を見分けられない。
+    if (id==="up" && even && end===1440) continue;
+    const made=R.notes(0,end,triad,six,id,even).map(({soft=0,...n})=>({...n,vel:88-soft}));
+    const read=R.analyze(made,six);
+    const back=read.apply("hold");
+    if (id!=="push" || end>1440) assert.equal(read.current,id,[id,even,end].join());
+    assert.deepEqual(back.map(n=>[n.start,n.len,n.vel]),triad.map(()=>[0,end,88]),[id,even,end].join());
+  }
+}
 // 小節の途中で替わる和音も替わり目で鳴り、伸ばした形へ元の長さで戻せる。三拍子でも小節の外へ出ない。
 assert.deepEqual(starts(notes("push")),[0,1440,2880]);
 assert.deepEqual(starts(notes("chop")),[0,720,1440,2400,2880]);

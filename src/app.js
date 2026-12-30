@@ -1995,6 +1995,11 @@ new ResizeObserver(()=>{
   }
   paintParts();
 }).observe($("roll"));
+// 拍の線の間隔。6/8は付点4分音符ごと、7/8は8分音符ごとに引く。
+function beatTicks() {
+  const {denominator:den} = model.plan, note = 3840 / den;
+  return den < 8 ? 960 : model.bar % (note * 3) ? note : note * 3;
+}
 function piano(ruler, explicit) {
   let g = $("grid"),
     unit = zoom / 960;
@@ -2005,7 +2010,7 @@ function piano(ruler, explicit) {
     "px";
   for (let [k, v] of Object.entries({
     bar: model.bar * unit,
-    beat: zoom,
+    beat: beatTicks() * unit,
     step: step() * unit,
     color: trackPaint(ti),
   }))
