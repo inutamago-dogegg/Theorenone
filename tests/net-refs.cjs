@@ -162,7 +162,7 @@ const url = require("./app.cjs").url;
       await page.keyboard.press("Space");
       await page.waitForFunction(()=>!playing);
       await page.click('.nrCurrent [title="その他"]');
-      await page.click('[title="自分の曲と一緒に鳴らさない"]');
+      await page.click('[title="自分の曲と一緒に鳴らす"]');
       await play.click();
       await page.click("#play");
       await page.waitForFunction(()=>playing);
@@ -338,7 +338,7 @@ const url = require("./app.cjs").url;
         await frame.getByText("Ⅱ").waitFor();
         assert(await page.evaluate(()=>playing));
         await page.click('.nrCurrent [title="その他"]');
-        await page.click('[title="自分の曲と一緒に鳴らさない"]');
+        await page.click('[title="自分の曲と一緒に鳴らす"]');
         await frame.locator("button").evaluate(()=>{ play(false); play(true); });
         await page.waitForFunction(()=>!playing);
         // 残した所は、メモを直しても時刻の順のまま。
@@ -420,6 +420,19 @@ const url = require("./app.cjs").url;
         assert(await page.locator("#netRefs iframe").evaluate(f=>f.src.includes("/artwork=small/tracklist=false/")));
         await page.click('[title="今の所を残す"]');
         assert.equal(await page.getAttribute(".nrTime","placeholder"),"1:23");
+        assert.equal(await page.textContent(".nrTimeLine"),"時刻");
+        // 「…」は上に重なり、下の物を動かさない。外を押すと閉じる。
+        const under = ()=>page.evaluate(()=>[".nrMoments",".nrFilters"].map(s=>document.querySelector(s).getBoundingClientRect().top));
+        const places = await under();
+        await page.click('.nrCurrent [title="その他"]');
+        const menu = page.locator(".nrMenu button");
+        await menu.waitFor();
+        assert.deepEqual(await under(),places);
+        assert.equal((await menu.textContent()).trim(),"自分の曲と一緒に鳴らす");
+        assert.equal(await menu.getAttribute("aria-pressed"),"false");
+        assert(await menu.evaluate(b=>{ const r=b.getBoundingClientRect(); return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b && r.right<=innerWidth; }));
+        await page.click(".nrHead .nrName");
+        await menu.waitFor({state:"hidden"});
       }
       assert.deepEqual(errors,[]);
       await page.close();

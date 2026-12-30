@@ -2504,7 +2504,9 @@
       #netRefs .nrCurrent > .nrTools { gap:2px; }
       #netRefs .nrCurrent > .nrTools button { padding-inline:1px; font-size:12px; letter-spacing:-.5px; }
     }
-    #netRefs .nrMenu button { width:100%; text-align:left; }
+    #netRefs .nrCurrent { position:relative; }
+    #netRefs .nrMenu { position:absolute; right:0; z-index:5; margin-top:2px; padding:4px; background:var(--panel); border:1px solid var(--edge); border-radius:4px; }
+    #netRefs .nrMenu button { width:100%; text-align:left; border-color:transparent; }
     #netRefs .nrPicture { max-width:100%; max-height:200px; }
     /* 広い一覧と同じ物を、右の列にもう一度並べない。 */
     #refLane.besideWide #netRefs > :not(.nrCurrent) { display:none!important; }
@@ -2514,7 +2516,7 @@
     #netRefsWide .nrProgress { display:flex; align-items:center; gap:4px; padding:0 6px; font-size:12px; color:var(--muted); }
     #netRefsWide .nrProgress button { flex:none; }
     #netRefs .nrMoments { max-height:64px; margin-top:6px; }
-    #netRefs .nrTime { width:100%; }
+    #netRefs .nrTime { width:64px; }
     #netRefs .nrProgress { flex:1; min-width:0; font-size:12px; color:var(--muted); }
     /* 戻る時刻まで読めるように、長い時は二段にする。 */
     :is(#netRefs,#netRefsWide) .nrProgress:not(.brief) span { white-space:normal; overflow-wrap:anywhere; }
