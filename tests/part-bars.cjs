@@ -44,7 +44,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     });
     assert.deepEqual(shape,[true,true,1,[3,5]]);
     assert.equal(await page.innerText("#deleteRange"),"消す");
-    assert(await page.locator("#nameBars").isHidden());
+    for (const id of ["nameBars","spaceBars"]) assert(await page.locator("#"+id).isHidden());
     await page.keyboard.press("Delete");
     assert.deepEqual(await bars(),[line(10),line(30,[3,4]),line(50)]);
     await said("を消しました");
@@ -94,6 +94,11 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await page.innerText("#deleteRange"),"消して詰める");
     await page.keyboard.press("Delete");
     assert((await bars()).every(notes=>notes.length===7 && notes.at(-1)[0]===7));
+    await undo();
+    // 選んだ小節の前に、同じ数だけ空ける。
+    await choose(1,2); await page.click("#spaceBars");
+    assert.deepEqual((await bars())[0],line(10).map(([bar,vel])=>[bar+2,vel]));
+    assert.deepEqual(await page.evaluate(()=>repeatSelection.range().slice()),[1,3]);
     await undo();
     // 選んでいない時は、これまで通りパートを選ぶだけ。
     await page.keyboard.press("Escape"); await name(2).click();

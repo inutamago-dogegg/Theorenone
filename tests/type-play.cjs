@@ -209,6 +209,27 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.equal(await first(),36);
     await page.evaluate(()=>pasteNotes([96,97,98,99].map((pitch,i)=>({pitch,vel:100,start:i*480+1920,len:240})),1920,0));
     assert.equal(await first(),36);
+    await page.click("#workspace [data-view=Arrange]");
+    // 旋律が1オクターブを越えても、右のキーで続けて弾ける。
+    await page.evaluate(()=>{setSong(blank,"広い旋律");});
+    for (const k of ["KeyK","KeyO","KeyL","KeyP","Semicolon","Quote"]) await key.press(k);
+    assert.deepEqual((await notes()).map(n=>n[1]),[72,73,74,75,76,77]);
+    // 拍に合わせて押すと速さが決まる。入るのは押し終えてからで、一度で戻る。
+    {
+      const before=await page.evaluate(()=>src);
+      await page.evaluate(async()=>{
+        let now=1000;
+        const real=performance.now.bind(performance);
+        performance.now=()=>now;
+        for (let i=0;i<5;i++) { $("tapSong").click(); now+=750; }
+        performance.now=real;
+      });
+      assert.equal(await page.inputValue("#tempo"),"80");
+      assert.equal(await page.evaluate(()=>src),before);
+      await page.waitForFunction(()=>model.displayBpm===80);
+      await key.press("ControlOrMeta+z");
+      assert.equal(await page.evaluate(()=>src),before);
+    }
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -51,7 +51,13 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     commit(()=>({source:revertNotes(src,original,first,last) ?? restoreBars(src,original,first,last).source,first,last,
       message:barSpan(first,last)+"を変更前に戻しました"}),"restore");
   };
-  group.append(undoBars,action,extend,redo,del);
+  const space = document.createElement("button");
+  space.id = "spaceBars";
+  space.textContent = "前を空ける";
+  space.title = "選んだ小節の前に、同じ数の空の小節を入れる";
+  space.style.cssText = action.style.cssText;
+  space.onclick = e=>{ e.stopPropagation(); const [first,last] = get(); run("space",first,last-first); };
+  group.append(undoBars,action,extend,redo,del,space);
   const naming = barNamesUI(arr,group,get,choose,x,commit);
   const syncFade = fadeBarsUI(group,get,commit);
   const syncSteps = shiftBarsUI(group,get,commit);
@@ -164,10 +170,10 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (!range) return handle.remove();
     syncSteps();
     // 名前は全部のパートの小節に付く。だんだん消すのも曲の終わりの全部のパート。
-    for (const id of ["nameBars","fadeBars"]) {
+    for (const id of ["nameBars","fadeBars","spaceBars"]) {
       const whole = group.querySelector("#"+id);
       if (range.part!=null) whole.hidden = true;
-      else if (id==="nameBars") whole.hidden = false;
+      else if (id!=="fadeBars") whole.hidden = false;
     }
     undoBars.disabled = !!review && (showA || !canRevert(model,original,...range));
     const next = ContinueBars.plan(model,ti,...range);

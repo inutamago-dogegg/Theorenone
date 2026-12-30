@@ -28,6 +28,16 @@ assert.equal(new Set(run.choices.map(c=>c.root)).size,6);
 assert(run.choices.every(c=>["","m","dim"].includes(c.kind)));
 assert.deepEqual(open(melody([...phrase].reverse())).choices,one.choices);
 assert.deepEqual(C.choice(one,0,"").common,["ミ","ソ"]);
+// 5つの高さだけの旋律は、最後に落ち着く音のキーで候補を出す。キーを書いてあれば、それに従う。
+{
+  const five=["F4","G4","A4","C5","D5","C5","A4"];
+  const tune=(last,head="")=>head+melody([...five,last].map((n,i)=>"at "+i+"/4 "+n+":1/4"));
+  const at={...r,a:3840,b:4800};
+  const names=(text)=>open(text,at).choices.map(c=>c.name);
+  assert(names(tune("F4")).includes("Bb") && !names(tune("F4")).includes("Bdim"),names(tune("F4")).join());
+  assert(!names(tune("F4","key C\n")).includes("Bb"),names(tune("F4","key C\n")).join());
+  assert(names(tune("D4")).includes("Bb"),names(tune("D4")).join());
+}
 const two=open(melody(["at 7/8 C4:1/4"]),{...r,a:3840,b:4800},
   [{bar:2,symbol:"C"},{bar:2,symbol:"?"},{bar:2,symbol:"N.C."},{bar:1,symbol:"F"}]);
 const e=C.sessions.get(two);

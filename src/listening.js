@@ -492,7 +492,7 @@ function setupListening() {
   }
   let typedVel=96;
   function press(code,pad,event) {
-    const vel=code.startsWith("Key") ? Math.min(127,typedVel+(event.shiftKey ? 30 : 0)) : 96;
+    const typed=!code.startsWith("pad"), vel=typed ? Math.min(127,typedVel+(event.shiftKey ? 30 : 0)) : 96;
     const eventMs=FeelModel.eventTime(event);
     if(held.has(code) || soundPicker.blocked()) return;
     const pitch=Number(pad.dataset.pitch), pending={};
@@ -502,7 +502,7 @@ function setupListening() {
     $("grid").querySelectorAll(".pitch")[pitchRow(pitch-gridShift())]?.classList.add("pressed");
     liveKeys.set(code,pending);
     if(!box.tap) preview(pitch,vel,{key:code,pending},0,chosenVoice());
-    if(shown()) pending.release=box.playIn(pitch,vel,false,code.startsWith("Key"),eventMs);
+    if(shown()) pending.release=box.playIn(pitch,vel,false,typed,eventMs);
   }
   window.addEventListener("blur",silence);
   window.addEventListener("keyup",e=>release(e.code,true),true);
@@ -510,8 +510,17 @@ function setupListening() {
   // ミキサーとエフェクトの画面では、触っている音を弾いて確かめるだけ。マス目が見えないので、曲には入れない。
   const shown=()=>!!pads.getClientRects().length;
   const mixing=()=>document.body.classList.contains("mixView") || liveEffects.visible();
+  // K の右も続けて弾ける。旋律は1オクターブに収まらないことが多い。
+  const pianoCodes=[..."AWSEDFTGYHUJKOLP"].map(key=>"Key"+key).concat("Semicolon","Quote");
+  // 右端のキーの文字は、日本語の配列では「:」。違う配列なら、分かった時に書き換える。
+  let quoteKey=":";
+  navigator.keyboard?.getLayoutMap?.().then(map=>{
+    quoteKey=map.get("Quote") ?? quoteKey;
+    const hint=pads.querySelector('[data-code="Quote"] small');
+    if(hint) hint.textContent=quoteKey;
+  }).catch(()=>{});
   box.typePlay=e=>{
-    if(primaryModifier(e) || e.altKey || e.metaKey || !/^Key[A-Z]$/.test(e.code) ||
+    if(primaryModifier(e) || e.altKey || e.metaKey || !/^(Key[A-Z]|Semicolon|Quote)$/.test(e.code) ||
        e.target.isContentEditable || e.target.closest?.("input:not([type=range],[type=checkbox]),textarea,[role=textbox]") || e.target.matches?.("select") && e.target!==pressedControl ||
        document.querySelector("dialog[open]:not(.docked)") || !playable() ||
        !shown() && !mixing() || shortcutTarget(e)) return false;
@@ -582,7 +591,7 @@ function setupListening() {
         .sort(([a],[b])=>Number(!a)-Number(!b));
     entries.forEach(([name,pitch],i)=>{
       const pad=document.createElement("button");
-      const letter=drums ? "ASDFGHJK"[i] : "AWSEDFTGYHUJK"[pitch-base];
+      const letter=drums ? "ASDFGHJK"[i] : ({Semicolon:";",Quote:quoteKey})[pianoCodes[pitch-base]] ?? pianoCodes[pitch-base]?.slice(3);
       pad.dataset.pitch=pitch;
       pad.disabled=pitch>127;
       pad.title=drums ? name : label(pitch);
@@ -593,7 +602,7 @@ function setupListening() {
         pad.style.left=pos*100/15+"%";
       }
       if(letter) {
-        pad.dataset.code="Key"+letter;
+        pad.dataset.code=drums ? "Key"+letter : pianoCodes[pitch-base];
         const hint=document.createElement("small");
         hint.setAttribute("aria-hidden","true");
         hint.textContent=letter;

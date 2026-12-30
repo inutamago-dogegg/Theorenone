@@ -368,7 +368,7 @@ const soundPicker = (() => {
       const inside = root.contains(e.target);
       if (!inside && (e.key !== "Escape" || document.querySelector("dialog[open]:not(.docked)") ||
           e.target.matches?.("input,textarea,select,[contenteditable]"))) return;
-      if (inside && e.target !== query && (primaryModifier(e) || e.metaKey || /^Key[A-Z]$/.test(e.code))) return;
+      if (inside && e.target !== query && (primaryModifier(e) || e.metaKey || /^(Key[A-Z]|Semicolon|Quote)$/.test(e.code))) return;
       if (e.target === query && !query.value && primaryModifier(e) && ["undo","redo"].includes(shortcutTarget(e,"open"))) {
         e.preventDefault();
         $(shortcutTarget(e,"open")).click();

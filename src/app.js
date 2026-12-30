@@ -1723,6 +1723,23 @@ $("mapUnit").onchange = () => {
   priorUnit = unit;
 };
 $("tempo").onchange = () => changeInitialTempo(false);
+// 頭の中の曲の速さを、拍に合わせて押して決める。押している間は数だけを見せ、押し終えてから一度で曲へ入れる。
+let songTaps = [], songTapDone, tappedBpm;
+click("tapSong", () => {
+  const now = performance.now();
+  if (now - songTaps.at(-1) > 2500) songTaps = [];
+  songTaps = [...songTaps, now].slice(-9);
+  clearTimeout(songTapDone);
+  if (songTaps.length < 3) return;
+  const beat = (now - songTaps[0]) / (songTaps.length - 1), identity = songIdentity;
+  $("tempo").value = tappedBpm = Math.min(600, Math.max(15, Math.round(60000 / beat)));
+  songTapDone = setTimeout(() => {
+    songTaps = [];
+    if (identity !== songIdentity || tappedBpm === model.displayBpm) return;
+    $("tempo").value = tappedBpm;
+    $("tempo").onchange();
+  }, Math.max(700, beat * 1.6));
+});
 function changeInitialTempo(keepSpeed) {
   return edit((lines) => {
     patch(
