@@ -122,9 +122,9 @@ async function start(dir) {
     await wait(1000);
     app = await start(dir);
     await app.run(`ViewMenu.showReference()`);
-    await app.until(`!!document.querySelector(".nrRow .nrName")`,"残した物が並ばない");
+    // 棚を読み終えるまでは、曲に残した題だけが出る。
+    await app.until(`document.querySelector(".nrRow .nrName")?.innerText === ${JSON.stringify(kept)}`,"残した物が同じ行で並ばない");
     assert.equal(await app.run(`document.querySelectorAll(".nrRow").length`),1);
-    assert.equal(await app.run(`document.querySelector(".nrRow .nrName").innerText`),kept);
     const rows = await app.run(`netRefs.request("own",{text:"",media:[],ids:[],from:0,count:9}).then(r=>r.rows.map(r=>r.url))`);
     assert.deepEqual(rows,[work]);
     await app.close();
