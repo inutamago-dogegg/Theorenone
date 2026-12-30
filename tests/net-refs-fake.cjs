@@ -60,7 +60,19 @@ module.exports = async function fake(page,options={}) {
         if(m.method==="seekTo") document.querySelector("button").textContent=m.value;
         if(m.value==="play") setTimeout(()=>tell("play"),50);
       };
-      tell("ready");
+      setTimeout(()=>tell("ready"),location.search.includes("slow") ? 600 : 0);
+      </script>`});
+    // 試聴が終わった所。鳴り出すまで飛べず、resumeは頭から鳴らす。
+    if (url.origin === "https://open.spotify.com") return route.fulfill({contentType:"text/html;charset=utf-8",body:`<button>終わり</button><script>
+      let at=30, on=false;
+      const tell=()=>parent.postMessage({type:"playback_update",payload:{position:at*1000,isPaused:!on}},"*");
+      setInterval(()=>{ if(on) at+=.1; tell(); document.querySelector("button").textContent=(on ? "鳴る " : "止まる ")+Math.floor(at); },100);
+      onmessage=e=>{
+        const {command,timestamp}=e.data;
+        if(command==="seek" && on) at=timestamp;
+        if(command==="resume" || command==="play") { at=0; setTimeout(()=>on=true,200); }
+        if(command==="pause") on=false;
+      };
       </script>`});
     // 保存だけの入口は番地が違う。
     if (url.hostname === "127.0.0.1" && path.match(/^\/(songs\/draft|records|keys|control)/)) return route.continue();

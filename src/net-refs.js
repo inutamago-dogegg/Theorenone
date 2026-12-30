@@ -416,10 +416,11 @@ globalThis.netRefs = (() => {
     },
     "open.spotify.com":{
       init:()=>[{command:"load_complete"}], object:true,
-      begin:()=>[{command:"play"}],
+      begin:()=>[{command:"play"}], seek:t=>[{command:"seek",timestamp:t}],
       on:m=>typeof m.payload?.isPaused === "boolean" ? !m.payload.isPaused : undefined,
       time:m=>m.payload?.position/1000,
-      // playは頭から鳴らし直すので、飛んだ後はresumeを送る。
+      // playは頭から鳴らし直すので、飛んだ後はresumeを送る。試聴が終わった後は、鳴り出してからしか飛べない。
+      late:true,
       pause:()=>[{command:"pause"}], play:t=>[{command:"seek",timestamp:t},{command:"resume"}]
     }
   };
@@ -454,6 +455,31 @@ globalThis.netRefs = (() => {
     const t = frame.api.time(msg,frame);
     if (Number.isFinite(t) && t >= 0) clock = t;
   });
+  function jumpTo(at) {
+    const f = frame;
+    // まだ鳴り始めていなければ、鳴り始めた時に飛ぶ。
+    f.from = f.on == null ? at : 0;
+    send("play",at);
+    if (!f.api.late) return;
+    // 飛べたかを一秒ごとに確かめ、違う所なら送り直す。鳴った後に止まったら、本人が止めたので何もしない。
+    f.aim = at;
+    let heard = !!f.on;
+    const token = f.turn = {}, begun = performance.now();
+    const check = ()=>{
+      const passed = (performance.now()-begun)/1000;
+      if (frame !== f || f.turn !== token || f.aim == null || passed>6) return;
+      if (!f.on) {
+        if (heard) return;
+        send("begin");
+      } else {
+        heard = true;
+        if (clock>=at-1 && clock<=at+passed+1) return;
+        send("seek",at);
+      }
+      setTimeout(check,1000);
+    };
+    setTimeout(check,1000);
+  }
   function remember() {
     const saved = opened && link(opened);
     if (saved && clock != null && saved.at !== clock) {
@@ -463,6 +489,7 @@ globalThis.netRefs = (() => {
   }
   function pause() {
     if (!frame) return;
+    frame.aim = null;
     remember();
     if (frame.api && clock != null) send("pause");
     else {
@@ -502,7 +529,7 @@ globalThis.netRefs = (() => {
       };
       note.onchange = ()=>saveMoment(row,item).catch(e=>warn(e.message,note));
       const jump = button(stamp(item.at),stamp(item.at),()=>{
-        if (frame?.api) { frame.from = 0; send("play",item.at); }
+        if (frame?.api) jumpTo(item.at);
         else if (!frame) return open(row);
       });
       line.append(jump,note);

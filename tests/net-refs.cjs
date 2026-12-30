@@ -381,6 +381,23 @@ const url = require("./app.cjs").url;
         await query.fill("霧の笛");
         await page.locator(".nrView",{hasText:"霧の笛"}).first().click();
         await frame.getByText("21000").waitFor();
+        // 鳴り始める前に残した所を押しても、そこから鳴る。
+        const kept = (id,title,embed,at)=>{
+          state.library.set(id,{id,medium:"song",title,kept:true,url:"https://example.com/"+id,embed});
+          state.details.set(id,{seen:0,moments:[{at,text:""}]});
+        };
+        kept("963","霜の笛","https://w.soundcloud.com/?slow",33);
+        await query.fill("霜の笛");
+        await page.locator(".nrView",{hasText:"霜の笛"}).first().click();
+        await page.locator(".nrMoments button",{hasText:"0:33"}).click();
+        await frame.getByText("33000").waitFor();
+        // 試聴が終わった後でも、残した所から鳴る。
+        kept("964","露の笛","https://open.spotify.com/",12);
+        await query.fill("露の笛");
+        await page.locator(".nrView",{hasText:"露の笛"}).first().click();
+        await frame.getByText("止まる 30").waitFor();
+        await page.locator(".nrMoments button",{hasText:"0:12"}).click();
+        await frame.getByText(/鳴る 1[2-5]/).waitFor();
         // 後から届いた物でも、中で鳴らせる曲は、鳴らせない曲より上に入る。
         await page.mouse.move(400,700);
         Object.assign(state,{batch:20,hold:false,fit:null,offset:0});
