@@ -250,7 +250,7 @@ function assistantUI() {
     const range = repeatSelection.range();
     const codex = $("engine")?.selectedIndex && $("provider").value === "codex";
     $("prompt").placeholder = follow ? "もう少し静かに" : !$("engine")?.selectedIndex ? "音量を70、残響を20" :
-      !model.plan.notes.length ? "夜っぽい和音を4小節、ピアノで" :
+      !model.plan.notes.length ? drumTrack(tr) ? "軽めの8ビートを4小節" : "夜っぽい和音を4小節、ピアノで" :
       !model.plan.notes.some(n=>n.track===ti) ? (drumTrack(tr) ? "この和音に合うドラム" :
         /ベース|bass/i.test(trackLabel(tr)) ? "この和音で動くベース" : "この和音に合う、口ずさめる旋律") :
       drumTrack(tr) ? "ハットを細かく、サビ前にフィルを入れて" :
@@ -277,7 +277,9 @@ function assistantUI() {
     clear.textContent = "×";
     clear.setAttribute("aria-label","小節の選択を外す");
     clear.onclick = e => { e.stopPropagation(); repeatSelection.clear(); };
-    selection.replaceChildren((section ? section.name+"("+bars+")" : bars)+"だけ ",clear);
+    const where = section ? section.name+"("+bars+")" : bars;
+    // 一つのパートに絞った小節では、ほかのパートは変わらない。
+    selection.replaceChildren((range.part!=null ? trackLabel(model.tracks[range.part])+"の" : "")+where+"だけ ",clear);
   };
   $("requestTrack").innerHTML = '<span>範囲</span><div id="scopeCell"></div><span>残すもの</span><strong></strong>';
   // 小節番号を引いて選べることを知らなくても、頼む小節をここから選べる。

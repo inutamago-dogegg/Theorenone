@@ -1110,11 +1110,16 @@ async function preview(pitch, vel = 96, live = null, cents = 0, voice = tr.voice
     else if (sample === voiceSample) notice(e.message);
   }
 }
-click("play", () => (playing && !alternate ? stop() : start(null, false, null, true)));
+function stopSong() {
+  const held = soundPreview.pause();
+  stop(false, !!held);
+  held?.();
+}
+click("play", () => (playing && !alternate ? stopSong() : start(null, false, null, true)));
 click("stop", () => {
   if (alternate) return stop();
   $("waveform")?.stopReference?.();
-  stop();
+  stopSong();
   tick = SongTools.loop()[0];
   $("listening").followInput();
 });
@@ -1172,7 +1177,7 @@ function clock() {
     if ($("listening").tap && tick >= end) stop();
     else if (!alternate && !loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
-      stop();
+      stopSong();
     }
   }
   if (playing && performance.now() > followUntil) {
@@ -1723,6 +1728,23 @@ $("mapUnit").onchange = () => {
   priorUnit = unit;
 };
 $("tempo").onchange = () => changeInitialTempo(false);
+// 頭の中の曲の速さを、拍に合わせて押して決める。押している間は数だけを見せ、押し終えてから一度で曲へ入れる。
+let songTaps = [], songTapDone, tappedBpm;
+click("tapSong", () => {
+  const now = performance.now();
+  if (now - songTaps.at(-1) > 2500) songTaps = [];
+  songTaps = [...songTaps, now].slice(-9);
+  clearTimeout(songTapDone);
+  if (songTaps.length < 3) return;
+  const beat = (now - songTaps[0]) / (songTaps.length - 1), identity = songIdentity;
+  $("tempo").value = tappedBpm = Math.min(600, Math.max(15, Math.round(60000 / beat)));
+  songTapDone = setTimeout(() => {
+    songTaps = [];
+    if (identity !== songIdentity || tappedBpm === model.displayBpm) return;
+    $("tempo").value = tappedBpm;
+    $("tempo").onchange();
+  }, Math.max(700, beat * 1.6));
+});
 function changeInitialTempo(keepSpeed) {
   return edit((lines) => {
     patch(

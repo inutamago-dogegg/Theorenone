@@ -2244,6 +2244,7 @@
     #aiRail #aiOptions select {flex:1;min-width:95px;}
     #aiRail #explain {border-color:transparent;background:transparent;color:var(--accent);}
     #transport #play.on {background:#f9cd86;}
+    @media (max-width:1100px) { #tapSong { display:none; } }
     #transport #tempoMap:hover {background:#345768;}
     @media(max-width:1200px){#transport {gap:3px;padding-inline:6px;}#transport :is(button,input,select){padding-inline:5px;font-size:12px;}}
     #aiRail #control,.listenTitle b {color:var(--ink);font-size:15px;}
@@ -2683,6 +2684,7 @@
       ><output id="pos">001.01.000</output
       ><span id="turnStatus" role="status"></span
       ><input id="tempo" type="number" min="15" max="600" step="any" aria-label="テンポ" /><small id="tempoUnit">BPM</small
+      ><button id="tapSong" title="拍に合わせて3回以上押すと、曲の速さが決まる">タップ</button
       ><span class="meterField"><input id="meter" type="number" min="1" max="12" aria-label="1小節の拍の数" />/<select id="den" aria-label="拍の音符">
         <option>2</option>
         <option>4</option>
@@ -2934,6 +2936,7 @@
   <script src="/shift-bars.js"></script>
   <script src="/range-edit.js"></script>
   <script src="/carry-bars.js"></script>
+  <script src="/part-bars.js"></script>
   <script src="/repeat-bars.js"></script>
   <script src="/volume-move.js"></script>
   <script src="/volume-line.js"></script>

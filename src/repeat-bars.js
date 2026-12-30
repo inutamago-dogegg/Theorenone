@@ -32,9 +32,21 @@ const repeatSelection = (() => {
     $("refLane").paintAlternate?.();
     SongTools.mark();
     action.title=commandHint("全パートの小節を直後に複製","duplicate");
+    // 一つのパートだけを選んでいる間は、色もそのパートの段だけに付ける。
+    const only = range?.part!=null && arr.querySelectorAll(".lane")[range.part];
+    if (range && !only) delete range.part;
+    band.style.inset = only ? only.offsetTop+"px auto auto" : "0 auto";
+    band.style.height = only ? only.offsetHeight+"px" : "";
     actions.sync(arr.querySelector(".ruler"));
     const [first, last] = bars();
     button.textContent = action.textContent = "この" + (last-first) + "小節を複製";
+    // 一つのパートだけを後ろへずらすと、ほかのパートと合わなくなる。後ろに音があれば、入れ替えることをボタンに書く。
+    action.hidden = !!only && !partHasNotes(model,range.part,first,last);
+    if (only) {
+      const next = barSpan(last,last+last-first), over = partHasNotes(model,range.part,last,last+last-first);
+      if (over) action.textContent = next+"を置き換える";
+      action.title = commandHint(trackLabel(tr)+"の"+next+"を、この小節と同じ音に"+(over ? "置き換える" : "する"),"duplicate");
+    }
     button.hidden = !!range || !model.plan.notes.length;
     if (!range) {
       band.remove();
@@ -50,9 +62,9 @@ const repeatSelection = (() => {
     arr.append(actions.group);
     position();
   }
-  function choose(first, last) {
+  function choose(first, last, part) {
     clearNoteSelection();
-    range = Object.assign([first, last], { song: model });
+    range = Object.assign([first, last], { song: model, part });
     draw();
   }
   function clear() {
@@ -63,6 +75,10 @@ const repeatSelection = (() => {
   }
   function run() {
     const [first,last] = bars();
+    if (range?.part!=null) return commit(()=>{
+      const done = partBars(src,range.part,"copy",first,last,last);
+      return {...done,message:partMoved(tr,first,last,done,"へ写しました")};
+    },"part");
     commit(()=>({source:repeatBars(src,first,last),first:last,last:last+last-first}),"repeat");
   }
   function commit(change,op) {
@@ -71,7 +87,7 @@ const repeatSelection = (() => {
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください");
     if (showA) return msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
-    const same = op==="shift" || op==="restore";
+    const same = op==="shift" || op==="restore" || op==="part", part = range?.part;
     const bounds = same && loop ? SongTools.loop() : null;
     const phase = tick - p.start;
     let next;
@@ -82,12 +98,14 @@ const repeatSelection = (() => {
     const {first,last} = next;
     if (same) {
       SongTools.keepLoop(bounds);
-      choose(first,last);
+      const at = model.grid.at(first), until = model.grid.at(last), place = tr.places.findIndex(q=>q.stop>at && q.start<until);
+      if (op==="part" && place>=0 && place!==pi) select(ti,place,true);
+      choose(first,last,next.i ?? part);
       if (playing) start(null,true);
       msg(next.message);
       return;
     }
-    if (op==="name" || op==="fade" || op==="continue") return choose(first,last);
+    if (op==="name" || op==="fade" || op==="continue") return choose(first,last,part);
     const at = model.grid.at(first), until = model.grid.at(last);
     let i = ti;
     const copied = q => q.start >= at && q.start < until;
@@ -113,6 +131,10 @@ const repeatSelection = (() => {
   function key(e,id) {
     if (id==="paste" && !selectedNotes().length && CarryBars.ready()) {
       if (!e.repeat) CarryBars.paste();
+      return true;
+    }
+    if (id==="paste" && !selectedNotes().length && PartBars.ready()) {
+      if (!e.repeat) actions.pastePart();
       return true;
     }
     if (actions.key(e,id)) return true;

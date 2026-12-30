@@ -30,7 +30,7 @@ const commandWords = {
   metaEdit:"リネーム パート名", openSoundList:"プラグイン VST SoundFont 音源 シンセ", sound:"プラグイン VST3 SoundFont サンプル",
   "panel.サンプラー":"サンプル sampler", deviceSettings:"スピーカー イヤホン キーボード オーディオ ASIO", appearance:"テーマ ダークモード 環境設定 オプション",
   control:"依頼 頼む 音声入力 話す AI 生成 作ってもらう", execute:"依頼 AI 生成 作ってもらう", commands:"ショートカット キーボード ヘルプ",
-  "focus.tempo":"タップ", tapTempo:"タップ", compare:"A/B", deleteTrack:"パートを削除", allOff:"音が止まらない パニック",
+  "focus.tempo":"タップ", tapSong:"テンポ 速さ BPM tap tempo", tapTempo:"タップ", compare:"A/B", deleteTrack:"パートを削除", allOff:"音が止まらない パニック",
 };
 // 全角と半角、大文字と小文字、ひらがなとカタカナの違いで見つからないことを無くす。
 const searchText = text => text.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
