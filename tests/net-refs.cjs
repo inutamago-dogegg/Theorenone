@@ -216,6 +216,7 @@ const url = require("./app.cjs").url;
       await page.waitForSelector('.nrProgress [title="もう一度"]');
       assert.equal(await page.innerText(".nrProgress span"),await page.evaluate(at=>codexFailure("limit:"+at),at));
       assert.match(await page.innerText(".nrProgress span"),/^利用上限に達しました。再開予定　\d+月\d+日 \d\d:\d\d$/);
+      assert(await page.locator(".nrProgress span").evaluate(n=>n.scrollWidth<=n.clientWidth),"戻る時刻が途中で切れる");
       const shown = await lines();
       assert(shown.length>mine.length);
       assert.deepEqual(shown.slice(0,mine.length),mine);

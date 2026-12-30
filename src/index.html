@@ -2494,6 +2494,8 @@
     #netRefs .nrMoments { max-height:64px; margin-top:6px; }
     #netRefs .nrTime { width:100%; }
     #netRefs .nrProgress { font-size:12px; color:var(--muted); }
+    /* 戻る時刻まで読めるように、長い時は二段にする。 */
+    :is(#netRefs,#netRefsWide) .nrProgress span { white-space:normal; overflow-wrap:anywhere; }
     body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
     #refScore[hidden], #refLane:not(.expanded) #refScore { display:none; }
     .scoreRoll { position:relative; height:clamp(170px,34vh,420px); overflow:hidden; border:1px solid var(--edge); border-radius:4px; }
