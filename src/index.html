@@ -2359,7 +2359,9 @@
     #netRefsWide .nwBar > :is(select,button[aria-pressed]) {height:28px;box-sizing:border-box;border:1px solid var(--edge);}
     #netRefsWide .nwBar > button[aria-pressed=true] {border-color:var(--accent);}
     .nwMenu {position:absolute;right:6px;top:40px;z-index:2;padding:8px;background:var(--panel);border:1px solid var(--edge);line-height:2;}
-    .nwCredit {font-size:11px;color:var(--muted);}
+    .nwCredit {margin-top:6px;border-top:1px solid var(--edge);font-size:11px;color:var(--muted);}
+    .nwSteps {counter-reset:step;padding-left:4px;color:var(--muted);}
+    .nwSteps > div::before {counter-increment:step;content:counter(step) ". ";}
     .nwGrid {position:relative;flex:1;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none;overscroll-behavior:contain;outline:none;user-select:none;}
     .nwSpace {position:relative;}
     .nwCard {position:absolute;box-sizing:border-box;border-radius:4px;overflow:hidden;}
@@ -2373,6 +2375,7 @@
     .nwView :is(span,small) {display:block;padding-right:24px;line-height:20px;}
     .nwView small {font-size:11px;color:var(--muted);}
     .nwCard .nwMark {position:absolute;bottom:5px;right:3px;}
+    #netRefsWide .nwGrid:not(.picking) .nwCard:not(:hover,:focus-within) .nwPick {opacity:0;}
     :root body #aiRail.besideRow {padding-right:214px;}
     #aiRail.besideDocked::after {content:"";display:block;height:80px;}
     #beside:not([hidden]) {display:flex;flex-direction:column;position:fixed;z-index:18;box-sizing:border-box;background:var(--panel);overflow:hidden;padding:4px;}
@@ -2479,7 +2482,7 @@
     #netRefs .nrRow { position:relative; border-bottom:1px solid var(--edge); }
     #netRefs .nrList h4 { margin:0; padding:8px 0 3px; font-size:11px; font-weight:normal; color:var(--muted); }
     #netRefs .nrKeep { flex:none; width:28px; font-size:15px; }
-    #netRefs .nrRow .nrSimilar { position:absolute; right:31px; background:var(--panel); }
+    #netRefs .nrRow .nrSimilar { position:absolute; right:36px; background:var(--panel); }
     #netRefs .nrRow:not(:hover,:focus-within) .nrSimilar { opacity:0; }
     #netRefs .nrView { text-align:left; gap:7px; padding:5px 0; }
     #netRefs .nrView :is(img,.nrNone) { flex:none; width:36px; height:36px; object-fit:cover; border-radius:3px; background:var(--edge); }
@@ -2512,7 +2515,7 @@
     #netRefs .nrTime { width:100%; }
     #netRefs .nrProgress { flex:1; min-width:0; font-size:12px; color:var(--muted); }
     /* 戻る時刻まで読めるように、長い時は二段にする。 */
-    :is(#netRefs,#netRefsWide) .nrProgress span { white-space:normal; overflow-wrap:anywhere; }
+    :is(#netRefs,#netRefsWide) .nrProgress:not(.brief) span { white-space:normal; overflow-wrap:anywhere; }
     body.sideRail:not(.refAbove) #refLane.expanded #library { display:none; }
     #refScore[hidden], #refLane:not(.expanded) #refScore { display:none; }
     .scoreRoll { position:relative; height:clamp(170px,27vh,420px); overflow:hidden; border:1px solid var(--edge); border-radius:4px; }

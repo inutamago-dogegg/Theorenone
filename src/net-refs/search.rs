@@ -1,6 +1,6 @@
 use super::*;
 use ask::{Event, Past, Seeker};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use theocore::assist::{self, Codex, Failure, Provider, Settings, State};
 
 /// AIを使わない検索で並べる、一回の頼みの件数の上限。
@@ -227,6 +227,9 @@ struct Search {
     many: Option<references::Job<Candidate>>,
     pool: Vec<Candidate>,
     choosing: Option<(references::Job<Vec<usize>>, Vec<Value>, Instant)>,
+    /// AIが調べて見つけた物の番地と、選ぶ時にもう見せた物の番地。
+    researched: HashSet<String>,
+    judged: HashSet<String>,
     positions: HashMap<String, usize>,
     changed: Vec<Value>,
     /// AIが直した言葉。自分の資料を探し直すのに使う。
@@ -265,6 +268,8 @@ impl Search {
             many: None,
             pool: vec![],
             choosing: None,
+            researched: HashSet::new(),
+            judged: HashSet::new(),
             positions: HashMap::new(),
             changed: vec![],
             spoken: vec![],
@@ -345,6 +350,9 @@ impl Search {
             return;
         }
         let v = self.view(&c);
+        if ai {
+            self.researched.insert(c.link.url.clone());
+        }
         if let Some(&at) = self.positions.get(key) {
             if ai && !string(&v["near"]).is_empty() && self.record.rows[at]["near"] != v["near"] {
                 self.record.rows[at]["near"] = v["near"].clone();
@@ -401,7 +409,8 @@ impl Search {
             }
         };
         // AIが調べた物、広く集めた物、公開の検索の物の順。
-        for v in self.record.rows.iter().filter(|r| r["near"] != "") {
+        let researched = |r: &&Value| self.researched.contains(string(&r["url"]));
+        for v in self.record.rows.iter().filter(researched) {
             add(v.clone())
         }
         for c in &self.pool {
@@ -412,7 +421,7 @@ impl Search {
             }
         }
         let media: Vec<_> = made.media.iter().map(|m| m.as_str()).collect();
-        for v in self.record.rows.iter().filter(|r| r["near"] == "") {
+        for v in self.record.rows.iter().filter(|r| !researched(r)) {
             if media.is_empty() || media.contains(&string(&v["medium"])) {
                 add(v.clone())
             }
@@ -428,7 +437,24 @@ impl Search {
         let job = choose::choose(seeker.clone(), words, rows.clone());
         self.choosing = Some((job, rows, now));
     }
+    /// 選び終わった後に、AIが調べて見つけた物も、合う物へ足す。
+    fn lift(&mut self) {
+        for r in &self.record.rows {
+            let url = string(&r["url"]);
+            if self.researched.contains(url)
+                && !self.judged.contains(url)
+                && !self.record.fit.iter().any(|f| f["url"] == r["url"])
+            {
+                self.record.fit.push(r.clone())
+            }
+        }
+    }
     fn chosen(&mut self, order: Vec<usize>, rows: &[Value]) {
+        self.judged = rows
+            .iter()
+            .map(|r| string(&r["url"]).to_owned())
+            .filter(|url| self.researched.contains(url))
+            .collect();
         for v in order.into_iter().filter_map(|i| rows.get(i)) {
             let key = link::read(string(&v["url"])).map(|l| l.ref_key);
             if let Ok(key) = key {
@@ -565,9 +591,12 @@ impl Search {
                 break;
             }
         }
+        if self.many.is_none() && self.choosing.is_none() && !self.expecting(now) {
+            self.lift()
+        }
     }
-    /// `fit` は、合う物をもう受け取ったか。
-    fn more(&mut self, seen: usize, fit: bool, now: Instant) -> Answer {
+    /// `fit` は、受け取った合う物の数。
+    fn more(&mut self, seen: usize, fit: usize, now: Instant) -> Answer {
         self.last = now;
         let rows = self.record.rows.get(seen..).ok_or(BAD)?;
         let changed: Vec<_> = self
@@ -576,8 +605,8 @@ impl Search {
             .filter(|v| v["at"].as_u64().unwrap() < seen as u64)
             .collect();
         let mut part = json!({"rows":rows,"changed":changed,"words":self.spoken,"seconds":now.duration_since(self.start).as_secs(),"doing":self.doing,"done":self.done(),"problem":self.problem});
-        if !fit && !self.record.fit.is_empty() {
-            part["fit"] = json!(self.record.fit)
+        if let Some(fit) = self.record.fit.get(fit..).filter(|f| !f.is_empty()) {
+            part["fit"] = json!(fit)
         }
         Ok(part)
     }
@@ -731,7 +760,7 @@ pub(super) fn handle(action: &str, q: &Value, host: &str) -> Answer {
                 Ok(json!({}))
             } else {
                 let seen = q["seen"].as_u64().unwrap_or(0) as usize;
-                s.more(seen, q["fit"] == true, now)
+                s.more(seen, q["fit"].as_u64().unwrap_or(0) as usize, now)
             }
         }
     }
@@ -777,13 +806,13 @@ mod checks {
         s.event(Event::Found(hit(2, "小さな波")));
         s.event(Event::Found(hit(PUBLIC, "浜")));
         s.event(Event::Problem(Failure::Login));
-        assert_eq!(s.more(PUBLIC, false, now).unwrap()["words"], json!([]));
+        assert_eq!(s.more(PUBLIC, 0, now).unwrap()["words"], json!([]));
         s.event(Event::Words(ask::Words {
             ja: "さざ波".into(),
             en: "ripple".into(),
             ..Default::default()
         }));
-        let part = s.more(PUBLIC, false, now).unwrap();
+        let part = s.more(PUBLIC, 0, now).unwrap();
         assert_eq!(part["rows"].as_array().unwrap().len(), 1);
         assert_eq!(part["changed"], json!([{"at":2,"near":"小さな波"}]));
         assert_eq!(part["problem"], "login");
@@ -907,15 +936,21 @@ mod checks {
             rows.map(|r| string(&r["url"]).rsplit('/').next().unwrap().into())
                 .collect()
         };
-        let part = s.more(0, false, now).unwrap();
+        let part = s.more(0, 0, now).unwrap();
         assert_eq!(urls(&part["fit"]), ["7", "8"]);
         assert_eq!(urls(&part["rows"]), ["0", "1", "2"]);
-        assert!(s.more(3, true, now).unwrap().get("fit").is_none());
+        assert!(s.more(3, 2, now).unwrap().get("fit").is_none());
+        // 選んだ後にAIが見つけた物は、新しい物も並んでいた物も、合う物の後へ足す。
+        s.event(Event::Found(hit(9, "小さな波")));
+        s.event(Event::Found(hit(1, "")));
+        s.poll(None, Instant::now());
+        s.poll(None, Instant::now());
+        assert_eq!(urls(&s.more(3, 2, now).unwrap()["fit"]), ["1", "9"]);
         // 開き直した時は、合う物が先。次の頼みでは、どれも出した物とみなす。
         let kept: Record = serde_json::from_value(json!(s.record)).unwrap();
         let shown = kept.visible("localhost");
-        assert_eq!(urls(&shown["rows"]), ["7", "8", "0", "1", "2"]);
-        assert_eq!(kept.shown.len(), 5);
+        assert_eq!(urls(&shown["rows"]), ["7", "8", "1", "9", "0", "2"]);
+        assert_eq!(kept.shown.len(), 6);
     }
     #[test]
     fn continuing_is_decided_by_the_words_or_the_answer() {
@@ -961,7 +996,7 @@ mod checks {
             s.poll(None, Instant::now());
             thread::sleep(Duration::from_millis(5));
         }
-        let part = s.more(0, false, Instant::now()).unwrap();
+        let part = s.more(0, 0, Instant::now()).unwrap();
         assert_eq!(part["problem"], "limit:1800000000");
         assert_eq!(part["done"], false);
         let _ = tx.send(());
@@ -969,7 +1004,7 @@ mod checks {
             s.poll(None, Instant::now());
             thread::sleep(Duration::from_millis(5));
         }
-        let part = s.more(0, false, Instant::now()).unwrap();
+        let part = s.more(0, 0, Instant::now()).unwrap();
         assert_eq!(part["rows"].as_array().unwrap().len(), 2);
         assert_eq!(part["problem"], "limit:1800000000");
         assert_eq!(part["done"], true);
