@@ -396,7 +396,11 @@ const url = require("./app.cjs").url;
         await query.fill("露の笛");
         await page.locator(".nrView",{hasText:"露の笛"}).first().click();
         await frame.getByText("止まる 30").waitFor();
+        await page.click("#play");
+        await page.waitForFunction(()=>playing);
+        await page.waitForTimeout(400);
         await page.locator(".nrMoments button",{hasText:"0:12"}).click();
+        await page.waitForFunction(()=>!playing);
         await frame.getByText(/鳴る 1[2-5]/).waitFor();
         // 後から届いた物でも、中で鳴らせる曲は、鳴らせない曲より上に入る。
         await page.mouse.move(400,700);
