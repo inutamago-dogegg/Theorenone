@@ -7,7 +7,7 @@ const {blank,parse,meterGrid,run}=Function(["feel-model","language","pattern","f
   "restore-bars","song-changes","clip-edit","chord-rhythm","chord-model","chord-tap"].map(read).join("\n")+
   "\n"+studio.slice(studio.indexOf("const placeDefaults"),studio.indexOf("function transformPanel"))+`
   let model,src,p,c,playing,tick,anchor,writing,stepping;
-  const ti=0,pi=0,showA=false,songIdentity=1,loop=true,box={tapMode(){}},$=()=>box;
+  const ti=0,pi=0,showA=false,songIdentity=1,loop=true,box={tapMode(){},toPlayhead(){}},$=()=>box;
   const ctx={currentTime:0},speed={tick:t=>t*1000,seconds:t=>t/1000};
   const playbackBus={position:t=>speed.tick(t-anchor)},liveKeys=new Map();
   const past=[],entered=[],heard=[],repeatSelection=new Set();

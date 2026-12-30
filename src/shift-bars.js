@@ -129,7 +129,7 @@ function placeOption(lines,t,q,name,value,none) {
 function shiftBars(source,first,last,delta,lock=null,only=null) {
   const {song,notice,check,each} = cutBars(source,first,last,lock,{
     part:(song,t)=>drumPart(song,t) || voices[t.voice]==="Taiko",
-    following:"進行に従う伴奏です。和音名と音を一緒に変えるには進行を編集してください",
+    following:"進行に従う伴奏です。コード名と音を一緒に変えるには進行を編集してください",
     notes:list=>list.some(n=>n.pitch+delta<0 || n.pitch+delta>127) ? "音域（0〜127）を超えます。端の音を直してください" : "",
   },"ドラムや打楽器以外に移せる音がありません",only);
   const totals = new Set();

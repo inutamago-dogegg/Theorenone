@@ -30,7 +30,7 @@ function bassInput(song,bars) {
     .sort((x,y)=>(y.performance?.length??0)-(x.performance?.length??0))[0];
   const backing=tracks.find((t,i)=>parts[i].role==="chords" && t.performance?.some(n=>n.start<b && n.start+n.len>a))
     ?? tracks.find((t,i)=>parts[i].role==="chords");
-  let reason=!chords.length?"この範囲に和音を置いてください":"";
+  let reason=!chords.length?"この範囲にコードを置いてください":"";
   if (bass?.vst && bass.vst.freeze!=="-") reason="ベースのフリーズを解除してください";
   else if (bass?.vst || bass?.zones || bass?.regions?.length) reason="外部音源や録音のベースは書き換えられません";
   else if (bass?.apply || bass?.places.some(q=>q.start<b && q.stop>a &&

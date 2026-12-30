@@ -69,7 +69,7 @@ const source = {value:""}, editor = {addEventListener(){},close(){}};
 const writes = [], events = {}, timers = new Set();
 const app = fs.readFileSync("src/app.js","utf8");
 const editorContext = vm.createContext({
-  titleTimer:0,crypto:env.crypto,src:"base", $:id=>id==="source"?source:id==="editor"?editor:{},
+  titleTimer:0,keepAsk(){},keepPlace(){},crypto:env.crypto,src:"base", $:id=>id==="source"?source:id==="editor"?editor:{},
   personalRecords:{value(){},write(...args){ writes.push(args); return true; }},
   setTimeout(fn,ms){ assert.equal(ms,300); timers.add(fn); return fn; },
   clearTimeout(fn){ timers.delete(fn); },

@@ -38,7 +38,7 @@ function setupListening() {
     velocity: ["打つ強さ", -48, 48, 0, "", "弱く", "強く"],
     upper: ["一番上の音", -12, 12, 0, "半音", "低く", "高く"],
     lower: ["一番下の音", -12, 12, 0, "半音", "低く", "高く"],
-    spread: ["和音をずらす", -8, 8, 0, "目盛", "高音から", "低音から"],
+    spread: ["コードをずらす", -8, 8, 0, "目盛", "高音から", "低音から"],
   };
   const toggle = $("explore");
   let expanded = false;
@@ -822,8 +822,8 @@ function setupListening() {
       shift:"1目盛り＝32分音符",
       length:"",
       velocity:"太い線ほど強い音",
-      upper:"和音の最高音のみ",
-      lower:"和音の最低音のみ",
+      upper:"コードの最高音のみ",
+      lower:"コードの最低音のみ",
       spread:"各音の間隔は1目盛り＝32分音符"
     }[kind.value];
     try {

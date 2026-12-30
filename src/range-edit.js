@@ -69,7 +69,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     del.title = commandHint(only ? trackLabel(tr)+"のこの小節だけを消す" : "全部のパートから選んだ小節を消して詰める","delete");
     handle.title = only ? "ドラッグで、このパートの小節だけを移動" : "ドラッグで全部のパートの小節を移動";
     const narrow = timeline.clientWidth-trackWidth<760;
-    extend.textContent = extend.dataset.rest || (extend.dataset.plain || narrow ? "最後まで続ける" : "和音に合わせて最後まで");
+    extend.textContent = extend.dataset.rest || (extend.dataset.plain || narrow ? "最後まで続ける" : "コードに合わせて最後まで");
     const left = timeline.scrollLeft, right = left+timeline.clientWidth-group.offsetWidth-4;
     const [a,b] = get();
     // トラックを足すボタンと同じ段の、選んだ帯の下。入りきらない時は、足すボタンのすぐ右まで使う。
@@ -198,7 +198,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const fits = drumPart(model,tr) || !model.tracks.some((t,i)=>i!==ti && !drumPart(model,t) && t.places.length);
     if (fits) extend.dataset.plain = "1";
     else delete extend.dataset.plain;
-    extend.title = next ? trackLabel(tr)+"のこの小節の形を、和音に合わせて"+(next.stop-1)+"小節目まで続ける" : rest.length ? rest.map(i=>trackLabel(model.tracks[i])).join("、")+"の、この小節を繰り返す" : "音があり、後ろが空いている小節を選んでください";
+    extend.title = next ? trackLabel(tr)+"のこの小節の形を、コードに合わせて"+(next.stop-1)+"小節目まで続ける" : rest.length ? rest.map(i=>trackLabel(model.tracks[i])).join("、")+"の、この小節を繰り返す" : "音があり、後ろが空いている小節を選んでください";
     band.style.left = handle.style.left = x(range[0])+"px";
     band.style.width = handle.style.width = x(range[1])-x(range[0])+"px";
     if (handle.parentNode!==ruler) ruler.append(handle);

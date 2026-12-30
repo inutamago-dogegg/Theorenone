@@ -165,7 +165,7 @@ function harmonyScore(song,target,at,text,bpm) {
   }
   const usable = target && !occupied(target) && !drumPart(song,target) ? target : null;
   const bars = Math.ceil(chords.at(-1).start/song.bar+.001);
-  return {...placePart(song,lines,usable,first,bars,notes,"Chords"),
+  return {...placePart(song,lines,usable,first,bars,notes,"コード"),
     message:bars+"小節のコードを入れました"+(paced && bpm !== song.plan.bpm ? "。曲の速さも"+bpm+" BPMにしました" : "")};
 }
 

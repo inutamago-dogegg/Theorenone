@@ -54,7 +54,7 @@ const {url,quiet} = require("./app.cjs");
     await page.evaluate(()=>$("aiMore").open=true);
     await Promise.all([page.waitForRequest("**/codex/prepare"),page.selectOption("#engine",{index:1})]);
     assert.deepEqual(await page.locator(".examples button").allTextContents(),
-      ["サビ前で跳ねる感じのベース","この4小節にドラム","ここの和音をもっと切なく"]);
+      ["サビ前で跳ねる感じのベース","この4小節にドラム","ここのコードをもっと切なく"]);
     await page.addStyleTag({content:"#aiRail {width:300px!important}"});
     const fits = async()=>{
       assert.equal((await page.locator("#aiRail").boundingBox()).width,300);

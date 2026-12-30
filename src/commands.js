@@ -211,7 +211,7 @@ function commandActions() {
       run: () => workspace(option.dataset.view),
     });
   SongTools.commands(actions);
-  if ($("chordType")) actions.push({id:"chordType",title:"和音を打つ",disabled:$("chordButton").disabled,run:()=>{
+  if ($("chordType")) actions.push({id:"chordType",title:"コードを打つ",disabled:$("chordButton").disabled,run:()=>{
     if ($("chordPanel").hidden) $("chordButton").click();
     $("chordType").focus();
   }});
@@ -291,7 +291,7 @@ function commandPalette() {
         sound:"FX エフェクト 音量だけ 選んだ小節だけ",
         effectsTab:"tick 目盛 オートメーション",
         feel:"ノリ スウィング クオンタイズ はねる 揺らす グルーヴ",
-        chordButton:"和音 コード", chordType:"コード進行を入力",
+        chordButton:"和音 chord", chordType:"コード進行を入力",
         transform:"時刻の丸め幅 tick",
         compare:"比較を開始 今の曲を残して聴き比べる", b:"B 変更後", accept:"Bを採用", cancel:"Bを破棄",
         refMoment:"3秒ループ", hearTrial:"変更後", hearOriginal:"元の音",

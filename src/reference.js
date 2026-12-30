@@ -172,7 +172,7 @@ async function referenceScore(harmony, beats, bank, picks, stillCurrent) {
   const { groups, bpm, text } = harmony;
   const parts = measuredVoices(groups, beats);
   if (!parts.some((part) => part.length))
-    throw Error("和音を検出できませんでした");
+    throw Error("コードを検出できませんでした");
   const lines = [
     "tempo " + bpm,
     "meter " + beats + "/4",
@@ -348,8 +348,8 @@ function referencePanel(expanded = true) {
 <div class="refRegion"><label>開始 <input id="refStart" type="number" min="0" step=".01" aria-label="開始秒"></label><label>終了 <input id="refEnd" type="number" step=".01" aria-label="終了秒"></label><button id="refFull">曲全体</button><button id="analyze">調べ直す</button><button id="abortAnalysis" hidden>中止</button></div>
 <div class="refTabs" role="group" aria-label="参考曲ツール"><button data-ref="rhythm">拍・コード</button><button data-ref="balance">聴き比べ</button><button data-ref="use">取り込み</button><button data-ref="memory"><span>メモ</span><span>残した好み</span></button></div>
 <div id="rhythm" class="refPage"><div class="refLine"><label>BPM <input id="refTempo" type="number"></label><button id="tapTempo">拍に合わせて押す</button><span class="pair"><button id="halfTempo">÷2</button><button id="twiceTempo">×2</button></span><button id="bringTempo">自分の曲をこの速さにする</button></div>
-<div class="refLine"><button id="refGuess">和音を調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony" title="再生位置から">自分の曲に入れる</button></div>
-<div id="guessInfo"></div><details id="refBand"><summary>調べた和音を楽器で鳴らす</summary>
+<div class="refLine"><button id="refGuess">コードを調べる</button><input id="refHarmony" placeholder="コード進行" aria-label="コード進行"><button id="bringHarmony" title="再生位置から">自分の曲に入れる</button></div>
+<div id="guessInfo"></div><details id="refBand"><summary>調べたコードを楽器で鳴らす</summary>
 <div class="refLine"><select id="refBank" aria-label="音源"></select><output id="refBandStatus"></output></div>
 <div class="bandVoices"><label>高音<select id="refHigh"></select></label><label>中音<select id="refMid"></select></label><label>低音<select id="refLow"></select></label></div>
 <div class="refLine"><button id="bandPlay" title="楽器で試聴" aria-label="楽器で試聴">▶</button><button id="bandStop" title="停止" aria-label="試聴停止">■</button><button id="bandEdit" class="hot">変更案として開く</button><button id="bandSave">別の曲として保存</button></div></details><details id="refFine"><summary>拍の細かい調整</summary>
@@ -2182,7 +2182,7 @@ function referencePanel(expanded = true) {
           cachedBand.origin !== origin ||
           cachedBand.signature !== signature
         ) {
-          status.textContent = "和音を解析中…";
+          status.textContent = "コードを解析中…";
           await guessHarmony();
           if (!valid()) return;
           if ($("refHarmony").value !== origin.harmony.text)
@@ -2222,7 +2222,7 @@ function referencePanel(expanded = true) {
                 line: 1,
                 before: src.split("\n"),
                 after: score.split("\n"),
-                purpose: "参考曲の和音を3声に分ける",
+                purpose: "参考曲のコードを3声に分ける",
               },
             ],
           });
