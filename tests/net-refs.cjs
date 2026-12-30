@@ -162,7 +162,7 @@ const url = require("./app.cjs").url;
       await page.keyboard.press("Space");
       await page.waitForFunction(()=>!playing);
       await page.click('.nrCurrent [title="その他"]');
-      await page.click('[title="自分の曲を鳴らしたら止める"]');
+      await page.click('[title="自分の曲と一緒に鳴らさない"]');
       await play.click();
       await page.click("#play");
       await page.waitForFunction(()=>playing);
@@ -321,6 +321,53 @@ const url = require("./app.cjs").url;
         await page.locator(".nrView",{hasText:"小径の音"}).first().click();
         await page.waitForFunction(()=>$("refTrack").textContent.includes("小径の音"));
         assert(await normal());
+      }
+      if (width===1366) {
+        // 探し始めた直後のSpaceは曲へ効き、検索は続く。参考を鳴らすと自分の曲は止まる。
+        await page.evaluate(()=>{ if (!loop) $("loop").click(); });
+        state.hold = true;
+        await query.fill("波の音");
+        await query.press("Enter");
+        await page.keyboard.press("Space");
+        await page.waitForFunction(()=>playing);
+        assert.equal(await query.inputValue(),"波の音");
+        await page.getByTitle("止める",{exact:true}).waitFor();
+        await page.locator(".nrRow[data-kind=music] .nrView").first().waitFor();
+        state.hold = false;
+        await page.locator(".nrRow[data-kind=music] .nrView").first().click();
+        await frame.getByText("Ⅱ").waitFor();
+        assert(await page.evaluate(()=>playing));
+        await page.click('.nrCurrent [title="その他"]');
+        await page.click('[title="自分の曲と一緒に鳴らさない"]');
+        await frame.locator("button").evaluate(()=>{ play(false); play(true); });
+        await page.waitForFunction(()=>!playing);
+        // 残した所は、メモを直しても時刻の順のまま。
+        for (const at of [40,3]) {
+          await page.evaluate(at=>document.querySelector("#netRefs iframe").contentWindow.postMessage(JSON.stringify({method:"setCurrentTime",value:at}),"*"),at);
+          await page.waitForTimeout(150);
+          await page.click('[title="今の所を残す"]');
+          await page.waitForFunction(n=>[...document.querySelectorAll(".nrMoments button")].some(b=>b.textContent===n),"0:"+String(at).padStart(2,"0"));
+        }
+        assert.deepEqual(await page.locator(".nrMoments button").allTextContents(),["0:03","0:40"]);
+        // ニコニコはlocalhostの名のページを挟み、一押しで鳴り、時刻が取れ、自分の曲と重ならない。
+        state.library.set("960",{id:"960",medium:"video",title:"砂の時計",kept:true,url:"https://example.com/960",embed:"https://embed.nicovideo.jp/watch/sm960"});
+        await query.fill("砂の時計");
+        await page.locator(".nrView",{hasText:"砂の時計"}).first().click();
+        const nico = frame.frameLocator("iframe");
+        await nico.getByText("Ⅱ").waitFor();
+        await page.click('[title="今の所を残す"]');
+        await page.waitForFunction(()=>document.querySelector(".nrMoments button")?.textContent==="0:07");
+        await page.click("#play");
+        await nico.getByText("▶").waitFor();
+        await nico.locator("button").evaluate(()=>onmessage({data:{eventName:"play"}}));
+        await page.waitForFunction(()=>!playing);
+        // 時刻を教えないサイトは、打ち込む形が欄に見える。
+        state.library.set("961",{id:"961",medium:"song",title:"貝の歌",kept:true,url:"https://example.com/961",embed:"https://bandcamp.com/EmbeddedPlayer/track=1/size=large/transparent=true/"});
+        await query.fill("貝の歌");
+        await page.locator(".nrView",{hasText:"貝の歌"}).first().click();
+        assert(await page.locator("#netRefs iframe").evaluate(f=>f.src.includes("/artwork=small/tracklist=false/")));
+        await page.click('[title="今の所を残す"]');
+        assert.equal(await page.getAttribute(".nrTime","placeholder"),"1:23");
       }
       assert.deepEqual(errors,[]);
       await page.close();

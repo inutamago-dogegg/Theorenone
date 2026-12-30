@@ -20,13 +20,9 @@ use url::Url;
 
 static NAME: OnceLock<String> = OnceLock::new();
 /// Wikimediaへ名乗るツールの名前と連絡先。`名前/版 (URL)` の形で、起動の時に一度だけ渡す。
-/// ほかの所へは送らない。渡さなければ、名乗らずに少ない回数で探す。
+/// ほかの所へは送らない。
 pub fn introduce(name: &str) {
     let _ = NAME.set(name.to_owned());
-}
-#[cfg(feature = "assist")]
-pub(super) fn introduced() -> bool {
-    NAME.get().is_some()
 }
 fn agent<'a>(url: &Url, name: Option<&'a str>) -> &'a str {
     let wikimedia = url.scheme() == "https"

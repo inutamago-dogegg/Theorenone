@@ -2,7 +2,7 @@
 use super::{
     Candidate, Job, Medium,
     ask::Words,
-    net::{Net, introduced},
+    net::Net,
     web,
     wide::{Source, fetch},
 };
@@ -79,12 +79,10 @@ fn gather(
                     scope.spawn(move || ask(Source::Niconico, order, ja, None, 10));
                 }
             }
-            // Commonsは、名乗れば一分に200回、名乗らなければ10回まで。どちらでも一つずつ尋ねる。
-            // 混んでいると断ることが多いので、一度だけ尋ね直す。
+            // Commonsは検索が混んでいると断る。言葉を増やすと時間切れが増えたので、4つを一つずつ、一度だけ尋ね直す。
             if wanted(Medium::Picture) {
-                let most = if introduced() { 8 } else { 4 };
                 scope.spawn(move || {
-                    for (order, en) in words.many_en.iter().take(most).enumerate() {
+                    for (order, en) in words.many_en.iter().take(4).enumerate() {
                         for again in [true, false] {
                             if out.cancelled() || ask(Source::Commons, order, "", Some(en), 25) {
                                 break;

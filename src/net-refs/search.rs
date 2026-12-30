@@ -455,7 +455,13 @@ impl Search {
             .map(|r| string(&r["url"]).to_owned())
             .filter(|url| self.researched.contains(url))
             .collect();
-        for v in order.into_iter().filter_map(|i| rows.get(i)) {
+        let mut order: Vec<_> = order.into_iter().filter_map(|i| rows.get(i)).collect();
+        // 同じく合う曲なら、中で鳴らして時刻まで残せる所の物を先に置く。
+        order.sort_by_key(|v| {
+            let site = link::read(string(&v["url"])).map(|l| l.site);
+            v["medium"] == "song" && site.is_ok_and(|s| matches!(s.as_str(), "apple" | "bandcamp"))
+        });
+        for v in order {
             let key = link::read(string(&v["url"])).map(|l| l.ref_key);
             if let Ok(key) = key {
                 self.record.shown.insert(key, string(&v["title"]).into());
