@@ -1170,7 +1170,7 @@ function referencePanel(expanded = true) {
       }
       row.onclick = () => {
         picker.hidePopover();
-        void openMoment(ref.uuid);
+        void thenHear(() => openMoment(ref.uuid));
       };
       shelf.append(row);
       $("refList").add(
@@ -1193,7 +1193,7 @@ function referencePanel(expanded = true) {
       }
       row.onclick = () => {
         picker.hidePopover();
-        void openKept(ref.id);
+        void thenHear(() => openKept(ref.id));
       };
       shelf.prepend(row);
     }
@@ -1797,7 +1797,14 @@ function referencePanel(expanded = true) {
     list();
   }
   let scoreId;
-  $("refFile").openAudio = async (f, action) => {
+  // 開いた参考曲は、続けてSpaceで聴ける。待つ間に自分の曲を鳴らしたり、ほかを触っていれば、そのまま。
+  async function thenHear(open) {
+    const from = document.activeElement;
+    await open();
+    if (!playing && !$("listen").disabled && [from,document.body].includes(document.activeElement)) $("listen").focus({preventScroll:true});
+  }
+  $("refFile").openAudio = (f, action) => thenHear(() => openReference(f, action));
+  async function openReference(f, action) {
     if (ReferenceScore.midi(f)) {
       const source = await ReferenceScore.read(f);
       if (!source) return;
@@ -1823,7 +1830,7 @@ function referencePanel(expanded = true) {
       $("partTools").scrollIntoView();
       $("extractParts").click();
     }
-  };
+  }
   $("refFile").onchange = async (e) => {
     const f = e.target.files[0];
     try {

@@ -41,9 +41,16 @@ const CarryBars = (() => {
     };
     return {lines,cents};
   }
+  // まだ何も入っていない曲は、最初に入れる音の速さに合わせる。速さを変えてあれば、そのまま。
+  function firstTempo(source,bpm) {
+    const song = parse(source), speed = Math.round(bpm*100)/100, row = song.lines.findIndex(l => l.trim() === "tempo 120");
+    if (row < 0 || song.plan.notes.length || song.plan.regions.length || song.tempoPoints.length || !(speed >= 15 && speed <= 600)) return source;
+    song.lines[row] = "tempo "+speed;
+    return song.lines.join("\n");
+  }
   function add(source,copied,at) {
-    const from = parse(copied.source), to = parse(source);
-    const a = from.grid.at(copied.first), b = from.grid.at(copied.last), span = b-a;
+    const from = parse(copied.source), clock = timeline(from.plan);
+    const a = from.grid.at(copied.first), to = parse(firstTempo(source,60/(clock.seconds(a+960)-clock.seconds(a)))), b = from.grid.at(copied.last), span = b-a;
     const {notes} = pedalPlayback(from.plan), used = new Set(to.tracks.map(t => t.name)), names = [], blocks = [];
     const begin = to.grid.at(at), lines = to.lines.slice(), adds = [];
     const instrument = (song,t) => song.lines[t.instrument]?.trim();
@@ -101,5 +108,5 @@ const CarryBars = (() => {
     const span = (from,count) => (count > 1 ? from+"〜"+(from+count-1) : from)+"小節";
     msg(span(copied.first,copied.last-copied.first)+"を"+span(at,done.last-at)+"目へ入れました　"+(labels.length > 3 ? labels.length+"パート" : labels.join("・")));
   }
-  return {copy,ready,add,paste,insert};
+  return {copy,ready,add,paste,insert,firstTempo};
 })();

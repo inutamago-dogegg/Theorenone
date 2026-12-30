@@ -128,6 +128,11 @@ function moves() {
       return {out,twice:await level(twice.plan,0,3840),tracks:twice.tracks.length};
     },[...moves()]);
     console.log(JSON.stringify(moving));
+    // 何も入っていない曲は、最初に入れた小節の速さになる。音がある曲と、速さを決めた曲は変わらない。
+    assert.deepEqual(await page.evaluate(()=>{
+      const note = "    at 0/1 C4:1/4\n", song = (bpm,notes)=>"tempo "+bpm+"\nmeter 4/4\ntrack P {\n  instrument \"Piano\"\n  mix 80 0 0 0\n  clip a {\n    bars 1\n"+notes+"  }\n  at bar 1 use a\n}";
+      return [[120,""],[90,""],[120,note]].map(([bpm,notes])=>parse(CarryBars.add(song(bpm,notes),{source:song(104,note),first:1,last:2},1).source).plan.bpm);
+    }),[104,90,120]);
     for (const {from,to} of moving.out) for (const side of [0,1])
       assert(from[side] > .001 && Math.abs(to[side]/from[side]-1) < .05,"写した音の大きさが違います "+JSON.stringify(moving.out));
     for (const side of [0,1]) assert(Math.abs(moving.twice[side]/moving.out[0].from[side]-1) < .05);

@@ -33,7 +33,8 @@ const PlayAlong = (() => {
     const pass=best();
     if (!pass) return;
     if (showA || review) return msg("聴き比べを終えてから置いてください");
-    const began=[src,ti,pi];
+    const began=[src,ti,pi], kept=CarryBars.firstTempo(src,pass.notes[0].bpm);
+    if (kept!==src && !update(kept,true,true)) return;
     $("listening").toPlayhead();
     const local=$("listening").inputPosition(), begin=Math.round(local/step())*step();
     const beat=n=>n.bpm ? n.bpm/60*960 : speedAt();

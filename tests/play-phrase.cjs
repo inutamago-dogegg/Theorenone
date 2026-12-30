@@ -107,6 +107,23 @@ function tone(seconds) {
     await p.keyboard.press("ControlOrMeta+z");
     assert.equal(await p.evaluate(()=>src),kept);
 
+    // 何も入っていない曲へ置くと、弾いた時の速さで鳴る。曲の終わりへ置いても、一度で元に戻る。速さを決めた曲は変えない。
+    for (const [tempo,want] of [[120,90],[100,100]]) {
+      const empty=short.replace("tempo 240","tempo "+tempo).trim();
+      await load(empty);
+      const was=await p.evaluate(()=>src);
+      await p.evaluate(()=>{ $("refTempo").value="90";$("refTempo").oninput(); });
+      await p.click("#listen");
+      await p.waitForFunction(()=>$("waveform").heardReference(performance.now())?.seconds>.2);
+      await tap("a",100);
+      await p.click("#stopRef");
+      await p.evaluate(()=>seek(model.bar));
+      await p.click("#placePlayed");
+      assert.deepEqual(await p.evaluate(()=>[model.plan.bpm,model.plan.notes.length,Math.floor(model.plan.notes[0].start/model.bar)]),[want,1,1]);
+      await p.keyboard.press("ControlOrMeta+z");
+      assert.equal(await p.evaluate(()=>src),was);
+    }
+
     // 「＋ トラック」の直後のEnterで、もう一つ増えない。
     await p.click("#newtrack");
     await p.keyboard.press("Enter");

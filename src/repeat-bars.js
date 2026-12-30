@@ -82,9 +82,19 @@ const repeatSelection = (() => {
     },"part");
     commit(()=>{
       const done = Pickup.repeat(src,repeatBars(src,first,last),first,last,songIdentity);
-      return {source:done.source,first:last,last:last+last-first,
+      return {source:fillTail(done.source,first,last),first:last,last:last+last-first,
         message:done.count ? "弾き始めの"+done.count+"音も、"+done.bar+"小節目の終わりへ複製しました" : ""};
     },"repeat");
+  }
+  // 曲の終わりに残っている、何も入っていない小節へ複製した時は、その分を後ろへずらさず使う。
+  function fillTail(made,first,last) {
+    const {plan,grid,tracks,arrangement:a} = parse(src), end = grid.at(last);
+    const spare = Math.min(last-first,Math.ceil(grid.number(plan.end))-last);
+    if (spare < 1 || [...plan.notes,...plan.regions].some(n => (n.stop ?? n.start+(n.len ?? Infinity)) > end) ||
+      [...plan.tempos.map(t => t.tick),...plan.meters.map(m => m[0]),...a.markers.map(m => m.tick),...a.sections.map(s => s.stop-1),
+        ...(a.barNames ?? []).map(n => grid.at(n.last)-1),...tracks.flatMap(t => (t.automation ?? []).map(x => x.tick))].some(at => at >= end)) return made;
+    try { return rangeEditor()(made,"delete",2*last-first,2*last-first+spare,null,songIdentity).source; }
+    catch { return made; }
   }
   function commit(change,op) {
     if ($("pinReference")?.getAttribute("aria-pressed") === "true")
@@ -117,7 +127,10 @@ const repeatSelection = (() => {
     if (!tr.places.some(copied)) i = model.tracks.findIndex(t => t.places.some(copied));
     if (i >= 0) select(i, model.tracks[i].places.findIndex(copied), true);
     if (op==="cut") seek(at);
-    if (op!=="delete") choose(first,Math.max(first+1,last));
+    if (op!=="delete") {
+      choose(first,Math.max(first+1,last));
+      if (range) range.made = true;
+    }
     if (next.message) msg(next.message);
     followUntil = performance.now() + 4500;
     $("timeline").scrollLeft = Math.max(0, x(first) - trackWidth - 10);
