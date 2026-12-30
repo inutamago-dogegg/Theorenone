@@ -93,9 +93,12 @@ module.exports = async function fake(page,options={}) {
         const rows = Array.from({length:count},(_,i)=>result(data.seen+i));
         job.rows.push(...rows);
         let fit;
-        if (!job.fit && !data.fit && !failed && !job.stop) {
-          const indices = typeof state.fit==="function" ? state.fit(data,job) : state.fit;
-          if (indices?.length) job.fit = fit = indices.map(result);
+        if (!failed && !job.stop) {
+          const indices = (typeof state.fit==="function" ? state.fit(data,job) : state.fit)?.slice(data.fit || 0);
+          if (indices?.length) {
+            fit = indices.map(result);
+            job.fit = [...(job.fit || []).slice(0,data.fit || 0),...fit];
+          }
         }
         return json({rows,fit,words:state.words || [],changed:state.changed || [],seconds:(Date.now()-job.start)/1000,doing:{state:"search",host:"水辺文庫"},
           problem:state.problem,done:!!failed || !!job.stop || job.rows.length>=state.count});

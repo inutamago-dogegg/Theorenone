@@ -40,7 +40,7 @@ globalThis.netRefsWide = (() => {
   const root = el("div"), bar = el("div","nwBar"), grid = el("div","nwGrid");
   const space = el("div","nwSpace"), box = el("div","nwBox"), actions = el("div","nwActions");
   const site = choices("サイト"), tool = choices("残したツール"), tag = field("タグ");
-  const type = el("select"), menu = el("div","nwMenu"), steps = el("div");
+  const type = el("select"), menu = el("div","nwMenu"), steps = el("div","nwSteps");
   const here = button("この曲","この曲で使う物",()=>{
     here.setAttribute("aria-pressed",!onlyHere());
     reset();
@@ -82,6 +82,7 @@ globalThis.netRefsWide = (() => {
   }
   function paint() {
     actions.hidden = !chosen.size;
+    grid.classList.toggle("picking",!!chosen.size);
     for (const [i,card] of cards) {
       card.classList.toggle("current",cursor === i);
       card.classList.toggle("selected",chosen.has(i));
@@ -150,6 +151,7 @@ globalThis.netRefsWide = (() => {
     open.append(image.getAttribute("src") ? image : none(),el("span","",row.title),el("small","",[row.author,row.site].filter(Boolean).join(" · ")));
     if (!row.id) fresh.add(row);
     const mark = fresh.has(row) ? netRefs.mark(row) : button("","選ぶ",e=>select(i,e));
+    if (!fresh.has(row)) mark.classList.add("nwPick");
     mark.classList.add("nwMark");
     open.disabled = mark.disabled = !!row.missing;
     card.append(open,mark);
@@ -472,7 +474,7 @@ globalThis.netRefsWide = (() => {
     const result = await request("browser",{do:action});
     if (token !== poll) return;
     const connected = !!result.browsers?.length;
-    status.textContent = connected ? "✓" : "○";
+    status.textContent = connected ? "✓" : "";
     detach.hidden = !connected && !result.folder;
     steps.hidden = connected || action === "remove" || (action === "state" && steps.hidden);
     if (action !== "remove") timer = setTimeout(()=>browser("state").catch(()=>callout.show("開けません",menu)),3000);
@@ -480,7 +482,7 @@ globalThis.netRefsWide = (() => {
   const status = el("span"), install = button("ブラウザーから残せるようにする","ブラウザーから残せるようにする",()=>browser("install"));
   const detach = button("外す","外す",()=>browser("remove"));
   detach.hidden = true;
-  for (const line of ["拡張機能の管理画面を開く","開発者モードをオンにする","拡張機能の読み込みで、開いたフォルダを選ぶ"])
+  for (const line of ["拡張機能の管理画面を開く","開発者モードをオンにする","拡張機能の読み込みで、さっき開いたフォルダを選ぶ"])
     steps.append(el("div","",line));
   // Openverseの利用規約(第4条)で求められている表示。
   menu.append(status,install,detach,steps,el("div","nwCredit","絵の検索にOpenverseを使用。Openverseによる推奨や保証はない"));
