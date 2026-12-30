@@ -215,7 +215,7 @@ function midi() {
     assert.equal(await chips.count(),1);
     assert(await page.evaluate(() => !!audition));
     const marked = await chips.first().getAttribute("data-from");
-    await page.fill(".scoreKept input","上がり方");
+    await page.fill(".scoreMemo","上がり方");
     await page.keyboard.press("Enter");
     await page.click("#stopRef");
     assert.match(await chips.first().textContent(),/上がり方/);
@@ -223,7 +223,22 @@ function midi() {
     await page.evaluate(() => ReferenceDesk.rows().find(r => /上がり方/.test(r.title)).open());
     await page.waitForFunction(from => document.querySelector(".scoreCopy").textContent.startsWith(from) &&
       document.querySelector('.scoreKept button[aria-pressed=true]')?.dataset.from === from,marked);
+    // 残した小節を押しても、範囲を外しても、再生のボタンと音符と一覧は動かない。
+    const tops = () => page.evaluate(() => ["#listen",".scoreRoll",".scoreCopy",".scoreParts"].map(q => Math.round(document.querySelector(q).getBoundingClientRect().top)));
+    await page.evaluate(() => ReferenceDesk.rows()[0].open());
+    await page.waitForFunction(() => $("alternate").getAttribute("aria-label")?.includes("と交互に聴く"));
+    const still = await tops();
     await page.keyboard.press("Escape");
+    await chips.first().click();
+    assert(await page.isVisible("#refBack"));
+    assert.deepEqual(await tops(),still);
+    await page.click("#refBack");
+    assert.deepEqual(await tops(),still);
+    // いくつ残しても一段に収まり、今残した小節が見えている。
+    await page.locator(".scoreRoll canvas").focus();
+    for (let i=0;i<3;i++) { await page.keyboard.press("ArrowRight"); if (await star.getAttribute("aria-pressed") === "false") await star.click(); }
+    assert.deepEqual(await tops(),still);
+    while (await chips.count() > 1) { await chips.last().click(); await star.click(); }
     await chips.first().click();
     await page.keyboard.press("Space");
     await page.waitForFunction(() => audition && !playing);

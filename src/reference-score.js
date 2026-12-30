@@ -22,7 +22,7 @@ const ReferenceScore = (() => {
     root.innerHTML = `
       <div class="scoreRoll"><canvas tabindex="0" aria-label="参考曲の音符・左右キーで1小節移動・ドラッグで小節を選択"></canvas><i class="scoreNow"></i><i class="scoreDrag" hidden></i></div>
       <button class="scoreCopy"></button>
-      <div class="scoreKept"></div>
+      <div class="scoreMarks" hidden><div class="scoreKept"></div></div>
       <progress hidden aria-label="音を用意しています"></progress>
       <div class="scoreParts"></div>`;
     const canvas = root.querySelector("canvas"), now = root.querySelector(".scoreNow"), drag = root.querySelector(".scoreDrag");
@@ -236,20 +236,34 @@ const ReferenceScore = (() => {
       drawKept();
     }
     function drawKept() {
+      const scrolled = kept.scrollLeft;
       kept.replaceChildren(...spots().map(({from,to,note}) => {
         const b = document.createElement("button");
         b.textContent = note ? span(from,to)+" "+note : span(from,to);
+        b.title = b.textContent;
         b.dataset.from = from;
         b.dataset.to = to;
         b.onclick = () => { writing = String([from,to]); go(from,to); canvas.focus({preventScroll:true}); };
         return b;
       }));
-      if (spots().length) kept.append(memo);
+      kept.scrollLeft = scrolled;
+      kept.parentElement.hidden = !spots().length;
       paint(true);
+      // 欄の幅を超えた時も、今残した小節が見えている。
+      const mine = [...kept.children].find(b => writing === String([b.dataset.from,b.dataset.to]));
+      if (mine) kept.scrollLeft = Math.max(Math.min(kept.scrollLeft,mine.offsetLeft),mine.offsetLeft+mine.offsetWidth-kept.clientWidth);
     }
     // メモの欄は、残すか選ぶかした小節の物だけを出す。曲が進んでも入れ替わらず、下の並びも動かない。
     let writing = "";
     const memo = document.createElement("input");
+    memo.className = "scoreMemo";
+    memo.hidden = true;
+    kept.after(memo);
+    kept.onwheel = e => {
+      if (e.deltaX || kept.scrollWidth <= kept.clientWidth) return;
+      e.preventDefault();
+      kept.scrollLeft += e.deltaY;
+    };
     memo.onchange = () => saveSpots(spots().map(s => String([s.from,s.to]) === writing ? {...s,note:memo.value.trim()} : s));
     function markKept(from,to) {
       const same = s => s.from === from && s.to === to, own = spots().some(same);
@@ -267,6 +281,8 @@ const ReferenceScore = (() => {
       const pick = chosen();
       if (!pick || pick[0] !== from || pick[1] !== to) choose(from,to);
     }
+    // 何も選んでいなければ、見えている小節を選ぶ。
+    const pick = () => { if (!chosen()) choose(...target()); };
     star.onclick = () => {
       const [from,to] = target(), rest = spots().filter(s => s.from !== from || s.to !== to);
       // 鳴らしながら印を付けても、そのまま先へ進む。選ぶのは、残した小節を押した時だけ。
@@ -366,7 +382,7 @@ const ReferenceScore = (() => {
           }};
       },
       close() { score = null; ticket++; root.hidden = key.hidden = true; progress.hidden = true; },
-      get active() { return !!score; },
+      get active() { return !!score; }, pick,
       get ready() { return !!score?.ready; },
       paint,overview,snap,go,
       // 帯の上で、選んだ小節の場所。

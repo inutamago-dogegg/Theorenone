@@ -47,7 +47,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
       if (!loop) $("loop").click();
       seek(240);
     });
-    assert(!await button.isVisible());
+    // 範囲が無い間も同じ場所に出ていて、選ぶまで押せない。
+    assert(await button.isVisible() && await button.isDisabled());
     // 自分の曲を触った後のSpaceでも、交互の再生は止まる。
     await page.evaluate(()=>$("refMoment").click());
     await button.click();
@@ -129,12 +130,14 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await button.click();
     await page.evaluate(()=>$("refBack").click());
     await stopped();
-    assert(!await button.isVisible());
+    // 範囲が無い間も同じ場所に出ていて、選ぶまで押せない。
+    assert(await button.isVisible() && await button.isDisabled());
     await page.evaluate(()=>$("refMoment").click());
     await button.click();
     await page.evaluate(()=>$("refFile").openAudio(window.file));
     await stopped();
-    assert(!await button.isVisible());
+    // 範囲が無い間も同じ場所に出ていて、選ぶまで押せない。
+    assert(await button.isVisible() && await button.isDisabled());
     await page.evaluate(()=>$("refMoment").click());
     await button.click();
     await page.evaluate(()=>setSong(blank,"別の曲"));
