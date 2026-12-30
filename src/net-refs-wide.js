@@ -476,7 +476,7 @@ globalThis.netRefsWide = (() => {
   grid.onpointerdown = e=>{
     if (e.button || e.target.closest(".nwCard") || e.offsetX>=grid.clientWidth) return;
     const r = grid.getBoundingClientRect();
-    drag = {x:e.clientX-r.left,y:e.clientY-r.top+grid.scrollTop,prior:chosen,id:e.pointerId,add:e.ctrlKey || e.shiftKey};
+    drag = {x:e.clientX-r.left,y:e.clientY-r.top+grid.scrollTop,prior:chosen,id:e.pointerId,add:e.ctrlKey || e.metaKey || e.shiftKey};
     grid.setPointerCapture(e.pointerId);
     grid.focus({preventScroll:true});
     chosen = new Set(drag.add ? drag.prior : []);
