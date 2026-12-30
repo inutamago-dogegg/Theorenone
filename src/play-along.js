@@ -33,6 +33,7 @@ const PlayAlong = (() => {
     const pass=best();
     if (!pass) return;
     if (showA || review) return msg("聴き比べを終えてから置いてください");
+    const began=[src,ti,pi];
     $("listening").toPlayhead();
     const local=$("listening").inputPosition(), begin=Math.round(local/step())*step();
     const beat=n=>n.bpm ? n.bpm/60*960 : speedAt();
@@ -45,7 +46,7 @@ const PlayAlong = (() => {
         len:Math.max(1,Math.round(n.len*beat(n)/p.factor)),...(played?{played}:{})};
     });
     const first=Math.min(...notes.map(n=>n.start));
-    if (!pasteAcross(notes,first,gridShift())) return;
+    if (!pasteAcross(notes,first,gridShift(),began)) return;
     followInputNotes(first,Math.max(...notes.map(n=>n.start+n.len)),notes.map(n=>n.pitch));
     clear();
   }

@@ -114,8 +114,8 @@ function pasteNotes(notes, at, fromShift=0) {
   }
 }
 // クリップをまたぐ音は、それぞれの場所のクリップへ分けて入れる。一度のCtrl+Zで全部戻る。
-function pasteAcross(notes, at, shift) {
-  const before = src, from = [ti,pi], first = Math.min(...notes.map(n=>n.start)), origin = p.start, factor = p.factor;
+function pasteAcross(notes, at, shift, [before,...from]=[src,ti,pi]) {
+  const first = Math.min(...notes.map(n=>n.start)), origin = p.start, factor = p.factor;
   let rest = notes.map(n=>({...n,start:origin+Math.round((at+n.start-first)*factor)})).sort((a,b)=>a.start-b.start), done = true;
   while (rest.length && done) {
     const head = rest[0].start;
@@ -165,11 +165,13 @@ function editKey(e,id) {
   }
   if (showA) return false;
   if (id === "paste" && localCopy) {
+    const began = [src,ti,pi];
     if (localCopy.notes && clipEdit.toward(tick))
       pasteAcross(
         localCopy.notes,
         Math.max(0, Math.round((tick - p.start) / p.factor / step()) * step()),
         localCopy.shift,
+        began,
       );
     else if (!localCopy.notes && !notes.length) clipEdit.run("paste");
     return true;
