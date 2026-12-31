@@ -136,7 +136,7 @@ const {chromium} = require("playwright");
         inspect();
       });
       assert.equal(await page.evaluate(()=>calls.at(-1)), "undo");
-      assert.match(await page.textContent("#soundNow"), /Bass/);
+      assert.match(await page.textContent("#soundNow"), /シンセのベース/);
       await page.click("#soundClose");
       await page.close();
     }
