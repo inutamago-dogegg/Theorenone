@@ -308,15 +308,18 @@ function rangeLayout(song,parts,slices,gapEnd,stop) {
       return;
     }
     const original = owner.lines[p.row];
+    let used = false;
     if (owner===song && !p.implicit) patch(lines,p.row,"");
     for (const [lo,hi,shift] of own) {
       const a = Math.max(lo,p.start), b = Math.min(hi,restore ? restore.end(p,notes,lo) : p.stop);
       if (a>=b) continue;
-      const whole = owner===song && outputBar===bar && a===p.start && b===p.stop && !p.section && !p.implicit &&
+      // 写した先は別のクリップにする。片方を直した時に、もう片方の音まで変えない。
+      const whole = !used && owner===song && outputBar===bar && a===p.start && b===p.stop && !p.section && !p.implicit &&
         !notes.some(n=>n.start+n.len>hi) && !original.includes("{");
       if (whole) {
         const moved = Math.floor(destinationGrid.number(a+shift))-Math.floor(p.bar);
         extra.push(original.trim().replace(/bar\s+(\d+)/,(_,n)=>"bar "+(+n+moved)));
+        used = true;
       } else extra.push(piece(a,b,shift,hi,restore && owner!==song ? restore.name(tracks[0].t,p) : undefined));
       placed = true;
       end = Math.max(end,b+shift);

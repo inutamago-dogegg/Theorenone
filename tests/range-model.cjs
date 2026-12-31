@@ -31,6 +31,15 @@ function change(s,op,a,b,at) { return rangeEditor()(s,op,a,b,at).source; }
   none(two,"copy",1,2,1,0);
   assert.throws(()=>none(head+part("C").replace("Piano","Drums"),"paste",1,2,5,0),/がありません/);
 }
+// 小節を写した後に写した先を直しても、元の小節の音は変わらない。
+for (const [first,last,at] of [[1,5,5],[1,5,1]]) {
+  const run = rangeEditor();
+  run(melody,"copy",first,last,1,0);
+  const twice = run(melody,"paste",first,last,at,0).source;
+  assert.equal(notes(twice).length,2*notes(melody).length);
+  const edited = parse(twice.replace("C4:5/4","G4:5/4"));
+  assert.equal(edited.plan.notes.filter(n=>n.pitch===67).length,1);
+}
 const removed = change(melody,"delete",2,3);
 assert.deepEqual(notes(removed),[[0,60,bar],[bar,64,960],[2*bar,65,960]]);
 assert.match(removed,/clip part2/);
