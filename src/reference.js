@@ -338,6 +338,7 @@ function referencePanel(expanded = true) {
 <div class="refSource"><label class="refOpen">＋ 参考曲<input id="refFile" type="file" accept="audio/*,.mid,.midi"></label><select id="refList" hidden></select><button id="refManage" popovertarget="refManager" aria-haspopup="dialog" title="残した参考曲を選ぶ"></button><div id="refManager" popover="auto"><input id="searchRef" autofocus aria-label="参考曲を探す" placeholder="曲名・範囲の名前・メモで探す"><div id="refShelf"></div><div class="refManagerFoot"><button id="similar">今の参考曲に似た順</button><button id="deleteRef">この参考曲の登録を解除</button></div></div><button id="library" aria-expanded="false">詳細</button></div>
 <div class="refPlayer">
 <div class="refReadout"><button hidden id="alternate"></button><select id="refTone" aria-label="参考曲の音域"><option value="all">全音域</option><option value="low">低い音だけ</option><option value="high">高い音だけ</option></select><button id="refMoment" title="今の2秒前から1秒後まで繰り返す">2秒前〜1秒後を繰り返す</button><output id="momentRange"></output><button id="refBack" hidden title="選択する前の範囲へ">範囲を戻す</button><button id="pinReference">クリップの長さにそろえる</button><b id="refTrack">参考曲を選択</b><output id="refClock">0:00.0 / 0:00.0</output></div>
+<div class="waveWhole"><canvas id="waveWhole" width="546" height="52" title="曲全体"></canvas></div>
 <div class="waveViewport"><div class="refWave"><canvas id="waveform" width="1100" height="160" title="クリックで移動・ドラッグで拍に合わせて区間選択・Altで自由に選択・Shift＋クリックで拍合わせ"></canvas><i id="refCursor"></i><i id="refSelection" hidden></i><span id="refHint">音声かMIDIをドロップ</span></div></div>
 <div class="refTicks" id="refTicks"></div>
 <div class="refTransport">
@@ -469,6 +470,8 @@ function referencePanel(expanded = true) {
   new ResizeObserver(fitTitle).observe(title);
   new MutationObserver(fitTitle).observe(lane, {attributes:true,attributeFilter:["class"]});
   new MutationObserver(fitTitle).observe(title, {childList:true});
+  // 欄が開いた時から段を取っておき、範囲を選んだ時に下が動かないようにする。
+  new MutationObserver(() => lane.paintAlternate?.()).observe(lane, {attributes:true,attributeFilter:["class"]});
   new MutationObserver(fitReference).observe($("refBack"),{attributes:true,attributeFilter:["hidden"]});
   overflow.addEventListener("toggle", () => {
     if (overflow.matches(":popover-open")) window.addEventListener("resize", positionOverflow);
@@ -564,6 +567,19 @@ function referencePanel(expanded = true) {
     }
   });
   let wanted = null;
+  const overview = waveOverview($("waveWhole"),{
+    buffer:() => score.active ? null : buffer,
+    length:() => buffer?.length ?? 0,
+    range,
+    snap:(x,y,free) => referenceBounds(x,y,buffer.length,grid(),free),
+    seek:at => relocate(at/44100),
+    // Spaceと左右のキーは、下の波形を押した時と同じに効く。
+    focus:() => canvas.focus(),
+    async pick(a,b) {
+      pickRange(a,b);
+      try { await analyze(); } catch (err) { notice(err.message); }
+    }
+  });
   function clockRef() {
     if (!buffer || !canvas.isConnected) return;
     const [a,b] = score.active ? [0,buffer.duration] : [+$("refStart").value,+$("refEnd").value],
@@ -571,6 +587,7 @@ function referencePanel(expanded = true) {
     score.paint();
     $("refClock").textContent = time(t) + " / " + time(buffer.duration);
     $("refCursor").style.left = 100 * clamp((t - a) / (b - a || 1), 0, 1) + "%";
+    overview.now(t);
     if (live) animation = requestAnimationFrame(clockRef);
   }
   function idle() {
@@ -879,6 +896,7 @@ function referencePanel(expanded = true) {
   run("alternate", () => {
     if (alternate) return stop();
     if (score.active) score.pick();
+    repeatSelection.compared?.();
     takeRail.close();
     const savedTick = tick, savedPosition = position();
     const input = $("listening").inputPosition(), place = [ti,pi].join();
@@ -1504,6 +1522,7 @@ function referencePanel(expanded = true) {
       field.oninput = () => delete field.dataset.frame;
     }
     lane.paintAlternate();
+    if (!score.active) overview.draw([a,b]);
     marks.draw(...(score.active ? [0,buffer.length] : [a,b]));
     fitReference();
     if (score.active) { markChosen(); score.paint(true); }

@@ -136,6 +136,20 @@ const {chromium} = require("playwright"), assert = require("node:assert/strict")
     await page.waitForFunction(()=>!codexJob && review?.codex);
     assert.equal(await page.evaluate(()=>model.grid.number(tick)),3);
     await page.click("#cancel");
+    // 変わった音が今見えている高さの外にあっても、届いた時に見える。
+    await page.evaluate(()=>{ stop(); seek(0); $("roll").scrollTop = $("roll").scrollHeight; });
+    await page.click("#prompt");
+    await page.fill("#prompt","ベースの最後の小節だけ動かして");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.waitForFunction(()=>!codexJob && review?.codex);
+    assert.deepEqual(await page.evaluate(()=>{
+      const view = $("roll").getBoundingClientRect();
+      return [...document.querySelectorAll("#noteLayer .difference")].map(el=>{
+        const r = el.getBoundingClientRect();
+        return r.top>=view.top+24 && r.bottom<=view.bottom+1 && r.left<view.right;
+      });
+    }),[true,true]);
+    await page.click("#cancel");
     assert.equal(await page.evaluate(()=>tick),0);
     // 待つ間に位置を動かした時、鳴らしている時は、案が届いても位置を変えない。
     const slow = async meanwhile=>{

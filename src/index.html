@@ -1633,6 +1633,12 @@
       touch-action: none;
       cursor: crosshair;
     }
+    .waveWhole { position:relative; display:none; }
+    #refLane.expanded #referenceDesk.loaded:not(.score) .waveWhole { display:block; }
+    #refLane.expanded #referenceDesk.loaded:not(.score) #waveform { height:clamp(54px, calc(17vh - 34px), 146px); }
+    @media (max-height:800px) { #refLane.expanded #referenceDesk.loaded:not(.score) #waveform { height:54px; } }
+    #waveWhole { display:block; width:100%; height:22px; margin:6px 0 0; background:#183647; touch-action:none; cursor:crosshair; }
+    .waveNow { position:absolute; bottom:0; height:22px; width:2px; background:#fff; pointer-events:none; }
     #refCursor,
     #refSelection,
     #refHint {
@@ -1659,6 +1665,8 @@
     }
     .refTicks {
       font-size: 11px;
+      height: 13px;
+      line-height: 13px;
       color: #a7c0cb;
     }
     .refTransport {
@@ -2962,6 +2970,8 @@
   <script src="/bar-names.js"></script>
   <script src="/bar-names-ui.js"></script>
   <script src="/linked-clips.js"></script>
+  <script src="/beat-rest.js"></script>
+  <script src="/wave-overview.js"></script>
   <script src="/repeat-changes.js"></script>
   <script src="/repeat-model.js"></script>
   <script src="/range-model.js"></script>

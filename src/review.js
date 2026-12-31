@@ -88,8 +88,8 @@ function showProposed() {
   const sound = n => [n.start,n.len,n.pitch,n.vel,n.offsetMs].join();
   const news = model.tracks.flatMap((t,i) => {
     const old = new Set((before.get(t.name)?.performance ?? []).map(sound));
-    const at = Math.min(...(t.performance ?? []).filter(n => !old.has(sound(n))).map(n => n.start));
-    return Number.isFinite(at) ? [{i,at,added:!before.has(t.name)}] : [];
+    const fresh = (t.performance ?? []).filter(n => !old.has(sound(n))), at = Math.min(...fresh.map(n => n.start));
+    return Number.isFinite(at) ? [{i,at,fresh,added:!before.has(t.name)}] : [];
   });
   const found = news.find(x => x.i === ti) ?? news.find(x => x.added) ?? news[0];
   if (!found) {
@@ -116,6 +116,7 @@ function showProposed() {
   review.from ??= [tr.name,pi];
   select(found.i,j,true);
   $("roll").scrollLeft = Math.max(0,Math.floor((found.at-p.start)/model.bar)*model.bar/p.factor/960*zoom);
+  followFreshNotes(found.fresh);
   // 止まっている時は、つながりを聴けるよう変わった小節の1小節前へ動かす。捨てたら元の位置に戻る。
   // 待つ間に位置を動かしたり曲を直したりしていたら、作る人の位置を優先する。
   const first = Math.floor(model.grid.number(found.at+model.bar/32)), at = model.grid.at(first);

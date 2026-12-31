@@ -965,6 +965,8 @@ fn html() -> &'static [u8] {
         embed!("bar-names", "bar-names.js");
         embed!("bar-names-ui", "bar-names-ui.js");
         embed!("linked-clips", "linked-clips.js");
+        embed!("beat-rest", "beat-rest.js");
+        embed!("wave-overview", "wave-overview.js");
         embed!("repeat-changes", "repeat-changes.js");
         embed!("repeat-model", "repeat-model.js");
         embed!("range-model", "range-model.js");

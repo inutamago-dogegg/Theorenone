@@ -543,6 +543,11 @@ function meterGrid(beats, den, changes) {
     };
   }
 
+  // その小節の何拍目が、曲のどこで始まるか。
+  function beatAt(bar, beat) {
+    return at(bar) + ((beat - 1) * 3840) / find("bar", bar).den;
+  }
+
   function* beatsBetween(from, to) {
     for (
       let i = points.indexOf(find("tick", from));
@@ -560,7 +565,7 @@ function meterGrid(beats, den, changes) {
         yield [p.tick + n * step, n % p.beats === 0];
     }
   }
-  return { at, number, ruler, position, beatsBetween };
+  return { at, number, ruler, position, beatAt, beatsBetween };
 }
 function renderTempoPoints(bpm, points, check) {
   const out = [];

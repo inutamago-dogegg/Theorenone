@@ -56,6 +56,16 @@ function followPageNotes() {
   roll.scrollTop = inputScroll(roll, rows, rowHeight, roll.scrollLeft, roll.scrollLeft).top;
 }
 
+// 届いた案で変わった音が、今の高さから上や下へ外れていれば見せる。
+function followFreshNotes(notes) {
+  const roll = $("roll"), space = roll.clientHeight - 25;
+  if (space <= 0) return;
+  const from = p.start + roll.scrollLeft / zoom * 960 * p.factor, to = from + (roll.clientWidth - 54) / zoom * 960 * p.factor;
+  const rows = notes.filter(n => n.start < to && n.start + n.len > from)
+    .sort((a, b) => b.start - a.start).map(n => pitchRow(n.pitch)).filter(row => row >= 0);
+  if (rows.length) roll.scrollTop = inputScroll(roll, rows, rowHeight, roll.scrollLeft, roll.scrollLeft).top;
+}
+
 let draggingRoll = false;
 if (typeof document !== "undefined") {
   const roll = document.getElementById("roll");

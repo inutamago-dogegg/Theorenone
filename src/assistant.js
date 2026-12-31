@@ -337,7 +337,7 @@ function assistantUI() {
     for (const el of [...box.querySelectorAll("#requestTrack,.examples"),$("engine")]) el.style.display = "none";
     const label = document.createElement("label");
     label.htmlFor = "prompt";
-    label.textContent = src !== review.expected ? "手で直した案の続きを頼む" :
+    label.textContent = src !== review.expected ? "直した案をもう少し変える" :
       review.options.length >= codexMaxIdeas ? "案は"+codexMaxIdeas+"つまでです。採用するか元に戻すと、また頼めます。" :
       "選んだ案をもう少し変える";
     field.parentElement.before(label);

@@ -1070,7 +1070,7 @@ function renderPanel(stem = -1) {
     if (place) range(place.start,place.stop);
   };
   // 小節を選んでいなければ、曲を全部渡すつもりで開いたとみなす。直した後に残っている色は、書き出したい小節ではない。
-  const picked = FinishTools.bounds(song, {start:0,stop:plan.end}, repeatSelection.range()?.made ? null : $("barRange"), trackWidth, barWidth);
+  const picked = FinishTools.bounds(song, {start:0,stop:plan.end}, repeatSelection.range()?.made || repeatSelection.range()?.compared ? null : $("barRange"), trackWidth, barWidth);
   range(...picked);
   if (picked[0] !== 0 || picked[1] !== plan.end) where.selectedIndex = places.length;
   $("barRow").hidden = where.selectedIndex !== places.length;

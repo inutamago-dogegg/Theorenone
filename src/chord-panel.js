@@ -337,6 +337,16 @@ const ChordPanel = (() => {
     const t=song.tracks[track], places=t.places;
     const q=places.find(q=>q.start<=a && q.stop>a) ?? places.find(q=>q.stop===a);
     const clip=q && t.clips.find(c=>c.name===q.name);
+    // 前のクリップから離れた空の小節に続けて打った時も、小節ごとに分けず、一つのクリップを作っておく。
+    if (!q && stop-a>song.bar && (stop-a)%song.bar===0 && places.length && !places.some(o=>o.implicit || o.start>=a && o.start<stop)) {
+      let i=1;
+      while (t.clips.some(c=>c.name==="chord"+i)) i++;
+      const at=song.grid.position(a), lines=source.split("\n");
+      if (a!==song.grid.at(at.bar)) return source;
+      const cr=lines[t.end].endsWith("\r") ? "\r" : "";
+      lines.splice(t.end,0,...["  clip chord"+i+" {","    bars "+(stop-a)/song.bar,"  }","  at bar "+at.bar+" use chord"+i].map(row=>row+cr));
+      return lines.join("\n");
+    }
     if (!q || q.stop>=stop || q.implicit || q.overrides || q.section || q.factor!==1 || clip?.size==null || clip.span || clip.generated ||
         places.some(o=>o!==q && (o.name===q.name || o.start>=q.start && o.start<stop))) return source;
     const lines=source.split("\n");

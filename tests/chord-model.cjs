@@ -184,6 +184,12 @@ for (let i=0;i<1000;i++) {
     return [pitch,start,len,vel];
   }).sort(),expected.sort());
 }
+// 調を決めていない曲で転調しても、同じ所のコードの黒鍵を、♯と♭のどちらかにそろえて読む。
+for (const [up,want] of [[0,"C G Am F"],[1,"Db Ab Bbm Gb"],[4,"E B C#m A"],[9,"A E F#m D"],[8,"Ab Eb Fm Db"]]) {
+  const roots=[[0,4,7],[7,11,14],[9,12,16],[5,9,12]];
+  const moved=parse(blank.replace("bars 4","bars 4\n"+roots.flatMap((tones,i)=>tones.map(x=>"    at "+i+"/1 "+"C C# D D# E F F# G G# A A# B".split(" ")[(x+up)%12]+(4+Math.floor((x+up)/12))+":1/1")).join("\n")));
+  assert.equal(C.names(moved,roots.map((_,i)=>({ti:0,a:i*3840,b:(i+1)*3840}))).join(" "),want);
+}
 // Use only the fixture generator, never the page benchmark.
 const fixture=fs.readFileSync("tests/long-song.js","utf8");
 const big=Function(fixture.slice(fixture.indexOf("const names="),fixture.indexOf("const out="))+"return s")();
