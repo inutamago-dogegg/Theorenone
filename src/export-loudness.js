@@ -78,3 +78,19 @@ function matchLoudness(wav, rate, target = streamingLoudness) {
   for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) samples[2 * i + c] = Math.round(out[c][i] * 32767);
   return result;
 }
+
+// 曲の出口は、大きすぎる音を丸めて割れないようにしている(tanh)。丸め過ぎて濁り始める所を、ここで一つに決める。
+// ミキサーの赤い表示と、書き出しで下げるかどうかに使う。
+const loudestPeak = 10 ** (3 / 20);
+// 大きすぎる曲だけ、丸める前の大きさへ戻し、下げてから丸め直す。そうでない曲は、受け取った物をそのまま返す。
+function easePeaks(wav) {
+  const data = new Int16Array(wav, 44);
+  let top = 0;
+  for (const v of data) top = Math.max(top, Math.abs(v));
+  const raw = v => Math.atanh(Math.max(-32766, Math.min(32766, v)) / 32767);
+  const gain = loudestPeak / raw(top);
+  if (!(gain < 0.99)) return {wav, lowered:0};
+  const result = wav.slice(0), out = new Int16Array(result, 44);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(Math.tanh(raw(data[i]) * gain) * 32767);
+  return {wav:result, lowered:-20 * Math.log10(gain)};
+}

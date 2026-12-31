@@ -987,7 +987,7 @@ function renderPanel(stem = -1) {
  <div data-for="audio game"><select id="exportRate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="88200">88.2 kHz</option><option value="96000">96 kHz</option></select> 16 bit ステレオ
   <label><input type="checkbox" id="tail">終わりの響きを残す（最長10秒）</label></div>
  <label for="exportLoud" data-for="audio">大きさ</label>
- <div data-for="audio"><select id="exportLoud"><option value="">曲のまま</option><option value="1" title="−14 LUFS、山は−1 dBまで。各トラックを個別に出す時は変わらない">配信の曲に合わせる</option></select></div>
+ <div data-for="audio"><select id="exportLoud"><option value="">大きすぎる時は下げる</option><option value="asIs">曲のまま</option><option value="1" title="−14 LUFS、山は−1 dBまで。各トラックを個別に出す時は変わらない">配信の曲に合わせる</option></select></div>
  </div>
  <details id="outputOptions" data-for="audio game"><summary>細かい設定<small></small></summary>
  <label data-for="audio"><input type="checkbox" id="monitorBounce">聴きながら書き出す</label>
@@ -1143,7 +1143,8 @@ function renderPanel(stem = -1) {
     format: $("format").value,
     dry: $("dry").checked,
     tail: $("tail").checked,
-    loud: !!$("exportLoud").value,
+    loud: $("exportLoud").value === "1",
+        asIs: $("exportLoud").value === "asIs",
   });
   click("saveOutput", () => {
     localStorage.exportPreset = JSON.stringify(settings());
@@ -1156,7 +1157,7 @@ function renderPanel(stem = -1) {
     $("exportRate").value = preset.rate ?? 44100;
     $("exportRate").onchange();
     for (const k of ["dry", "tail"]) $(k).checked = !!preset[k];
-    $("exportLoud").value = preset.loud ? "1" : "";
+    $("exportLoud").value = preset.loud ? "1" : preset.asIs ? "asIs" : "";
     $("tail").dataset.chosen = "1";
     summaries();
     syncExportTail(frame(plan.end), true);
@@ -1193,7 +1194,8 @@ function renderPanel(stem = -1) {
         tail,
         dry: $("dry").checked,
         ...(monitor && { monitor }),
-        loud: !!$("exportLoud").value,
+        loud: $("exportLoud").value === "1",
+        asIs: $("exportLoud").value === "asIs",
         stem: +$("stem").value,
         formats: format === "all" ? outputFormats : [format],
       }, "range");

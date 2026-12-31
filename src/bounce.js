@@ -204,6 +204,11 @@ function exportAudio(song, options, screen) {
         capped ||= stop === limit;
       } else if (!rendered) rendered = await outputRange(wav, intro ? 0 : a, stop, rate);
       if (options.loud === true && i === -1 && !game) rendered = matchLoudness(rendered, rate);
+      else if (options.asIs !== true && i === -1 && !game && !dry) {
+        const eased = easePeaks(rendered);
+        rendered = eased.wav;
+        job.lowered = eased.lowered;
+      }
       longest = Math.max(longest, stop - a);
       if (job.cancelled) return;
       const pcm = intro
@@ -346,7 +351,7 @@ function exportAudio(song, options, screen) {
       notice("書き出しました。余韻を上限の" + ((limit - b) / rate).toFixed(2) + "秒で切りました");
       return;
     }
-    if (screen) return exportDone(title, suffix, longest, rate, stems.length > 1);
+    if (screen) return exportDone(title, suffix, longest, rate, stems.length > 1, job.lowered);
     notice(
       limit -
         a +
