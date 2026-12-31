@@ -80,6 +80,60 @@ function tone(seconds) {
     assert.equal(await p.evaluate(()=>src),before);
     assert.deepEqual(await p.evaluate(()=>[...repeatSelection.range()]),[2,4]);
     assert.equal(await p.locator("body.retaking").count(),0);
+    // 前の小節から鳴り、そこで弾いた音は入らず、前の音も変わらない。
+    await p.evaluate(()=>repeatSelection.choose(3,4));
+    await p.click("#retakeBars");
+    await reach(3840+400);
+    assert(await p.evaluate(()=>tick<7680),"前の小節から始まる");
+    await tap("g");
+    assert.equal(await p.evaluate(()=>src),before);
+    await reach(7680+900);
+    await tap("h");
+    await p.waitForFunction(()=>!playing);
+    assert.deepEqual((await notes()).filter(n=>n[0]<7680),[[0,60],[1920,64],[3840,60],[5760,64]]);
+    assert.deepEqual((await notes()).filter(n=>n[0]>=7680 && n[0]<11520).map(n=>n[1]),[69]);
+    assert.equal(await p.evaluate(()=>tick),7680);
+    await p.keyboard.press("ControlOrMeta+z");
+    assert.equal(await p.evaluate(()=>src),before);
+
+    // 直した音を、1小節前から曲の中で聴く。もう一度押すと同じ所へ戻る。
+    await p.evaluate(()=>repeatSelection.clear());
+    await p.evaluate(()=>{ $("roll").scrollLeft=2*model.bar/960*zoom; });
+    await p.locator("#noteLayer .note").nth(await p.evaluate(()=>gridNotes.findIndex(n=>n.start===7680))).click({position:{x:8,y:4}});
+    for (let i=0;i<2;i++) {
+      await p.keyboard.press("Shift+Space");
+      await p.waitForFunction(()=>playing && anchor!=null);
+      assert.equal(await p.evaluate(()=>origin),3840);
+      await reach(3840+300);
+    }
+    await p.keyboard.press("Space");
+    assert.equal(await p.evaluate(()=>playing),false);
+    await p.click("#hearLead");
+    await p.waitForFunction(()=>playing && anchor!=null && origin===3840);
+    await p.keyboard.press("Space");
+    assert.equal(await p.evaluate(()=>playing),false,"押したボタンの上でも、Spaceは止める");
+
+    // 選ばずにそろえた後や、まとめて選んだ後に一つを押すと、その音だけが選ばれる。
+    await load(short.replace("bars 1\n","bars 1\n    at 100/3840 C4:480/3840\n    at 1000/3840 E4:480/3840\n    at 2000/3840 G4:480/3840\n"));
+    await p.keyboard.press("q");
+    assert.deepEqual((await notes()).map(n=>n[0]),[0,960,1920]);
+    assert.equal(await p.evaluate(()=>selectedNotes().length),0);
+    await p.keyboard.press("ControlOrMeta+a");
+    const mid=()=>p.evaluate(()=>gridNotes.findIndex(n=>n.pitch===64));
+    await p.locator("#noteLayer .note").nth(await mid()).click({position:{x:8,y:4}});
+    await p.keyboard.press("ArrowUp");
+    assert.deepEqual((await notes()).map(n=>n[1]),[60,65,67]);
+    // 弾いた半端な長さの音の端を引くと、グリッドの線で終わる。端を押しただけなら長さは変わらない。
+    await load(short.replace("bars 1\n","bars 1\n    at 960/3840 E4:691/3840\n"));
+    const end=await p.locator("#noteLayer .note").first().boundingBox();
+    const stretch=async dx=>{
+      await p.mouse.move(end.x+end.width-2,end.y+5);await p.mouse.down();
+      await p.mouse.move(end.x+end.width-2+dx,end.y+5,{steps:3});await p.mouse.up();
+      return p.evaluate(()=>gridNotes[0].len);
+    };
+    assert.equal(await stretch(0),691);
+    const longer=await stretch(30);
+    assert(longer>691 && longer%240===0,String(longer));
 
     // 参考曲に合わせて弾いた音は、置くまで曲に入らない。置くと、弾いた間隔のまま再生位置へ入る。
     await load("tempo 120\nmeter 4/4\n"+four("One"));

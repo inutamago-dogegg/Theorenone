@@ -36,7 +36,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     },name);
     assert(await shows("C4"));
     await page.click("#openSoundList");
-    await page.locator("#soundPicker button",{hasText:"Bass"}).last().click();
+    await page.locator("#soundPicker button",{hasText:"シンセのベース"}).last().click();
     await page.waitForFunction(()=>voices[tr.voice]==="Bass");
     assert(await shows("C2") && await shows("E2"));
     await page.locator("#soundPicker button",{hasText:"閉じる"}).click();

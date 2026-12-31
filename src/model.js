@@ -162,7 +162,10 @@ const voices = [
   "Drums",
   ...recordedVoices.map(v => v.name),
 ];
-const voiceLabel = voice => recordedVoices[voice - 13]?.label ?? voices[voice];
+// 内蔵の音は、録音した楽器と名前が重ならないようにする。
+const synthLabels = ["シンセの鍵盤","サイン波","シンセのパッド","シンセのベース","シンセのストリングス","シンセのブラス","シンセのフルート",
+  "シンセのギター","シンセのベル","シンセの琴","シンセの尺八","シンセの太鼓","ドラム"];
+const voiceLabel = voice => recordedVoices[voice - 13]?.label ?? synthLabels[voice];
 const drumVoice = voice => voice === 12 || (voice >= 141 && voice <= 148);
 function gmVoice(program, channel) {
   return channel === 9 ? 141 + Math.max(0, kitPrograms.indexOf(program)) : 13 + program;

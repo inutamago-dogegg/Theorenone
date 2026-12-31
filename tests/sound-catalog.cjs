@@ -45,7 +45,7 @@ async function modelOnly() {
   assert.equal(api.current({vst}), find("Piano").key);
   assert.equal(api.current({voice: 1, zones: [{id: old, row: 93}]}), find("Sample").key);
   assert.equal(api.current({vst: {...vst, state: bank}}), null);
-  for (const name of ["Keys", "Soft", "Piano"]) {
+  for (const name of ["シンセの鍵盤", "Soft", "Piano"]) {
     const key = find(name).key, sound = await api.prepare(key, {});
     env.assignment = (await sound.commit()).join("\n  ");
     const track = vm.runInContext('parse(blank.replace(/instrument "[^"]+"/, assignment)).tracks[0]', env);

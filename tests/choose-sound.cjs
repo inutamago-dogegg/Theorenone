@@ -129,7 +129,7 @@ const {choose,open}=require("./sound-steps.cjs");
     await page.click("#newtrack");
     await choose(page,"Bass");
     await play("af");
-    await page.locator("#arr .row b").filter({hasText:"Flute"}).first().click();
+    await page.locator("#arr .row b").filter({hasText:"シンセのフルート"}).first().click();
     const before=await score();
     assert.match(before,/instrument "Flute"/);
     assert.match(before,/instrument "Bass"/);
@@ -138,7 +138,7 @@ const {choose,open}=require("./sound-steps.cjs");
     for (const name of ["Sine","Pad","Strings"]) {
       await choose(page,name,"try");
       assert(await page.isVisible("#play.on"));
-      assert.equal(await page.textContent("#soundNow"),"今の音　Flute");
+      assert.equal(await page.textContent("#soundNow"),"今の音　シンセのフルート");
     }
     await press("Escape");
     assert.equal(await page.locator(".soundRow.trying").count(),0);
@@ -160,7 +160,7 @@ const {choose,open}=require("./sound-steps.cjs");
     // 行を押した後のSpaceは、その音のまま曲を鳴らす。止めても選んだ音は残り、聴き終えてから決められる。
     if (!await page.isVisible("#soundQuery")) await open(page);
     await page.fill("#soundQuery","Strings");
-    await row("Strings").locator("button").last().click();
+    await row("シンセのストリングス").locator("button").last().click();
     const ready=()=>page.waitForFunction(()=>!$("soundAccept").disabled);
     await ready();
     await press("Space");
@@ -185,14 +185,14 @@ const {choose,open}=require("./sound-steps.cjs");
     await choose(page,"Pad","try");
     assert.deepEqual(await wav(),changed);
     await page.click("#soundUndo");
-    await row("Bell").locator("button").first().click();
+    await row("シンセのベル").locator("button").first().click();
     await page.fill("#soundQuery","bell");
     await page.waitForFunction(()=>document.querySelector(".soundRow")?.dataset.key==="built-in:8" && !document.querySelector('[data-key="built-in:13"]'));
-    assert(await row("Bell").isVisible());
+    assert(await row("シンセのベル").isVisible());
     await page.click("#soundClose");
     await open(page);
     assert.equal(await page.locator(".soundRow").first().locator("button").first().textContent(),"★");
-    assert.match(await page.locator(".soundRow").nth(1).textContent(),/Strings/);
+    assert.match(await page.locator(".soundRow").nth(1).textContent(),/シンセのストリングス/);
     for (const width of [1366,980]) {
       await page.setViewportSize({width,height:800});
       for (const theme of ["urban","indigo","fire","moon"]) {

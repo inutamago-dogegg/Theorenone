@@ -83,7 +83,7 @@ async function wav(page, bars) {
           measure(initial[voice], i).map(([t,...note]) => [j*bar+t,...note])), voice);
     }
     const lane = voice => page.locator("#arr .lane").filter({
-      has:page.locator(".voiceTag").filter({hasText:new RegExp("^" + (voice === "Piano" ? "ピアノ" : voice) + "$")})
+      has:page.locator(".voiceTag").filter({hasText:new RegExp("^" + ({Piano:"ピアノ", Bass:"シンセのベース", Drums:"ドラム"})[voice] + "$")})
     });
     function clip(parts, voice, start) {
       const q = parts[voice].clips.find(c => c.start === start * bar);

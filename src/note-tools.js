@@ -189,6 +189,15 @@ const NoteTools = (() => {
     const lower=drums ? -Math.min(...visuals.map(v=>v.start)) : 0;
     const upper=drums ? span-1-Math.max(...visuals.map(v=>v.start)) : 0;
     let next, targets, copying=!!toggle, stay=[];
+    // 端は、見えている位置からグリッドの線に合わせる。弾いた半端な長さも、引けば線で終わる。
+    const stretch=dx=>{
+      if (Math.abs(dx)<3) return 0;
+      const from=visuals[items.indexOf(n)].start, end=from+n.len;
+      let to=Math.round((end+dx/unit)/size)*size;
+      if (to-from<size/2) to=(Math.floor(from/size)+1)*size;
+      if (to-from<size/2) to+=size;
+      return Math.round(to-end);
+    };
     // 複製の間は、元の音を元の場所に見せておく。
     const originals=on=>{
       if (on===!!stay.length) return;
@@ -203,7 +212,7 @@ const NoteTools = (() => {
     };
     capture(e,el,ev=>{
       copying=primaryModifier(ev);
-      const dx=(ev.clientX-e.clientX)/unit, delta=Math.round(dx/size)*size;
+      const dx=(ev.clientX-e.clientX)/unit, delta=resize ? stretch(ev.clientX-e.clientX) : Math.round(dx/size)*size;
       const pitch=resize||drums?0:limit(-Math.round((ev.clientY-e.clientY)/rowHeight),-n.pitch,127-n.pitch);
       const shift=limit(delta,-n.start,Math.max(0,max-size-n.start));
       originals(copying && !resize && !free && !!(shift || pitch));
@@ -212,7 +221,7 @@ const NoteTools = (() => {
         visuals[i].start+limit(dx,lower,upper) : limit(visuals[i].start+dx,0,span-1)));
       next=items.map((x,i)=>{
         const id=index.get(x), v=visuals[i], style=v.element.style;
-        const result=resize ? {...x,len:x.len+Math.max(size-n.len,delta)} :
+        const result=resize ? {...x,len:Math.max(Math.min(x.len,size),x.len+delta)} :
           {...(free ? x : {...x,start:x.start+shift}),pitch:x.pitch+pitch};
         if (free) style.translate="none";
         style.left=54+(free?targets.get(id):result.start)*unit+"px";
@@ -237,6 +246,14 @@ const NoteTools = (() => {
       }
       const moved=next && items.some((x,i)=>noteText(x)!==noteText(next[i]));
       if (toggle && !moved) return toggle();
+      // 選んだ音の一つを押しただけなら、その音だけを選び直す。引いた時は、選んだ音がまとめて動く。
+      if (!moved && items.length>1) {
+        noteGroup.clear();
+        selected=noteKey(n);
+        draw(true);
+        if (gridLabel(n.pitch)) preview(n.pitch+gridShift(),n.vel,null,n.cents);
+        return;
+      }
       if (copying && moved && !resize && !free) {
         noteGroup.clear();
         pasteNotes(next,Math.min(...next.map(x=>x.start)),gridShift());
@@ -244,9 +261,19 @@ const NoteTools = (() => {
       }
       const result=next?.[items.indexOf(n)]??n;
       if (next) changes(items,next);
-      if (resize && src!==before && $("noteLength").value!=="grid") rememberLength(result.len);
+      if (resize && src!==before && $("noteLength").value!=="grid") rememberLength(Math.max(size,Math.round(result.len/size)*size));
       if (gridLabel(result.pitch)) preview(result.pitch+gridShift(),result.vel,null,result.cents);
     });
+  }
+
+  // 直した音を、曲の流れの中で聴く。押すたびに同じ所へ戻る。選んだ音がなければ、今の位置の1小節前から。
+  function fromBefore() {
+    const items=selectedNotes();
+    const at=items.length ? p.start+Math.min(...items.map(n=>n.start))*p.factor : tick;
+    silence();
+    stop();
+    seek(Math.max(0,Math.floor((at-model.bar)/960)*960));
+    start();
   }
 
   function inspector(n) {
@@ -254,7 +281,8 @@ const NoteTools = (() => {
     const field=$("vel"), items=selectedNotes();
     const panel=field.ownerDocument.createElement("div");
     panel.style.cssText="display:grid;gap:4px";
-    panel.innerHTML='<button id="hearNotes">選んだ音を聴く</button>'+
+    panel.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px"><button id="hearNotes">選んだ音を聴く</button>'+
+      '<button id="hearLead">1小節前から聴く</button></div>'+
       (items.length>1 ? '<details id="noteRamp"><summary>強さを線で変える</summary>'+
       '<label>始点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteFrom"></label>'+
       '<label>終点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteTo"></label>'+
@@ -277,8 +305,10 @@ const NoteTools = (() => {
         if ($("studio").classList.contains("board")) revealTile("音源・素材");
         focusControl("resumeInstrument");
       };
-      hear.after(why,open);
+      hear.parentElement.after(why,open);
     }
+    $("hearLead").title=commandHint("曲を1小節前から聴く","hearLead");
+    $("hearLead").onclick=fromBefore;
     hear.onclick=()=>sample?.button===hear?silence():listen(items,items,hear);
     const locked=showA;
     for (const id of ["vel","noteOffset","noteCents","del"]) $(id).disabled=locked;
@@ -406,7 +436,7 @@ const NoteTools = (() => {
     return items.map(n=>({...n,len:n.len+by}));
   }
   function align() {
-    const items=selectedNotes().length?selectedNotes():gridNotes, grid=step();
+    const chosen=selectedNotes(), items=chosen.length?chosen:gridNotes, grid=step();
     const end=c.span ?? c.bars*model.bar;
     const next=items.map(n=>{
       const at=Math.round(n.start/grid)*grid;
@@ -414,6 +444,8 @@ const NoteTools = (() => {
     });
     if (items.every((n,i)=>n.start===next[i].start && !n.offsetMs && !n.played)) return msg("もうグリッドにそろっています");
     changes(items,next);
+    // 何も選ばずにそろえた後は、選ばないまま残す。次に押した音だけを直せる。
+    if (!chosen.length) clearNoteSelection();
   }
   function choose() {
     const doc=$("grid").ownerDocument, dialog=doc.createElement("dialog");
@@ -439,6 +471,7 @@ const NoteTools = (() => {
   function commands() {
     return [
       {id:"zoomNotes",title:"選んだ所を拡大（音符・クリップ）",run:focus},
+      {id:"hearLead",title:"曲を1小節前から聴く",run:fromBefore},
       {id:"pickNote",title:"音符を選択",disabled:!gridNotes.length,run:choose},
       {id:"alignNotes",title:"音符をグリッドにそろえる",disabled:!gridNotes.length,run:align},
       {id:"noteStrength",title:"音符の強さ",run:()=>focusControl("vel")},
@@ -450,5 +483,5 @@ const NoteTools = (() => {
       }}
     ];
   }
-  return {key,commands,inspector,marquee,drag,silence,freeMove,ramp,velocities,octave,intersects,excerpt,listen};
+  return {key,commands,fromBefore,inspector,marquee,drag,silence,freeMove,ramp,velocities,octave,intersects,excerpt,listen};
 })();

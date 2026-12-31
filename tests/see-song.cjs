@@ -2,7 +2,7 @@ if (require("./app.cjs").standalone(module)) return;
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const bar = 3840, parts = ["ピアノ","Bass","Drums"];
+const bar = 3840, parts = ["ピアノ","シンセのベース","ドラム"];
 
 async function wav(page) {
   assert.equal(await page.inputValue("#title"),"Untitled");
@@ -115,9 +115,9 @@ async function controls(items) {
     }
     assert(stationary && outside);
     assert(Math.max(...pitches)-Math.min(...pitches)>=36);
-    await track("Bass");
+    await track("シンセのベース");
     for (const k of "aaaassssddddffffgggghhhhaassddff") await edit("ベース "+k,()=>press(k));
-    await track("Drums");
+    await track("ドラム");
     for (let i=0;i<7;i++) await page.getByTitle("横に縮小",{exact:true}).click();
     const grid = page.locator("#grid");
     async function hit(name,beat) {
@@ -230,7 +230,7 @@ async function controls(items) {
         return decodeURIComponent(shape.maskImage).match(/M[\d.]+ [\d.]+h/g);
       }));
     }
-    const melody = await shape("ピアノ"), bass = await shape("Bass");
+    const melody = await shape("ピアノ"), bass = await shape("シンセのベース");
     for (const paths of [...melody,...bass]) assert(paths?.length);
     assert.notDeepEqual(melody,bass);
     async function layouts(check) {
@@ -297,7 +297,7 @@ async function controls(items) {
     const current = await state();
     assert(current.past.length && current.future.length);
     const rows = page.locator("#recentRows .recentSong").filter({hasText:"下書き"});
-    const draft = rows.filter({hasText:"ピアノ、Bass、Drums"});
+    const draft = rows.filter({hasText:"ピアノ、シンセのベース、ドラム"});
     const live = rows.filter({hasText:"開いている曲"});
     const listen = draft.locator(".recentListen");
     async function recent() {
@@ -308,7 +308,7 @@ async function controls(items) {
       assert.equal(await rows.count(),2);
       assert.equal(await live.count(),1);
       assert.match(await live.innerText(),/ピアノ×2/);
-      assert.match(await draft.innerText(),/名前のない曲\s*下書き[\s\S]*\d{2}:\d{2}[\s\S]*ピアノ、Bass、Drums\s*8小節/);
+      assert.match(await draft.innerText(),/名前のない曲\s*下書き[\s\S]*\d{2}:\d{2}[\s\S]*ピアノ、シンセのベース、ドラム\s*8小節/);
     }
     await layouts(async shot=>{
       await recent();

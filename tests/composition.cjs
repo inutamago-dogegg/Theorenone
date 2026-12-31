@@ -7,8 +7,9 @@ const assert = require("node:assert/strict");
     const p = await b.newPage();
     const errors = [];
     p.on("pageerror", e => errors.push(e.message));
-    p.setDefaultTimeout(5000);
+    await p.context().cookies();
     await p.goto(require("./app.cjs").url);
+    p.setDefaultTimeout(5000);
     await p.evaluate(() => update(blank + "\n" + trackText("Bass") + "\n" + trackText("Drums")));
     for (const [width,height] of [[1440,900],[1280,720]]) {
       await p.setViewportSize({width,height});

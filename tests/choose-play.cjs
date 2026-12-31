@@ -19,7 +19,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     // 選んですぐ閉じても、その音になる。
     await page.click("#openSoundList");
     await page.evaluate(()=>{
-      [...document.querySelectorAll(".soundRow button:last-child")].find(b=>b.textContent.startsWith("Pad")).click();
+      [...document.querySelectorAll(".soundRow button:last-child")].find(b=>b.textContent.startsWith("シンセのパッド")).click();
       $("soundClose").click();
     });
     await page.waitForFunction(()=>voices[tr.voice]==="Pad");

@@ -39,7 +39,7 @@ jobs:
         run: |
           # 配布元の応答が止まることがある。待ち続けず、つなぎ直す。
           for i in 1 2 3; do sudo timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update -q && break; done
-          sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -yq --no-install-recommends libwebkit2gtk-4.1-dev
+          for i in 1 2 3 4; do sudo timeout -k 10 180 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -yq --no-install-recommends libwebkit2gtk-4.1-dev && break; [ $i -lt 4 ]; done
       - uses: actions/cache@v6
         with:
           path: |
@@ -109,7 +109,7 @@ jobs:
         run: |
           # 配布元の応答が止まることがある。待ち続けず、つなぎ直す。
           for i in 1 2 3; do sudo timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update -q && break; done
-          sudo apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -yq --no-install-recommends libwebkit2gtk-4.1-0 ffmpeg
+          for i in 1 2 3 4; do sudo timeout -k 10 180 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -yq --no-install-recommends libwebkit2gtk-4.1-0 ffmpeg && break; [ $i -lt 4 ]; done
       - if: runner.os == 'Windows'
         run: choco install ffmpeg -y --no-progress
       - if: runner.os == 'macOS'
@@ -118,6 +118,11 @@ jobs:
           brew install -q ffmpeg-full
           echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
       - run: npm install --no-save playwright
+      - if: runner.os == 'Windows'
+        name: 初めて使うEdgeの準備
+        run: |
+          # 新しい機械では、最初の起動と最初の頁に30秒ほどかかる。それを最初の試験の待ち時間に数えない。
+          node -e "require('playwright').chromium.launch({channel:'msedge'}).then(async b=>{const p=await b.newPage();await p.context().cookies();await p.goto('about:blank');await b.close();})"
       - if: github.event_name == 'push'
         run: |
           git fetch -q origin main

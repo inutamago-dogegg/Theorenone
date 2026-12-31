@@ -911,7 +911,7 @@ async function start(experiment = null, switching = false, turn = null, count = 
   const ticket = generation,
     plan = tap?.plan ?? experiment?.plan ?? model.plan,
     repeat = loop && !turn && !tap,
-    bounds = tap ? [tap.begin,tap.end] : turn ? [turn.start,turn.stop] : experiment ? [experiment.begin,experiment.end] : SongTools.loop(),
+    bounds = tap ? [tap.lead ?? tap.begin,tap.end] : turn ? [turn.start,turn.stop] : experiment ? [experiment.begin,experiment.end] : SongTools.loop(),
     lo = bounds[0];
   let hi = bounds[1];
   if (tap || experiment || turn) tick = lo;
@@ -959,7 +959,8 @@ async function start(experiment = null, switching = false, turn = null, count = 
       if (!when) {
         const lead = tap || count && metronome && countIn ? countBar(origin) : null;
         const first = ctx.currentTime + 0.03;
-        anchor = when = first + (lead?.seconds ?? 0);
+        // 前の小節から鳴らす時は、その小節に拍を重ねる。
+        anchor = when = first + (tap?.lead == null && lead?.seconds || 0);
         const next = ctx.createGain();
         next.connect(outputNode());
         if (switching && playbackBus) {
@@ -2287,7 +2288,7 @@ addEventListener("keydown", e => {
 }, true);
 addEventListener("pointerdown", releaseSlider, true);
 function spacePlays(e) {
-  if (e.code !== "Space" || shortcutTarget(e,"open") !== "play" || document.querySelector("dialog[open]:not(.docked)")) return false;
+  if (e.code !== "Space" || !["play","hearLead"].includes(shortcutTarget(e,"open")) || document.querySelector("dialog[open]:not(.docked)")) return false;
   if (e.target.matches?.("input[type=number],input[type=range]")) return true;
   // 窓の中のボタンで閉じると、焦点は開いたボタンへ戻る。押したボタンが見えなくなっていたら、その続きとみなす。
   const closed = pressedControl && !pressedControl.getClientRects().length;
@@ -2313,6 +2314,10 @@ document.onkeydown = (e) => {
   const id=shortcutTarget(e);
   if (spacePlays(e)) {
     e.preventDefault();
+    if (shortcutTarget(e,"open") === "hearLead") {
+      if (!e.repeat) NoteTools.fromBefore();
+      return;
+    }
     // 右の欄の参考曲を触っている間は、参考曲を鳴らして止める。
     // 自分の曲へ入れた直後は、入れた音を聴く。交互に鳴らしている間は、どこを触っていても止める。
     const reference = e.target.closest?.("#refLane") && !e.target.closest(".scoreCopy,#bringHarmony,#bringAudio,#partSong") && !$("listen").disabled;
