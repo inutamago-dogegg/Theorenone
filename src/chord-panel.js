@@ -361,7 +361,11 @@ const ChordPanel = (() => {
     if (saving || !input.value.trim()) return;
     try {
       const sequence=ChordModel.readNames(input.value);
-      if (!selection) choose(cell(Math.max(view.origin,tick)),undefined,false);
+      if (!selection) {
+        aim();
+        const range = repeatSelection.range();
+        choose(cell(range ? model.grid.at(range[0]) : tick),undefined,false);
+      }
       if (!session) return;
       if (session.source!==src || session.song!==model) return say(stale);
       saving=true;
@@ -680,6 +684,38 @@ const ChordPanel = (() => {
       ? box.top-start : Math.max(0,box.bottom-bottom);
     lastScroll = timeline.scrollTop;
   }
+  // 選んだ小節か再生位置が、開いているクリップより前にある時は、そこを開く。後ろの小節を書き換えないため。
+  // クリップがなければ作っておき、使わずに閉じたら消す。
+  let fresh, aimed;
+  function aim() {
+    const range = repeatSelection.range(), at = range ? model.grid.at(range[0]) : tick;
+    aimed = range?.join();
+    if (showA || at >= p.start && at < p.stop) return;
+    const j = tr.places.findLastIndex(q=>q.start<=at && at<q.stop);
+    const near = j>=0 || at>=p.start ? j : tr.places.reduce((k,q,i)=>q.start<=at && (k<0 || q.start>tr.places[k].start) ? i : k,-1);
+    if (near >= 0) return near!==pi && select(ti,near,true);
+    if (at >= p.start) return;
+    discard();
+    const before = src, from = pi, track = ti, bars = range && [range[0],range[1],range.part];
+    clipEdit.make(ti,at,range ? model.grid.at(range[1])-at : undefined);
+    if (src === before) return;
+    fresh = {before,made:src,from,track};
+    if (bars) repeatSelection.choose(...bars,false);
+  }
+  function discard() {
+    const f = fresh;
+    fresh = null;
+    if (!f || src !== f.made || past.at(-1) !== f.before) return;
+    update(past.pop(),false,true);
+    if (ti === f.track) select(ti,f.from,true);
+  }
+  // 欄を開いたまま別の小節を選んだ時も、打つ所をそこへ移す。
+  document.addEventListener("pointerup",()=>setTimeout(()=>{
+    const range = repeatSelection.range();
+    if (!panel || panel.hidden || !range || range.made || range.join() === aimed || saving) return;
+    aim();
+    if (model.grid.at(range[0]) >= view.origin) choose(cell(model.grid.at(range[0])),undefined,false);
+  }));
   function toggle(open) {
     ChordTap.end();
     cancel();
@@ -693,8 +729,10 @@ const ChordPanel = (() => {
     if (!open) {
       entry.closest(".tools").append(feel);
       if (view) $("grid").style.removeProperty("min-width");
+      queueMicrotask(discard);
       return;
     }
+    aim();
     lastHeight = null;
     lastScroll = $("timeline").scrollTop;
     panel.prepend(feel);
@@ -703,11 +741,17 @@ const ChordPanel = (() => {
     drawStrip(true);
     revealTrack();
     // 音のない小節で開いたら、すぐ和音を選べる。
-    const here = cell(Math.max(p.start,Math.min(tick,p.stop-1)));
+    const range = repeatSelection.range();
+    const here = cell(range ? model.grid.at(range[0]) : Math.max(p.start,Math.min(tick,p.stop-1)));
     if (!showA && (melodyPart() || !model.plan.notes.some(n=>n.track===ti && n.start<here.b && n.start+n.len>here.a))) choose(here);
   }
   function paint(song,index,place,unit) {
     if (!entry) return;
+    // 作っておいたクリップに音が入ったら、一度のCtrl+Zで両方戻るようにする。
+    if (fresh && src !== fresh.made) {
+      if (past.at(-1) === fresh.made) past.pop();
+      fresh = null;
+    }
     const track = song.tracks[index], origin = track.places[place]?.start ?? 0;
     const changed = view?.song !== song || view.index !== index || view.place !== place;
     if (view?.identity !== songIdentity) guide = -1;

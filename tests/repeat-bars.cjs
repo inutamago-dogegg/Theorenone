@@ -126,7 +126,7 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
       return text;
     };
     assert.equal(await where(),"曲全体");
-    await page.evaluate(()=>repeatSelection.choose(1,3));
+    await page.evaluate(()=>repeatSelection.choose(1,3,null,false));
     assert.equal(await where(),"小節で指定");
     await page.evaluate(()=>repeatSelection.clear());
     await press("ControlOrMeta+z");

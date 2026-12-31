@@ -190,7 +190,9 @@ function setupListening() {
       line.id="stepHead";
       $("grid").append(line);
     }
-    line.hidden=rest.disabled=playing || !canEnter();
+    rest.disabled=playing || !canEnter();
+    // 再生位置がこのクリップより前なら、弾いた音はここへは入らない。
+    line.hidden=rest.disabled || !stepping && !position && tick<p.start;
     // At the end of a clip the line stays inside the grid, where it can be scrolled to.
     line.style.left=54+position*zoom/960+"px";
     line.style.marginLeft=position>=(c.span??c.bars*model.bar) ? "-3px" : "";

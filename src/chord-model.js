@@ -285,7 +285,14 @@ const ChordModel = (() => {
     const local=p ? (p.overrides?p.clip:localNotes(p,check)).notes : [];
     const items=local.filter(n=>n.start+start<b && n.start+n.len+start>a);
     const at=x=>idx.parts[ti](x,x+1).map(n=>n.pitch).sort(asc);
-    const before=at(a-1), after=at(b);
+    const before=at(a-1);
+    let after=at(b);
+    // 前奏を足す時など、前に何もなければ、後ろで最初に鳴るコードの高さに合わせる。
+    if (!before.length && !after.length) {
+      let next=Infinity;
+      for (const n of song.plan.notes) if (n.track===ti && n.start>=b && n.start<next) next=n.start;
+      if (next<Infinity && at(next).length>2) after=at(next);
+    }
     const shared=p && song.tracks.some(track=>track.clips.includes(original) &&
       track.places.some(q=>q!==p && q.name===p.name));
     const notice=shared?"このクリップだけ変わります":"";
