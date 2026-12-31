@@ -1186,7 +1186,10 @@ function clock() {
     // A live edit can extend the score beyond the audio already scheduled.
     const end = playbackBus.end;
     tick = playbackBus.position(ctx.currentTime);
-    if ($("listening").tap && tick >= end) stop();
+    if ($("listening").tap && tick >= end) {
+      if (Retake.active()) Retake.over();
+      stop();
+    }
     else if (!alternate && !loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
       stopSong();

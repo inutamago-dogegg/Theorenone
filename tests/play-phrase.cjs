@@ -96,6 +96,28 @@ function tone(seconds) {
     await p.keyboard.press("ControlOrMeta+z");
     assert.equal(await p.evaluate(()=>src),before);
 
+    // いくつものクリップに分かれ、終わりが空いた小節も、選んだ終わりまで通して弾き直せる。
+    // 弾き始めるまで前の音は残り、終わりを越えて弾いた音は頭へ重ならない。一度で元に戻る。
+    const parted=(name,at)=>"track "+name+" {\n  instrument \"Piano\"\n"+at.map((_,i)=>"  clip c"+i+" {\n    bars 1\n    at 0/3840 C4:960/3840\n  }\n").join("")+
+      at.map((n,i)=>"  at bar "+n+" use c"+i+"\n").join("")+"}\n";
+    for (const at of [[1,2,3],[1,3,4],[1,2,3,4,5]]) {
+      await load("tempo 240\nmeter 4/4\n"+parted("One",at)+four("Two").replace("a {","b {").replace("use a","use b"));
+      const song=await p.evaluate(()=>src);
+      const played=()=>p.evaluate(()=>model.plan.notes.filter(n=>n.track===0).map(n=>[Math.floor(n.start/3840)+1,n.pitch]).sort((a,b)=>a[0]-b[0] || a[1]-b[1]));
+      await p.evaluate(()=>repeatSelection.choose(2,5));
+      await p.click("#retakeBars");
+      await p.waitForFunction(()=>playing && anchor!=null);
+      assert.equal(await p.evaluate(()=>src),song,"弾き始めるまで前の音は残る");
+      for (const [i,key] of ["g","h","j"].entries()) { await reach((i+1)*3840+900); await tap(key); }
+      await p.waitForFunction(()=>!playing);
+      await tap("k");
+      await tap("a");
+      assert.deepEqual(await played(),[[1,60],[2,67],[3,69],[4,71],...(at.includes(5) ? [[5,60]] : [])]);
+      assert.deepEqual(await p.evaluate(()=>[...repeatSelection.range()]),[2,5]);
+      await p.keyboard.press("ControlOrMeta+z");
+      assert.equal(await p.evaluate(()=>src),song);
+    }
+
     // 直した音を、1小節前から曲の中で聴く。もう一度押すと同じ所へ戻る。
     await p.evaluate(()=>repeatSelection.clear());
     await p.evaluate(()=>{ $("roll").scrollLeft=2*model.bar/960*zoom; });
