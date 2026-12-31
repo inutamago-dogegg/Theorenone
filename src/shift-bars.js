@@ -158,7 +158,7 @@ function shiftBars(source,first,last,delta,lock=null,only=null) {
     totals.size===1 ? totals.values().next().value : null;
   lastBarShift = {source:prior?.source??song.lines.join("\n"),result,first,last,only,distance,total};
   const sum = total!=null ? "(合わせて"+(total>0?"+":"")+total+")" : "";
-  return {source:result,first,last,message:barTarget(song,first,last,only)+"半音"+
+  return {source:result,first,last,message:barTarget(song,first,last,only)+(Math.abs(delta)===12 ? "1オクターブ" : "半音")+
     (delta>0?"上げ":"下げ")+"ました"+sum+notice};
 }
 

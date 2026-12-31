@@ -2,7 +2,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   const edit = rangeEditor();
   const timeline = document.getElementById("timeline");
   const group = document.createElement("div");
-  group.style.cssText = "position:absolute;display:flex;flex-wrap:wrap;gap:2px;bottom:10px;z-index:6;white-space:nowrap";
+  group.id = "barActions";
+  group.style.cssText = "position:absolute;display:flex;flex-wrap:wrap;width:max-content;gap:2px;bottom:10px;z-index:6;white-space:nowrap";
   const del = document.createElement("button");
   del.id = "deleteRange";
   del.textContent = "消して詰める";
@@ -14,18 +15,28 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   redo.textContent = "弾き直す";
   redo.title = "選んでいるパートの、この小節を弾き直す";
   redo.style.cssText = action.style.cssText;
+  // 弾いている間も、終えるボタンを押した所に置いておく。
+  let held;
+  const syncRedo = ()=>{
+    const on = Retake.active(), range = get();
+    // 音がまだない小節では、弾き直すのではなく初めて弾く。
+    const fresh = range && !model.plan.notes.some(n=>n.track===ti && n.start<model.grid.at(range[1]) && n.start+n.len>model.grid.at(range[0]));
+    redo.textContent = on ? "● 弾き終える" : fresh ? "ここに弾く" : "弾き直す";
+    redo.title = on ? "弾いた音だけを残して止める" : "選んでいるパートの、この小節"+(fresh ? "に弾く" : "を弾き直す");
+  };
   redo.onclick = e=>{
     e.stopPropagation();
     if (document.body.classList.contains("mixView")) workspace("Arrange");
     const [first,last] = get();
+    if (!Retake.active()) held = [group.offsetLeft+redo.offsetLeft-$("timeline").scrollLeft,redo.offsetTop];
     Retake.begin(first,last,()=>{ 
       const on = Retake.active();
-      redo.textContent = on ? "● 弾き終える" : "弾き直す";
-      redo.title = on ? "弾いた音だけを残して止める" : "選んでいるパートの、この小節を弾き直す";
+      syncRedo();
       document.body.classList.toggle("retaking",on);
       // 書き換わるパートの段だけを赤くする。
       const lane = arr.querySelectorAll(".lane")[ti];
       band.style.setProperty("--retake",`0 ${lane.offsetTop}px / 100% ${lane.offsetHeight}px`);
+      if (get()) position();
     });
     redo.blur();
   };
@@ -75,6 +86,11 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     // トラックを足すボタンと同じ段の、選んだ帯の下。入りきらない時は、足すボタンのすぐ右まで使う。
     const row = $("addParts"), start = row.offsetLeft+row.offsetWidth+6;
     group.style.bottom = "";
+    if (held && document.body.classList.contains("retaking")) {
+      group.style.top = row.offsetTop+held[1]+"px";
+      group.style.left = left+held[0]+"px";
+      return;
+    }
     group.style.maxWidth = left+timeline.clientWidth-start-4+"px";
     row.style.minHeight = group.offsetHeight+"px";
     group.style.top = row.offsetTop+"px";
@@ -181,6 +197,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
       if (range.part!=null) whole.hidden = true;
       else if (id!=="fadeBars" && id!=="slowBars") whole.hidden = false;
     }
+    syncRedo();
     undoBars.disabled = !!review && (showA || !canRevert(model,original,...range));
     const next = ContinueBars.plan(model,ti,...range);
     // 続けられない小節を選んだ時は出さない。押した後は隣のボタンが指の下へ来ないよう、場所を残す。
@@ -326,6 +343,13 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
       else if (drag) cancel();
       else if (Retake.active()) redo.click();
       else clear();
+      return true;
+    }
+    // 音符を選んだ時と同じキーで、選んだ小節を半音ずつ、1オクターブずつ動かす。
+    if (get() && !drag && !selectedNotes().length && ["ArrowUp","ArrowDown"].includes(e.code) && !op &&
+        !primaryModifier(e) && !e.altKey && !e.metaKey && !e.target.closest?.("select,[role=tab],[role=menu],input")) {
+      const [first,last] = get(), delta = (e.code==="ArrowUp" ? 1 : -1)*(e.shiftKey ? 12 : 1);
+      commit(()=>shiftBars(src,first,last,delta,protection,get().part),"shift");
       return true;
     }
     if (!get() || drag || selectedNotes().length || !["copy","cut","paste","delete"].includes(op)) return false;

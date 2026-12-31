@@ -2406,6 +2406,8 @@
     #beside.large :is(img,video) {cursor:zoom-out;}
     .besideEdge,.besideCorner {position:absolute;bottom:0;right:0;height:6px;width:100%;cursor:ns-resize;touch-action:none;}
     .retaking #barRange {background:linear-gradient(#d9203a55,#d9203a55) var(--retake) no-repeat !important;border-color:#d9203a !important;}
+    /* 弾いている間に使うのは、終えるボタンだけ。ほかを出すと名前が伸びた分だけ段が変わる。 */
+    body.retaking #barActions > :not(#retakeBars) {display:none;}
     :root body.retaking #retakeBars {background:#c2182f;border-color:#c2182f;color:#fff;}
     #beside.dockedPicture .besideCorner {display:none;}
     .besideCorner {width:14px;height:14px;cursor:nwse-resize;}
@@ -2426,14 +2428,14 @@
     #railTabs { pointer-events:none; position:fixed; top:var(--dockTop); right:0; width:calc(var(--assistantWidth) - 88px); height:36px; z-index:19; display:flex; background:var(--panel); border-bottom:1px solid var(--edge); }
     #railTabs button { border:0; border-radius:0; background:transparent; padding:0 14px; color:var(--muted); font-size:13px; }
     #railTabs button[aria-pressed=true] { color:var(--accent); font-weight:700; box-shadow:inset 0 -3px var(--accent); }
-    #aiRail.reviewWide ~ #railTabs, .pickerVisible #railTabs, .withTakes #railTabs { display:none; }
+    #aiRail.reviewWide ~ #railTabs, .pickerVisible:not(.sideRail) #railTabs, .withTakes #railTabs { display:none; }
     body.railReference:not(.refBoth) #aiRail:not(.reviewWide) { visibility:hidden; }
     body.sideRail #aiRail:not(.reviewWide) { padding-top:44px; }
     /* AI編集の見出しは、「参考」と並ぶタブになる。 */
     body.sideRail #aiRail:not(.reviewWide) #control { position:fixed; top:var(--dockTop); right:calc(var(--assistantWidth) - 88px); width:88px; height:36px; margin:0; padding:0; z-index:20; visibility:visible; font-size:13px; font-weight:400; color:var(--muted); border-radius:0; background:var(--panel); }
     body.sideRail #aiRail:not(.reviewWide) #control[aria-pressed=true] { color:var(--accent); font-weight:700; box-shadow:inset 0 -3px var(--accent); }
     body.sideRail.railReference #aiRail:not(.reviewWide) { z-index:20; }
-    body.sideRail:is(.pickerVisible,.withTakes) #aiRail:not(.reviewWide) #control { visibility:hidden; }
+    body.sideRail.withTakes #aiRail:not(.reviewWide) #control { visibility:hidden; }
     body.sideRail #refLane.expanded { padding-top:36px; }
     body.sideRail.refBoth.railReference #aiRail:not(.reviewWide) { top:auto; height:220px; padding-top:8px; border-top:1px solid var(--edge); }
     body.sideRail.refBoth.railReference #refLane.expanded { bottom:250px; }
@@ -2733,6 +2735,10 @@
       gap:8px; overflow-wrap:anywhere; font-size:13px;
     }
     #soundPicker:not([hidden]) + #aiRail {visibility:hidden;}
+    /* 楽器の一覧を開いていても、「AI編集」「参考」へ一度で移れる。 */
+    body.sideRail #soundPicker:not([hidden]) {padding-top:46px;}
+    body.sideRail.pickerVisible #aiRail:not(.reviewWide) {z-index:20;}
+    body.sideRail.pickerVisible :is(#control,#tabReference)[aria-pressed=true] {color:var(--muted);font-weight:400;box-shadow:none;}
     #soundPicker > div:not(#soundResults) {display:flex; align-items:center; gap:4px; flex-wrap:wrap;}
     #soundPicker > div > strong {margin-right:auto;}
     #soundPicker button {padding:5px; height:auto; white-space:normal; overflow-wrap:anywhere;}

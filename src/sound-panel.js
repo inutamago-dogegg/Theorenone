@@ -457,6 +457,10 @@ const soundPicker = (() => {
   if (typeof document !== "undefined") document.addEventListener("click", e => {
     if (view?.auto && e.isTrusted && !e.target.closest("#soundPicker,#listening,#newtrack")) close(false, true);
   });
+  // 「AI編集」「参考」を押したら、選んだ音のまま場所を譲る。
+  if (typeof document !== "undefined") document.addEventListener("click", e => {
+    if (view && document.body.classList.contains("sideRail") && e.target.closest?.("#control,#railTabs")) close(false, true);
+  }, true);
   return {voice, blocked, tryingBuiltin, inputCallback, cancelInput, library, selectionTarget, audition, windows, available, open, attach, sync, close, hidePlugins};
 })();
 if (typeof module !== "undefined") module.exports = soundPicker;
