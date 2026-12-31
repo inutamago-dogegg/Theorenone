@@ -262,13 +262,13 @@ const ChordPanel = (() => {
   const slashes = new Set();
   const spot = (track,at)=>[songIdentity,track.name,at].join("/");
   const slashed = (track,at,pick)=>slashes[pick.bass!=null ? "add" : "delete"](spot(track,at));
-  // 低いパートが同じ音を鳴らしている時も、その響きの名前にする。
+  // 低いパートがその区間を同じ音で始めている時も、その響きの名前にする。途中で通るだけの音は名前に出さない。
   function shortName(name,i,c) {
     const [root,low] = name.split("/");
     if (!low || slashes.has(spot(model.tracks[i],c.a))) return name;
     let deep, least = Infinity;
     for (const n of model.plan.notes) {
-      if (n.start>=c.b || n.start+n.len<=c.a || !available(model.tracks[n.track])) continue;
+      if (n.start>=Math.min(c.b,c.a+240) || n.start+n.len<=c.a+120 || !available(model.tracks[n.track])) continue;
       if (n.pitch<least || n.pitch===least && n.len>deep.len) { deep = n; least = n.pitch; }
     }
     return deep && deep.track!==i && pitchClass(low)===deep.pitch%12 ? name : root;
@@ -442,9 +442,10 @@ const ChordPanel = (() => {
         $("chordMode").value=mode;
         reflect();
       }
-      // 打ち替えた時は、替わった所を頭から見せる。
-      if (changes.length) {
-        $("roll").scrollLeft=(typed.at-view.origin)*view.unit;
+      // 打ち替えた時は、替わった所を頭から見せる。続きの置き場所まで送って音が一つも見えなくなる時も、打った所の頭へ戻す。
+      const roll=$("roll");
+      if (changes.length || p.stop<=view.origin+roll.scrollLeft/view.unit) {
+        roll.scrollLeft=(typed.at-view.origin)*view.unit;
         drawStrip(false);
       }
       // 打った音が上や下に隠れたままなら、見える高さへ。
@@ -781,7 +782,7 @@ const ChordPanel = (() => {
     drawStrip(true);
     revealTrack();
     // 音のない小節で開いたら、すぐ和音を選べる。
-    const here = cell(Math.max(p.start,Math.min(standing(),p.stop-1)));
+    const here = cell(bare ? bare.start : Math.max(p.start,Math.min(standing(),p.stop-1)));
     if (!showA && (melodyPart() || !model.plan.notes.some(n=>n.track===ti && n.start<here.b && n.start+n.len>here.a))) choose(here);
   }
   function paint(song,index,place,unit) {
@@ -791,8 +792,8 @@ const ChordPanel = (() => {
       if (past.at(-1) === fresh.made) past.pop();
       fresh = null;
     }
-    const track = song.tracks[index], origin = track.places[place]?.start ?? 0;
-    const changed = view?.song !== song || view.index !== index || view.place !== place;
+    const track = song.tracks[index], origin = (index===ti ? bare?.start : null) ?? track.places[place]?.start ?? 0;
+    const changed = view?.song !== song || view.index !== index || view.place !== place || view.origin !== origin;
     if (view?.identity !== songIdentity) guide = -1;
     if (changed && !opening && !saving && !$("listening").tap?.writing) {
       ChordTap.end();

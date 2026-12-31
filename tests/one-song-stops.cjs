@@ -83,6 +83,18 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     assert.equal(added,1);
     assert(near(place,await spot()),"もう一度弾くボタンが動いた");
     assert.equal(await p.textContent("#retakeBars"),"弾き直す");
+    // 弾いている間に横へ送った後で、ほかのパートの同じ小節を選んだら、ボタンは選んだ小節の下に出る。
+    const below=()=>p.evaluate(()=>Math.abs($("retakeBars").getBoundingClientRect().left-$("barRange").getBoundingClientRect().left));
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>playing);
+    await p.evaluate(()=>{ $("timeline").scrollLeft=3*barWidth; });
+    await p.waitForTimeout(100);
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>!Retake.active() && !playing);
+    await p.evaluate(()=>select(1,0,true));
+    await range(5,7,1);
+    assert(await below()<6,"ボタンが選んだ小節から離れた");
+    await p.evaluate(()=>{ $("timeline").scrollLeft=0; select(0,0,true); });
     // 一度の「元に戻す」で、弾く前へ戻る。
     await p.keyboard.press("Control+z");
     assert.equal(await p.evaluate(()=>src),before);
@@ -118,6 +130,54 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     await p.waitForTimeout(50);
     assert.equal(await p.evaluate(()=>src),before);
     assert.deepEqual((await roll()).slice(0,2),["5",0]);
+    // コードの欄を開いたままでも、選んだ空の小節を見せ、打ったコードはそこへ入る。
+    await p.click("#chordButton");
+    assert.deepEqual((await roll()).slice(0,2),["5",0]);
+    await p.evaluate(()=>{ select(1,0); repeatSelection.choose(8,10,1); });
+    assert.deepEqual((await roll()).slice(0,2),["8",0]);
+    await p.fill("#chordType","Dm G");
+    await p.press("#chordType","Enter");
+    await p.waitForFunction(old=>src!==old,before);
+    assert.deepEqual(await p.evaluate(()=>[...new Set(model.plan.notes.filter(n=>n.track===1 && n.start>=model.grid.at(5)).map(n=>model.grid.number(n.start)))]),[8,9]);
+    await p.evaluate(()=>document.activeElement?.blur());
+    await p.keyboard.press("Control+z");
+    assert.equal(await p.evaluate(()=>src),before);
+    // 二小節ずつ複製して並べた所へ長い進行を打っても、打った所の頭が見えている。
+    const parted=await p.evaluate(()=>{
+      const clip=trackText("Chords_x").replace("bars 4","bars 2");
+      update(src+"\n"+clip.replace(/(  at bar )1 (.*)/,(_,a,b)=>[1,3,5,7].map(n=>a+n+" "+b).join("\n")));
+      select(model.tracks.length-1,0); seek(0);
+      return src;
+    });
+    await p.fill("#chordType","Dm G Am F C G Am F");
+    await p.press("#chordType","Enter");
+    await p.waitForFunction(old=>src!==old,parted);
+    assert.deepEqual([(await roll())[0],(await roll())[2]],["1",0]);
+    assert(await p.evaluate(()=>[...$("grid").querySelectorAll(".note")].some(e=>{
+      const a=e.getBoundingClientRect(), b=$("roll").getBoundingClientRect();
+      return a.right>b.left+54 && a.left<b.right && a.bottom>b.top+25 && a.top<b.bottom;
+    })));
+    // 名前の付いたクリップでは、名前とコードが重ならない。
+    assert(await p.evaluate(()=>[...document.querySelectorAll(".clip:not([data-clip-name='']) .clipChord")]
+      .every(e=>e.getBoundingClientRect().top>=e.parentElement.getBoundingClientRect().top+15)));
+    assert(await p.locator(".clip:not([data-clip-name='']) .clipChord").count()>0);
+    await p.evaluate(()=>document.activeElement?.blur());
+    await p.keyboard.press("Control+z");
+    assert.equal(await p.evaluate(()=>src),parted);
+    await p.keyboard.press("Control+z");
+    assert.equal(await p.evaluate(()=>src),before);
+    if (await p.isVisible("#chordPanel")) await p.click("#chordButton");
+    // ベースが途中で通るだけの音は、コードの名前に付かない。頭から鳴っていれば付く。
+    for (const [low,name] of [[["at 0/4 D2:3/4","at 3/4 G1:1/4"],"C"],[["at 0/4 G1:4/4"],"C/G"]]) {
+      await p.evaluate(low=>{
+        const chord=["G3","C4","E4"].map(n=>"at 0/4 "+n+":4/4"), part=(n,notes)=>trackText(n).replace("bars 4","bars 4"+notes.map(x=>"\n    "+x).join(""));
+        update(src+"\n"+part("Chords_x",chord)+"\n"+part("Low_x",low));
+      },low);
+      assert.equal(await p.evaluate(()=>document.querySelectorAll("#arr .lane")[model.tracks.length-2].querySelector(".clipChord")?.textContent),name);
+      await p.keyboard.press("Control+z");
+      assert.equal(await p.evaluate(()=>src),before);
+    }
+    await p.evaluate(()=>{ select(0,0); repeatSelection.choose(5,7,0); });
     // 選択を外せば、前に見ていたクリップへ戻る。
     await p.keyboard.press("Escape");
     assert.deepEqual((await roll()).slice(0,2),["1",16]);

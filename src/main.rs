@@ -785,6 +785,12 @@ fn api(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     if let Some(kind) = path.strip_prefix("/records/") {
         return records::handle(kind, data).map_err(|e| e.to_string());
     }
+    if path == "/songs/exported" {
+        let folder = EXPORTED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let folder = folder.filter(|f| f.is_dir()).ok_or("保存した場所が見つかりません")?;
+        net_refs::launch(folder.as_os_str())?;
+        return Ok(Vec::new());
+    }
     if let Some(action) = path.strip_prefix("/songs/") {
         return songs::handle(action, data).map_err(|e| e.to_string());
     }
@@ -1060,6 +1066,8 @@ fn main() {
         std::process::exit(1);
     }
 }
+/// 最後に書き出した物を入れたフォルダ。「保存した場所を開く」で開く。
+static EXPORTED: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 fn serve(server: Server, host: &str) {
     let server = std::sync::Arc::new(server);
     std::thread::scope(|scope| {

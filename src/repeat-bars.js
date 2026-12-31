@@ -141,7 +141,10 @@ const repeatSelection = (() => {
     }
     if (next.message) msg(next.message);
     followUntil = performance.now() + 4500;
-    $("timeline").scrollLeft = Math.max(0, x(first) - trackWidth - 10);
+    // 見えている間は送らない。隠れる時も、元の小節が残るように必要な分だけ送る。
+    const view = $("timeline"), left = x(first)-trackWidth, right = x(Math.max(first+1,last));
+    if (left < view.scrollLeft) view.scrollLeft = Math.max(0,left-10);
+    else if (right > view.scrollLeft+view.clientWidth) view.scrollLeft = Math.min(left-10,right-view.clientWidth+barWidth);
     position();
     if (playing) {
       // Reuse the A/B crossfade so the previous buffer plays until the new one is ready.

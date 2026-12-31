@@ -131,6 +131,17 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     assert.deepEqual((await bars())[0],line(10).map(([bar,vel])=>[bar+2,vel]));
     assert.deepEqual(await page.evaluate(()=>repeatSelection.range().slice()),[1,3]);
     await undo();
+    // ほかのパートがフリーズ中でも、選んだパートの小節は消せて、写せる。フリーズしたパートは一字も変わらない。
+    const kept=await page.evaluate(()=>{
+      const key="1".repeat(32), at=model.tracks[2].end, lines=src.split("\n");
+      lines.splice(at,0,"  vst demo.vst3 "+"2".repeat(32)+" "+key,"  region "+[key,1,0,44100*16].join(" "));
+      const text=lines.join("\n"), song=parse(text), block=s=>{ const m=parse(s), t=m.tracks[2]; return m.lines.slice(t.row,t.end+1).join("\n"); };
+      const played=s=>parse(s).plan.notes.filter(n=>n.track===1).map(n=>song.grid.number(n.start));
+      let own="";
+      try { partBars(text,2,"clear",3,4); } catch(e) { own=e.message; }
+      return ["clear","copy","move"].map(op=>{ const done=partBars(text,1,op,3,4,op==="clear" ? 3 : 7).source; return [played(done),block(done)===block(text)]; }).concat(own);
+    });
+    assert.deepEqual(kept,[[[1,2,4,5,6,7,8],true],[[1,2,3,4,5,6,7,8],true],[[1,2,4,5,6,7,8],true],"トラックのフリーズを解除してください"]);
     // 選んでいない時は、これまで通りパートを選ぶだけ。
     await page.keyboard.press("Escape"); await name(2).click();
     assert.deepEqual(await page.evaluate(()=>[ti,repeatSelection.range()]),[2,null]);

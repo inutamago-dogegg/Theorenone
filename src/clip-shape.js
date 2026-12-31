@@ -97,6 +97,7 @@ if (typeof document !== "undefined") {
       background:var(--ink); mask:var(--shape) 0 0 / 100% 100% no-repeat;
     }
     #arr .clip[data-clip-name=""][style*="--shape"]::before { inset:6px 0 5px; }
+    #arr .clip:not([data-clip-name=""]) .clipChord { top:auto; bottom:0; }
     #arr .clip.active, #arr .clip:hover { z-index:1; }
     #arr .clip.compactName.active, #arr .clip.compactName:not(.narrow):hover { overflow:visible; }
     #arr .lane .clip:not(.narrow) .intent { max-width:calc(50% - 15px); height:16px; line-height:14px; }

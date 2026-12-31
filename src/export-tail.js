@@ -49,7 +49,21 @@ function exportDone(title, suffix, frames, rate, multiple, lowered = 0) {
   if (!window.chrome?.webview) return tell(title + suffix);
   // Windowsの窓では保存先を選び終えてから、選んだ名前で知らせる。やめた時は何も言わない。
   notice("");
-  window.savedAs = name => { window.savedAs = null; tell(name); };
+  window.savedAs = name => {
+    window.savedAs = null;
+    tell(name);
+    if (!name) return;
+    const show = document.createElement("button");
+    show.id = "showExport";
+    show.textContent = "保存した場所を開く";
+    show.onclick = async e => {
+      e.stopPropagation();
+      const reply = await fetch("/songs/exported",{method:"POST",headers:{"X-Theorenone":"1"}}).catch(() => null);
+      if (!reply?.ok) msg("保存した場所を開けません");
+    };
+    // 書き出しの画面を開いていればその中に、閉じていれば下の知らせの横に置く。
+    ($("notice")?.getClientRects().length ? $("notice") : $("status")).append(" ",show);
+  };
 }
 
 function exportProgress(job) {

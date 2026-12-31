@@ -133,6 +133,7 @@ fn save_as(hwnd: HWND, args: ICoreWebView2DownloadStartingEventArgs) -> windows:
             args.SetHandled(true)?;
             let len = buf.iter().position(|&ch| ch == 0).unwrap_or(buf.len());
             let path = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..len]));
+            *crate::EXPORTED.lock().unwrap_or_else(|e| e.into_inner()) = path.parent().map(Into::into);
             Ok(path.file_name().map(|n| n.to_string_lossy().into_owned()))
         } else {
             args.SetCancel(true)?;
