@@ -80,7 +80,10 @@ pub struct Reference {
     pub title: Option<String>,
     pub author: Option<String>,
     pub site: Option<String>,
+    /// 一覧に出す小さな絵の番地。
     pub cover: Option<String>,
+    /// 絵そのものの番地。分かる時だけ。残す時と大きく見る時に先に読み、読めなければ `cover` を使う。棚の情報には書かない。
+    pub picture: Option<String>,
     pub length: Option<f64>,
     pub moments: Vec<Moment>,
     pub found: Option<Found>,
