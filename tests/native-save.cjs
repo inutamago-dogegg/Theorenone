@@ -42,7 +42,14 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     const add=pitch=>run(`edit(l=>l.splice(c.end,0,"    "+noteText({start:${(pitch-60)*960},pitch:${pitch},len:960,vel:96})))`);
     const saved=f=>fs.readFileSync(f,"utf8");
     await send("Page.enable");
-    await until(`typeof saveSong==="function"&&!!$("save").onclick`,"起動しない");
+    // 初めて使うプロファイルは、GitHubのWindowsだと最初の要求を出すまでに10秒以上かかることがある。
+    // 待った時間の内訳を残し、アプリが返事をしないまま止まった時と見分ける。
+    const opened=Date.now(),loading=()=>run(`JSON.stringify((n=>({状態:document.readyState,要求まで:Math.round(n?.requestStart??0),返事まで:Math.round(n?.responseEnd??0),部品:performance.getEntriesByType("resource").map(r=>r.name.split("/").pop()+":"+Math.round(r.responseEnd)).slice(-5)}))(performance.getEntriesByType("navigation")[0]))`);
+    let ready=false;
+    while(!ready&&Date.now()-opened<60000){ready=await run(`typeof saveSong==="function"&&!!$("save").onclick`);if(!ready)await wait(200)}
+    console.log("起動 "+(Date.now()-opened)+"ms　"+await loading());
+    assert(ready,"起動しない　"+alerts.join(" / "));
+    assert(await run(`performance.now()-(performance.getEntriesByType("navigation")[0]?.requestStart??0)`)<15000,"アプリへ頼んでから画面がそろうまでが遅い");
     await run(`$("title").value="朝の曲";$("title").oninput();$("title").dispatchEvent(new Event("input"))`);
     await add(60);
 
