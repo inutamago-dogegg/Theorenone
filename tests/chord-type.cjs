@@ -67,6 +67,14 @@ async function screen() {
     await page.keyboard.press("Control+z");
     assert.deepEqual(await state(),before);
 
+    // 前のクリップから離れた空の小節に打っても、一つのクリップになる。
+    await start();
+    await page.evaluate(()=>repeatSelection.choose(9,13));
+    await enter("Am F C G");
+    assert.deepEqual(await page.evaluate(()=>tr.places.map(q=>[q.start,q.stop])),[[0,15360],[30720,46080]]);
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await state(),before);
+
     await start();
     await enter("Ｃ　Ｆ、Hm｜Ｇ７");
     assert.deepEqual(await state(),before);
