@@ -140,6 +140,7 @@ function update(next, record = true, keepPlaying = false, committed = null, open
     else $("error").textContent = "";
   }
   const volumeOnly = songVolumeOnly(model, parsed);
+  const linked = record && !opened && src !== null && [model, ti, p];
   tick = mapPosition(model, parsed, tick);
   AudioLanes.clear();
   if ($("status").firstElementChild) $("status").textContent="";
@@ -157,6 +158,7 @@ function update(next, record = true, keepPlaying = false, committed = null, open
     draw(true);
   }
   $("designRows")?.refreshDesign?.();
+  if (linked) LinkedClips.edited(...linked);
   if (!keepPlaying && !undoInput) refresh();
   else playbackBus?.wake?.();
   return true;
