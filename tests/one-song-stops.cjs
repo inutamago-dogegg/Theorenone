@@ -83,6 +83,18 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     assert.equal(added,1);
     assert(near(place,await spot()),"もう一度弾くボタンが動いた");
     assert.equal(await p.textContent("#retakeBars"),"弾き直す");
+    // 弾いている間に横へ送った後で、ほかのパートの同じ小節を選んだら、ボタンは選んだ小節の下に出る。
+    const below=()=>p.evaluate(()=>Math.abs($("retakeBars").getBoundingClientRect().left-$("barRange").getBoundingClientRect().left));
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>playing);
+    await p.evaluate(()=>{ $("timeline").scrollLeft=3*barWidth; });
+    await p.waitForTimeout(100);
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>!Retake.active() && !playing);
+    await p.evaluate(()=>select(1,0,true));
+    await range(5,7,1);
+    assert(await below()<6,"ボタンが選んだ小節から離れた");
+    await p.evaluate(()=>{ $("timeline").scrollLeft=0; select(0,0,true); });
     // 一度の「元に戻す」で、弾く前へ戻る。
     await p.keyboard.press("Control+z");
     assert.equal(await p.evaluate(()=>src),before);
