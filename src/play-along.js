@@ -16,7 +16,7 @@ const PlayAlong = (() => {
     // 次の一周の頭は少し早く弾きがち。終わりぎわに弾いた音は、次の周の頭として受け取る。
     const early=(at.b-seconds)/at.rate;
     if (at.loop && early<.08) { seconds=at.a-(at.b-seconds); pass++; }
-    const note={pitch,vel,at:seconds-at.a,len:.1,pass,bpm:at.bpm,meter:at.meter,rate:at.rate,down:eventMs};
+    const note={pitch,vel,at:seconds-at.a,len:.1,pass,bpm:at.bpm,head:(at.head ?? at.a)-at.a,bar:at.bar ?? 0,meter:at.meter,rate:at.rate,down:eventMs};
     let last=passes.at(-1);
     if (last?.pass!==pass) passes.push(last={pass,notes:[]});
     last.notes.push(note);
@@ -39,8 +39,10 @@ const PlayAlong = (() => {
     const local=$("listening").inputPosition(), begin=Math.round(local/step())*step();
     const beat=n=>n.bpm ? n.bpm/60*960 : speedAt();
     function speedAt() { return timeline(model.plan).tick(1); }
+    // 参考曲の拍と自分の曲の拍をそろえる。初めの小節より前から弾いていれば、その音も入るように1小節後ろへ置く。
+    const {head=0,bar=0}=pass.notes[0], lead=Math.min(...pass.notes.map(n=>n.at))<head-bar/16 ? bar : 0;
     const notes=pass.notes.map(n=>{
-      const at=begin+n.at*beat(n)/p.factor, start=Math.max(begin,Math.round(at/step())*step());
+      const at=begin+(n.at-head+lead)*beat(n)/p.factor, start=Math.max(begin,Math.round(at/step())*step());
       const played=FeelModel.record(at,start,step(),null);
       const shown=n.pitch-(p.transpose??0);
       return {pitch:p.invert==null?shown:2*p.invert-shown,vel:n.vel,start,

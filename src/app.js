@@ -1257,6 +1257,12 @@ function select(i, j, keepPosition = false) {
   seek(p.start, false);
   showSpan(p.start,p.stop);
 }
+// マス目を、選んでいるクリップのこの位置が見える所まで送る。
+function showBar(at) {
+  const roll = $("roll"), size = model.bar/p.factor/960*zoom;
+  const left = ((at-p.start)/p.factor%(c.span ?? c.bars*model.bar))/960*zoom;
+  if (left < roll.scrollLeft || left+Math.min(size,roll.clientWidth-54) > roll.scrollLeft+roll.clientWidth-54) roll.scrollLeft = left;
+}
 function showSpan(from, to) {
   const view = $("timeline"), left = from/model.bar*barWidth, right = to/model.bar*barWidth;
   const room = view.clientWidth-trackWidth;
@@ -2320,7 +2326,7 @@ document.onkeydown = (e) => {
     e.preventDefault();
     // 右の欄の参考曲を触っている間は、参考曲を鳴らして止める。
     // 自分の曲へ入れた直後は、入れた音を聴く。交互に鳴らしている間は、どこを触っていても止める。
-    const reference = e.target.closest?.("#refLane") && !e.target.closest(".scoreCopy") && !$("listen").disabled;
+    const reference = e.target.closest?.("#refLane") && !e.target.closest(".scoreCopy,#bringHarmony,#bringAudio,#partSong") && !$("listen").disabled;
     if (!e.repeat) $(alternate ? "alternate" : reference ? "listen" : "play").click();
     return;
   }

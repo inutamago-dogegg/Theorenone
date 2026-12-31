@@ -24,6 +24,8 @@ function said(info, data, reply) {
   if ("image" in data) return reply.picture ? "絵を残しました" : "絵は取れず、ページだけ残しました";
   if (info.menuItemId === "moment") {
     if (!("at" in data)) return "時刻は取れず、ページだけ残しました";
+    // まだ再生していない。
+    if (data.at < 1) return "動画を残しました";
     const s = Math.floor(data.at), two = n => String(n).padStart(2, "0");
     const clock = s < 3600 ? Math.floor(s / 60) : Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60);
     return clock + ":" + two(s % 60) + " を残しました";

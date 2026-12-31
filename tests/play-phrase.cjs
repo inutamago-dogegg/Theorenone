@@ -124,6 +124,25 @@ function tone(seconds) {
       assert.equal(await p.evaluate(()=>src),was);
     }
 
+    // 頭に無音のある参考曲でも、小節の頭で弾いた音は小節の頭へ入る。その前から弾き始めれば、その音も残る。
+    for (const [wait,want] of [[.73,[0]],[.22,[2.94,4]]]) {
+      await load(short.replace("tempo 240","tempo 100").replace("bars 1","bars 2").trim());
+      await p.evaluate(()=>{ for (const [id,value] of [["refTempo",120],["beatOffset",.25],["refBeats",4],["refAccent",1]]) { $(id).value=value;$(id).oninput(); } });
+      await p.click("#listen");
+      const beats=[];
+      for (const at of want.length>1 ? [wait,.75] : [wait]) {
+        await p.waitForFunction(at=>$("waveform").heardReference(performance.now())?.seconds>=at,at);
+        beats.push(await p.evaluate(()=>($("waveform").heardReference(performance.now()).seconds-.75)*2+0));
+        await tap("a",60);
+      }
+      await p.click("#stopRef");
+      await p.evaluate(()=>seek(0));
+      await p.click("#placePlayed");
+      const got=await p.evaluate(()=>model.plan.notes.map(n=>(n.start+(n.played??0))/960).sort((a,b)=>a-b));
+      assert.equal(got.length,want.length);
+      got.forEach((n,i)=>assert(Math.abs(n-beats[i]-(want.length>1 ? 4 : 0))<.2,JSON.stringify([got,beats])));
+    }
+
     // 「＋ トラック」の直後のEnterで、もう一つ増えない。
     await p.click("#newtrack");
     await p.keyboard.press("Enter");

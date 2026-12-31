@@ -2530,6 +2530,7 @@ dependencies = [
  "base64",
  "encoding_rs",
  "flate2",
+ "image",
  "objc2-foundation",
  "rustls",
  "serde",
@@ -2543,7 +2544,7 @@ dependencies = [
 
 [[package]]
 name = "theorenone"
-version = "0.55.0"
+version = "0.56.0"
 dependencies = [
  "base64",
  "hound",

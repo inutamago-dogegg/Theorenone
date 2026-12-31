@@ -20,12 +20,15 @@ const states = {
     await page.click('[title="一覧を開く"]');
     await page.waitForSelector(".nwView");
   },
-  netRefsBrowser: async page=>{
+  // 写せるかどうかは、試験を動かすブラウザーの許可で変わる。写せた時と写せない時の両方の文を出す。
+  netRefsBrowser: async (page,copied = true)=>{
     await states.netRefsWide(page);
+    await page.evaluate(copied=>{ navigator.clipboard.writeText = ()=>copied ? Promise.resolve() : Promise.reject(Error()); },copied);
     await page.click('.nwBar [title="その他"]');
     await page.click('.nwMenu [title="ブラウザーから残せるようにする"]');
-    await page.waitForSelector(".nwMenu div:not([hidden])");
+    await page.getByText(copied ? "フォルダの欄に貼り付ける" : "さっき開いたフォルダを選ぶ").waitFor();
   },
+  netRefsBrowserChoose: page=>states.netRefsBrowser(page,false),
   netRefsPlaying: async page=>{
     await states.netRefs(page);
     await page.fill(".nrQuery","静かなピアノ");

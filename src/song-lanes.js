@@ -168,7 +168,13 @@ function createSongLanes() {
             else lines[item.row] = lines[item.row].replace(/\S.*/, text);
           }
         })) return;
-        select(i, j, playing && SongTools.pinned());
+        if (drop?.changes.size || !q.clip.notes.length) return select(i, j, playing && SongTools.pinned());
+        // 押した小節から直せるように、再生位置もマス目もその小節へ。長いクリップでも、頭へ戻らない。まだ何もないクリップは、頭から入れる。
+        const x = e.clientX - $("arr").getBoundingClientRect().left - trackWidth;
+        select(i, j, true);
+        const at = Math.max(p.start, model.grid.at(Math.floor(model.grid.number(Math.max(0, x*model.bar/barWidth)))));
+        if (!alternate && !(playing && (SongTools.pinned() || liveEffects.visible()))) seek(Math.min(at, p.stop-1), false);
+        showBar(at);
       };
       SongTools.drag(box,e,i,j,el,hint,label,move,finish,clear);
     };

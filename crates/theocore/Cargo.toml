@@ -19,6 +19,8 @@ bridge = ["dep:serde", "dep:serde_json", "dep:sha2", "dep:windows",
 fault = ["store"]
 references = ["shelf", "dep:url", "dep:ureq", "dep:rustls", "dep:encoding_rs", "dep:base64",
     "windows/Win32_System_Registry", "windows/Win32_Security"]
+# 公開の検索とAIを合わせて探し、AIに見せる小さな絵を作る。
+find = ["references", "assist", "dep:image"]
 shelf = ["dep:serde_json", "dep:sha2", "dep:windows"]
 history = ["dep:serde", "dep:serde_json", "dep:sha2", "dep:flate2"]
 store = ["dep:serde", "dep:serde_json", "dep:sha2"]
@@ -31,6 +33,7 @@ ureq = { version = "=3.6.1", optional = true, default-features = false, features
 rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
 encoding_rs = { version = "=0.8.44", optional = true }
 base64 = { version = "=0.23.1", optional = true }
+image = { version = "0.25", optional = true, default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 url = { version = "2.5.8", optional = true }
 serde = { version = "=1.0.230", features = ["derive"], optional = true }
 serde_json = { version = "=1.0.157", optional = true }
