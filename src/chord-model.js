@@ -152,9 +152,20 @@ const ChordModel = (() => {
     indexes.set(song,data);
     return data;
   }
+  // 調を決めていない曲では、転調した所の黒鍵の名前を前後のコードに合わせ、F♯とA♭を並べない。
+  function agree(list) {
+    const root=name=>sharp.indexOf(name.match(/^[A-G][#b]?/)?.[0].replace(/^([A-G])b$/,(_,l)=>sharp[mod(natural["CDEFGAB".indexOf(l)]-1)]) ?? "");
+    const roots=list.map(root);
+    return list.map((name,i)=>{
+      const near=new Set(roots.slice(Math.max(0,i-4),i+5).filter(x=>x>=0));
+      if ([1,3,6,8,10].filter(x=>near.has(x)).length<3) return name;
+      const count=xs=>xs.filter(x=>near.has(x)).length, to=count([4,9,11])>count([0,5]) ? sharp : flat;
+      return name.replace(/(^|\/)([A-G][#b])/g,(_,slash,note)=>slash+to[root(note)]);
+    });
+  }
   function names(song,ranges) {
     const {parts}=index(song);
-    return ranges.map(({ti,a,b})=>{
+    const list=ranges.map(({ti,a,b})=>{
       const notes=parts[ti](a,b);
       if (!notes.length) return "";
       const events=[];
@@ -173,6 +184,7 @@ const ChordModel = (() => {
       }
       return name;
     });
+    return spelling(song.key)===plain ? agree(list) : list;
   }
   function weight(c,W,T,scale) {
     return 12*sum(c.pcs.map(i=>W[i]))-(c.pcs.length-3)*T+W[c.root]

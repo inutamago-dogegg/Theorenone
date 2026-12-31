@@ -155,6 +155,12 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   menu.style.cssText = "position:fixed;z-index:10000;background:var(--panel);color:var(--ink);padding:5px;border:1px solid var(--edge)";
   menu.innerHTML = '<input type="number" min="1" max="10000" required aria-label="空ける小節数" style="width:65px"> <button>小節を空ける</button>';
   const input = menu.firstChild;
+  // 押した拍から次の小節まで、全部のパートの音を止める。サビの手前の一瞬の休みなどに使う。
+  const rest = document.createElement("button");
+  rest.type = "button";
+  rest.id = "restBeats";
+  rest.style.cssText = "display:block;margin-top:5px;width:100%";
+  menu.append(rest);
   let menuSong, insertAt;
   function closeMenu() {
     if (!menuSong) return;
@@ -188,6 +194,19 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
       const valid = menuSong===model;
       closeMenu();
       if (valid) run("space",at,input.valueAsNumber);
+    };
+    const tapped = model.grid.position(model.grid.at(1)+Math.max(0,Math.round((e.clientX-arr.getBoundingClientRect().left-trackWidth)*model.bar/barWidth)));
+    const until = model.grid.at(at+1), from = model.grid.beatAt(at,tapped.beat), range = get();
+    const only = range?.part!=null && range[0]<=at && at<range[1] ? range.part : null;
+    const what = tapped.beat===1 ? "この小節" : tapped.beat+"拍目から次の小節まで";
+    rest.textContent = (only==null ? "" : trackLabel(tr)+"を、")+what+(only!=null ? "" : tapped.beat===1 ? "の音を" : "、音を")+"止める";
+    rest.onmouseenter = rest.onfocus = ()=>{ line.style.left = trackWidth+from/model.bar*barWidth+"px"; };
+    rest.onmouseleave = rest.onblur = ()=>{ line.style.left = x(at)+"px"; };
+    rest.onclick = ()=>{
+      const valid = menuSong===model;
+      closeMenu();
+      if (valid) commit(()=>({source:restBars(src,from,until,only,protection),first:at,last:at+1,
+        message:at+"小節目の"+(tapped.beat===1 ? "" : tapped.beat+"拍目からの")+"音を止めました",i:only ?? undefined}),"part");
     };
     input.focus();
     input.select();
