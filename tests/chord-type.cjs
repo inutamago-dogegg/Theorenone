@@ -200,6 +200,43 @@ async function screen() {
     assert.match(await page.textContent("#bassBars"),/^3〜4小節/);
     assert.deepEqual((await low()).filter(n=>n[0]<7680),[[0,36]]);
     assert((await low()).some(n=>n[0]===7680 && n[1]%12===5));
+
+    // 前奏に空けた小節を選んでコードを打つと、そこへ入る。後ろの小節の音は変わらない。
+    await page.keyboard.press("Escape");
+    if (await page.isVisible("#chordPanel")) await press(page,"chordButton");
+    await page.evaluate(()=>{
+      if (!update("tempo 120\nmeter 4/4\ntrack Pad {\n  instrument \"Piano\"\n  mix 80 0 0 0\n  clip a {\n    bars 2\n    at 0/1 C3:1/1\n    at 0/1 E3:1/1\n    at 0/1 G3:1/1\n    at 1/1 C3:1/1\n    at 1/1 F3:1/1\n    at 1/1 A3:1/1\n  }\n  at bar 5 use a\n}\n")) throw Error($("status").innerText);
+      select(0,0); seek(0); $("timeline").scrollLeft=0;
+    });
+    const drag=async(first,last)=>{
+      const [x,y,w]=await page.evaluate(()=>{const r=$("arr").querySelector(".ruler").getBoundingClientRect();return [r.left+trackWidth,r.top+12,barWidth]});
+      await page.mouse.move(x+w*(first-.9),y); await page.mouse.down();
+      await page.mouse.move(x+w*(last-1.1),y,{steps:5}); await page.mouse.up();
+    };
+    const pad=()=>page.evaluate(()=>model.plan.notes.filter(n=>n.track===0).map(n=>[n.start/3840,n.pitch]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]));
+    const alone=await page.evaluate(()=>src), later=await pad();
+    await drag(1,3);
+    await press(page,"chordButton");
+    assert.deepEqual(await page.evaluate(()=>repeatSelection.range()?.slice()),[1,3]);
+    // 使わずに閉じれば、何も残らない。
+    await press(page,"chordButton");
+    assert.equal(await page.evaluate(()=>src),alone);
+    await drag(1,3);
+    await press(page,"chordButton");
+    await enter("Am F");
+    let now=await pad();
+    assert.deepEqual(now.filter(n=>n[0]>=4),later);
+    assert.deepEqual([...new Set(now.filter(n=>n[0]<4).map(n=>n[0]))],[0,1]);
+    // 欄を開いたまま別の小節を選んでも、選んだ所へ入る。
+    await drag(3,4);
+    await enter("G");
+    now=await pad();
+    assert.deepEqual(now.filter(n=>n[0]>=4),later);
+    assert.deepEqual([...new Set(now.filter(n=>n[0]<4).map(n=>n[0]))],[0,1,2]);
+    await page.evaluate(()=>document.activeElement.blur());
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    assert.equal(await page.evaluate(()=>src),alone);
   } finally { await browser.close(); }
 }
 screen().catch(e=>{console.error(e);process.exitCode=1;});

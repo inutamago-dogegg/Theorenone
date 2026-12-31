@@ -709,13 +709,6 @@ const ChordPanel = (() => {
     update(past.pop(),false,true);
     if (ti === f.track) select(ti,f.from,true);
   }
-  // 欄を開いたまま別の小節を選んだ時も、打つ所をそこへ移す。
-  document.addEventListener("pointerup",()=>setTimeout(()=>{
-    const range = repeatSelection.range();
-    if (!panel || panel.hidden || !range || range.made || range.join() === aimed || saving) return;
-    aim();
-    if (model.grid.at(range[0]) >= view.origin) choose(cell(model.grid.at(range[0])),undefined,false);
-  }));
   function toggle(open) {
     ChordTap.end();
     cancel();
@@ -912,6 +905,13 @@ const ChordPanel = (() => {
         <div id="chordFoot"><button id="chordAccept" disabled>このコードにする</button><button id="chordBack">戻す</button></div>
       </div>`;
     $("roll").before(panel);
+    // 欄を開いたまま別の小節を選んだ時も、打つ所をそこへ移す。
+    document.addEventListener("pointerup",()=>setTimeout(()=>{
+      const range = repeatSelection.range();
+      if (!panel || panel.hidden || !range || range.made || range.join() === aimed || saving) return;
+      aim();
+      if (model.grid.at(range[0]) >= view.origin) choose(cell(model.grid.at(range[0])),undefined,false);
+    }));
     const basses = document.createElement("div");
     basses.id = "bassShortcut";
     basses.className = "menu";
