@@ -83,11 +83,12 @@ const logs = [];
 const logLevels = {Error:"エラー",Warning:"注意",Suggestion:"候補",Info:"知らせ"};
 // 出来なかった知らせは、押した所のすぐ近くに出す。次に何か押すと消える。
 const callout = (() => {
-  let at, when = -Infinity, box;
-  const close = () => { box?.remove(); box = null; };
+  let at, when = -Infinity, box, timer;
+  const close = () => { clearTimeout(timer); timer = null; box?.remove(); box = null; };
   function touched(e) {
     if (box?.contains(e.target)) return;
-    close();
+    // 弾き続けている間に出た知らせは、次の一音で消さない。
+    if (!timer || e.key==="Escape" || e.ctrlKey || e.metaKey) close();
     at = e.target.closest?.("button,input,select,summary,canvas,label,.clip,.lane") ?? null;
     when = performance.now();
   }
@@ -98,8 +99,8 @@ const callout = (() => {
   }
   function show(text,anchor = at,action) {
     // 操作と関わりのない知らせは、下の帯とログだけに出す。
-    if (performance.now()-when > 60000) return;
-    if (document.querySelector("dialog:modal")) return;
+    if (!action?.always && performance.now()-when > 60000) return false;
+    if (document.querySelector("dialog:modal")) return false;
     close();
     box = document.createElement("div");
     box.id = "callout";
@@ -122,6 +123,8 @@ const callout = (() => {
     const below = r.bottom+8+box.offsetHeight < innerHeight-34;
     box.style.left = Math.max(8,Math.min(r.left,innerWidth-box.offsetWidth-8))+"px";
     box.style.top = Math.max(8,below ? r.bottom+8 : r.top-box.offsetHeight-8)+"px";
+    if (action?.always) timer = setTimeout(close,12000);
+    return true;
   }
   return {show,close};
 })();
