@@ -198,8 +198,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const tapped = model.grid.position(model.grid.at(1)+Math.max(0,Math.round((e.clientX-arr.getBoundingClientRect().left-trackWidth)*model.bar/barWidth)));
     const until = model.grid.at(at+1), from = model.grid.beatAt(at,tapped.beat), range = get();
     const only = range?.part!=null && range[0]<=at && at<range[1] ? range.part : null;
-    const what = tapped.beat===1 ? "この小節" : tapped.beat+"拍目から次の小節まで";
-    rest.textContent = (only==null ? "" : trackLabel(tr)+"を、")+what+(only!=null ? "" : tapped.beat===1 ? "の音を" : "、音を")+"止める";
+    const what = tapped.beat===1 ? "この小節だけ" : tapped.beat+"拍目から次の小節まで";
+    rest.textContent = (only==null ? "全部のパート" : trackLabel(tr))+"を、"+what+"止める";
     rest.onmouseenter = rest.onfocus = ()=>{ line.style.left = trackWidth+from/model.bar*barWidth+"px"; };
     rest.onmouseleave = rest.onblur = ()=>{ line.style.left = x(at)+"px"; };
     rest.onclick = ()=>{

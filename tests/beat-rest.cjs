@@ -28,7 +28,7 @@ const assert = require("node:assert/strict");
     };
     const base = await load(), before = await heard();
     let rest = await menu(2,4);
-    assert.equal(await rest.innerText(),"4拍目から次の小節まで、音を止める");
+    assert.equal(await rest.innerText(),"全部のパートを、4拍目から次の小節まで止める");
     await rest.hover();
     const mark = await page.evaluate(()=>(parseFloat($("rangeDrop").style.left)-trackWidth)/barWidth);
     assert(Math.abs(mark-1.75)<.01,"止まり始める所に線が出る");
@@ -42,7 +42,7 @@ const assert = require("node:assert/strict");
     await page.keyboard.press("ControlOrMeta+z");
     assert.equal(await page.evaluate(()=>src),base,"一度で戻る");
     // 1拍目を押せば、その小節。パートを絞ってあれば、そのパートだけ。
-    assert.equal(await (await menu(3,1)).innerText(),"この小節の音を止める");
+    assert.equal(await (await menu(3,1)).innerText(),"全部のパートを、この小節だけ止める");
     await page.keyboard.press("Escape");
     await page.evaluate(()=>repeatSelection.choose(3,4,1));
     rest = await menu(3,3);
