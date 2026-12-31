@@ -118,6 +118,11 @@ jobs:
           brew install -q ffmpeg-full
           echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
       - run: npm install --no-save playwright
+      - if: runner.os == 'Windows'
+        name: 初めて使うEdgeの準備
+        run: |
+          # 新しい機械では、最初の起動と最初の頁に30秒ほどかかる。それを最初の試験の待ち時間に数えない。
+          node -e "require('playwright').chromium.launch({channel:'msedge'}).then(async b=>{const p=await b.newPage();await p.context().cookies();await p.goto('about:blank');await b.close();})"
       - if: github.event_name == 'push'
         run: |
           git fetch -q origin main
