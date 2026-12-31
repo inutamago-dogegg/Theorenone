@@ -1,4 +1,4 @@
-function barNamesUI(arr,group,get,choose,x,commit) {
+function barNamesUI(arr,group,get,choose,x,commit,show) {
   const create = (tag,css) => {
     const el = document.createElement(tag);
     el.style.cssText = css;
@@ -93,7 +93,13 @@ function barNamesUI(arr,group,get,choose,x,commit) {
         const label = create("span","position:sticky;left:"+(trackWidth+3)+"px");
         label.textContent = n.name;
         b.append(label);
-        b.onclick = e=>{ e.stopPropagation(); choose(n.first,n.last); };
+        b.onclick = e=>{
+          e.stopPropagation();
+          // Shiftを押しながらなら、選んだ小節からここまで。
+          const [first,last] = e.shiftKey && get() || [n.first,n.last];
+          choose(Math.min(first,n.first),Math.max(last,n.last));
+          if (!playing) show();
+        };
         b.ondblclick = e=>{ e.stopPropagation(); open(b); };
         b.oncontextmenu = e=>{
           e.preventDefault();

@@ -89,7 +89,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   space.style.cssText = action.style.cssText;
   space.onclick = e=>{ e.stopPropagation(); const [first,last] = get(); run("space",first,last-first); };
   group.append(undoBars,action,extend,redo,del,space);
-  const naming = barNamesUI(arr,group,get,choose,x,commit);
+  const naming = barNamesUI(arr,group,get,choose,x,commit,showBars);
   const syncFade = fadeBarsUI(group,get,commit);
   const syncSteps = shiftBarsUI(group,get,commit);
   function position() {
@@ -274,6 +274,16 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (!ruler) return clear();
     if (e.button!==0 || e.target.closest("button,input,select,textarea,[contenteditable=true]") ||
         e.clientX<arr.getBoundingClientRect().left+trackWidth) return;
+    if (e.shiftKey) {
+      // 選んだ小節から、押した小節まで。選んでいなければ再生位置から。
+      const at = Math.floor(number(e.clientX)), here = Math.floor(model.grid.number(tick)), [first,last] = get() ?? [here,here+1];
+      choose(Math.min(first,at),Math.max(last,at+1));
+      if (!playing) showBars();
+      suppress = true;
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
     const moving = e.target===handle;
     const capture = moving ? handle : ruler;
     drag = {old:get(),start:number(e.clientX),moving,x:e.clientX,id:e.pointerId,capture,song:model};
