@@ -854,6 +854,8 @@ function displayPlayback() {
       ($("a").dataset.info === $("b").dataset.info ? "" : "　" + $(id).dataset.info);
 }
 let listeningRange = null, alternate = null;
+// 鳴らし終えて止まっただけの位置か。自分で決めた位置と区別する。
+let rested = false;
 function stop(betweenTurns = false, keepPreview = false) {
   $("listening").tap?.finish();
   if (!keepPreview) soundPreview.cancel();
@@ -867,6 +869,7 @@ function stop(betweenTurns = false, keepPreview = false) {
   for (const click of clickNodes) click.stop();
   clickNodes.clear();
   stopHardware();
+  rested ||= playing;
   playing = false;
   wakeClock();
   generation++;
@@ -882,6 +885,7 @@ function refresh() {
 }
 function seek(v, manual = true) {
   if (manual) clipEdit.seek();
+  rested = false;
   tick = clamp(v, 0, model.plan.end);
   wakeClock();
   $("listening").seekInput?.();
