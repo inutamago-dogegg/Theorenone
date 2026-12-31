@@ -1,0 +1,119 @@
+// 一曲を通して作る時に、手が止まっていた所を通す。
+if (require("./app.cjs").standalone(module)) return;
+const {chromium}=require("playwright"),assert=require("node:assert/strict");
+(async()=>{
+  const browser=await chromium.launch({channel:"msedge",args:["--mute-audio"]});
+  try {
+    const p=await browser.newPage({viewport:{width:1366,height:768}}),errors=[];
+    p.on("pageerror",e=>errors.push(e.message));
+    await p.goto(require("./app.cjs").url);
+    await p.waitForFunction(()=>typeof model!=="undefined" && model);
+    // 自作の四小節の旋律。
+    await p.evaluate(()=>{
+      const notes=[64,62,60,62,64,64,64,67,69,67,64,62,60,62,64,60];
+      if (!update(blank.replace("bars 4","bars 4"+notes.map((n,i)=>"\n    at "+i+"/4 "+label(n)+":3/16").join("")))) throw Error($("status").textContent);
+      select(0,0);
+    });
+
+    // 曲を聴き終えて止めた後に開いても、旋律の頭の小節から打てる。打ったコードは見えたまま、曲の並びにも名前が出る。
+    await p.evaluate(()=>seek(model.grid.at(4)+480,false));
+    await p.click("#play");
+    await p.waitForFunction(()=>playing);
+    await p.waitForTimeout(300);
+    await p.keyboard.press("Space");
+    await p.waitForFunction(()=>!playing);
+    await p.click("#chordButton");
+    await p.fill("#chordType","C Am F G");
+    await p.press("#chordType","Enter");
+    await p.waitForFunction(()=>model.tracks.length===2);
+    const names=()=>p.evaluate(()=>[...document.querySelectorAll(".clipChord")].map(e=>e.textContent));
+    assert.deepEqual(await names(),["C","Am","F","G"]);
+    assert.deepEqual(await p.evaluate(()=>[1,2,3,4].map(n=>model.plan.notes.some(x=>x.track===1 && x.start===model.grid.at(n)))),[true,true,true,true]);
+    assert(await p.evaluate(()=>{
+      const r=$("timeline").getBoundingClientRect();
+      return [...document.querySelectorAll(".clipChord")].every(e=>{
+        const b=e.getBoundingClientRect();
+        return b.width>0 && b.left>=r.left && b.right<=r.right && b.top>=r.top && b.bottom<=r.bottom;
+      });
+    }));
+    // そのまま続きを打てる。下の音まで打った時だけ、下の音も名前に出る。
+    await p.fill("#chordType","Dm C/E");
+    await p.press("#chordType","Enter");
+    await p.waitForFunction(()=>model.plan.notes.some(n=>n.track===1 && n.start===model.grid.at(6)));
+    assert.deepEqual(await names(),["C","Am","F","G","Dm","C/E"]);
+    await p.keyboard.press("Escape");
+    await p.evaluate(()=>document.activeElement?.blur());
+    await p.keyboard.press("Control+z");
+    assert.deepEqual(await names(),["C","Am","F","G"]);
+    await p.keyboard.press("Escape");
+    if (await p.isVisible("#chordPanel")) await p.click("#chordButton");
+
+    // 音のない小節を選んでも、そのまま弾き始められる。
+    const range=(first,last,part)=>p.evaluate(([a,b,c])=>repeatSelection.choose(a,b,c),[first,last,part]);
+    const spot=()=>p.locator("#retakeBars").evaluate(e=>[e.getBoundingClientRect().left,e.getBoundingClientRect().top]);
+    const near=(a,b)=>a.every((n,i)=>Math.abs(n-b[i])<3);
+    await p.evaluate(()=>select(0,0));
+    const before=await p.evaluate(()=>src);
+    await range(5,7,0);
+    assert.deepEqual(await p.locator("#barActions > :visible").evaluateAll(all=>all.map(e=>e.id)),["retakeBars"]);
+    assert.equal(await p.textContent("#retakeBars"),"ここに弾く");
+    let place=await spot();
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>playing);
+    assert(near(place,await spot()),"終えるボタンが動いた");
+    assert.equal(await p.locator("#barActions > :visible").count(),1);
+    // 何も弾かずにやめたら、空のクリップを残さない。
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>!Retake.active() && !playing);
+    assert.equal(await p.evaluate(()=>src),before);
+    await p.waitForFunction(()=>repeatSelection.range()?.join()==="5,7");
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>tick>=model.grid.at(5)+240);
+    await p.keyboard.down("a");
+    await p.waitForTimeout(200);
+    await p.keyboard.up("a");
+    await p.waitForTimeout(100);
+    assert(near(place,await spot()),"弾いた後に終えるボタンが動いた");
+    await p.click("#retakeBars");
+    await p.waitForFunction(()=>!Retake.active());
+    const added=await p.evaluate(()=>model.plan.notes.filter(n=>n.track===0 && n.start>=model.grid.at(5)).length);
+    assert.equal(added,1);
+    assert(near(place,await spot()),"もう一度弾くボタンが動いた");
+    assert.equal(await p.textContent("#retakeBars"),"弾き直す");
+    // 一度の「元に戻す」で、弾く前へ戻る。
+    await p.keyboard.press("Control+z");
+    assert.equal(await p.evaluate(()=>src),before);
+
+    // 選んだパートの小節だけを、音符と同じキーで1オクターブ動かす。
+    const pitches=()=>p.evaluate(()=>model.plan.notes.map(n=>[n.track,n.start,n.pitch]).sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2]));
+    const old=await pitches(), from=await p.evaluate(()=>model.grid.at(3));
+    await range(3,5,0);
+    await p.keyboard.press("Shift+ArrowUp");
+    assert.deepEqual(await pitches(),old.map(([t,s,n])=>[t,s,t===0 && s>=from ? n+12 : n]));
+    await p.keyboard.press("ArrowDown");
+    assert.deepEqual(await pitches(),old.map(([t,s,n])=>[t,s,t===0 && s>=from ? n+11 : n]));
+    await p.keyboard.press("Control+z");
+    await p.keyboard.press("Control+z");
+    assert.deepEqual(await pitches(),old);
+
+    // 曲の全部の小節を選んでも、ボタンは端で切れない。
+    await range(1,5);
+    await p.waitForTimeout(100);
+    assert(await p.evaluate(()=>{
+      const edge=$("timeline").getBoundingClientRect().right;
+      return [...$("barActions").children].every(e=>!e.offsetWidth || e.getBoundingClientRect().right<=edge+1);
+    }));
+
+    // 楽器の一覧を開いたままでも、「AI編集」「参考」へ一度で移れる。
+    for (const [tab,open] of [["#tabReference",()=>document.body.classList.contains("railReference")],
+      ["#control",()=>!document.body.classList.contains("railReference")]]) {
+      await p.click("#openSoundList");
+      await p.waitForSelector("#soundQuery");
+      await p.click(tab);
+      assert(await p.isHidden("#soundPicker"),tab);
+      assert(await p.evaluate(open),tab);
+    }
+    assert.deepEqual(errors,[]);
+    console.log("one song stops OK");
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exit(1)});

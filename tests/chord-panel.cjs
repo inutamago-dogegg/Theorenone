@@ -21,7 +21,7 @@ async function modelOnly() {
   const model = {tracks:[{places:[{start:0,stop:3840}]}],grid:{position:()=>({bar:1}),at:()=>0}};
   const range = {ti:0,pi:0,a:0,b:3840};
   const env = {
-    model,src:"base",generation:0,ti:0,pi:0,tick:123,loop:true,playing:false,hardware:false,
+    model,songIdentity:1,src:"base",generation:0,ti:0,pi:0,tick:123,loop:true,playing:false,hardware:false,
     alternate:null,listeningRange:null,audition:null,showA:false,ctx:{currentTime:5},
     wakeClock:noop,ChordTap:{end:noop,state:()=>""},$:()=>null,unlock:noop,msg:noop,FeelPanel:{end:noop},soundPicker:{cancelInput:noop},
     requestAnimationFrame(fn){ frames.set(++sequence,fn); return sequence; },
@@ -36,13 +36,13 @@ async function modelOnly() {
     update(...args){ updates.push(args); return true; }
   };
   // Only the test gets access to the event handlers. Loading precedes the model.
-  vm.runInNewContext(source.replace("return {bind,paint,cancel,selectedRhythm};",`
+  vm.runInNewContext(source.replace("return {bind,paint,cancel,selectedRhythm,titles};",`
     globalThis.test = {listen,commit,overlay(el){ghost=el;},init(r){
       selection=r;
       session=openRange(r);
     },get active(){return active;}};
-    return {bind,paint,cancel,selectedRhythm};`)+"\nglobalThis.panel=ChordPanel",env);
-  assert.deepEqual(Object.keys(env.panel),["bind","paint","cancel","selectedRhythm"]);
+    return {bind,paint,cancel,selectedRhythm,titles};`)+"\nglobalThis.panel=ChordPanel",env);
+  assert.deepEqual(Object.keys(env.panel),["bind","paint","cancel","selectedRhythm","titles"]);
   env.ChordFollow = {guess:()=>[],parts:()=>[],change:()=>null};
   env.ChordModel = {
     open:(source,song,range)=>({source,song,range,count:0}),

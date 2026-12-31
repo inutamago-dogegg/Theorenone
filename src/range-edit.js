@@ -22,13 +22,15 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     // 音がまだない小節では、弾き直すのではなく初めて弾く。
     const fresh = range && !model.plan.notes.some(n=>n.track===ti && n.start<model.grid.at(range[1]) && n.start+n.len>model.grid.at(range[0]));
     redo.textContent = on ? "● 弾き終える" : fresh ? "ここに弾く" : "弾き直す";
+    // 音のない小節には、消す音も動かす音もない。
+    group.classList.toggle("fresh",!!fresh && range.part!=null);
     redo.title = on ? "弾いた音だけを残して止める" : "選んでいるパートの、この小節"+(fresh ? "に弾く" : "を弾き直す");
   };
   redo.onclick = e=>{
     e.stopPropagation();
     if (document.body.classList.contains("mixView")) workspace("Arrange");
     const [first,last] = get();
-    if (!Retake.active()) held = [group.offsetLeft+redo.offsetLeft-$("timeline").scrollLeft,redo.offsetTop];
+    if (!Retake.active()) held = [group.offsetLeft+redo.offsetLeft-$("timeline").scrollLeft,redo.offsetTop,get().join()];
     Retake.begin(first,last,()=>{ 
       const on = Retake.active();
       syncRedo();
@@ -89,12 +91,15 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (held && document.body.classList.contains("retaking")) {
       group.style.top = row.offsetTop+held[1]+"px";
       group.style.left = left+held[0]+"px";
+      held[3] = left;
       return;
     }
     group.style.maxWidth = left+timeline.clientWidth-start-4+"px";
     row.style.minHeight = group.offsetHeight+"px";
     group.style.top = row.offsetTop+"px";
-    group.style.left = Math.max(start,Math.min(right,Math.max(left+trackWidth,x(a))))+"px";
+    // 弾き終えた後は、もう一度弾くボタンを同じ所に残す。増えた「複製」が指の下へ来ないように。
+    const again = held && held[2]===get().join() && held[3]===left ? left+held[0]-redo.offsetLeft : Math.max(left+trackWidth,x(a));
+    group.style.left = Math.max(start,Math.min(right,again))+"px";
   }
   new ResizeObserver(position).observe(timeline);
   function run(op,at,size) {

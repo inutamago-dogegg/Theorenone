@@ -2408,6 +2408,7 @@
     .retaking #barRange {background:linear-gradient(#d9203a55,#d9203a55) var(--retake) no-repeat !important;border-color:#d9203a !important;}
     /* 弾いている間に使うのは、終えるボタンだけ。ほかを出すと名前が伸びた分だけ段が変わる。 */
     body.retaking #barActions > :not(#retakeBars) {display:none;}
+    #barActions.fresh > :is(#deleteRange,.barStep) {display:none;}
     :root body.retaking #retakeBars {background:#c2182f;border-color:#c2182f;color:#fff;}
     #beside.dockedPicture .besideCorner {display:none;}
     .besideCorner {width:14px;height:14px;cursor:nwse-resize;}

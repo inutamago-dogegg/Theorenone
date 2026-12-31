@@ -4,7 +4,7 @@ const score = "tempo 120\nmeter 4/4\nbus 1 75 0\ntrack One {\n instrument \"Keys
 
 async function modelOnly() {
   const code = ["clip-shape","language","pattern","functions","model","volume-line","instruments",
-    "finish-tools","export-tail","bounce"].map(read).join("\n");
+    "finish-tools","export-tail","export-loudness","bounce"].map(read).join("\n");
   let saved, limited = false, requests = [], midi, encoded;
   const zip = {zipSync:files=>files,strToU8:s=>Buffer.from(s)};
   const api = Function("$","request","download","notice","fflate","fetch",
