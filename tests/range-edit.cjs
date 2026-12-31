@@ -87,7 +87,7 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await page.evaluate(()=>{update(src.split("track ").map((t,i)=>i>1?t.replace(/(    at [2-7]\/1 .*\n?)+/,""):t).join("track "));select(0,0);});
     const short=await score();
     await drag(1.02,2.98);
-    assert.equal(await page.innerText("#continueBars"),"ほか2パートを8小節まで続ける");
+    assert.equal(await page.innerText("#continueBars"),"BassとKitを8小節まで続ける");
     await page.click("#continueBars");
     assert.deepEqual((await velocities()).slice(1),Array(2).fill([60,60,60,60,61,61,61,61]));
     await key("ControlOrMeta+z");

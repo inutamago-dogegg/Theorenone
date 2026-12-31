@@ -68,9 +68,11 @@ function createSongLanes() {
       '">S</button></div>');
     const row = el.firstChild;
     SongTools.header(row,i);
-    row.querySelector("b").textContent = trackLabel(t);
+    const title = row.querySelector("b");
+    title.textContent = trackLabel(t);
+    // 半角は半分の幅として数える。
+    title.classList.toggle("long",title.textContent.replace(/[ -~]/g,"").length*2+(title.textContent.match(/[ -~]/g)?.length ?? 0) > 12);
     if (t.meta) {
-      const title = row.querySelector("b");
       title.title = [t.name, t.meta.role, t.meta.memo]
         .filter(Boolean)
         .join("\n");

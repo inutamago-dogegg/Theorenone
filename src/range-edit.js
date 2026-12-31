@@ -211,7 +211,9 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     const rest = next || range.part!=null ? [] : ContinueBars.others(model,ti,...range);
     if (rest.length) {
       const ends = [...new Set(rest.map(i=>ContinueBars.plan(model,i,...range).stop-1))].sort((a,b)=>a-b);
-      extend.dataset.rest = "ほか"+rest.length+"パートを"+[ends[0],ends.at(-1)].slice(ends.length>1 ? 0 : 1).join("〜")+"小節まで続ける";
+      // 何が伸びるかを名前で出す。長くなる時は、選んでいるパートの残り全部として数で出す。
+      const named = rest.map(i=>trackLabel(model.tracks[i])).join("と");
+      extend.dataset.rest = (rest.length<3 && named.length<=20 ? named : "残りの"+rest.length+"パート")+"を"+[ends[0],ends.at(-1)].slice(ends.length>1 ? 0 : 1).join("〜")+"小節まで続ける";
     }
     else delete extend.dataset.rest;
     extend.disabled = !next && !rest.length;
