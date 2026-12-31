@@ -127,3 +127,36 @@ fn refused_sources_are_asked_once() {
         ["/w/api.php"]
     );
 }
+/// 一覧の小さな絵とは別に、残す時に読む絵そのものの番地を渡す。
+#[test]
+fn the_picture_itself_is_known_beside_the_small_one() {
+    let picture = |source, v: Value| {
+        let r = convert(source, &v).unwrap().reference;
+        assert_eq!(r.cover.as_deref(), Some("https://img.test/a/250px-s.jpg"));
+        r.picture
+    };
+    let small = "https://img.test/a/250px-s.jpg";
+    let large = Some("https://img.test/large.jpg".to_owned());
+    let page = "https://site.test/1";
+    let openverse = json!({"title":"空","foreign_landing_url":page,"thumbnail":small,"url":large});
+    assert_eq!(picture(Source::Openverse, openverse), large);
+    let cleveland = json!({"title":"空","url":page,"images":{"web":{"url":small},"print":{"url":large},"full":{"url":"https://img.test/f.tif"}}});
+    assert_eq!(picture(Source::Cleveland, cleveland), large);
+    let met =
+        |url| json!({"title":"空","objectURL":page,"primaryImageSmall":small,"primaryImage":url});
+    assert_eq!(
+        picture(Source::Metropolitan, met("https://img.test/large.jpg")),
+        large
+    );
+    assert_eq!(picture(Source::Metropolitan, met("")), None);
+    let commons = |mime: &str, size: u64, width: u32| {
+        let v = json!({"title":"File:空","imageinfo":[{"descriptionurl":page,"thumburl":small,"url":large,"mime":mime,"size":size,"width":width}]});
+        picture(Source::Commons, v)
+    };
+    assert_eq!(commons("image/jpeg", 9 << 20, 6000), large);
+    // 開けない形と、重すぎる物。
+    let middle = Some("https://img.test/a/1920px-s.jpg".to_owned());
+    assert_eq!(commons("image/tiff", 9 << 20, 6000), middle);
+    assert_eq!(commons("image/jpeg", 90 << 20, 6000), middle);
+    assert_eq!(commons("image/tiff", 9 << 20, 800), None);
+}

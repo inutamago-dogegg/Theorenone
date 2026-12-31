@@ -84,7 +84,7 @@ impl Source {
                         ("gsrnamespace", "6"),
                         ("gsrlimit", limit),
                         ("prop", "imageinfo"),
-                        ("iiprop", "url|extmetadata"),
+                        ("iiprop", "url|size|mime|extmetadata"),
                         ("iiextmetadatafilter", "ObjectName|Artist"),
                         ("iiurlwidth", "250"),
                     ],
@@ -332,6 +332,30 @@ fn words_of(html: &str) -> String {
         .join(" ")
 }
 
+/// 絵そのものの番地。印刷用のTIFFなど、開けない形や重すぎる物は、サイトが作る幅1920の絵にする。
+fn original(source: Source, v: &Value) -> Option<String> {
+    let url = match source {
+        Source::Openverse => &v["url"],
+        Source::Cleveland => &v["images"]["print"]["url"],
+        Source::Metropolitan => &v["primaryImage"],
+        Source::Commons => {
+            let info = &v["imageinfo"][0];
+            let plain = matches!(
+                info["mime"].as_str()?,
+                "image/jpeg" | "image/png" | "image/gif" | "image/webp"
+            );
+            if !plain || info["size"].as_u64()? > 32 << 20 {
+                let (start, name) = info["thumburl"].as_str()?.rsplit_once('/')?;
+                return (info["width"].as_u64()? > 1920 && name.contains("250px-"))
+                    .then(|| format!("{start}/{}", name.replacen("250px-", "1920px-", 1)));
+            }
+            &info["url"]
+        }
+        Source::Niconico | Source::Sepia => return None,
+    };
+    url.as_str().filter(|s| !s.is_empty()).map(String::from)
+}
+
 fn convert(source: Source, v: &Value) -> Option<Candidate> {
     let made;
     let picture;
@@ -424,6 +448,7 @@ fn convert(source: Source, v: &Value) -> Option<Candidate> {
             author: author.map(String::from),
             site: site.map(String::from),
             cover: cover.map(String::from),
+            picture: original(source, v),
             length,
             ..Reference::default()
         },

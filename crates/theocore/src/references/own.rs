@@ -174,6 +174,7 @@ fn reference(v: &Value) -> Reference {
         author: string(&v["author"]),
         site: string(&v["site"]),
         cover: string(&v["cover"]),
+        picture: None,
         length: v["length"].as_f64(),
         memo: string(&v["memo"]),
         tags: v["tags"]
