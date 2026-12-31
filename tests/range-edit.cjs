@@ -88,7 +88,14 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     const short=await score();
     await drag(1.02,2.98);
     assert.equal(await page.innerText("#continueBars"),"BassとKitを8小節まで続ける");
+    // 指している間、伸びる二つのパートに、伸びる先が出る。離れると消える。
+    await page.hover("#continueBars");
+    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll("#arr .lane")].map(lane=>[...lane.querySelectorAll(".goesOn")]
+      .map(e=>[Math.round((e.offsetLeft-trackWidth)/barWidth)+1,Math.round(e.offsetWidth/barWidth)]))),[[],[[3,6]],[[3,6]]]);
+    await page.mouse.move(5,5);
+    assert.equal(await page.locator(".goesOn").count(),0);
     await page.click("#continueBars");
+    assert.equal(await page.locator(".goesOn").count(),0);
     assert.deepEqual((await velocities()).slice(1),Array(2).fill([60,60,60,60,61,61,61,61]));
     await key("ControlOrMeta+z");
     assert.equal(await score(),short);

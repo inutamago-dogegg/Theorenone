@@ -48,7 +48,23 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
   extend.id = "continueBars";
   extend.textContent = "最後まで続ける";
   extend.style.cssText = action.style.cssText;
+  // 指している間、伸びる所を曲の並びに破線で出す。
+  const unfold = ()=>arr.querySelectorAll(".goesOn").forEach(e=>e.remove());
+  extend.onpointerenter = extend.onfocus = ()=>{
+    unfold();
+    if (!get() || extend.disabled) return;
+    const [first,last] = get(), lanes = arr.querySelectorAll(".lane");
+    for (const i of ContinueBars.plan(model,ti,first,last) ? [ti] : ContinueBars.others(model,ti,first,last)) {
+      const ghost = document.createElement("div");
+      ghost.className = "goesOn";
+      ghost.style.cssText = "position:absolute;inset-block:3px;z-index:2;pointer-events:none;border:2px dashed var(--accent);border-radius:4px;left:"+
+        x(last)+"px;width:"+(x(ContinueBars.plan(model,i,first,last).stop)-x(last))+"px";
+      lanes[i]?.append(ghost);
+    }
+  };
+  extend.onpointerleave = extend.onblur = unfold;
   extend.onclick = e=>{
+    unfold();
     e.stopPropagation();
     const [first,last] = get();
     commit(()=>({source:extend.dataset.rest ? ContinueBars.writeOthers(src,model,ti,first,last) :
@@ -96,6 +112,12 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
       return;
     }
     group.style.maxWidth = left+timeline.clientWidth-start-4+"px";
+    // 名前を出すとボタンが二段になって下のパートが隠れる時は、数で出す。
+    const folded = ()=>extend.dataset.rest && group.offsetHeight>action.offsetHeight*1.5;
+    if (folded()) {
+      extend.textContent = extend.dataset.short;
+      if (folded()) extend.textContent = extend.dataset.rest;
+    }
     row.style.minHeight = group.offsetHeight+"px";
     group.style.top = row.offsetTop+"px";
     // 弾き終えた後は、もう一度弾くボタンを同じ所に残す。増えた「複製」が指の下へ来ないように。
@@ -213,7 +235,9 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
       const ends = [...new Set(rest.map(i=>ContinueBars.plan(model,i,...range).stop-1))].sort((a,b)=>a-b);
       // 何が伸びるかを名前で出す。長くなる時は、選んでいるパートの残り全部として数で出す。
       const named = rest.map(i=>trackLabel(model.tracks[i])).join("と");
-      extend.dataset.rest = (rest.length<3 && named.length<=20 ? named : "残りの"+rest.length+"パート")+"を"+[ends[0],ends.at(-1)].slice(ends.length>1 ? 0 : 1).join("〜")+"小節まで続ける";
+      const goal = "を"+[ends[0],ends.at(-1)].slice(ends.length>1 ? 0 : 1).join("〜")+"小節まで続ける";
+      extend.dataset.short = "残りの"+rest.length+"パート"+goal;
+      extend.dataset.rest = rest.length<3 ? named+goal : extend.dataset.short;
     }
     else delete extend.dataset.rest;
     extend.disabled = !next && !rest.length;
