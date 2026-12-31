@@ -634,7 +634,7 @@ function scopePanel() {
         const place = tr.places.findIndex(q=>q.start < b && q.stop > a);
         if (place >= 0) window.select(ti,place,true);
       }
-      repeatSelection.choose(...bars);
+      repeatSelection.choose(bars[0],bars[1],null,false);
       showSpan(a,b);
       $("roll").scrollLeft = p.start < b && p.stop > a ? Math.max(0,(a-p.start)/p.factor/960*zoom) : 0;
       return controlPanel();

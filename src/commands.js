@@ -265,7 +265,7 @@ function commandPalette() {
       const alias = ({
         console:"コンソール ログ・音声機器の復旧", deviceSettings:"音声・MIDI機器 音声機器の復旧",
         link:"共有コピー", unlink:"共有を解除", applyRamp:"適用", feelRoll:"もう一度ふる", bridge:"CLI / MCP を接続",
-        recovery:"プロジェクト", "workspace.All":"ツール", tempoMap:"テンポと拍子 基準の音符 速さを保つ BPMを保つ",
+        recovery:"プロジェクト", "workspace.All":"ツール", tempoMap:"テンポと拍子 基準の音符 速さを保つ BPMを保つ だんだん遅く だんだん速く リタルダンド",
         newtrack:"トラックを追加", addAudio:"音声ファイル 鼻歌 録音を読み込む", addReference:"参考曲を開く", openSoundList:"楽器 音色",
         add:"＋ クリップ", structure:"構成", locate:"再生位置へ",
         undo:"取り消し", redo:"やり直し", 

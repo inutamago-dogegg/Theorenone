@@ -176,10 +176,10 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     }
     syncSteps();
     // 名前は全部のパートの小節に付く。だんだん消すのも曲の終わりの全部のパート。
-    for (const id of ["nameBars","fadeBars","spaceBars"]) {
+    for (const id of ["nameBars","fadeBars","slowBars","spaceBars"]) {
       const whole = group.querySelector("#"+id);
       if (range.part!=null) whole.hidden = true;
-      else if (id!=="fadeBars") whole.hidden = false;
+      else if (id!=="fadeBars" && id!=="slowBars") whole.hidden = false;
     }
     undoBars.disabled = !!review && (showA || !canRevert(model,original,...range));
     const next = ContinueBars.plan(model,ti,...range);
@@ -215,7 +215,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     closeMenu();
     if (group.contains(e.target) || e.target===button) return;
     // The chosen bars are what "この小節だけ戻す" brings back, so keep them while using that column. The loop and export buttons read them too.
-    if (e.target.closest("#aiRail,#takeRail,#refLane,#loop,#render,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#softer,#louder,#chordButton,#chordPanel,#drumBeats")) return;
+    if (e.target.closest("#aiRail,#takeRail,#refLane,#loop,#render,#tempoMap,#map,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#softer,#louder,#chordButton,#chordPanel,#drumBeats")) return;
     // 小節を選んだままパートの名前を押すと、そのパートだけに絞る。
     if (get() && e.target.closest("#arr .lane .row") && !e.target.closest("input,select")) return;
     const ruler = e.target.closest("#arr .ruler");
