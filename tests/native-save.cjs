@@ -156,6 +156,12 @@ const dialog=(answer,file="",seconds=20)=>new Promise((ok,no)=>cp.execFile("powe
     await until(`$("status").textContent.includes("渡す曲.wav")`,"選んだ名前を知らせない");
     for(let i=0;i<50&&!fs.existsSync(wav);i++)await wait(200);
     assert(fs.statSync(wav).size>1000);
+    // 知らせの横のボタンで、保存したフォルダが開く。
+    await run(`$("showExport").click()`);
+    const folders=()=>cp.execFileSync("powershell",["-NoProfile","-Command","(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { $_.Document.Folder.Self.Path }"]).toString();
+    let shown=false;
+    for(let i=0;i<20&&!shown;i++){await wait(500);shown=folders().includes(path.basename(dir))}
+    assert(shown,"保存した場所が開かない　"+await run(`$("status").textContent`));
     assert.deepEqual(alerts,[]);
     console.log("Native save, cancel, overwrite, save as, open, recent, MIDI, older song and continue passed");
   }finally{

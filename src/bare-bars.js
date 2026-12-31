@@ -5,7 +5,7 @@ const BareBars = (() => {
   let back;
   function find() {
     const range = repeatSelection.range();
-    if (!range || showA || alternate || Retake.active() || $("chordPanel")?.hidden===false) return null;
+    if (!range || showA || alternate || Retake.active()) return null;
     if (range.part!=null && range.part!==ti) return null;
     const [first,last] = range, start = model.grid.at(first), stop = model.grid.at(last);
     if (tr.places.some(q=>q.start<stop && q.stop>start)) return null;

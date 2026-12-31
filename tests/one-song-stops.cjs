@@ -118,6 +118,20 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     await p.waitForTimeout(50);
     assert.equal(await p.evaluate(()=>src),before);
     assert.deepEqual((await roll()).slice(0,2),["5",0]);
+    // コードの欄を開いたままでも、選んだ空の小節を見せ、打ったコードはそこへ入る。
+    await p.click("#chordButton");
+    assert.deepEqual((await roll()).slice(0,2),["5",0]);
+    await p.evaluate(()=>{ select(1,0); repeatSelection.choose(8,10,1); });
+    assert.deepEqual((await roll()).slice(0,2),["8",0]);
+    await p.fill("#chordType","Dm G");
+    await p.press("#chordType","Enter");
+    await p.waitForFunction(old=>src!==old,before);
+    assert.deepEqual(await p.evaluate(()=>[...new Set(model.plan.notes.filter(n=>n.track===1 && n.start>=model.grid.at(5)).map(n=>model.grid.number(n.start)))]),[8,9]);
+    await p.evaluate(()=>document.activeElement?.blur());
+    await p.keyboard.press("Control+z");
+    assert.equal(await p.evaluate(()=>src),before);
+    if (await p.isVisible("#chordPanel")) await p.click("#chordButton");
+    await p.evaluate(()=>{ select(0,0); repeatSelection.choose(5,7,0); });
     // 選択を外せば、前に見ていたクリップへ戻る。
     await p.keyboard.press("Escape");
     assert.deepEqual((await roll()).slice(0,2),["1",16]);

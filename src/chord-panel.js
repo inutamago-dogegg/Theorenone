@@ -781,7 +781,7 @@ const ChordPanel = (() => {
     drawStrip(true);
     revealTrack();
     // 音のない小節で開いたら、すぐ和音を選べる。
-    const here = cell(Math.max(p.start,Math.min(standing(),p.stop-1)));
+    const here = cell(bare ? bare.start : Math.max(p.start,Math.min(standing(),p.stop-1)));
     if (!showA && (melodyPart() || !model.plan.notes.some(n=>n.track===ti && n.start<here.b && n.start+n.len>here.a))) choose(here);
   }
   function paint(song,index,place,unit) {
@@ -791,8 +791,8 @@ const ChordPanel = (() => {
       if (past.at(-1) === fresh.made) past.pop();
       fresh = null;
     }
-    const track = song.tracks[index], origin = track.places[place]?.start ?? 0;
-    const changed = view?.song !== song || view.index !== index || view.place !== place;
+    const track = song.tracks[index], origin = (index===ti ? bare?.start : null) ?? track.places[place]?.start ?? 0;
+    const changed = view?.song !== song || view.index !== index || view.place !== place || view.origin !== origin;
     if (view?.identity !== songIdentity) guide = -1;
     if (changed && !opening && !saving && !$("listening").tap?.writing) {
       ChordTap.end();
