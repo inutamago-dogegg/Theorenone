@@ -14,10 +14,19 @@ function partBars(source,ti,op,first,last,at=first,from=source) {
     const edit = rangeEditor();
     return edit(edit(text,"delete",a,b,a,id).source,"space",a,b,a,id).source;
   };
+  // ほかのパートのフリーズは、このパートの小節を直す妨げにならない。取り出すのはこのパートだけなので、外した写しで作る。
+  const thaw = text=>{
+    const made = parse(text), lines = made.lines.slice(), drop = new Set();
+    for (const t of made.tracks) if (t.name!==name && t.vst && t.vst.freeze!=="-") {
+      for (const r of t.regions ?? []) if (r.id===t.vst.freeze) drop.add(r.row);
+      lines[t.vst.row] = lines[t.vst.row].replace(/\S+(\s*)$/,"-$1");
+    }
+    return lines.filter((_,i)=>!drop.has(i)).join("\n");
+  };
   let whole;
   if (op==="clear") {
     if (!partHasNotes(song,ti,first,last)) return {source,first,last};
-    whole = empty(source,first,last);
+    whole = empty(thaw(source),first,last);
   }
   else {
     if (!Number.isSafeInteger(at) || at<1) throw Error("入れる位置を選び直してください");
@@ -27,8 +36,8 @@ function partBars(source,ti,op,first,last,at=first,from=source) {
     if (!partHasNotes(origin,origin.tracks.findIndex(x=>x.name===name),first,last)) throw Error("選んだ小節に、このパートの音がありません");
     if (width(origin.grid,first)!==width(grid,at)) throw Error("拍子の違う小節へは入れられません");
     const edit = rangeEditor();
-    edit(from,"copy",first,last,at,id);
-    whole = edit(edit(source,"delete",at,at+count,at,id).source,"paste",first,last,at,id).source;
+    edit(thaw(from),"copy",first,last,at,id);
+    whole = edit(edit(thaw(source),"delete",at,at+count,at,id).source,"paste",first,last,at,id).source;
     if (op==="move") whole = empty(whole,at>first ? first : Math.max(first,at+count),at>first ? Math.min(last,at) : last);
   }
   const made = parse(whole), t = made.tracks.find(x=>x.name===name), old = song.tracks[ti];
