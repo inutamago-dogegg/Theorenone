@@ -95,7 +95,7 @@ assert.equal(inspect(long.subarray(0,melodyEnd(long.length))).notes.length,16);
 
 // Exercise the app's history push and undo handler without drawing the editor.
 const undo = new Function("src","next",`
-  let past=[],future=[],showA=false,lastDrumEdit=null,record=true;
+  let past=[],future=[],joined=null,showA=false,lastDrumEdit=null,record=true;
   ${app.slice(app.indexOf("if (next !== src && record)"),app.indexOf("if (original === null && src !== next)"))}
   src=next;
   function update(text,record){if(record!==false) throw Error(); src=text}

@@ -86,6 +86,8 @@ function persist() {
   }
 }
 let editReadCache = {};
+// この譜面からの次の変更は、前の変更と一つにまとめて取り消す。
+let joined = null;
 function update(next, record = true, keepPlaying = false, committed = null, opened = null) {
   if (globalThis.theoTakes?.closing) return false;
   if (showA) {
@@ -103,7 +105,8 @@ function update(next, record = true, keepPlaying = false, committed = null, open
   }
   if (next !== src && codexJob?.parent && !codexJob.switching) codexJob.changed = true;
   if (next !== src && record) {
-    past.push(src);
+    if (joined !== src) past.push(src);
+    joined = null;
     if (past.length > 100) past.shift();
     future = [];
   }
@@ -1212,7 +1215,8 @@ function clock() {
   let pad = (n, k) => String(Math.floor(n)).padStart(k, "0");
   const position = model.grid.position(tick);
   const songX = trackWidth + (tick / model.bar) * barWidth;
-  const partX = 54 + ((((tick - p.start) / p.factor) % (c.bars * model.bar)) / 960) * zoom;
+  const here = bare ?? p;
+  const partX = 54 + ((((tick - here.start) / here.factor) % (here.clip.bars * model.bar)) / 960) * zoom;
   // 左へ送った線は、パートの名前や鍵盤の上に出さない。
   const songAway = songX < $("timeline").scrollLeft + trackWidth, partAway = partX < $("roll").scrollLeft + 54;
   const label =
@@ -1223,7 +1227,7 @@ function clock() {
     pad(position.tick, 3);
   if ($("pos").textContent !== label) $("pos").textContent = label;
   moveHead($("songHead"), songX, songAway);
-  moveHead($("partHead"), partX, partAway || tick < p.start || tick >= p.stop);
+  moveHead($("partHead"), partX, partAway || tick < here.start || tick >= here.stop);
   if (listeningRange) $("listening").clock(tick);
   updateSoundingTracks();
   clockFrame = null;
@@ -1420,10 +1424,11 @@ function draw(selectionOnly = false, geometryOnly = false) {
     "</div>";
   songLanes.draw(arr,bars,ruler,selectionOnly === true);
   repeatSelection.draw();
+  BareBars.sync(true);
   $("refLane").alignWave?.();
   if (geometryOnly) return;
   inspect(selectionOnly === true);
-  piano(ruler, selectionOnly);
+  BareBars.show(() => piano(ruler, selectionOnly));
 }
 // 名前を付けていないパートは楽器の名前で呼ぶ。同じ楽器がもう一つある時だけ番号を付ける。
 function trackLabel(t, numbered) {
@@ -1495,7 +1500,7 @@ ${i ? `<input type="number" id="panValue" aria-label="パンの数値" min="-100
 <div class="trackFooter"><button id="metaEdit">名前と色</button><button id="deleteTrack">トラックを削除</button></div></details>`;
     $("partMore").ontoggle = e => { localStorage.partMore = e.target.open ? "open" : "closed"; };
   } else inspector.querySelector(".noteEditor")?.remove();
-  const clipHTML = `<div class="inspectBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
+  const clipHTML = `<div class="inspectBlock clipBlock"><div class="inspectHead">クリップ <span id="clipName"></span><button id="transform">移調・変換</button></div>
 <div class="clipFields"><label>開始小節<input type="number" id="bar" value=""></label><label>長さ (小節)<input type="number" id="bars" value=""></label></div>
 <div id="clipLinks"></div>
 ${c.generated ? "<small>関数と同期中</small>" : c.origin ? '<button id="resync">作り直した結果と比較</button> <button id="independent">関数とのつながりを切る</button>' : ""}</div>`;
@@ -1955,7 +1960,8 @@ function syncParts(explicit = false) {
   }
 }
 let partsFrame, partsRange, partsCenter;
-function paintParts() {
+function paintParts() { BareBars.show(paintOtherParts); }
+function paintOtherParts() {
   const layer = $("otherNotes"), roll = $("roll");
   if (!layer) return;
   if (!partRows.size) return layer.replaceChildren();
@@ -2108,6 +2114,13 @@ function piano(ruler, explicit) {
   syncParts(explicit);
   g.oncontextmenu = (e) => e.preventDefault();
   g.onpointerdown = (e) => {
+    if (bare && !e.target.closest(".key")) {
+      if (macContextClick(e) || e.button !== 0) return;
+      const at = (e.clientX - g.getBoundingClientRect().left - 54) / zoom * 960;
+      if (e.target.closest(".ruler")) return seek(clamp(bare.start + Math.round(at / step()) * step(), bare.start, bare.stop));
+      if (at < 0 || at >= bare.stop - bare.start || !BareBars.open()) return;
+      return g.onpointerdown(e);
+    }
     let r = g.getBoundingClientRect(),
       x = e.clientX - r.left - 54,
       y = e.clientY - r.top - 25;

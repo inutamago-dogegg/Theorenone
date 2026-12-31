@@ -473,7 +473,7 @@ const NoteTools = (() => {
       {id:"zoomNotes",title:"選んだ所を拡大（音符・クリップ）",run:focus},
       {id:"hearLead",title:"曲を1小節前から聴く",run:fromBefore},
       {id:"pickNote",title:"音符を選択",disabled:!gridNotes.length,run:choose},
-      {id:"alignNotes",title:"音符をグリッドにそろえる",disabled:!gridNotes.length,run:align},
+      {id:"alignNotes",title:"音符をグリッドにそろえる",disabled:!gridNotes.length || !!bare,run:align},
       {id:"noteStrength",title:"音符の強さ",run:()=>focusControl("vel")},
       {id:"noteTiming",title:"音符のずれ (ms)",run:()=>focusControl("noteOffset")},
       ...Harmony.commands(selectedNotes()),

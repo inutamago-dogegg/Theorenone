@@ -764,6 +764,7 @@ const ChordPanel = (() => {
     document.body.classList.toggle("chordOpen",open);
     document.body.classList.remove("chordCompact");
     panel.hidden = !open;
+    queueMicrotask(()=>BareBars.sync());
     const feel = $("feelPanel");
     if (!open) {
       entry.closest(".tools").append(feel);

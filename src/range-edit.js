@@ -236,6 +236,8 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (menu.contains(e.target)) return;
     closeMenu();
     if (group.contains(e.target) || e.target===button) return;
+    // 空の小節を見せているマス目へ置く音は、選んだ小節へ入れる。
+    if (bare && e.target.closest("#grid")) return;
     // The chosen bars are what "この小節だけ戻す" brings back, so keep them while using that column. The loop and export buttons read them too.
     if (e.target.closest("#aiRail,#takeRail,#refLane,#loop,#render,#tempoMap,#map,#partMore,.menu,[popovertarget],#commands,#palette,#shiftDown,#shiftUp,#softer,#louder,#chordButton,#chordPanel,#drumBeats")) return;
     // 小節を選んだままパートの名前を押すと、そのパートだけに絞る。
@@ -275,7 +277,7 @@ function rangeActions(arr,band,action,button,get,choose,clear,x,commit) {
     if (j>=0 && j!==pi) select(ti,j,true);
     seek(at,false);
     showLane();
-    if (j<0) return;
+    if (j<0) return BareBars.sync();
     const from = (at-p.start)/p.factor, to = (until-p.start)/p.factor;
     $("roll").scrollLeft = Math.max(0,from/960*zoom);
     // その小節の音が上や下に隠れていれば、見える高さへ。

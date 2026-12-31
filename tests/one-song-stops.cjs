@@ -42,11 +42,14 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     await p.waitForFunction(()=>model.plan.notes.some(n=>n.track===1 && n.start===model.grid.at(6)));
     assert.deepEqual(await names(),["C","Am","F","G","Dm","C/E"]);
     await p.keyboard.press("Escape");
+    // 欄を閉じて旋律の空いた小節を選ぶと、その小節のコードがマス目に目印で出る。
+    if (await p.isVisible("#chordPanel")) await p.click("#chordButton");
+    await p.evaluate(()=>{ select(0,0); repeatSelection.choose(5,7,0); });
+    await p.waitForFunction(()=>$("otherNotes").children.length>=3 && [...$("otherNotes").children].some(e=>e.style.left==="54px"),null,{timeout:5000});
+    await p.keyboard.press("Escape");
     await p.evaluate(()=>document.activeElement?.blur());
     await p.keyboard.press("Control+z");
     assert.deepEqual(await names(),["C","Am","F","G"]);
-    await p.keyboard.press("Escape");
-    if (await p.isVisible("#chordPanel")) await p.click("#chordButton");
 
     // 音のない小節を選んでも、そのまま弾き始められる。
     const range=(first,last,part)=>p.evaluate(([a,b,c])=>repeatSelection.choose(a,b,c),[first,last,part]);
@@ -83,6 +86,41 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     // 一度の「元に戻す」で、弾く前へ戻る。
     await p.keyboard.press("Control+z");
     assert.equal(await p.evaluate(()=>src),before);
+
+    // 空いた小節を選んだら、マス目もその小節になる。一つ置けばその小節に入り、前の小節の音は変わらない。
+    await p.evaluate(()=>{ select(0,0); $("roll").scrollLeft=200; });
+    await range(5,11,0);
+    const roll=()=>p.evaluate(()=>[$("grid").querySelector(".ruler span").textContent,$("grid").querySelectorAll(".note").length,$("roll").scrollLeft]);
+    assert.deepEqual(await roll(),["5",0,0]);
+    assert(await p.isHidden("#bar"));
+    const cell=async(bar,button="left")=>{
+      const [x,y]=await p.evaluate(bar=>{
+        const g=$("grid").getBoundingClientRect(), r=$("roll").getBoundingClientRect(), row=Math.ceil(($("roll").scrollTop+80)/rowHeight);
+        return [g.left+54+bar*model.bar*zoom/960+5,g.top+25+row*rowHeight+rowHeight/2];
+      },bar);
+      await p.mouse.click(x,y,{button});
+    };
+    await cell(1);
+    await p.waitForFunction(old=>src!==old,before);
+    assert.deepEqual(await p.evaluate(()=>model.plan.notes.filter(n=>n.track===0 && n.start>=model.grid.at(5)).map(n=>model.grid.number(n.start))),[6]);
+    assert.equal(await p.evaluate(()=>p.stop),await p.evaluate(()=>model.grid.at(11)));
+    await p.keyboard.press("Control+z");
+    assert.equal(await p.evaluate(()=>src),before);
+    // 囲んだだけ、右ボタンだけでは何も残らない。
+    await range(5,7,0);
+    await cell(0,"right");
+    assert.equal(await p.evaluate(()=>src),before);
+    const box=await p.locator("#roll").boundingBox();
+    await p.mouse.move(box.x+90,box.y+60);
+    await p.mouse.down();
+    await p.mouse.move(box.x+200,box.y+120,{steps:4});
+    await p.mouse.up();
+    await p.waitForTimeout(50);
+    assert.equal(await p.evaluate(()=>src),before);
+    assert.deepEqual((await roll()).slice(0,2),["5",0]);
+    // 選択を外せば、前に見ていたクリップへ戻る。
+    await p.keyboard.press("Escape");
+    assert.deepEqual((await roll()).slice(0,2),["1",16]);
 
     // 選んだパートの小節だけを、音符と同じキーで1オクターブ動かす。
     const pitches=()=>p.evaluate(()=>model.plan.notes.map(n=>[n.track,n.start,n.pitch]).sort((a,b)=>a[0]-b[0] || a[1]-b[1] || a[2]-b[2]));

@@ -2408,6 +2408,8 @@
     .retaking #barRange {background:linear-gradient(#d9203a55,#d9203a55) var(--retake) no-repeat !important;border-color:#d9203a !important;}
     /* 弾いている間に使うのは、終えるボタンだけ。ほかを出すと名前が伸びた分だけ段が変わる。 */
     body.retaking #barActions > :not(#retakeBars) {display:none;}
+    /* 空の小節を見せている間、左の「クリップ」は別の小節の物なので出さない。 */
+    body.bareBars #inspect .clipBlock {visibility:hidden;}
     #barActions.fresh > :is(#deleteRange,.barStep) {display:none;}
     :root body.retaking #retakeBars {background:#c2182f;border-color:#c2182f;color:#fff;}
     #beside.dockedPicture .besideCorner {display:none;}
@@ -2981,6 +2983,7 @@
   <script src="/song-tools.js"></script>
   <script src="/sound-panel.js"></script>
   <script src="/midi-import.js"></script>
+  <script src="/bare-bars.js"></script>
   <script src="/app.js"></script>
   <script src="/view-menu.js"></script>
   <script src="/beside.js"></script>
