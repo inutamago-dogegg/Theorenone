@@ -175,5 +175,7 @@ const repeatSelection = (() => {
   return { draw, key, clear, commit, range:()=>range,
     // 編集した後に選び直す時は、書き出す範囲にしない。
     choose(first,last,part,edited = true) { choose(first,last,part); if (edited) used(); },
+    // 参考曲と交互に聴くために選んだ小節も、書き出したい小節ではない。
+    compared() { if (range) range.compared = true; },
     keepRange(other,edited = true) { if (range) range.song = other; if (edited) used(); } };
 })();

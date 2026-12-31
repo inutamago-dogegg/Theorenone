@@ -573,6 +573,8 @@ function referencePanel(expanded = true) {
     range,
     snap:(x,y,free) => referenceBounds(x,y,buffer.length,grid(),free),
     seek:at => relocate(at/44100),
+    // Spaceと左右のキーは、下の波形を押した時と同じに効く。
+    focus:() => canvas.focus(),
     async pick(a,b) {
       pickRange(a,b);
       try { await analyze(); } catch (err) { notice(err.message); }
@@ -894,6 +896,7 @@ function referencePanel(expanded = true) {
   run("alternate", () => {
     if (alternate) return stop();
     if (score.active) score.pick();
+    repeatSelection.compared?.();
     takeRail.close();
     const savedTick = tick, savedPosition = position();
     const input = $("listening").inputPosition(), place = [ti,pi].join();

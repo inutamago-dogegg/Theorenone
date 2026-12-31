@@ -8,6 +8,15 @@ function waveOverview(canvas,api) {
     const r = canvas.getBoundingClientRect();
     return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*api.length();
   };
+  // 指した所が、範囲の端か、中か、外か。短い範囲でも中をつかめるように、端は内側へ広げすぎない。
+  function part(at) {
+    const [a,b] = api.range();
+    if (a<=0 && b>=api.length()) return "new";
+    const near = 7*api.length()/canvas.getBoundingClientRect().width, within = Math.min(near,(b-a)/3);
+    if (at>a-near && at<a+within) return "left";
+    if (at>b-within && at<b+near) return "right";
+    return at>a && at<b ? "move" : "new";
+  }
   function measure(buffer) {
     const samples = buffer.getChannelData(0), n = canvas.width;
     peaks = Array.from({length:n},(_,i)=>{
@@ -39,8 +48,8 @@ function waveOverview(canvas,api) {
   function next(e) {
     const {a,b,at,mode} = down, now = place(e), length = api.length();
     const moved = Math.abs(e.clientX-down.x)>3;
-    if (mode==="left") return api.snap(now,b,e.altKey);
-    if (mode==="right") return api.snap(a,now,e.altKey);
+    if (moved && mode==="left") return api.snap(now,b,e.altKey);
+    if (moved && mode==="right") return api.snap(a,now,e.altKey);
     if (!moved || mode==="move") {
       const size = b-a, by = moved ? now-at : at-(a+b)/2;
       const [start] = api.snap(Math.max(0,Math.min(length-size,a+by)),length,e.altKey);
@@ -52,17 +61,13 @@ function waveOverview(canvas,api) {
   canvas.onpointerdown = e=>{
     if (e.button!==0 || !api.buffer()) return;
     const [a,b] = api.range(), whole = a<=0 && b>=api.length(), at = place(e);
-    const near = 7*api.length()/canvas.getBoundingClientRect().width;
-    const mode = whole ? "new" : Math.abs(at-a)<near ? "left" : Math.abs(at-b)<near ? "right" : at>a && at<b ? "move" : "new";
-    down = {a,b,at,mode,whole,x:e.clientX};
+    down = {a,b,at,mode:part(at),whole,x:e.clientX};
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = e=>{
     if (down) return Math.abs(e.clientX-down.x)>3 && draw(next(e));
     if (!api.buffer()) return;
-    const [a,b] = api.range(), at = place(e), near = 7*api.length()/canvas.getBoundingClientRect().width;
-    const part = a>0 || b<api.length();
-    canvas.style.cursor = part && Math.min(Math.abs(at-a),Math.abs(at-b))<near ? "ew-resize" : part && at>a && at<b ? "grab" : "crosshair";
+    canvas.style.cursor = {left:"ew-resize",right:"ew-resize",move:"grab",new:"crosshair"}[part(place(e))];
   };
   canvas.onpointercancel = ()=>{ down = null; draw(); };
   canvas.onpointerup = e=>{
@@ -70,6 +75,7 @@ function waveOverview(canvas,api) {
     const moved = Math.abs(e.clientX-down.x)>3, {whole,at,a,b} = down;
     const inside = !whole && at>=a && at<b, bounds = !moved && (whole || inside) ? null : next(e);
     down = null;
+    api.focus();
     if (!bounds) return api.seek(at);
     if (bounds[1]-bounds[0]<=441) return draw();
     api.pick(...bounds);

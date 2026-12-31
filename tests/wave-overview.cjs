@@ -32,6 +32,10 @@ const assert = require("node:assert/strict"), {wave} = require("./own-songs.cjs"
     assert(Math.abs((d-c)-(b-a))<.01,"長さは同じ");
     assert(c<=total*.2 && d>=total*.2,"押した所が入る");
     await page.waitForFunction(()=>audition?.loop && $("refLane").classList.contains("listening"));
+    // 帯を押した後のSpaceは、参考曲を止めて鳴らす。自分の曲は鳴らない。
+    await page.keyboard.press("Space");
+    await page.waitForFunction(()=>!$("refLane").classList.contains("listening"));
+    assert.equal(await page.evaluate(()=>playing),false);
     // 端を引くと、その端だけが動く。
     await drag(d/total,.6);
     const [e,f] = await range();
@@ -45,6 +49,12 @@ const assert = require("node:assert/strict"), {wave} = require("./own-songs.cjs"
     await page.mouse.click(x((g+h)/2/total),y);
     assert.deepEqual(await range(),[g,h]);
     assert.deepEqual(await places(),still);
+    // 短い範囲のすぐ外を押すと、伸びずに、同じ長さで移る。
+    await drag(.5,.53);
+    const [k,l] = await range();
+    await page.mouse.click(x(l/total)+4,y);
+    const [m,n] = await range();
+    assert(Math.abs((n-m)-(l-k))<.01 && m>k,"伸びずに移る");
     await page.click("#refFull");
     assert.deepEqual(await range(),[0,total]);
     assert.deepEqual(await places(),still);
