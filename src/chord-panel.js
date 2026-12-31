@@ -219,6 +219,7 @@ const ChordPanel = (() => {
       const changes = pick.swap ? [ChordFollow.change(model,ti,s.range.a,s.range.b,pick)] :
         ChordFollow.guess(model,ti,[{a:s.range.a,b:s.range.b,pick}]);
       const kept = follow?.source === src ? follow.changes : [];
+      slashed(model.tracks[ti],s.range.a,pick);
       if (next !== src && !update(next,true,false)) throw Error();
       remember(kept.concat(changes));
       if (beside) {
@@ -256,6 +257,51 @@ const ChordPanel = (() => {
       end = Math.max(end,n.start+n.len);
     }
     return notes.length > 2 && over < notes.length*.1;
+  }
+  // 下の音まで決めて打ったコードの場所。打っていない下の音は、音の並べ方の都合なので名前に出さない。
+  const slashes = new Set();
+  const spot = (track,at)=>[songIdentity,track.name,at].join("/");
+  const slashed = (track,at,pick)=>slashes[pick.bass!=null ? "add" : "delete"](spot(track,at));
+  // 低いパートが同じ音を鳴らしている時も、その響きの名前にする。
+  function shortName(name,i,c) {
+    const [root,low] = name.split("/");
+    if (!low || slashes.has(spot(model.tracks[i],c.a))) return name;
+    let deep, least = Infinity;
+    for (const n of model.plan.notes) {
+      if (n.start>=c.b || n.start+n.len<=c.a || !available(model.tracks[n.track])) continue;
+      if (n.pitch<least || n.pitch===least && n.len>deep.len) { deep = n; least = n.pitch; }
+    }
+    return deep && deep.track!==i && pitchClass(low)===deep.pitch%12 ? name : root;
+  }
+  // 曲の並びに出すコードの名前。変わった所だけに付ける。
+  let titled = {};
+  function titles(i) {
+    if (titled.song!==model || titled.count!==slashes.size) titled = {song:model,count:slashes.size,rows:[]};
+    return titled.rows[i] ??= (()=>{
+      const t = model.tracks[i], notes = available(t) ? model.plan.notes.filter(n=>n.track===i) : [];
+      if (!notes.length || solo(notes)) return [];
+      const grid = model.grid, end = Math.max(...notes.map(n=>n.start+n.len)), bars = [];
+      for (let bar=Math.floor(grid.number(Math.min(...notes.map(n=>n.start)))); grid.at(bar)<end; bar++)
+        bars.push({ti:i,a:grid.at(bar),b:grid.at(bar+1)});
+      let last = "";
+      return ChordModel.names(model,bars).flatMap((name,k)=>{
+        const text = name && name!=="—" ? shortName(name,i,bars[k]) : "";
+        const same = text===last;
+        last = text;
+        return text && !same ? [{at:bars[k].a,text}] : [];
+      });
+    })();
+  }
+  // 弾き終えて止まった所からではなく、旋律の頭からコードを付け始める。自分で位置を決めた時と、もうコードがある曲では、その位置から。
+  function standing() {
+    const range = repeatSelection.range();
+    if (range) return model.grid.at(range[0]);
+    if (!rested) return tick;
+    const by = model.tracks.map(()=>[]);
+    for (const n of model.plan.notes) by[n.track].push(n);
+    if (by.some((notes,i)=>available(model.tracks[i]) && notes.length>2 && !solo(notes))) return tick;
+    const first = Math.min(...by.flatMap((notes,i)=>available(model.tracks[i]) ? notes.map(n=>n.start) : []));
+    return Number.isFinite(first) ? model.grid.at(Math.floor(model.grid.number(first))) : tick;
   }
   function melodyPart() {
     const of = i=>model.plan.notes.filter(n=>n.track===i);
@@ -349,6 +395,7 @@ const ChordPanel = (() => {
           const swap=mode==="swap" || !beside && !chosenMode && mode==="add" && !!ChordModel.existing(s);
           if (swap) changes.push(ChordFollow.change(song,track,range.a,range.b,pick));
           else placed.push({a:range.a,b:range.b,pick});
+          slashed(song.tracks[track],range.a,pick);
           source=ChordModel.write(s,{...pick,rhythm:pattern,top,...modes(swap ? "swap" : mode)},source,sequence);
           song=parse(source);
         }
@@ -363,8 +410,7 @@ const ChordPanel = (() => {
       const sequence=ChordModel.readNames(input.value);
       if (!selection) {
         aim();
-        const range = repeatSelection.range();
-        choose(cell(range ? model.grid.at(range[0]) : tick),undefined,false);
+        choose(cell(standing()),undefined,false);
       }
       if (!session) return;
       if (session.source!==src || session.song!==model) return say(stale);
@@ -510,7 +556,7 @@ const ChordPanel = (() => {
     const buttons = cells.map((c,i)=>{
       const el = document.createElement("button");
       const name = melody ? "" : held.length && c.a <= tick && tick < c.b ? current : labels[i];
-      const [root,low] = name.split("/");
+      const [root,low] = (name===labels[i] ? shortName(name,ti,c) : name).split("/");
       el.textContent = root || ((c.b-c.a)*unit >= 5*12+2 ? "コードを選ぶ" : "＋");
       // 選んだ「F」が「F/A」に化けて見えないように、下の音は小さく添える。
       if (low) { const under = document.createElement("small"); under.textContent = "/"+low; el.append(under); }
@@ -523,7 +569,7 @@ const ChordPanel = (() => {
       el.style.width = (c.b-c.a)*unit+"px";
       if (other) {
         const tag = document.createElement("span");
-        const [root,low] = other[i].split("/");
+        const [root,low] = shortName(other[i],marker,cells[i]).split("/");
         tag.textContent = root;
         if (low) { const under = document.createElement("small"); under.textContent = "/"+low; tag.append(under); }
         el.append(tag);
@@ -688,7 +734,7 @@ const ChordPanel = (() => {
   // クリップがなければ作っておき、使わずに閉じたら消す。
   let fresh, aimed;
   function aim() {
-    const range = repeatSelection.range(), at = range ? model.grid.at(range[0]) : tick;
+    const range = repeatSelection.range(), at = standing();
     aimed = range?.join();
     if (showA || at >= p.start && at < p.stop) return;
     const j = tr.places.findLastIndex(q=>q.start<=at && at<q.stop);
@@ -718,6 +764,7 @@ const ChordPanel = (() => {
     document.body.classList.toggle("chordOpen",open);
     document.body.classList.remove("chordCompact");
     panel.hidden = !open;
+    queueMicrotask(()=>BareBars.sync());
     const feel = $("feelPanel");
     if (!open) {
       entry.closest(".tools").append(feel);
@@ -734,8 +781,7 @@ const ChordPanel = (() => {
     drawStrip(true);
     revealTrack();
     // 音のない小節で開いたら、すぐ和音を選べる。
-    const range = repeatSelection.range();
-    const here = cell(range ? model.grid.at(range[0]) : Math.max(p.start,Math.min(tick,p.stop-1)));
+    const here = cell(Math.max(p.start,Math.min(standing(),p.stop-1)));
     if (!showA && (melodyPart() || !model.plan.notes.some(n=>n.track===ti && n.start<here.b && n.start+n.len>here.a))) choose(here);
   }
   function paint(song,index,place,unit) {
@@ -1148,8 +1194,9 @@ const ChordPanel = (() => {
       // Leave one pixel for rounding between flex layout and integer client heights.
       const room = desk.clientHeight-$("listening").offsetHeight-1-(roll.offsetHeight-roll.clientHeight);
       const limit = room-160;
-      // パートが4本以上ある曲では、一覧にもう一段を回し、その次の端も見せる。
-      body.style.setProperty("--moreTracks",model.tracks.length>3 ? "52px" : "0px");
+      // パートが3本以上ある曲では、一覧に四段までを回し、その次の端も見せる。
+      const more = [0,40,80,92][Math.max(0,Math.min(3,model.tracks.length-2))];
+      body.style.setProperty("--moreTracks",more+"px");
       if (limit<285) body.classList.add("chordCompact");
       // 窮屈な時だけ、候補2段が見える分をマス目から譲る。目盛りと音の三行は残す。
       const small = limit<285 && (innerWidth<1440 || innerHeight<900);
@@ -1196,7 +1243,9 @@ const ChordPanel = (() => {
       if (e.target.closest("#grid .key")) cancel();
     },true);
     paint(model,ti,pi,zoom/960);
+    // 最初の表示は、この部品より先に済んでいる。曲の並びにコードの名前を足す。
+    if (model.tracks.some((_,i)=>titles(i).length)) draw();
   }
-  return {bind,paint,cancel,selectedRhythm};
+  return {bind,paint,cancel,selectedRhythm,titles};
 })();
 if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded",ChordPanel.bind);

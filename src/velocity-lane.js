@@ -8,7 +8,7 @@ const VelocityLane = (() => {
   const open = () => localStorage.velocityLane !== "off";
   fold.onclick = () => {
     localStorage.velocityLane = open() ? "off" : "on";
-    paint(unit);
+    BareBars.show(()=>paint(unit));
   };
   const scroll = () => bars.style.transform = "translateX(" + -$("roll").scrollLeft + "px)";
   $("roll").addEventListener("scroll", scroll);

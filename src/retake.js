@@ -92,15 +92,18 @@ const Retake = (() => {
     if (current) return stop();
     if (playing) stop();
     const at=model.grid.at(first), until=model.grid.at(last);
+    const only=repeatSelection.range()?.part, former=src, home=pi;
     const j=tr.places.findIndex(q=>q.stop>at && q.start<until);
-    if (j<0) return msg("この小節には、選んでいるパートのクリップがありません");
-    if (j!==pi) select(ti,j,true);
-    const only=repeatSelection.range()?.part;
+    // 空いた小節なら、弾く場所を作っておく。何も弾かなければ片付ける。
+    if (j<0) clipEdit.make(ti,at,until-at);
+    else if (j!==pi) select(ti,j,true);
+    if (j<0 && src===former) return;
+    const made=j<0 ? src : null;
     repeatSelection.choose(first,last,only);
     const take=score(at,until), box=$("listening"), identity=songIdentity, track=ti, place=pi;
     if (!take) return msg("繰り返しの元になる小節を選んでください");
     const hits=[];
-    let written=src, grouped=false;
+    let written=src, grouped=made!=null;
     const valid=()=>identity===songIdentity && track===ti && place===pi && written===src && !showA;
     function save() {
       const next=take.render(hits);
@@ -146,6 +149,11 @@ const Retake = (() => {
         for (const release of [...held]) release();
         box.tap=null;
         box.tapMode();
+        if (made!=null && src===made && past.at(-1)===former && identity===songIdentity) {
+          update(past.pop(),false,true);
+          select(track,home,true);
+          repeatSelection.choose(first,last,only,false);
+        }
         notify();
         // すぐもう一回弾けるように、選んだ小節の頭で待つ。
         if (identity===songIdentity) setTimeout(()=>{ if (!playing && !box.tap && identity===songIdentity) seek(take.begin,false); });

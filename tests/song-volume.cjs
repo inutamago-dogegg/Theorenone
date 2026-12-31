@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs"), vm = require("node:vm");
 const context = vm.createContext({ assert });
-for (const name of ["language", "pattern", "functions", "model", "song-volume"])
+for (const name of ["language", "pattern", "functions", "model", "export-loudness", "song-volume"])
   vm.runInContext(fs.readFileSync("src/" + name + ".js", "utf8"), context);
 vm.runInContext(`
   for (const old of [blank, blank.replaceAll("\\n", "\\r\\n") + "\\r\\n"]) {

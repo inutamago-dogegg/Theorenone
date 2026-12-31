@@ -37,7 +37,7 @@ if (process.argv.includes("--unit")) {
   let saved, repeat = false;
   const runJob = Function("$", "timeline", "pedalPlayback", "request", "download", "notice",
     source + "\n" + read("studio").match(/function wavBytes[\s\S]*?\n}/)[0] +
-    "\n" + read("bounce") + "\nreturn {exportAudio, job: () => lastBounce, wavBytes};"
+    "\n" + read("export-loudness") + read("bounce") + "\nreturn {exportAudio, job: () => lastBounce, wavBytes};"
   )(id => buttons[id], () => tm, p => p, async (_, plan) => {
     const wav = runJob.wavBytes(Math.floor(tm.seconds(plan.end) * 44100));
     const data = new Int16Array(wav, 44);
@@ -146,6 +146,22 @@ const { chromium } = require("playwright");
     await p.evaluate(()=>{ for (const n of model.plan.notes) n.vel = 45; });
     let kept = await save("#bounce");
     const [before] = await loudness();
+    // 大きすぎない曲は、「曲のまま」と一つも違わない音で出る。
+    await p.selectOption("#exportLoud","asIs");
+    assert.deepEqual([...await save("#bounce")],[...kept]);
+    // 大きすぎる曲は、濁り始める手前まで下げて、下げた量を知らせる。選べばそのまま出せる。
+    const level = data => { const a=new Int16Array(Uint8Array.from(data).buffer,44);return a.reduce((m,v)=>Math.max(m,Math.abs(v)),0); };
+    await p.evaluate(()=>{ window.wasVel=model.plan.notes.map(n=>n.vel);window.wasVolume=model.plan.song_volume;for (const n of model.plan.notes) { n.vel=127;n.gain*=2; }model.plan.song_volume=150;});
+    const hot = await save("#bounce");
+    const least = Math.tanh(10**(3/20))*32767;
+    if (level(hot)<=least+2) throw Error("試験の曲が小さく、確かめられない: "+level(hot));
+    assert(!(await p.textContent("#status")).includes("下げました"));
+    await p.selectOption("#exportLoud","");
+    const eased = await save("#bounce");
+    assert.equal(eased.length,hot.length);
+    assert(Math.abs(level(eased)-least)<=2,level(hot)+" -> "+level(eased));
+    assert.match(await p.textContent("#status"),/\d\.\d dB下げました/);
+    await p.evaluate(()=>{ model.plan.notes.forEach((n,i)=>{ n.vel=wasVel[i];n.gain/=2; });model.plan.song_volume=wasVolume; });
     await p.selectOption("#exportLoud","1");
     const quiet = kept.length;
     kept = await save("#bounce");

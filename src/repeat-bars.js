@@ -67,11 +67,13 @@ const repeatSelection = (() => {
     clearNoteSelection();
     range = Object.assign([first, last], { song: model, part });
     draw();
+    BareBars.sync();
   }
   function clear() {
     if (range) {
       range = null;
       draw();
+      BareBars.sync();
     }
   }
   function run() {

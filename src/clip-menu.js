@@ -83,11 +83,11 @@ const clipEdit = (() => {
     menu?.remove();
     menu = null;
   }
-  // 押した小節から、名前の付いた区間の終わりか4小節先まで。次のクリップには重ねない。
-  function room(track,at) {
+  // 長さが決まっていればそこまで。なければ、押した小節から、名前の付いた区間の終わりか4小節先まで。次のクリップには重ねない。
+  function room(track,at,want) {
     const grid = model.grid, first = Math.floor(grid.number(at)+1e-6), start = grid.at(first);
     const named = model.arrangement.barNames?.find(n=>n.first<=first && first<n.last);
-    let stop = grid.at(named?.last ?? first+4);
+    let stop = Number.isFinite(want) ? start+want : grid.at(named?.last ?? first+4);
     for (const q of track.places) if (q.stop>start && q.start<stop) {
       if (q.start<=start) return null;
       stop = q.start;
@@ -122,7 +122,7 @@ const clipEdit = (() => {
   function make(i,at,most=Infinity) {
     const why = makeReason(i,at);
     if (why) return msg(why+"");
-    const track = model.tracks[i], space = room(track,at), {first} = space, length = Math.min(space.length,most), j = track.places.length;
+    const track = model.tracks[i], space = room(track,at,most), {first} = space, length = Math.min(space.length,most), j = track.places.length;
     const name = unique(track), bars = Math.ceil(length/model.bar);
     if (editPlacement(track,lines=>{
       const added = ["  clip "+name+" {","    bars "+bars];

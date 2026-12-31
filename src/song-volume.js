@@ -85,7 +85,7 @@ function mountSongVolume(rack) {
 }
 
 function showSongPeak(panel) {
-  const loud = heldPeak >= 1;
+  const loud = heldPeak >= loudestPeak;
   const db = heldPeak ? (20 * Math.log10(heldPeak)).toFixed(1) : "−∞";
   const value = (heldPeak > 1 ? "+" : "") + db + " dB";
   const notice = loud ? "音が大きすぎます" : "最大";

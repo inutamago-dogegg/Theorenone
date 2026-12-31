@@ -990,6 +990,7 @@ fn html() -> &'static [u8] {
         embed!("chord-model", "chord-model.js");
         embed!("chord-tap", "chord-tap.js");
         embed!("retake", "retake.js");
+        embed!("bare-bars", "bare-bars.js");
         embed!("bass-line", "bass-line.js");
         embed!("bass-part", "bass-part.js");
         embed!("continue-bars", "continue-bars.js");

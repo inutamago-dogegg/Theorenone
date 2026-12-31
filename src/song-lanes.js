@@ -28,14 +28,18 @@ function createSongLanes() {
       const left = trackWidth + q.start/bar*barWidth;
       const width = Math.max(2,(q.stop-q.start)/bar*barWidth-2);
       const shape = clipShape.style(q,barWidth/bar,drums,old?.clips[j]?.place);
-      return {place:q,left,width,shape,d,overlap,
+      // コードの名前は、隣と重ならない広さの時だけ出す。
+      const names = drums || typeof ChordPanel === "undefined" ? [] : ChordPanel.titles(i).filter(n=>n.at>=q.start && n.at<q.stop)
+        .map(n=>[Math.round((n.at-q.start)/bar*barWidth),n.text]);
+      const roomy = names.every(([x],k)=>(names[k+1]?.[0] ?? width)-x>=names[k][1].length*7+6);
+      return {place:q,left,width,shape,d,overlap,names:roomy ? names : [],
         memo:d && JSON.stringify([d.from,d.to,d.values])};
     });
     return {key,clips,color:trackPaint(i)};
   }
   function same(a,b) {
     return a && a.place.name===b.place.name && a.left===b.left && a.width===b.width &&
-      a.shape===b.shape && a.memo===b.memo && a.overlap===b.overlap;
+      a.shape===b.shape && a.memo===b.memo && a.overlap===b.overlap && a.names.join()===b.names.join();
   }
   function reconcile(before,clips,create) {
     clips.forEach((item,j)=>{
@@ -103,6 +107,13 @@ function createSongLanes() {
     clipEdit.decorate(box,model.tracks[i],j);
     clipShape.label(box,item.place.name,model.tracks[i]);
     const clip = box, d = item.d;
+    for (const [x,text] of item.names) {
+      const name = document.createElement("span");
+      name.className = "clipChord";
+      name.style.left = Math.max(14,x)+"px"; // 左上の角のつまみをよける
+      name.textContent = text;
+      box.append(name);
+    }
     const badge = document.createElement("button");
     badge.className = d ? "intent" : "intent empty";
     badge.textContent = d ? d.values.filter(Boolean).join(" · ") : "＋ メモ";

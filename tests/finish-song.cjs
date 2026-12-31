@@ -157,8 +157,8 @@ async function layout(page, view, panel) {
       await page.waitForFunction(() => playing && tick > 0);
       await page.waitForFunction(() => !playing);
       const peak = (await wav(page)).peak(0, seconds);
-      // 出口の tanh と 16 bit 化を通した 0 dB の境界。
-      const red = peak >= Math.floor(Math.tanh(1) * 32767);
+      // 出口の tanh と 16 bit 化を通した +3 dB の境界。ここから濁り始める。
+      const red = peak >= Math.floor(Math.tanh(10 ** (3 / 20)) * 32767);
       assert(peak > 0);
       const db = Number((await warning.innerText()).match(/([+-]?[\d.]+) dB/)?.[1]);
       assert(Math.abs(db - 20 * Math.log10(Math.atanh(peak / 32767))) < .15, "全体の最大値 " + db);
