@@ -157,6 +157,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
       const a=e.getBoundingClientRect(), b=$("roll").getBoundingClientRect();
       return a.right>b.left+54 && a.left<b.right && a.bottom>b.top+25 && a.top<b.bottom;
     })));
+    // 名前の付いたクリップでは、名前とコードが重ならない。
+    assert(await p.evaluate(()=>[...document.querySelectorAll(".clip:not([data-clip-name='']) .clipChord")]
+      .every(e=>e.getBoundingClientRect().top>=e.parentElement.getBoundingClientRect().top+15)));
+    assert(await p.locator(".clip:not([data-clip-name='']) .clipChord").count()>0);
     await p.evaluate(()=>document.activeElement?.blur());
     await p.keyboard.press("Control+z");
     assert.equal(await p.evaluate(()=>src),parted);

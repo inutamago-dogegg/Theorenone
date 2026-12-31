@@ -359,7 +359,7 @@ const FeelPanel = (() => {
       .feelBar button,.feelBar select {flex-shrink:0}
       @media(max-width:1150px){.feelBar {font-size:12px;padding-inline:0 3px;gap:1px}
         body .feelBar :is(button,select) {font-size:12px;padding-inline:2px}}
-      /* 「聴き比べ」が出る前から場所を取り、最初の一音で折り返してマス目が動かないようにする。 */
+      /* 「弾き方」が出る前から場所を取り、最初の一音で折り返してマス目が動かないようにする。 */
       .feelBar #explore[hidden] {display:inline-block;visibility:hidden}
       @media(max-width:1400px){body .feelBar #workspace button {padding-inline:8px} body .feelBar :is(#explore,#otherParts) {padding-inline:4px}}
       #feel[aria-expanded=true],#feelList [aria-selected=true] {background:var(--accent);color:var(--on)}
