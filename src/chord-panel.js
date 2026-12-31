@@ -6,7 +6,7 @@ const ChordPanel = (() => {
     const row=document.createElement("div");
     row.className="chordRhythm";
     row.setAttribute("role","group");
-    row.setAttribute("aria-label","和音の刻み");
+    row.setAttribute("aria-label","コードの刻み");
     for (const [id,{name}] of Object.entries(ChordRhythm.patterns)) {
       const button=document.createElement("button");
       button.textContent=name;
@@ -31,7 +31,7 @@ const ChordPanel = (() => {
     catch { return; }
     // 一音ずつの旋律には出さない。分散和音に開いた和音は、刻みを戻せるように出す。
     if (!base.current && new Set(items.map(n=>n.start)).size===items.length) return;
-    parent.append("和音の刻み");
+    parent.append("コードの刻み");
     buttons(parent,base.current,id=>{
       try {
         if (showA || source!==src) return;
@@ -43,7 +43,7 @@ const ChordPanel = (() => {
         selected=[...noteGroup].at(-1);
         draw(true);
         if (base.notice) msg(base.notice);
-      } catch (e) { msg(e.code?e.message:"和音を置けません。置く場所を選び直してください"); }
+      } catch (e) { msg(e.code?e.message:"コードを置けません。置く場所を選び直してください"); }
     });
   }
   function changeRhythm(id) {
@@ -101,7 +101,7 @@ const ChordPanel = (() => {
   function begin() {
     if (hardware) throw Error("演奏を止めてから試してください");
     const range = selection, notices = [];
-    if (showA || alternate) notices.push("聴き比べを終了し、今の曲で和音を試します");
+    if (showA || alternate) notices.push("聴き比べを終了し、今の曲でコードを試します");
     if (audition || alternate?.reference) notices.push("参考曲を止めて聴きます");
     opening = true;
     try {
@@ -238,7 +238,7 @@ const ChordPanel = (() => {
         const warning = session ? "" : "　"+$("chordStatus").textContent;
         say(warning.trim());
       }
-    } catch { cancel(); say("和音を置けません。置く場所を選び直してください"); }
+    } catch { cancel(); say("コードを置けません。置く場所を選び直してください"); }
     finally { saving = false; }
   }
 
@@ -267,8 +267,8 @@ const ChordPanel = (() => {
   // 旋律のすぐ下に、同じ小節の和音のパートを足す。
   function addChordPart(range) {
     const place = model.tracks[ti].places[locate(range.a,range.b).pi];
-    let name = "和音", i = 2;
-    while (model.tracks.some(t=>t.name===name)) name = "和音"+i++;
+    let name = "コード", i = 2;
+    while (model.tracks.some(t=>t.name===name)) name = "コード"+i++;
     const lines = src.split("\n"), row = tr.end+1;
     const bar = model.grid.position(place?.start ?? range.a).bar;
     const last = model.grid.position(Math.max(place?.stop ?? 0,range.b)-1).bar;
@@ -361,7 +361,11 @@ const ChordPanel = (() => {
     if (saving || !input.value.trim()) return;
     try {
       const sequence=ChordModel.readNames(input.value);
-      if (!selection) choose(cell(Math.max(view.origin,tick)),undefined,false);
+      if (!selection) {
+        aim();
+        const range = repeatSelection.range();
+        choose(cell(range ? model.grid.at(range[0]) : tick),undefined,false);
+      }
       if (!session) return;
       if (session.source!==src || session.song!==model) return say(stale);
       saving=true;
@@ -403,7 +407,7 @@ const ChordPanel = (() => {
       input.focus();
     } catch (e) {
       if (e.at!=null) input.setSelectionRange(e.at,e.at+e.len);
-      say(e.at!=null || e.code ? e.message : "和音を置けません。置く場所を選び直してください");
+      say(e.at!=null || e.code ? e.message : "コードを置けません。置く場所を選び直してください");
     } finally { saving=false; }
   }
 
@@ -507,10 +511,10 @@ const ChordPanel = (() => {
       const el = document.createElement("button");
       const name = melody ? "" : held.length && c.a <= tick && tick < c.b ? current : labels[i];
       const [root,low] = name.split("/");
-      el.textContent = root || ((c.b-c.a)*unit >= 5*12+2 ? "和音を選ぶ" : "＋");
+      el.textContent = root || ((c.b-c.a)*unit >= 5*12+2 ? "コードを選ぶ" : "＋");
       // 選んだ「F」が「F/A」に化けて見えないように、下の音は小さく添える。
       if (low) { const under = document.createElement("small"); under.textContent = "/"+low; el.append(under); }
-      el.title = c.label+"　"+(name || "和音を選ぶ");
+      el.title = c.label+"　"+(name || "コードを選ぶ");
       el.setAttribute("aria-label",el.title+(other ? "　目印　"+(other[i] || "なし") : ""));
       el.setAttribute("aria-pressed",String(!!selection && c.a<selection.b && c.b>selection.a));
       el.dataset.at = c.a;
@@ -582,7 +586,7 @@ const ChordPanel = (() => {
     const button=$("chordTap"), status=ChordTap.state();
     const chords=session?.range.pi!=null && ChordTap.state(session) || justTyped();
     reason=reason || (showA ? "編集するには B を選択してください" :
-      !chords ? "和音がある区間を選んでください" :
+      !chords ? "コードがある区間を選んでください" :
       active ? "試聴を戻してから叩いてください" :
       hardware ? "演奏を止めてから試してください" : "");
     button.disabled=!status && !!reason;
@@ -618,7 +622,7 @@ const ChordPanel = (() => {
     if (!panel) return;
     const a = active, ready = a && a.ready === a.version;
     markRhythm(!a && existing ? existing.current : rhythm);
-    $("chordRhythmTarget").textContent=!a && existing ? "今の和音" : "";
+    $("chordRhythmTarget").textContent=!a && existing ? "今のコード" : "";
     $("chordAccept").disabled = a ? !ready : !session || !$("chordMore").open;
     const choice = a?.choice;
     const status = ready ? "試聴中" : a ? "準備中…" : "";
@@ -680,6 +684,31 @@ const ChordPanel = (() => {
       ? box.top-start : Math.max(0,box.bottom-bottom);
     lastScroll = timeline.scrollTop;
   }
+  // 選んだ小節か再生位置が、開いているクリップより前にある時は、そこを開く。後ろの小節を書き換えないため。
+  // クリップがなければ作っておき、使わずに閉じたら消す。
+  let fresh, aimed;
+  function aim() {
+    const range = repeatSelection.range(), at = range ? model.grid.at(range[0]) : tick;
+    aimed = range?.join();
+    if (showA || at >= p.start && at < p.stop) return;
+    const j = tr.places.findLastIndex(q=>q.start<=at && at<q.stop);
+    const near = j>=0 || at>=p.start ? j : tr.places.reduce((k,q,i)=>q.start<=at && (k<0 || q.start>tr.places[k].start) ? i : k,-1);
+    if (near >= 0) return near!==pi && select(ti,near,true);
+    if (at >= p.start) return;
+    discard();
+    const before = src, from = pi, track = ti, bars = range && [range[0],range[1],range.part];
+    clipEdit.make(ti,at,range ? model.grid.at(range[1])-at : undefined);
+    if (src === before) return;
+    fresh = {before,made:src,from,track};
+    if (bars) repeatSelection.choose(...bars,false);
+  }
+  function discard() {
+    const f = fresh;
+    fresh = null;
+    if (!f || src !== f.made || past.at(-1) !== f.before) return;
+    update(past.pop(),false,true);
+    if (ti === f.track) select(ti,f.from,true);
+  }
   function toggle(open) {
     ChordTap.end();
     cancel();
@@ -693,8 +722,10 @@ const ChordPanel = (() => {
     if (!open) {
       entry.closest(".tools").append(feel);
       if (view) $("grid").style.removeProperty("min-width");
+      queueMicrotask(discard);
       return;
     }
+    aim();
     lastHeight = null;
     lastScroll = $("timeline").scrollTop;
     panel.prepend(feel);
@@ -703,11 +734,17 @@ const ChordPanel = (() => {
     drawStrip(true);
     revealTrack();
     // 音のない小節で開いたら、すぐ和音を選べる。
-    const here = cell(Math.max(p.start,Math.min(tick,p.stop-1)));
+    const range = repeatSelection.range();
+    const here = cell(range ? model.grid.at(range[0]) : Math.max(p.start,Math.min(tick,p.stop-1)));
     if (!showA && (melodyPart() || !model.plan.notes.some(n=>n.track===ti && n.start<here.b && n.start+n.len>here.a))) choose(here);
   }
   function paint(song,index,place,unit) {
     if (!entry) return;
+    // 作っておいたクリップに音が入ったら、一度のCtrl+Zで両方戻るようにする。
+    if (fresh && src !== fresh.made) {
+      if (past.at(-1) === fresh.made) past.pop();
+      fresh = null;
+    }
     const track = song.tracks[index], origin = track.places[place]?.start ?? 0;
     const changed = view?.song !== song || view.index !== index || view.place !== place;
     if (view?.identity !== songIdentity) guide = -1;
@@ -720,7 +757,7 @@ const ChordPanel = (() => {
     }
     view = {song,index,place,origin,unit,identity:songIdentity};
     entry.hidden = entry.disabled = !available(track);
-    if (entry.disabled) tapButton(drumTrack(track) ? "ドラムでは和音を叩けません" : "音符のあるパートを選んでください");
+    if (entry.disabled) tapButton(drumTrack(track) ? "ドラムではコードを叩けません" : "音符のあるパートを選んでください");
     if (entry.hidden && !panel.hidden) toggle(false);
     if (panel.hidden) return;
     $("bassShortcut").syncRange();
@@ -830,7 +867,7 @@ const ChordPanel = (() => {
     if (entry) return;
     entry = document.createElement("button");
     entry.id = "chordButton";
-    entry.textContent = "和音";
+    entry.textContent = "コード";
     entry.setAttribute("aria-expanded","false");
     entry.setAttribute("aria-controls","chordPanel");
     $("feel").after(entry);
@@ -842,32 +879,39 @@ const ChordPanel = (() => {
     panel.hidden = true;
     panel.innerHTML = `
       <div id="chordHead">
-        <div class="chordLine"><select aria-label="和音の区切り" id="chordUnit"><option>小節ごと</option><option>拍ごと</option></select>
+        <div class="chordLine"><select aria-label="コードの区切り" id="chordUnit"><option>小節ごと</option><option>拍ごと</option></select>
           <label id="chordGuideRow">目印 <select id="chordGuide"></select></label>
-          <input id="chordType" aria-label="和音を打つ" placeholder="C  F  G7  C" autocomplete="off" spellcheck="false">
+          <input id="chordType" aria-label="コードを打つ" placeholder="C  F  G7  C" autocomplete="off" spellcheck="false">
           <span id="chordStatus" role="status"></span><span id="chordFocus"></span>
-          <button id="followBass" hidden title="低いパートを、刻みを残してこの和音の音へ動かす"></button><button id="bassButton" popovertarget="bassShortcut" aria-haspopup="menu">ベース ▾</button></div>
-        <div id="chordStrip" role="group" aria-label="和音を試す場所"></div>
+          <button id="followBass" hidden title="低いパートを、刻みを残してこのコードの音へ動かす"></button><button id="bassButton" popovertarget="bassShortcut" aria-haspopup="menu">ベース ▾</button></div>
+        <div id="chordStrip" role="group" aria-label="コードを試す場所"></div>
       </div>
       <div id="chordSheet" hidden>
         <div class="chordLine"><span id="chordRef"></span><span id="chordNotice"></span></div>
         <div id="chordBody"><div class="chordCards"><div id="chordChoices"></div>
-          <div id="chordFamily" role="group" aria-label="ルート音が同じ和音"></div></div>
+          <div id="chordFamily" role="group" aria-label="ルート音が同じコード"></div></div>
           <div class="chordLine">
-            <details id="chordMore"><summary>ほかの和音</summary><div>
-              <label title="ルート音(和音の名前の音)">ルート音 <select id="chordRoot"></select></label>
+            <details id="chordMore"><summary>ほかのコード</summary><div>
+              <label title="ルート音(コードの名前の音)">ルート音 <select id="chordRoot"></select></label>
               <label>種類 <select id="chordKind"></select></label>
               <button id="chordHear">聴く</button>
               <label>一番下の音 <select id="chordBass"></select></label>
-              <select id="chordTop" aria-label="積み方"><option value="smooth">前の和音に近く</option><option value="hold">上の音を残す</option></select>
+              <select id="chordTop" aria-label="積み方"><option value="smooth">前のコードに近く</option><option value="hold">上の音を残す</option></select>
             </div></details>
-            <select id="chordMode" aria-label="和音を入れる所"><option value="part">和音のパートを作る</option><option value="swap">刻みを残して替える</option><option value="add">今の音に重ねる</option><option value="replace">置き換える</option></select>
+            <select id="chordMode" aria-label="コードを入れる所"><option value="part">コードのパートを作る</option><option value="swap">刻みを残して替える</option><option value="add">今の音に重ねる</option><option value="replace">置き換える</option></select>
             <span id="chordCount"></span>
           </div>
         </div>
-        <div id="chordFoot"><button id="chordAccept" disabled>この和音にする</button><button id="chordBack">戻す</button></div>
+        <div id="chordFoot"><button id="chordAccept" disabled>このコードにする</button><button id="chordBack">戻す</button></div>
       </div>`;
     $("roll").before(panel);
+    // 欄を開いたまま別の小節を選んだ時も、打つ所をそこへ移す。
+    document.addEventListener("pointerup",()=>setTimeout(()=>{
+      const range = repeatSelection.range();
+      if (!panel || panel.hidden || !range || range.made || range.join() === aimed || saving) return;
+      aim();
+      if (model.grid.at(range[0]) >= view.origin) choose(cell(model.grid.at(range[0])),undefined,false);
+    }));
     const basses = document.createElement("div");
     basses.id = "bassShortcut";
     basses.className = "menu";
@@ -892,7 +936,7 @@ const ChordPanel = (() => {
     const rest=document.createElement("button");
     rest.id="chordTapRest";
     rest.textContent="残りも同じ刻み";
-    rest.title="この刻みを、後ろの和音にも付ける";
+    rest.title="この刻みを、後ろのコードにも付ける";
     rest.hidden=true;
     rest.onclick=()=>{
       const from=anchorCell, to=cursor, next=spread()?.();

@@ -1069,7 +1069,7 @@ function renderPanel(stem = -1) {
     $("barRow").hidden = !!place;
     if (place) range(place.start,place.stop);
   };
-  // 小節を選んでいなければ、曲を全部渡すつもりで開いたとみなす。複製や貼り付けの後に付いた色は、選んだ小節ではない。
+  // 小節を選んでいなければ、曲を全部渡すつもりで開いたとみなす。直した後に残っている色は、書き出したい小節ではない。
   const picked = FinishTools.bounds(song, {start:0,stop:plan.end}, repeatSelection.range()?.made ? null : $("barRange"), trackWidth, barWidth);
   range(...picked);
   if (picked[0] !== 0 || picked[1] !== plan.end) where.selectedIndex = places.length;
@@ -1235,7 +1235,7 @@ function designPanel() {
     ["役割", "主旋律|対旋律|ベース|ドラム|伴奏|パッド"],
     ["使用スケール", "主音・モード・一時的な変更"],
     ["フレーズ・音の動き", "上行、跳躍、反復、低音の推移"],
-    ["奏法・音順", "アルペジオ（上行）|アルペジオ（往復）|単音|和音|オクターブ"],
+    ["奏法・音順", "アルペジオ（上行）|アルペジオ（往復）|単音|コード|オクターブ"],
     ["リズム・アクセント", "裏拍、ハネ方、フィルの位置"],
     ["他パートとの関係", "キックとの同期、主旋律に応答"],
   ].map(([name, hint], i) => {

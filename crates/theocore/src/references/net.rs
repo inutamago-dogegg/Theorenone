@@ -330,11 +330,13 @@ impl Net {
     }
 }
 /// 絵を一枚読み、拡張子と中身を返す。上限が0なら32 MiBまで。
+/// 8 MiBを超えてよいと頼まれた時は、元の大きな絵が届くまで30秒待つ。
 pub fn picture(
     url: &str,
     referer: Option<&str>,
     limit: usize,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(&'static str, Vec<u8>), Failure> {
-    Net::new(Duration::from_secs(6)).image(url, referer, limit, cancelled)
+    let wait = if limit > 8 << 20 { 30 } else { 6 };
+    Net::new(Duration::from_secs(wait)).image(url, referer, limit, cancelled)
 }

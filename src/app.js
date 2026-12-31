@@ -215,7 +215,7 @@ function compare(a, replaceTake = false) {
   showA = a;
   const other = parse(a ? takeRail.previous ?? original : src);
   tick = comparisonTick(model, other, tick);
-  if (takeRail.active) repeatSelection.keepRange(other);
+  if (takeRail.active) repeatSelection.keepRange(other,false);
   model = other;
   draw();
   if (!a && review?.shown) returnTo(review.shown);
@@ -1800,17 +1800,16 @@ function showPoints(note = "") {
 function fillMap() {
   const at = model.grid.at(+$("atBar").value);
   if (!Number.isInteger(at) || at < 0) return;
-  $("newBpm").value = +convertBeat(60000000 / tempoAt(at), "1/4", $("mapUnit").value).toFixed(2);
+  $("newBpm").value = +convertBeat(60000000 / tempoAt(model, at), "1/4", $("mapUnit").value).toFixed(2);
   const meter = model.plan.meters.findLast(m => m[0] <= at);
   $("meterN").value = meter?.[1] ?? model.plan.beats;
   $("meterD").value = meter?.[2] ?? model.plan.denominator;
 }
-function tempoAt(tick) {
-  const clock = timeline(model.plan);
-  return Math.round((clock.seconds(tick + 1) - clock.seconds(tick)) * 960000000);
-}
 click("tempoMap", () => {
-  $("atBar").value = Math.floor(model.grid.number(tick));
+  // 小節を選んでいれば、そこを変える所にしておく。
+  const chosen = repeatSelection.range();
+  $("atBar").value = chosen?.[0] ?? Math.floor(model.grid.number(tick));
+  if (chosen) $("tempoBars").value = chosen[1] - chosen[0];
   priorUnit = $("mapUnit").value = model.beatUnit;
   fillMap();
   showPoints();
@@ -1840,20 +1839,10 @@ click("setTempo", () => {
     return showPoints("小節は1以上の整数で入れてください");
   if (!(bpm >= 30 && bpm <= 300)) return showPoints("速さは四分音符で30から300 BPMまでです");
   const from = model.grid.at(bar), to = model.grid.at(bar + bars);
-  const line = (at, us, kind, beat) =>
-    ["tempo_at", at, us, kind || null, beat === "1/4" ? null : beat].filter(x => x != null).join(" ");
-  // 間にある変更は、新しい変わり方に置き換える。始めの速さは、今その場所で鳴っている速さのまま。
-  const kept = model.tempoPoints.filter(t => t.tick < from || t.tick > to || (shape && t.tick === from))
-    .map(t => [t.tick, model.lines[t.row]]);
-  if (shape && from > 0 && !kept.some(([at]) => at === from)) kept.push([from, line(from, tempoAt(from), "", "1/4")]);
-  if (shape || from > 0) kept.push([to, line(to, Math.round(60000000 / bpm), shape, unit)]);
-  kept.sort((a, b) => a[0] - b[0]);
   const done = edit((lines) => {
     if (!shape && from === 0)
       patch(lines, lines.findIndex((l) => l.trim().startsWith("tempo ")), tempoText($("newBpm").value, unit));
-    const rows = model.tempoPoints.map(t => t.row).sort((a, b) => b - a), at = rows.at(-1) ?? model.tracks[0].row;
-    for (const row of rows) lines.splice(row, 1);
-    lines.splice(at, 0, ...kept.map(k => k[1]));
+    placeTempo(model, lines, {from, to, us:Math.round(60000000 / bpm), shape, unit});
   });
   showPoints(done === false ? $("status").textContent : "");
 });

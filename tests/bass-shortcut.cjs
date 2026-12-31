@@ -67,6 +67,6 @@ const assert=require("node:assert/strict");
     await press("walk");
     await page.evaluate(()=>update(blank));
     assert.equal(await row.locator("button:disabled").count(),5);
-    assert.match(await row.locator("button").first().getAttribute("title"),/和音/);
+    assert.match(await row.locator("button").first().getAttribute("title"),/コード/);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

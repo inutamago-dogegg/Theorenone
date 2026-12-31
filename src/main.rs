@@ -1029,6 +1029,7 @@ fn main() {
     let headless = std::env::args().any(|s| s == "--headless");
     let Some((server, address)) = startup::open(headless) else { return };
     std::thread::spawn(recorded::bank);
+    std::thread::spawn(net_refs::follow_version);
     let host = address.as_str();
     save_door::open(host);
     if headless {

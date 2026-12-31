@@ -63,6 +63,49 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     await choose(3,5);
     await button.click();
     assert.equal(await page.evaluate(()=>src),once);
+
+    // 曲の終わりをだんだん遅くする。押すたびにもう少し遅くなり、一度ずつ戻せる。
+    const slow=page.locator("#slowBars"), speed=bar=>page.evaluate(b=>60000000/tempoAt(model,Math.max(0,model.grid.at(b)-2)),bar);
+    await choose(1,3);
+    assert(await slow.isHidden());
+    await choose(3,5);
+    const usual=await speed(5), plain=await page.evaluate(()=>src);
+    await slow.click();
+    assert.match(await page.evaluate(()=>$("status").textContent),/3〜4小節で、.*だんだん遅くします/);
+    assert(Math.abs(await speed(3)-usual)<.1,"前の小節の速さは変わらない");
+    assert(Math.abs(await speed(5)/usual-.85)<.01);
+    assert(await speed(4)<usual && await speed(4)>await speed(5));
+    await slow.click();
+    assert(Math.abs(await speed(5)/usual-.85*.85)<.01);
+    assert(Math.abs(await speed(3)-usual)<.1);
+    await page.click("#tempoMap");
+    assert.deepEqual(await page.evaluate(()=>[$("atBar").value,$("tempoBars").value]),["3","2"]);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+z");
+    assert(Math.abs(await speed(5)/usual-.85)<.01);
+    await page.keyboard.press("Control+z");
+    assert.equal(await page.evaluate(()=>src),plain);
+
+    // 終わりだけを直した後の書き出しは、曲の全部を渡す。選んだだけの小節は、そこだけを渡す。
+    const exported=async()=>{
+      await page.click("#render");
+      const whole=await page.evaluate(()=>$("barRow").hidden);
+      await page.keyboard.press("Escape");
+      return whole;
+    };
+    await choose(3,5);
+    assert.equal(await exported(),false);
+    await slow.click();
+    assert.equal(await exported(),true);
+    await page.keyboard.press("Control+z");
+
+    // 自分で決めた速さの変化は、黙って消さない。
+    await page.evaluate(()=>edit(lines=>lines.splice(model.tracks[0].row,0,"tempo_at "+model.grid.at(4)+" 400000")));
+    const own=await page.evaluate(()=>src);
+    await choose(3,5);
+    await slow.click();
+    assert.equal(await page.evaluate(()=>src),own);
+    assert.match(await page.evaluate(()=>$("status").textContent),/速さが変わっている/);
     console.log("fade-bars OK");
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

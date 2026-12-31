@@ -99,7 +99,7 @@
 
 **ブラウザーから残す**
 
-「表示」か広い一覧の「…」に「ブラウザーから残せるようにする」。押すと、拡張機能のフォルダを開き、その場所をクリップボードに写し、入れ方の三手を出す。フォルダは普段は隠れている所にあるので、ブラウザーの選ぶ画面では貼り付けるだけにする。つながると、その場で印が変わる。
+「表示」か広い一覧の「…」に「ブラウザーから残せるようにする」。押すと、拡張機能のフォルダを開き、その場所をクリップボードに写し、入れ方の三手を出す。フォルダは普段は隠れている所にあるので、ブラウザーの選ぶ画面では貼り付けるだけにする。つながると、その場で印が変わる。フォルダは使う人の設定フォルダの中に一つで、版を替えても動かない。Theorenoneは起動するたびに、前に入れた人の分だけを今の版と今の場所に合わせるので、入れ直しは要らない。
 
 ## 曲との結び付き
 
@@ -135,7 +135,7 @@
 |`/refs/stop`|`{find}`||
 |`/refs/past`|`{}`|前に探した言葉と結果。新しい順に50|
 |`/refs/look`|`{url}`|`{row}`。残していない一行。知らないサイトでも返る|
-|`/refs/keep`|`{row}`|`{row, already}`。絵は中身も残す|
+|`/refs/keep`|`{row}`|`{row, already}`。絵は中身も残す。`picture`(絵そのもの)を先に読み、読めない時だけ `cover`(一覧用の小さな絵)にする|
 |`/refs/file/<名前>`|元のファイル。名前はURLエンコードする|`{row, already}`|
 |`/refs/item`|`{id}`|`{row, moments, memo, tags, seen}`|
 |`/refs/change`|`{id, seen, title, memo, tags, moments}`。変える物だけ|`{seen}`。ほかで変わっていれば今の中身|
@@ -226,7 +226,7 @@
 - 担当の会話(画面)が持つ物: `index.html` `reference.js` `song-lanes.js` `app.js` `workspace.js` `menus.js` `view-menu.js`、版の番号。
 - ここで持つ物: `beside.js` `beside.rs`、新しい `net-refs.js`(欄、並び、開いている一つ)、`net-refs-wide.js`(広い一覧)、`net-refs.rs`(入口)、`main.rs` と `Cargo.toml` の数行。
 - 差し込む口: `#refLane` の一番上に置く `<div id="netRefs">`、`ReferenceDesk.open(ファイル)`(手元の音声とMIDIを開く。読めなければ失敗を返す)、`ReferenceDesk.show(true/false)`(波形と譜面の部分を出し入れする)、今の一覧を渡す `ReferenceDesk.rows()`。どれも担当の会話が用意済み。
-- 一行の形: `{id, title, author, site, tool, medium, cover, length, at, near, kept, here, url, embed}`。`here` はこの曲で使う物。中身のファイルがない物と壊れた物には `missing:true` が付く。`url` は元のページ、`embed` は公式の埋め込み用HTTPSアドレス。YouTubeは入口で `enablejsapi=1` と画面の `origin` を付ける。
+- 一行の形: `{id, title, author, site, tool, medium, cover, length, at, near, kept, here, url, embed}`。探して見つけた物には、絵そのものの番地 `picture` も付く(分からない時は空)。`here` はこの曲で使う物。中身のファイルがない物と壊れた物には `missing:true` が付く。`url` は元のページ、`embed` は公式の埋め込み用HTTPSアドレス。YouTubeは入口で `enablejsapi=1` と画面の `origin` を付ける。
 
 - 探す順、AIへの頼み方、合う物の選び方は、共通部品 Theocore の `references::find` にある。ここ(`src/net-refs/search.rs`)は、頼みを渡し、届いた分を画面の一行の形に直し、前に探した結果を残すだけ。探し方の直しは Theoreate で行い、写す。
 

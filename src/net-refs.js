@@ -78,13 +78,20 @@ globalThis.netRefs = (() => {
   }
   const link = row => links.find(x=>x.id === row.id);
   const write = () => personalRecords.write("codex","netRefs",links,key);
+  const repaint = () => root?.querySelectorAll(".nrKeep").forEach(b=>paint(b,b.row));
   function changed() {
-    root?.querySelectorAll(".nrKeep").forEach(b=>paint(b,b.row));
+    repaint();
     for (const run of listeners) run();
   }
+  // 大きな絵は読み終わるまで数秒かかるので、その間は＋を薄くし、二度押しても一度だけ残す。
+  const saving = new Map();
   async function keep(row) {
     if (!row.kept && !row.open) {
-      const saved = await request("keep",{row});
+      if (!saving.has(row)) {
+        saving.set(row,request("keep",{row}).finally(()=>{ saving.delete(row); repaint(); }));
+        repaint();
+      }
+      const saved = await saving.get(row);
       Object.assign(row,saved.row,{kept:true});
     }
     return row;
@@ -108,6 +115,8 @@ globalThis.netRefs = (() => {
     b.title = on ? "この曲から外す" : "この曲の参考に入れる";
     b.setAttribute("aria-label",b.title);
     b.setAttribute("aria-pressed",on);
+    b.setAttribute("aria-busy",saving.has(row));
+    b.style.opacity = saving.has(row) ? .35 : "";
   }
   function mark(row) {
     const save = button("","",()=>setHere(row,!link(row)));

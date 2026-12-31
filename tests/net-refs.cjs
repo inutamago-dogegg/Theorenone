@@ -415,6 +415,23 @@ const url = require("./app.cjs").url;
         await query.press("Enter");
         await page.waitForFunction(()=>[...document.querySelectorAll(".nrView")].slice(0,2).map(b=>b.title).join()==="後の曲,先の曲");
         await page.unroute("**/refs/more");
+        // 大きな絵を読んでいる間は＋が薄く、二度押しても一度だけ残る。
+        let asked = 0;
+        await page.route("**/refs/keep",async route=>{
+          asked++;
+          await new Promise(resolve=>setTimeout(resolve,500));
+          await route.fallback();
+        });
+        const plus = page.locator(".nrRow",{hasText:"先の曲"}).locator(".nrKeep");
+        await plus.click();
+        assert.equal(await plus.getAttribute("aria-busy"),"true");
+        await plus.click();
+        await page.waitForFunction(()=>[...document.querySelectorAll(".nrRow")].some(r=>r.textContent.includes("先の曲") &&
+          r.querySelector('.nrKeep[aria-pressed="true"][aria-busy="false"]')));
+        await page.waitForTimeout(100);
+        assert.equal(asked,1);
+        assert.equal(await page.evaluate(()=>new Set(netRefs.ids()).size===netRefs.ids().length),true);
+        await page.unroute("**/refs/keep");
         // 時刻を教えないサイトは、打ち込む形が欄に見える。
         state.library.set("961",{id:"961",medium:"song",title:"貝の歌",kept:true,url:"https://fiction.bandcamp.com/",embed:""});
         state.embed = "https://bandcamp.com/EmbeddedPlayer/track=1/size=large/transparent=true/";

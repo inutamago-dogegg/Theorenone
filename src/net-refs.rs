@@ -160,27 +160,40 @@ addEventListener("message",e=>{{
         )
     })
 }
+fn browser_place() -> Result<Option<browser::Place>, &'static str> {
+    if let Some(base) = env::var_os("THEORENONE_TEST_BROWSER_ROOT") {
+        return Ok(Some(browser::Place::new(base)));
+    }
+    if headless() {
+        return Ok(None);
+    }
+    if cfg!(windows) {
+        return Ok(Some(browser::Place::new("Software")));
+    }
+    let home = PathBuf::from(env::var_os("HOME").ok_or(BAD)?);
+    Ok(Some(browser::Place::new(home.join(
+        if cfg!(target_os = "macos") {
+            "Library/Application Support"
+        } else {
+            ".config"
+        },
+    ))))
+}
+/// 前に入れた拡張機能を、替わった後の版と exe の場所に合わせる。入れ直しを頼まない。
+pub fn follow_version() {
+    if let (Ok(root), Ok(exe), Ok(Some(place))) = (root(), env::current_exe(), browser_place()) {
+        let _ = browser::refresh(&exe, &root.join("browser-extension"), &place);
+    }
+}
 fn registration(action: &str) -> Answer {
     let dir = root()?.join("browser-extension");
     let exe = env::current_exe().map_err(|_| BAD)?;
-    let place = if let Some(base) = env::var_os("THEORENONE_TEST_BROWSER_ROOT") {
-        browser::Place::new(base)
-    } else if headless() {
+    let Some(place) = browser_place()? else {
         return if action == "state" {
             Ok(json!({"browsers":[],"folder":null}))
         } else {
             Err(BAD)
         };
-    } else if cfg!(windows) {
-        browser::Place::new("Software")
-    } else {
-        browser::Place::new(PathBuf::from(env::var_os("HOME").ok_or(BAD)?).join(
-            if cfg!(target_os = "macos") {
-                "Library/Application Support"
-            } else {
-                ".config"
-            },
-        ))
     };
     match action {
         "install" => {
@@ -253,13 +266,15 @@ fn row(id: &str, v: &Value, l: Option<&link::Link>, host: &str) -> Value {
 }
 fn candidate(c: &Candidate, host: &str) -> Value {
     let r = &c.reference;
-    row(
+    let mut v = row(
         "",
         &json!({"url":c.link.url,"title":r.title,"author":r.author,"site":r.site,"cover":r.cover,"length":r.length,
  "medium":r.medium.map(Medium::as_str),"found":{"near":r.found.as_ref().and_then(|f|f.near.as_ref())}}),
         Some(&c.link),
         host,
-    )
+    );
+    v["picture"] = json!(r.picture);
+    v
 }
 fn saved(id: &str, v: &Value, host: &str) -> Value {
     row(id, v, link::read(string(&v["url"])).ok().as_ref(), host)
@@ -549,6 +564,13 @@ fn keep(r: Reference, body: Body<'_>, host: &str) -> Answer {
     let (v, _) = shelf()?.inspect(&k.id).map_err(|_| BAD)?;
     Ok(json!({"row":publish(&k.id,&v,host),"already":!k.new}))
 }
+/// 絵そのものを先に読み、読めない時だけ一覧用の小さな絵にする。
+fn whole<T>(r: &Reference, read: impl Fn(&str) -> Option<T>) -> Option<T> {
+    [&r.picture, &r.cover]
+        .into_iter()
+        .flatten()
+        .find_map(|url| read(url))
+}
 fn keep_url(v: &Value, host: &str) -> Answer {
     let l = link::read(string(&v["url"])).map_err(|_| BAD)?;
     let field = |k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
@@ -559,6 +581,7 @@ fn keep_url(v: &Value, host: &str) -> Answer {
         site: field("site"),
         medium: string(&v["medium"]).parse().ok().or(Some(l.medium)),
         cover: field("cover"),
+        picture: field("picture"),
         length: v["length"].as_f64(),
         found: Some(Found {
             near: field("near"),
@@ -574,7 +597,10 @@ fn keep_url(v: &Value, host: &str) -> Answer {
     }
     if r.medium == Some(Medium::Picture) {
         // 絵を読ませないサイトもある。その時は、題とリンクだけでも残す。
-        let picture = r.cover.as_deref().filter(|_| !offline()).and_then(|url| {
+        let picture = whole(&r, |url| {
+            if offline() {
+                return None;
+            }
             references::picture(url, r.url.as_deref(), 45 * 1024 * 1024, &|| false).ok()
         });
         match &picture {

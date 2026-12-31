@@ -211,7 +211,7 @@ function commandActions() {
       run: () => workspace(option.dataset.view),
     });
   SongTools.commands(actions);
-  if ($("chordType")) actions.push({id:"chordType",title:"和音を打つ",disabled:$("chordButton").disabled,run:()=>{
+  if ($("chordType")) actions.push({id:"chordType",title:"コードを打つ",disabled:$("chordButton").disabled,run:()=>{
     if ($("chordPanel").hidden) $("chordButton").click();
     $("chordType").focus();
   }});
@@ -265,7 +265,7 @@ function commandPalette() {
       const alias = ({
         console:"コンソール ログ・音声機器の復旧", deviceSettings:"音声・MIDI機器 音声機器の復旧",
         link:"共有コピー", unlink:"共有を解除", applyRamp:"適用", feelRoll:"もう一度ふる", bridge:"CLI / MCP を接続",
-        recovery:"プロジェクト", "workspace.All":"ツール", tempoMap:"テンポと拍子 基準の音符 速さを保つ BPMを保つ",
+        recovery:"プロジェクト", "workspace.All":"ツール", tempoMap:"テンポと拍子 基準の音符 速さを保つ BPMを保つ だんだん遅く だんだん速く リタルダンド",
         newtrack:"トラックを追加", addAudio:"音声ファイル 鼻歌 録音を読み込む", addReference:"参考曲を開く", openSoundList:"楽器 音色",
         add:"＋ クリップ", structure:"構成", locate:"再生位置へ",
         undo:"取り消し", redo:"やり直し", 
@@ -291,7 +291,7 @@ function commandPalette() {
         sound:"FX エフェクト 音量だけ 選んだ小節だけ",
         effectsTab:"tick 目盛 オートメーション",
         feel:"ノリ スウィング クオンタイズ はねる 揺らす グルーヴ",
-        chordButton:"和音 コード", chordType:"コード進行を入力",
+        chordButton:"和音 chord", chordType:"コード進行を入力",
         transform:"時刻の丸め幅 tick",
         compare:"比較を開始 今の曲を残して聴き比べる", b:"B 変更後", accept:"Bを採用", cancel:"Bを破棄",
         refMoment:"3秒ループ", hearTrial:"変更後", hearOriginal:"元の音",

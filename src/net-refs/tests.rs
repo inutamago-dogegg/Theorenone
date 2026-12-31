@@ -116,6 +116,23 @@ fn local_and_remote_rows() {
     assert_eq!(image["kept"], true);
 }
 #[test]
+fn the_picture_itself_is_kept_first() {
+    let c = Candidate {
+        reference: Reference {
+            cover: Some("https://example.invalid/small".into()),
+            picture: Some("https://example.invalid/large".into()),
+            ..Default::default()
+        },
+        link: link::read("https://example.invalid/page").unwrap(),
+    };
+    let shown = candidate(&c, "localhost");
+    assert_eq!(shown["cover"], "https://example.invalid/small");
+    assert_eq!(shown["picture"], "https://example.invalid/large");
+    let got = |bad: &str| whole(&c.reference, |url| (!url.ends_with(bad)).then(|| url.to_owned()));
+    assert!(got("none").unwrap().ends_with("large"));
+    assert!(got("large").unwrap().ends_with("small"));
+}
+#[test]
 fn links_that_leave_the_window() {
     let home = "http://localhost:1/";
     for uri in [

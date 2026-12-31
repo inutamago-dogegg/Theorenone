@@ -40,7 +40,7 @@ const { chromium } = require("playwright"),
       () =>
         !!audition ||
         (!$("refBandStatus").textContent.includes("小節") &&
-          !["", "和音を解析中…", "楽器を準備中…"].includes(
+          !["", "コードを解析中…", "楽器を準備中…"].includes(
             $("refBandStatus").textContent,
           )),
       null,

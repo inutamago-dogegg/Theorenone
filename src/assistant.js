@@ -250,9 +250,9 @@ function assistantUI() {
     const range = repeatSelection.range();
     const codex = $("engine")?.selectedIndex && $("provider").value === "codex";
     $("prompt").placeholder = follow ? "もう少し静かに" : !$("engine")?.selectedIndex ? "音量を70、残響を20" :
-      !model.plan.notes.length ? drumTrack(tr) ? "軽めの8ビートを4小節" : "夜っぽい和音を4小節、ピアノで" :
-      !model.plan.notes.some(n=>n.track===ti) ? (drumTrack(tr) ? "この和音に合うドラム" :
-        /ベース|bass/i.test(trackLabel(tr)) ? "この和音で動くベース" : "この和音に合う、口ずさめる旋律") :
+      !model.plan.notes.length ? drumTrack(tr) ? "軽めの8ビートを4小節" : "夜っぽいコードを4小節、ピアノで" :
+      !model.plan.notes.some(n=>n.track===ti) ? (drumTrack(tr) ? "このコードに合うドラム" :
+        /ベース|bass/i.test(trackLabel(tr)) ? "このコードで動くベース" : "このコードに合う、口ずさめる旋律") :
       drumTrack(tr) ? "ハットを細かく、サビ前にフィルを入れて" :
       /ベース|bass/i.test(trackLabel(tr)) ? "サビ前で跳ねる感じのベース、キックに寄せて" : "サビの頭をもっと盛り上げて";
     if (codex && !follow) limit?.after(selection);
@@ -426,7 +426,7 @@ function assistantUI() {
     syncInfo();
     selection.syncTarget();
     updateExecute();
-    const examples = ai ? ["サビ前で跳ねる感じのベース","この4小節にドラム","ここの和音をもっと切なく"] :
+    const examples = ai ? ["サビ前で跳ねる感じのベース","この4小節にドラム","ここのコードをもっと切なく"] :
       ["音量を65","移調 +2","音色 Pad"];
     box.querySelectorAll(".examples button").forEach((button,i) => button.textContent = examples[i]);
     field.rows = ai ? 3 : 1;

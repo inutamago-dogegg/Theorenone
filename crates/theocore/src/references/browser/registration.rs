@@ -2,6 +2,7 @@ use super::ORIGIN;
 #[cfg(windows)]
 use super::registry;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -138,19 +139,56 @@ fn manifest(exe: &Path, place: &Place) -> io::Result<Value> {
     )
 }
 
+/// 拡張機能の中身から決まる版。中身を変えれば必ず変わる。
+pub(super) fn version() -> String {
+    let mut hash = Sha256::new();
+    for bytes in FILES
+        .iter()
+        .map(|f| f.1)
+        .chain([MANIFEST, WORKER.as_bytes()])
+    {
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    hash.finalize()[..6]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn worker(place: &Place) -> String {
+    WORKER
+        .replace(HOST, &place.name)
+        .replace("theo-version", &version())
+}
+
+/// 書き出した中身が今の版か。worker.js は最後に書くので、これだけで分かる。
+pub(super) fn exported(dir: &Path) -> bool {
+    fs::read_to_string(dir.join("worker.js")).is_ok_and(|js| js.contains(&version()))
+}
+
+fn current(dir: &Path, place: &Place) -> bool {
+    FILES
+        .iter()
+        .chain([&("manifest.json", MANIFEST)])
+        .all(|(name, bytes)| fs::read(dir.join(name)).is_ok_and(|b| b == *bytes))
+        && fs::read_to_string(dir.join("worker.js")).is_ok_and(|js| js == worker(place))
+}
+
+fn export(dir: &Path, place: &Place) -> io::Result<()> {
+    for (name, bytes) in FILES {
+        write(&dir.join(name), bytes)?
+    }
+    write(&dir.join("manifest.json"), MANIFEST)?;
+    write(&dir.join("worker.js"), worker(place).as_bytes())
+}
+
 /// dir を拡張機能として読み込める形にし、導入済みのブラウザーに登録する。
 pub fn install(exe: &Path, dir: &Path, place: &Place) -> io::Result<()> {
     let host = serde_json::to_vec(&manifest(exe, place)?)?;
     let dir = std::path::absolute(dir)?;
     fs::create_dir_all(&dir)?;
-    for (name, bytes) in FILES {
-        write(&dir.join(name), bytes)?
-    }
-    write(
-        &dir.join("worker.js"),
-        WORKER.replace(HOST, &place.name).as_bytes(),
-    )?;
-    write(&dir.join("manifest.json"), MANIFEST)?;
+    export(&dir, place)?;
     let file = dir.join(format!("{}.host.json", place.name));
     write(&file, &host)?;
     for (i, browser) in BROWSERS.iter().enumerate() {
@@ -168,6 +206,47 @@ pub fn install(exe: &Path, dir: &Path, place: &Place) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// ツールの起動時に呼ぶ。前に入れた物だけを、今の版と今の exe の場所に合わせる。
+/// 入れていない時、外した後、ほかのツールの登録には触らない。直した時に true。
+pub fn refresh(exe: &Path, dir: &Path, place: &Place) -> io::Result<bool> {
+    let ours = manifest(exe, place)?;
+    let dir = std::path::absolute(dir)?;
+    let file = dir.join(format!("{}.host.json", place.name));
+    let Ok(old) = fs::read(&file) else {
+        return Ok(false);
+    };
+    let mut mine = Vec::new();
+    for i in 0..BROWSERS.len() {
+        for location in place.locations(i) {
+            #[cfg(windows)]
+            let same = registry::get(&location)?.is_some_and(|p| p == file);
+            #[cfg(not(windows))]
+            let same = fs::read(&location).is_ok_and(|b| b == old);
+            if same && !mine.contains(&location) {
+                mine.push(location);
+            }
+        }
+    }
+    if mine.is_empty() {
+        return Ok(false);
+    }
+    let files = !current(&dir, place);
+    if files {
+        export(&dir, place)?;
+    }
+    let host = serde_json::from_slice::<Value>(&old).ok().as_ref() != Some(&ours);
+    if host {
+        let host = serde_json::to_vec(&ours)?;
+        // 途中で止まっても次の起動で見分けられるよう、手元の控えは最後に書く。
+        #[cfg(not(windows))]
+        for location in &mine {
+            write(location, &host)?;
+        }
+        write(&file, &host)?;
+    }
+    Ok(files || host)
 }
 
 fn registration(location: &Path) -> io::Result<Option<Value>> {
@@ -211,9 +290,7 @@ pub fn remove(exe: &Path, place: &Place) -> io::Result<()> {
 /// ブラウザーごとの登録と、共通の拡張機能の版・最終呼び出しを調べる。
 pub fn state(exe: &Path, dir: &Path, place: &Place) -> io::Result<Vec<State>> {
     let ours = manifest(exe, place)?;
-    let current = fs::read(dir.join("manifest.json")).is_ok_and(|m| m == MANIFEST)
-        && fs::read_to_string(dir.join("worker.js"))
-            .is_ok_and(|js| js == WORKER.replace(HOST, &place.name));
+    let current = current(dir, place);
     let last_called = fs::metadata(dir.join("last-called"))
         .and_then(|m| m.modified())
         .ok();

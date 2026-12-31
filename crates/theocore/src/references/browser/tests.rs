@@ -249,7 +249,10 @@ fn registration_ownership() {
     let first = temp.0.join("one.exe");
     let second = temp.0.join("two.exe");
     let dir = temp.0.join("extension");
+    // 入れていない人には、起動しただけでは何も書かない。
+    assert!(!refresh(&first, &dir, &place).unwrap() && !dir.exists());
     install(&first, &dir, &place).unwrap();
+    assert!(!refresh(&first, &dir, &place).unwrap());
     let states = state(&first, &dir, &place).unwrap();
     assert_eq!(states.iter().filter(|s| s.registered).count(), 1);
     assert!(states[1].installed && states[1].ours && states[1].current);
@@ -260,6 +263,18 @@ fn registration_ownership() {
     );
     fs::write(dir.join("manifest.json"), b"{}").unwrap();
     assert!(!state(&first, &dir, &place).unwrap()[1].current);
+    fs::write(dir.join("message.js"), b"old").unwrap();
+    assert!(!state(&first, &dir, &place).unwrap()[1].current);
+    // 版を替えて exe の場所が変わっても、起動しただけで続きから使える。
+    assert!(refresh(&second, &dir, &place).unwrap());
+    let states = state(&second, &dir, &place).unwrap();
+    assert!(states[1].ours && states[1].current);
+    assert_eq!(states.iter().filter(|s| s.registered).count(), 1);
+    // 別のツールが後から登録したら、奪い返さない。
+    let other = temp.0.join("other");
+    install(&first, &other, &place).unwrap();
+    assert!(!refresh(&second, &dir, &place).unwrap());
+    assert!(state(&first, &other, &place).unwrap()[1].ours);
     install(&second, &dir, &place).unwrap();
     remove(&first, &place).unwrap();
     assert!(!state(&first, &dir, &place).unwrap()[1].ours);
@@ -297,4 +312,17 @@ fn registration_ownership() {
     fs::write(&file, original).unwrap();
     remove(&second, &place).unwrap();
     assert!(!state(&second, &dir, &place).unwrap()[1].registered);
+    // 動いている中身が前の版なら、書き出し済みの時だけ読み直させる。
+    let ask = |version: &str| {
+        let mut out = Vec::new();
+        let input = frame(&serde_json::to_vec(&json!({"version":version})).unwrap());
+        serve(&ARGS, (&temp.shelf(), &dir), input.as_slice(), &mut out).unwrap();
+        read(out.as_slice()).unwrap()["reload"] == true
+    };
+    assert!(ask("old") && !ask(&registration::version()));
+    fs::write(dir.join("worker.js"), b"old").unwrap();
+    assert!(!ask("old"));
+    // 外した後は、起動しても登録し直さない。
+    assert!(!refresh(&first, &dir, &place).unwrap());
+    assert!(!state(&first, &dir, &place).unwrap()[1].registered);
 }

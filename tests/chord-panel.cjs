@@ -284,14 +284,14 @@ async function screen() {
     for (const query of ["和音","コード"]) {
       await page.keyboard.press("ControlOrMeta+k");
       await page.fill("#commandSearch",query);
-      await page.locator("#commandList").getByRole("button",{name:"和音",exact:true}).click();
+      await page.locator("#commandList").getByRole("button",{name:"コード",exact:true}).click();
       assert(await page.isVisible("#chordPanel"));
       if (query==="和音") await page.click("#chordButton");
     }
-    for (const attr of ["title","aria-label"]) assert.match(await cell(3840).getAttribute(attr),/和音を選ぶ/);
-    assert.equal(await cell(3840).textContent(),"和音を選ぶ");
+    for (const attr of ["title","aria-label"]) assert.match(await cell(3840).getAttribute(attr),/コードを選ぶ/);
+    assert.equal(await cell(3840).textContent(),"コードを選ぶ");
     await page.selectOption("#chordUnit",{index:1});
-    assert.equal(await cell(3840).evaluate(el=>el.textContent),await cell(3840).evaluate(el=>parseFloat(el.style.width)<62?"＋":"和音を選ぶ"));
+    assert.equal(await cell(3840).evaluate(el=>el.textContent),await cell(3840).evaluate(el=>parseFloat(el.style.width)<62?"＋":"コードを選ぶ"));
     await page.selectOption("#chordUnit",{index:0});
     await cell(3840).click();
     assert.equal(await page.textContent("#chordNotice"),"");

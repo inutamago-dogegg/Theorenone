@@ -96,13 +96,15 @@ const repeatSelection = (() => {
     try { return rangeEditor()(made,"delete",2*last-first,2*last-first+spare,null,songIdentity).source; }
     catch { return made; }
   }
+  // 直すために選んだ小節は、書き出したい小節ではない。
+  function used() { if (range) range.made = true; }
   function commit(change,op) {
     if ($("pinReference")?.getAttribute("aria-pressed") === "true")
       return msg("参考曲の「そろえるのをやめる」を押してから、小節を編集してください");
     if (alternate || listeningRange)
       return msg("聴き比べを終えてから小節を編集してください");
     if (showA) return msg(takeRail.active ? "編集するには「今の曲」を選んでください" : "編集するには B を選択してください");
-    const same = op==="shift" || op==="restore" || op==="part", part = range?.part;
+    const same = op==="shift" || op==="slow" || op==="restore" || op==="part", part = range?.part;
     const bounds = same && loop ? SongTools.loop() : null;
     const phase = tick - p.start;
     let next;
@@ -116,11 +118,15 @@ const repeatSelection = (() => {
       const at = model.grid.at(first), until = model.grid.at(last), place = tr.places.findIndex(q=>q.stop>at && q.start<until);
       if (op==="part" && place>=0 && place!==pi) select(ti,place,true);
       choose(first,last,next.i ?? part);
+      used();
       if (playing) start(null,true);
       msg(next.message);
       return;
     }
-    if (op==="name" || op==="fade" || op==="continue") return choose(first,last,part);
+    if (op==="name" || op==="fade" || op==="continue") {
+      choose(first,last,part);
+      return used();
+    }
     const at = model.grid.at(first), until = model.grid.at(last);
     let i = ti;
     const copied = q => q.start >= at && q.start < until;
@@ -129,7 +135,7 @@ const repeatSelection = (() => {
     if (op==="cut") seek(at);
     if (op!=="delete") {
       choose(first,Math.max(first+1,last));
-      if (range) range.made = true;
+      used();
     }
     if (next.message) msg(next.message);
     followUntil = performance.now() + 4500;
@@ -161,5 +167,8 @@ const repeatSelection = (() => {
     if (!e.repeat) run();
     return true;
   }
-  return { draw, key, clear, choose, commit, range:()=>range, keepRange(other) { if (range) range.song = other; } };
+  return { draw, key, clear, commit, range:()=>range,
+    // 編集した後に選び直す時は、書き出す範囲にしない。
+    choose(first,last,part,edited = true) { choose(first,last,part); if (edited) used(); },
+    keepRange(other,edited = true) { if (range) range.song = other; if (edited) used(); } };
 })();

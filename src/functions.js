@@ -440,7 +440,7 @@ function scoreFunctions(validate) {
           chord.length > 0 &&
             chord.length <= 1024 &&
             compatible(chord, "Chord"),
-          "event は音高か和音を受け取ります",
+          "event は音高かコードを受け取ります",
         );
         fuel -= chord.length;
         spend();

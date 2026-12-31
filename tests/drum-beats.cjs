@@ -58,6 +58,10 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
     await press("four");
     const second=await notes(), outside=list=>list.filter(n=>n[0]<3840 || n[0]>=11520);
     assert.deepEqual(outside(second),outside(first));
+    // その小節だけを直した後に書き出しても、曲全体が渡る。
+    await page.click("#render");
+    assert(await page.evaluate(()=>$("barRow").hidden));
+    await page.keyboard.press("Escape");
     assert.notDeepEqual(second,first);
     // クリップのない小節を選んで押すと、そこに作って入れる。前の小節は変えず、一度で戻る。
     await page.click("#newtrack");

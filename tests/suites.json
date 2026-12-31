@@ -1,5 +1,10 @@
 [
   "model",
+  "records-model",
+  "chord-rhythm",
+  "chord-tap",
+  "recorded-voices",
+  "composition",
   "codex-model",
   "song-reading",
   "ask-flow",

@@ -42,8 +42,8 @@ vm.runInContext("("+function check(){
   assert.equal(bass(edit(unknown)).performance[0].pitch%12,0);
   const drums=part("Drums",[[3840,"C2",120],[4800,"D2",120],[5280,"C2",120]],4,"Drums");
   assert.deepEqual(bass(edit(base+"\n"+drums,"kick")).performance.map(n=>[n.start,n.len]),[[3840,900],[5280,2340]]);
-  assert.throws(()=>edit(blank),/和音/);
-  assert.throws(()=>edit(header+part("Melody",[[3840,"G5"]])),/和音/);
+  assert.throws(()=>edit(blank),/コード/);
+  assert.throws(()=>edit(header+part("Melody",[[3840,"G5"]])),/コード/);
   const multi=base+"\n"+part("Bass2",[[3840,"B1"]])+"\n"+old;
   const replaced=parse(edit(multi));
   assert.equal(replaced.tracks[2].performance[0].pitch,35);

@@ -124,9 +124,9 @@ pub(super) fn candidate(link: Link, mut info: Reference) -> Candidate {
     info.title = info.title.and_then(|s| clean(s, 300));
     info.author = info.author.and_then(|s| clean(s, 200));
     tidy(&link, &mut info);
-    info.cover = info
-        .cover
-        .filter(|s| Url::parse(s).is_ok_and(|u| u.scheme() == "https"));
+    let https = |s: &String| Url::parse(s).is_ok_and(|u| u.scheme() == "https");
+    info.cover = info.cover.filter(https);
+    info.picture = info.picture.filter(https);
     info.length = info.length.filter(|n| n.is_finite() && *n >= 0.);
     info.site.get_or_insert_with(|| link.name.clone());
     info.url = Some(link.url.clone());
