@@ -189,6 +189,15 @@ const NoteTools = (() => {
     const lower=drums ? -Math.min(...visuals.map(v=>v.start)) : 0;
     const upper=drums ? span-1-Math.max(...visuals.map(v=>v.start)) : 0;
     let next, targets, copying=!!toggle, stay=[];
+    // 端は、見えている位置からグリッドの線に合わせる。弾いた半端な長さも、引けば線で終わる。
+    const stretch=dx=>{
+      if (Math.abs(dx)<3) return 0;
+      const from=visuals[items.indexOf(n)].start, end=from+n.len;
+      let to=Math.round((end+dx/unit)/size)*size;
+      if (to-from<size/2) to=(Math.floor(from/size)+1)*size;
+      if (to-from<size/2) to+=size;
+      return Math.round(to-end);
+    };
     // 複製の間は、元の音を元の場所に見せておく。
     const originals=on=>{
       if (on===!!stay.length) return;
@@ -203,7 +212,7 @@ const NoteTools = (() => {
     };
     capture(e,el,ev=>{
       copying=primaryModifier(ev);
-      const dx=(ev.clientX-e.clientX)/unit, delta=Math.round(dx/size)*size;
+      const dx=(ev.clientX-e.clientX)/unit, delta=resize ? stretch(ev.clientX-e.clientX) : Math.round(dx/size)*size;
       const pitch=resize||drums?0:limit(-Math.round((ev.clientY-e.clientY)/rowHeight),-n.pitch,127-n.pitch);
       const shift=limit(delta,-n.start,Math.max(0,max-size-n.start));
       originals(copying && !resize && !free && !!(shift || pitch));
@@ -212,7 +221,7 @@ const NoteTools = (() => {
         visuals[i].start+limit(dx,lower,upper) : limit(visuals[i].start+dx,0,span-1)));
       next=items.map((x,i)=>{
         const id=index.get(x), v=visuals[i], style=v.element.style;
-        const result=resize ? {...x,len:x.len+Math.max(size-n.len,delta)} :
+        const result=resize ? {...x,len:Math.max(Math.min(x.len,size),x.len+delta)} :
           {...(free ? x : {...x,start:x.start+shift}),pitch:x.pitch+pitch};
         if (free) style.translate="none";
         style.left=54+(free?targets.get(id):result.start)*unit+"px";
@@ -252,7 +261,7 @@ const NoteTools = (() => {
       }
       const result=next?.[items.indexOf(n)]??n;
       if (next) changes(items,next);
-      if (resize && src!==before && $("noteLength").value!=="grid") rememberLength(result.len);
+      if (resize && src!==before && $("noteLength").value!=="grid") rememberLength(Math.max(size,Math.round(result.len/size)*size));
       if (gridLabel(result.pitch)) preview(result.pitch+gridShift(),result.vel,null,result.cents);
     });
   }

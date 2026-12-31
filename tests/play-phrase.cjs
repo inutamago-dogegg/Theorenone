@@ -123,6 +123,17 @@ function tone(seconds) {
     await p.locator("#noteLayer .note").nth(await mid()).click({position:{x:8,y:4}});
     await p.keyboard.press("ArrowUp");
     assert.deepEqual((await notes()).map(n=>n[1]),[60,65,67]);
+    // 弾いた半端な長さの音の端を引くと、グリッドの線で終わる。端を押しただけなら長さは変わらない。
+    await load(short.replace("bars 1\n","bars 1\n    at 960/3840 E4:691/3840\n"));
+    const end=await p.locator("#noteLayer .note").first().boundingBox();
+    const stretch=async dx=>{
+      await p.mouse.move(end.x+end.width-2,end.y+5);await p.mouse.down();
+      await p.mouse.move(end.x+end.width-2+dx,end.y+5,{steps:3});await p.mouse.up();
+      return p.evaluate(()=>gridNotes[0].len);
+    };
+    assert.equal(await stretch(0),691);
+    const longer=await stretch(30);
+    assert(longer>691 && longer%240===0,String(longer));
 
     // 参考曲に合わせて弾いた音は、置くまで曲に入らない。置くと、弾いた間隔のまま再生位置へ入る。
     await load("tempo 120\nmeter 4/4\n"+four("One"));
