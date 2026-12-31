@@ -237,6 +237,14 @@ const NoteTools = (() => {
       }
       const moved=next && items.some((x,i)=>noteText(x)!==noteText(next[i]));
       if (toggle && !moved) return toggle();
+      // 選んだ音の一つを押しただけなら、その音だけを選び直す。引いた時は、選んだ音がまとめて動く。
+      if (!moved && items.length>1) {
+        noteGroup.clear();
+        selected=noteKey(n);
+        draw(true);
+        if (gridLabel(n.pitch)) preview(n.pitch+gridShift(),n.vel,null,n.cents);
+        return;
+      }
       if (copying && moved && !resize && !free) {
         noteGroup.clear();
         pasteNotes(next,Math.min(...next.map(x=>x.start)),gridShift());
@@ -249,12 +257,23 @@ const NoteTools = (() => {
     });
   }
 
+  // 直した音を、曲の流れの中で聴く。押すたびに同じ所へ戻る。選んだ音がなければ、今の位置の1小節前から。
+  function fromBefore() {
+    const items=selectedNotes();
+    const at=items.length ? p.start+Math.min(...items.map(n=>n.start))*p.factor : tick;
+    silence();
+    stop();
+    seek(Math.max(0,Math.floor((at-model.bar)/960)*960));
+    start();
+  }
+
   function inspector(n) {
     silence();
     const field=$("vel"), items=selectedNotes();
     const panel=field.ownerDocument.createElement("div");
     panel.style.cssText="display:grid;gap:4px";
-    panel.innerHTML='<button id="hearNotes">選んだ音を聴く</button>'+
+    panel.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px"><button id="hearNotes">選んだ音を聴く</button>'+
+      '<button id="hearLead">1小節前から聴く</button></div>'+
       (items.length>1 ? '<details id="noteRamp"><summary>強さを線で変える</summary>'+
       '<label>始点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteFrom"></label>'+
       '<label>終点 <output></output><input type="range" min="1" max="127" style="width:100%" id="noteTo"></label>'+
@@ -277,8 +296,10 @@ const NoteTools = (() => {
         if ($("studio").classList.contains("board")) revealTile("音源・素材");
         focusControl("resumeInstrument");
       };
-      hear.after(why,open);
+      hear.parentElement.after(why,open);
     }
+    $("hearLead").title=commandHint("曲を1小節前から聴く","hearLead");
+    $("hearLead").onclick=fromBefore;
     hear.onclick=()=>sample?.button===hear?silence():listen(items,items,hear);
     const locked=showA;
     for (const id of ["vel","noteOffset","noteCents","del"]) $(id).disabled=locked;
@@ -406,7 +427,7 @@ const NoteTools = (() => {
     return items.map(n=>({...n,len:n.len+by}));
   }
   function align() {
-    const items=selectedNotes().length?selectedNotes():gridNotes, grid=step();
+    const chosen=selectedNotes(), items=chosen.length?chosen:gridNotes, grid=step();
     const end=c.span ?? c.bars*model.bar;
     const next=items.map(n=>{
       const at=Math.round(n.start/grid)*grid;
@@ -414,6 +435,8 @@ const NoteTools = (() => {
     });
     if (items.every((n,i)=>n.start===next[i].start && !n.offsetMs && !n.played)) return msg("もうグリッドにそろっています");
     changes(items,next);
+    // 何も選ばずにそろえた後は、選ばないまま残す。次に押した音だけを直せる。
+    if (!chosen.length) clearNoteSelection();
   }
   function choose() {
     const doc=$("grid").ownerDocument, dialog=doc.createElement("dialog");
@@ -439,6 +462,7 @@ const NoteTools = (() => {
   function commands() {
     return [
       {id:"zoomNotes",title:"選んだ所を拡大（音符・クリップ）",run:focus},
+      {id:"hearLead",title:"曲を1小節前から聴く",run:fromBefore},
       {id:"pickNote",title:"音符を選択",disabled:!gridNotes.length,run:choose},
       {id:"alignNotes",title:"音符をグリッドにそろえる",disabled:!gridNotes.length,run:align},
       {id:"noteStrength",title:"音符の強さ",run:()=>focusControl("vel")},
@@ -450,5 +474,5 @@ const NoteTools = (() => {
       }}
     ];
   }
-  return {key,commands,inspector,marquee,drag,silence,freeMove,ramp,velocities,octave,intersects,excerpt,listen};
+  return {key,commands,fromBefore,inspector,marquee,drag,silence,freeMove,ramp,velocities,octave,intersects,excerpt,listen};
 })();

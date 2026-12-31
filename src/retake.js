@@ -130,7 +130,17 @@ const Retake = (() => {
       return release;
     }
     const held=new Set();
-    const tap=current={begin:take.begin,end:take.end,press,
+    // 前の小節に音があれば、そこから聴いて続きを弾けるようにする。そこで弾いた音は鳴るだけで、入れない。
+    const tm=timeline(model.plan), before=first>1 && model.grid.at(first-1), sounds=(from,to)=>from<take.begin && to>before;
+    const lead=before!==false && (model.plan.notes.some(n=>sounds(n.start,n.start+n.len)) ||
+      model.plan.regions.some(r=>sounds(r.start,tm.tick(tm.seconds(r.start)+r.length*(r.stretch??100)/100/44100)))) ? before : null;
+    function warm(pitch,vel) {
+      const key=Symbol(), pending={};
+      liveKeys.set(key,pending);
+      preview(pitch,vel,{key,pending},0,chosenVoice());
+      return ()=>{ pending.tap=!pending.node; releaseKey(key); };
+    }
+    const tap=current={begin:take.begin,lead,end:take.end,press,warm,
       finish() {
         current=null;
         for (const release of [...held]) release();

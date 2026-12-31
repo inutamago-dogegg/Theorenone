@@ -5,7 +5,7 @@ const oldDefaults = {
 // 画面の見出しと同じ名前で並べる。
 const panelNames = {"配置の変換":"移調・変換", コンソール:"ログ", "区間・ステム書き出し":"書き出し", 和声:"コード進行・役割",
   ライブラリ:"参考曲・素材", "AI 操作・外部連携":"AI編集", "プロジェクト・復旧":"素材をまとめて保存・復旧"};
-const localCommandKeys = {home:["Home"], zoomNotes:["Shift+Z"], alignNotes:["Q"], "song.fit":["Shift+X"]};
+const localCommandKeys = {home:["Home"], zoomNotes:["Shift+Z"], alignNotes:["Q"], hearLead:["Shift+Space"], "song.fit":["Shift+X"]};
 const commandIds = {saveAs:"save-as", del:"delete", copy:"clipDuplicate", fresh:"new"};
 // 前から使われている呼び名、ほかの制作ソフトの呼び名でも見つかるようにする。
 const commandWords = {
@@ -20,7 +20,7 @@ const commandWords = {
   effectsTab:"リバーブ コンプレッサー イコライザー EQ センド バス サイドチェイン インサート ディレイ コーラス ひずみ reverb delay compressor",
   "focus.effectLine":"オートメーション automation リバーブ", metronome:"クリック", countIn:"カウントイン プリカウント",
   transform:"トランスポーズ オクターブ 逆再生 倍速 transpose", shiftUp:"トランスポーズ キー", shiftDown:"トランスポーズ キー", louder:"ベロシティ 盛り上げる 音量", softer:"ベロシティ 静かに 音量",
-  alignNotes:"クオンタイズ quantize",
+  alignNotes:"クオンタイズ quantize", hearLead:"途中から再生 play from selection",
   noteStrength:"ベロシティ 強弱 velocity", noteTiming:"タイミング ずらす", rampNotes:"ベロシティ クレッシェンド デクレッシェンド 強弱",
   chordButton:"アルペジオ ストラム 分散和音 刻み コード進行 chord", harmony:"スケール 調 和声 ハーモニー",
   "song.split":"分割 カット スプリット split", "song.join":"つなげる マージ グルー merge", "song.rename":"リネーム",

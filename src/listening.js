@@ -461,6 +461,7 @@ function setupListening() {
         pickups.push(note);
         return ()=>{ note.ms=performance.now()-note.down; };
       }
+      if(tap?.warm) return tap.warm(pitch,vel);
       if(!tap) status.textContent=anchor!=null && ctx.currentTime>=anchor ? "まだクリップの手前です。" : "再生が始まると、弾いた音が入ります。";
       return;
     }
