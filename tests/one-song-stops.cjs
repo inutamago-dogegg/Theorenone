@@ -130,7 +130,37 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     await p.evaluate(()=>document.activeElement?.blur());
     await p.keyboard.press("Control+z");
     assert.equal(await p.evaluate(()=>src),before);
+    // 二小節ずつ複製して並べた所へ長い進行を打っても、打った所の頭が見えている。
+    const parted=await p.evaluate(()=>{
+      const clip=trackText("Chords_x").replace("bars 4","bars 2");
+      update(src+"\n"+clip.replace(/(  at bar )1 (.*)/,(_,a,b)=>[1,3,5,7].map(n=>a+n+" "+b).join("\n")));
+      select(model.tracks.length-1,0); seek(0);
+      return src;
+    });
+    await p.fill("#chordType","Dm G Am F C G Am F");
+    await p.press("#chordType","Enter");
+    await p.waitForFunction(old=>src!==old,parted);
+    assert.deepEqual([(await roll())[0],(await roll())[2]],["1",0]);
+    assert(await p.evaluate(()=>[...$("grid").querySelectorAll(".note")].some(e=>{
+      const a=e.getBoundingClientRect(), b=$("roll").getBoundingClientRect();
+      return a.right>b.left+54 && a.left<b.right && a.bottom>b.top+25 && a.top<b.bottom;
+    })));
+    await p.evaluate(()=>document.activeElement?.blur());
+    await p.keyboard.press("Control+z");
+    assert.equal(await p.evaluate(()=>src),parted);
+    await p.keyboard.press("Control+z");
+    assert.equal(await p.evaluate(()=>src),before);
     if (await p.isVisible("#chordPanel")) await p.click("#chordButton");
+    // ベースが途中で通るだけの音は、コードの名前に付かない。頭から鳴っていれば付く。
+    for (const [low,name] of [[["at 0/4 D2:3/4","at 3/4 G1:1/4"],"C"],[["at 0/4 G1:4/4"],"C/G"]]) {
+      await p.evaluate(low=>{
+        const chord=["G3","C4","E4"].map(n=>"at 0/4 "+n+":4/4"), part=(n,notes)=>trackText(n).replace("bars 4","bars 4"+notes.map(x=>"\n    "+x).join(""));
+        update(src+"\n"+part("Chords_x",chord)+"\n"+part("Low_x",low));
+      },low);
+      assert.equal(await p.evaluate(()=>document.querySelectorAll("#arr .lane")[model.tracks.length-2].querySelector(".clipChord")?.textContent),name);
+      await p.keyboard.press("Control+z");
+      assert.equal(await p.evaluate(()=>src),before);
+    }
     await p.evaluate(()=>{ select(0,0); repeatSelection.choose(5,7,0); });
     // 選択を外せば、前に見ていたクリップへ戻る。
     await p.keyboard.press("Escape");

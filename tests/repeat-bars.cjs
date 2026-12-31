@@ -48,6 +48,18 @@ const { chromium } = require("playwright"), assert = require("node:assert/strict
     await press("ControlOrMeta+z");
     await press("ControlOrMeta+z");
     assert.equal(await score(),source);
+    // 写した先が見えている間は、曲の並びを横へ送らない。収まらなくなったら、写した先が見える所まで送る。
+    const shown = () => page.evaluate(()=>{
+      const v=$("timeline").getBoundingClientRect(), b=$("barRange").getBoundingClientRect();
+      return [$("timeline").scrollLeft,b.left>=v.left+trackWidth-1 && b.right<=v.right+1];
+    });
+    await page.evaluate(()=>{ $("timeline").scrollLeft=0; repeatSelection.choose(1,2); });
+    await page.click("#repeatRange");
+    assert.deepEqual(await shown(),[0,true]);
+    let far = [0,true];
+    for (let i=0;i<9 && !far[0];i++) { await page.click("#repeatRange"); far = await shown(); assert(far[1]); }
+    assert(far[0]>0);
+    await page.evaluate(source=>{ repeatSelection.clear(); update(source); },source);
     await page.focus("#title");
     await press("ControlOrMeta+d");
     assert.equal(await score(),source);
