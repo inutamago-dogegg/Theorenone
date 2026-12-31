@@ -140,6 +140,7 @@ function update(next, record = true, keepPlaying = false, committed = null, open
     else $("error").textContent = "";
   }
   const volumeOnly = songVolumeOnly(model, parsed);
+  const linked = record && !opened && src !== null && [model, ti, p];
   tick = mapPosition(model, parsed, tick);
   AudioLanes.clear();
   if ($("status").firstElementChild) $("status").textContent="";
@@ -157,6 +158,7 @@ function update(next, record = true, keepPlaying = false, committed = null, open
     draw(true);
   }
   $("designRows")?.refreshDesign?.();
+  if (linked) LinkedClips.edited(...linked);
   if (!keepPlaying && !undoInput) refresh();
   else playbackBus?.wake?.();
   return true;
@@ -1186,7 +1188,10 @@ function clock() {
     // A live edit can extend the score beyond the audio already scheduled.
     const end = playbackBus.end;
     tick = playbackBus.position(ctx.currentTime);
-    if ($("listening").tap && tick >= end) stop();
+    if ($("listening").tap && tick >= end) {
+      if (Retake.active()) Retake.over();
+      stop();
+    }
     else if (!alternate && !loop && tick >= end) {
       tick = listeningRange?.begin ?? 0;
       stopSong();

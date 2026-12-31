@@ -73,10 +73,12 @@ function revertNotes(source,previous,first,last,only) {
 
 // 選んだ小節を、選んでいるパートだけ弾き直す。弾き始めたら、その小節の前の音と入れ替わる。
 const Retake = (() => {
-  let current;
+  let current, ended=-Infinity;
+  // 選んだ小節の終わりを越えて弾き続けた音を、頭へ重ねて入れない。鳴るだけにする。
+  const trailing=()=>performance.now()-ended<1200 && !!(ended=performance.now());
   // どの打ち直しも、始める前の譜面から作る。一度の取り消しで元に戻る。
-  function score(a,b) {
-    const song=model, place=p, clip=c, local=onlyHere || p.overrides;
+  function score(a,b,song=model,place=p) {
+    const clip=place.clip, local=song===model && (onlyHere || p.overrides);
     const span=clip.span??clip.bars*song.bar, f=place.factor;
     const from=Math.max(0,Math.round((a-place.start)/f)), to=Math.min(span,Math.round((b-place.start)/f));
     if (from>=to) return null;
@@ -86,7 +88,7 @@ const Retake = (() => {
       else if (n.start<from && n.start+n.len>from) changed.set(n,{...n,len:from-n.start});
     }
     const render=hits=>writeNotes(song,place,clip,local,changed,hits.filter(n=>n.start>=from && n.start<to),to);
-    return {render,begin:place.start+from*f,end:place.start+to*f};
+    return {render,place,begin:place.start+from*f,end:place.start+to*f};
   }
   function begin(first,last,notify) {
     if (current) return stop();
@@ -94,13 +96,23 @@ const Retake = (() => {
     const at=model.grid.at(first), until=model.grid.at(last);
     const only=repeatSelection.range()?.part, former=src, home=pi;
     const j=tr.places.findIndex(q=>q.stop>at && q.start<until);
+    let cover=null;
     // 空いた小節なら、弾く場所を作っておく。何も弾かなければ片付ける。
     if (j<0) clipEdit.make(ti,at,until-at);
-    else if (j!==pi) select(ti,j,true);
+    else if (tr.places[j].start<=at && tr.places[j].stop>=until) { if (j!==pi) select(ti,j,true); }
+    else {
+      // いくつものクリップに分かれた小節や、途中から空いた小節も、選んだ所を最後まで通して弾けるようにする。
+      // 前の音は、弾き始めるまで残す。
+      try { cover=parse(partBars(src,ti,"cover",first,last).source); }
+      catch (e) { return msg(e.message); }
+      if (j!==pi) select(ti,j,true);
+    }
     if (j<0 && src===former) return;
     const made=j<0 ? src : null;
     repeatSelection.choose(first,last,only);
-    const take=score(at,until), box=$("listening"), identity=songIdentity, track=ti, place=pi;
+    const spot=cover?.tracks[ti].places.findIndex(q=>q.start===at && q.stop>=until);
+    const take=cover ? score(at,until,cover,cover.tracks[ti].places[spot]) : score(at,until), box=$("listening"), identity=songIdentity, track=ti;
+    let place=pi;
     if (!take) return msg("繰り返しの元になる小節を選んでください");
     const hits=[];
     let written=src, grouped=made!=null;
@@ -113,6 +125,12 @@ const Retake = (() => {
         if (!box.writeVoice(next,grouped,true)) return stop();
         grouped=true;
         written=next;
+        if (cover && place!==spot) {
+          // 弾いた音の入ったクリップを開く。鳴っている音は止めない。
+          box.tap=null;
+          select(ti,place=spot,true);
+          box.tap=tap;
+        }
         repeatSelection.choose(first,last,only);
       } finally { tap.writing=false; }
     }
@@ -120,7 +138,7 @@ const Retake = (() => {
       if (!valid()) return stop();
       const key=Symbol(), pending={};
       liveKeys.set(key,pending);
-      preview((p.invert==null ? n.pitch : 2*p.invert-n.pitch)+(p.transpose??0),n.vel,{key,pending},0,chosenVoice());
+      preview((take.place.invert==null ? n.pitch : 2*take.place.invert-n.pitch)+(take.place.transpose??0),n.vel,{key,pending},0,chosenVoice());
       const release=()=>{
         if (!held.delete(release)) return;
         pending.tap=!pending.node;
@@ -143,7 +161,7 @@ const Retake = (() => {
       preview(pitch,vel,{key,pending},0,chosenVoice());
       return ()=>{ pending.tap=!pending.node; releaseKey(key); };
     }
-    const tap=current={begin:take.begin,lead,end:take.end,press,warm,
+    const tap=current={place:take.place,begin:take.begin,lead,end:take.end,press,warm,
       finish() {
         current=null;
         for (const release of [...held]) release();
@@ -165,5 +183,5 @@ const Retake = (() => {
       msg(e.message);
     });
   }
-  return {begin,active:()=>!!current};
+  return {begin,active:()=>!!current,trailing,over(){ ended=performance.now(); }};
 })();

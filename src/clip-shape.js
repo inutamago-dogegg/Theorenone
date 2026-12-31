@@ -37,11 +37,13 @@ const clipShape = (() => {
     const range = Math.max(12, high-low);
     const width = Math.max(2, (place.stop-place.start)*scale-4);
     let path = "";
+    // 頭の一打しかないクリップは、端のつまみに隠れて空に見えない長さで描く。
+    const least = notes.every(n => (n.start-place.start)*scale < 5) ? 9 : 2;
     for (const n of notes) {
       const y = drums ? lanes.length === 1 ? 6 : 12*lanes.indexOf(n.pitch)/(lanes.length-1)
         : 6 + 6*(high+low-2*n.pitch)/range;
       const x = Math.min(width-2, Math.round((n.start-place.start)*scale));
-      const length = Math.max(2, Math.round(n.len*scale));
+      const length = Math.max(least, Math.round(n.len*scale));
       path += "M"+x+" "+(Math.round(y*10)/10)+"h"+length+"v2h-"+length+"z";
     }
     // One alpha mask, scaled vertically by CSS. No pointer targets or per-note elements.

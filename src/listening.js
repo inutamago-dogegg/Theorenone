@@ -198,9 +198,9 @@ function setupListening() {
     line.style.marginLeft=position>=(c.span??c.bars*model.bar) ? "-3px" : "";
   }
   box.paintInput=paintInput;
-  function snapped(at) {
-    let local=Math.max(0,(at-p.start)/p.factor);
-    if(p.fill==="loop") local%=c.span??c.bars*model.bar;
+  function snapped(at,q=p) {
+    let local=Math.max(0,(at-q.start)/q.factor);
+    if(q.fill==="loop") local%=q.clip.span??q.clip.bars*model.bar;
     return Math.round(local/step())*step();
   }
   function resetInput(at) {
@@ -437,6 +437,7 @@ function setupListening() {
   // 押したままか、終わりまでの二小節に弾いた音があれば、まだ弾いている途中とみなす。
   box.stillPlaying=end=>canEnter() && (down.size>0 || lastPlayed!=null && lastPlayed>=end-2*model.bar);
   box.playIn=(pitch,vel,midi=false,typing=false,eventMs)=>{
+    if(!playing && Retake.trailing()) return;
     repeatSelection.clear();
     const tap=box.tap;
     if(!tap && !playing && playable() && PlayAlong.active()) {
@@ -452,6 +453,8 @@ function setupListening() {
     box.toPlayhead();
     if(!playing && stepping && !chord) stepOver();
     // 頭の音は少し早く弾きがち。半目盛りか0.08秒までの早さなら、最初の音として受け取る。
+    // 弾き直しでは、音を入れる先のクリップがまだ曲に無いこともある。
+    const q=tap?.place ?? p;
     const head=tap?.begin??p.start;
     const early=heard!=null && heard>=head-Math.max(step()*p.factor/2,.08/speed.seconds(1));
     if(playing && (anchor==null || (tick<head || ctx.currentTime<anchor) && !early)) {
@@ -466,24 +469,24 @@ function setupListening() {
       return;
     }
     const limit=playing && loop && !tap ? SongTools.inputLimit(p,c) : Infinity;
-    const rounded=playing ? Math.max(head-p.start,snapped(heard??tick)) : position;
+    const rounded=playing ? Math.max(head-q.start,snapped(heard??tick,q)) : position;
     if(playing && !tap) {
       lastPlayed=tick;
       firstIn??={at:heard??tick,place:p.start,key:[songIdentity,ti].join("/")};
     }
     const start=rounded>=limit?SongTools.inputHead(p,limit):rounded;
-    const written=pitch-(p.transpose??0);
-    const n={start,pitch:p.invert==null?written:2*p.invert-written,vel,len:inputLength()};
+    const written=pitch-(q.transpose??0);
+    const n={start,pitch:q.invert==null?written:2*q.invert-written,vel,len:inputLength()};
     if(heard!=null) {
-      const period=Number.isFinite(limit)?limit:p.fill==="loop"?(c.span??c.bars*model.bar):null;
-      const local=(heard-p.start)/p.factor;
+      const period=Number.isFinite(limit)?limit:q.fill==="loop"?(q.clip.span??q.clip.bars*model.bar):null;
+      const local=(heard-q.start)/q.factor;
       const played=FeelModel.record(local,rounded,step(),period);
       if(played) n.played=played;
     }
     n.len=Math.min(n.len,limit-start);
     if(playing && (tap || midi || typing)) {
       const remaining=loop && !tap ? SongTools.loop()[1]-tick : Infinity;
-      const at=tick, clip=[songIdentity,ti,pi].join("/"), factor=p.factor, clock=speed, time=ctx.currentTime;
+      const at=tick, clip=[songIdentity,ti,pi].join("/"), factor=q.factor, clock=speed, time=ctx.currentTime;
       const duration=()=>{
         const elapsed=clock.tick(clock.seconds(at)+ctx.currentTime-time)-at;
         const held=Math.max(1,Math.round(Math.min(remaining,elapsed)/factor));

@@ -23,9 +23,11 @@ function partBars(source,ti,op,first,last,at=first,from=source) {
     }
     return lines.filter((_,i)=>!drop.has(i)).join("\n");
   };
+  // cover は、音がなくても、選んだ小節全体を一つの空のクリップにする。
+  const clear = op==="clear" || op==="cover";
   let whole;
-  if (op==="clear") {
-    if (!partHasNotes(song,ti,first,last)) return {source,first,last};
+  if (clear) {
+    if (op==="clear" && !partHasNotes(song,ti,first,last)) return {source,first,last};
     whole = empty(thaw(source),first,last);
   }
   else {
@@ -43,7 +45,7 @@ function partBars(source,ti,op,first,last,at=first,from=source) {
   const made = parse(whole), t = made.tracks.find(x=>x.name===name), old = song.tracks[ti];
   const lines = song.lines.slice(), drop = new Set();
   // 曲の長さを保つために入った空のクリップは、消した小節の空のクリップと重なるので外す。
-  if (op==="clear") for (const q of t.places) {
+  if (clear) for (const q of t.places) {
     if (q.implicit || q.start<grid.at(first) || q.stop>grid.at(last)) continue;
     drop.add(q.row);
     if (t.places.every(o=>o===q || o.clip!==q.clip)) for (let i=q.clip.row;i<=q.clip.end;i++) drop.add(i);
@@ -51,7 +53,7 @@ function partBars(source,ti,op,first,last,at=first,from=source) {
   const part = made.lines.slice(t.row,t.end+1).filter((_,i)=>!drop.has(t.row+i));
   lines.splice(old.row,old.end-old.row+1,...part);
   // 消した小節には空のクリップを残し、下のマス目ですぐ打ち直せるようにする。
-  if (op==="clear") {
+  if (clear) {
     const names = new Set(made.tracks.flatMap(x=>x.clips.map(c=>c.name))), length = grid.at(last)-grid.at(first);
     let n = 1;
     while (names.has("part"+n)) n++;
@@ -66,9 +68,9 @@ function partBars(source,ti,op,first,last,at=first,from=source) {
   const sound = (s,i)=>s.plan.notes.filter(n=>n.track===i).map(n=>[n.start,n.len,n.pitch,n.vel].join()).sort().join("|");
   if (sound(after,ti)!==sound(made,made.tracks.indexOf(t)))
     throw Error("このパートは小節ごとに分けられません。クリップ全体を選んでください");
-  return {source:text,first:op==="clear" ? first : at,last:op==="clear" ? last : at+count,
+  return {source:text,first:clear ? first : at,last:clear ? last : at+count,
     // 置いた所にもともと音があったら、置き換えたことを伝える。
-    over:op!=="clear" && partHasNotes(song,ti,op==="move" && at<first ? at : Math.max(at,op==="move" ? last : at),
+    over:!clear && partHasNotes(song,ti,op==="move" && at<first ? at : Math.max(at,op==="move" ? last : at),
       op==="move" && at<first ? Math.min(first,at+count) : at+count)};
 }
 

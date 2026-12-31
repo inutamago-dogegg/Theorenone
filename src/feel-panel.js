@@ -361,6 +361,7 @@ const FeelPanel = (() => {
         body .feelBar :is(button,select) {font-size:12px;padding-inline:2px}}
       /* 「弾き方」が出る前から場所を取り、最初の一音で折り返してマス目が動かないようにする。 */
       .feelBar #explore[hidden] {display:inline-block;visibility:hidden}
+      @media(max-width:1500px){.feelBar #explore span {display:none}}
       @media(max-width:1400px){body .feelBar #workspace button {padding-inline:8px} body .feelBar :is(#explore,#otherParts) {padding-inline:4px}}
       #feel[aria-expanded=true],#feelList [aria-selected=true] {background:var(--accent);color:var(--on)}
       #feelPanel:not([hidden]) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px 14px;
