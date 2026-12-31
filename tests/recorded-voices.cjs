@@ -72,7 +72,7 @@ soundCatalog.list(batch=>lib.add(batch)).then(()=>{
   assert.equal(lib.matches("ピアノ")[0].voice,13);
   assert.equal(lib.matches("Finger Bass")[0].voice,46);
   assert.equal(lib.matches("木管")[0].voice,77);
-  assert.equal(lib.matches("")[136].name,"Keys");
+  assert.equal(lib.matches("")[136].name,"シンセの鍵盤");
   assert.equal(new Set(lib.matches("").map(row=>row.voice)).size,149);
   lib.toggle("built-in:0");
   assert.equal(lib.matches("ピアノ")[0].voice,0);

@@ -85,7 +85,7 @@ async function layout(page, view, panel) {
     const lane = voice => page.locator("#arr .lane").filter({
       has:page.locator(".voiceTag").filter({hasText:new RegExp("^" + voice + "$")})
     });
-    const melody = lane("ピアノ"), drums = lane("Drums");
+    const melody = lane("ピアノ"), drums = lane("ドラム");
     async function add(voice) {
       await edit("追加 " + voice, () => page.click("#newtrack"));
       await edit(voice, () => require("./sound-steps.cjs").choose(page,voice));

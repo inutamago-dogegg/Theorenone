@@ -57,7 +57,7 @@ async function exportAudio(page,label) {
     await page.click("#newtrack");
     await require("./sound-steps.cjs").choose(page,"Bass");
     const source=await page.evaluate(()=>src);
-    assert.equal(await page.inputValue("#rename"),"Bass");
+    assert.equal(await page.inputValue("#rename"),"シンセのベース");
     await page.click("#rename");
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(()=>src),source);
@@ -84,7 +84,7 @@ async function exportAudio(page,label) {
     }
     await page.setViewportSize({width:1366,height:800});
     await exportAudio(page,"全体");
-    for (const [i,name] of ["ピアノ","Bass","Drums"].entries()) {
+    for (const [i,name] of ["ピアノ","シンセのベース","ドラム"].entries()) {
       const solo=page.locator(".lane .row").nth(i).getByRole("button",{name:"ソロ",exact:true});
       await solo.click();
       assert.deepEqual(await page.evaluate(()=>model.tracks.map(t=>t.solo)),[0,1,2].map(j=>+(i===j)));
