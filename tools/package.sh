@@ -17,7 +17,6 @@ licenses() {
     cp "${sounds[@]}" "$1/../sounds/"
     cp "${sounds[1]}" "$1/"
     cp src/vendor/fflate.LICENSE "$1/"
-    cp crates/theocore/src/references/words.LICENSE.md "$1/"
     cargo metadata --format-version 1 --locked --filter-platform "$target" | python3 -c '
 import json, pathlib, shutil, sys
 out = pathlib.Path(sys.argv[1])

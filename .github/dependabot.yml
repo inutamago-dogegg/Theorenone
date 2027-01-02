@@ -1,0 +1,11 @@
+# 共通部品Theocoreの新しい版の印を一日に一度探し、版を上げるプルリクエストを作る。ほかの部品は上げない。
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: daily
+      time: "04:00"
+      timezone: Asia/Tokyo
+    allow:
+      - dependency-name: theocore
