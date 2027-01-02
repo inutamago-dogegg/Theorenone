@@ -9,3 +9,7 @@ updates:
       timezone: Asia/Tokyo
     allow:
       - dependency-name: theocore
+    # 自分たちで出す部品なので、出た日のうちに受け取る(既定では3日待つ)。
+    cooldown:
+      exclude:
+        - theocore
