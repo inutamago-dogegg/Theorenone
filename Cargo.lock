@@ -2525,8 +2525,8 @@ dependencies = [
 
 [[package]]
 name = "theocore"
-version = "0.2.0"
-source = "git+https://github.com/inutamago-dogegg/Theoreate?tag=theocore-v0.2.0#6edbc34cfe286dd6546619727676ff69d8708571"
+version = "0.2.1"
+source = "git+https://github.com/inutamago-dogegg/Theoreate?tag=theocore-v0.2.1#9fdddb6a9f86214df503c5034ed57dd0b5ed538b"
 dependencies = [
  "base64",
  "encoding_rs",
