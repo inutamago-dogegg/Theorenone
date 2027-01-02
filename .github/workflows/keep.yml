@@ -1,12 +1,11 @@
 name: keep
 
-# 拡張機能か受け手を変えた時だけ、Windowsの本物のブラウザーで、一押しで残す所を通す。
+# 拡張機能はTheocoreにある。その版を変えた時だけ、Windowsの本物のブラウザーで、一押しで残す所を通す。
 on:
   push:
     branches: ["claude/**"]
     paths: &paths
-      - "crates/theocore/src/references/browser/**"
-      - "crates/theocore/src/references/browser.rs"
+      - "Cargo.lock"
       - "tests/native-keep.cjs"
       - ".github/workflows/keep.yml"
   pull_request:

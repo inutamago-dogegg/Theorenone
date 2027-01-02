@@ -31,7 +31,7 @@
 
 ## 中身
 
-- 読むのは共通部品の `Shelf`(`crates/theocore`)だけ。棚には書かない。写しの中身は直さない。
+- 読むのは共通部品の `Shelf`(Theocore)だけ。棚には書かない。Theocoreの中身は、ここでは直さない。
 - 一覧は `list`、一件は `inspect`、原文は `stream::source`、連番は `stream::frames` と `stream::frame` で読む。番号は棚の番号の形だけを受け付け、パスは受け取らない。
 - 絵は png、jpg、jpeg、webp、gif、bmp、avif。動画は mp4、m4v、mov、webm。ほかの物と、構造だけのクリップは並べない。連番は一つの動画として出し、`duration` がなければ毎秒24枚にする。
 - 動画は範囲を指定した読み込み(HTTPの `Range`)で返し、全体をメモリに載せない。返す型は拡張子から決め、`nosniff` を付ける。ほかの入口と同じ守りを通す。
